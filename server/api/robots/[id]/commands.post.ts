@@ -8,15 +8,14 @@ export default defineEventHandler(async (event) => {
   if (robot.status !== 'paired') throw createError({ statusCode: 400, statusMessage: 'Pair this robot first.' })
   const command = commandSchema.safeParse(await readBody(event))
   if (!command.success) throw createError({ statusCode: 400, statusMessage: command.error.issues[0]?.message ?? 'Not a command' })
-  const record = queueCommand(id, command.data, 'portal')
+  // A "say" gets its voice made first, so the robot never picks it up before the sound is ready.
+  let clip: Awaited<ReturnType<typeof speechForRobot>> | null = null
   if (command.data.type === 'say') {
-    // The voice is made now, so the robot can start speaking the moment it picks the command up.
     const overrides = robotOverrides(id)
-    try {
-      setCommandAudio(record.id, await speechForRobot(command.data.text, { voice: overrides.ttsVoice, speaker: overrides.speaker }))
-    } catch {
-      // Without the speech service the robot still shows the words on its face.
-    }
+    // Without the speech service the robot still shows the words on its face.
+    clip = await speechForRobot(command.data.text, { voice: overrides.ttsVoice, speaker: overrides.speaker }).catch(() => null)
   }
+  const record = queueCommand(id, command.data, 'portal')
+  if (clip) setCommandAudio(record.id, clip)
   return record
 })

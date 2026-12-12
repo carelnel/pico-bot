@@ -5,9 +5,10 @@ import { strToU8, zipSync } from 'fflate'
 import { board as boardDef } from '../../shared/boards'
 import type { FirmwareRequest } from '../../shared/boards'
 import { chestAnimations, frameBytes } from '../../shared/chest'
+import { eyeSize, faceGeometry, faceThemes, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, poses } from '../../shared/face'
 import { getSettings, robotConfig } from './settings'
 
-export const FIRMWARE_VERSION = '0.1.0'
+export const FIRMWARE_VERSION = '0.2.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
 export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py']
@@ -103,6 +104,35 @@ export function chestFramesPy(): string {
   ].join('\n')
 }
 
+/** face_data.py: the expressions, face themes and pixel sprites, from the same data the preview draws. */
+export function faceDataPy(): string {
+  const g = faceGeometry
+  const posePy = Object.fromEntries(
+    Object.entries(poses).map(([k, p]) => [k, { left: p.left, right: p.right, mouth: p.mouth, extra: p.extra, cheeks: p.cheeks, gaze: p.gaze ?? null, blink: p.blink, motion: p.motion ?? null }]),
+  )
+  return [
+    '# Face data, written by the Pico-Bot portal from the same list its preview draws.',
+    '# POSES: what each expression does with the eyes, mouth and extras. EYE_SIZE: half width and height',
+    '# of an open eye in each theme. The PIXEL_* sprites draw the Pixel theme (# = a block).',
+    '',
+    `GEOMETRY = ${py({ eye_y: g.eyeY, eye_dx: g.eyeDX, eye_box: [g.eyeBox.w, g.eyeBox.h], mouth: [g.mouth.x, g.mouth.y, g.mouth.w, g.mouth.h], extra: [g.extra.x, g.extra.y, g.extra.w, g.extra.h] })}`,
+    '',
+    'POSES = {',
+    ...Object.entries(posePy).map(([k, v]) => `    ${JSON.stringify(k)}: ${py(v)},`),
+    '}',
+    '',
+    `EYE_SIZE = ${py(Object.fromEntries(Object.entries(eyeSize).map(([k, v]) => [k, [v.rx, v.ry]])))}`,
+    '',
+    `THEME_MOUTHS = ${py(Object.fromEntries(faceThemes.map((t) => [t.key, t.mouths ?? {}])))}`,
+    '',
+    `PIXEL_EYE_BLOCK = ${PIXEL_EYE_BLOCK}`,
+    `PIXEL_MOUTH_BLOCK = ${PIXEL_MOUTH_BLOCK}`,
+    `PIXEL_EYES = ${py(pixelEyes)}`,
+    `PIXEL_MOUTHS = ${py(pixelMouths)}`,
+    '',
+  ].join('\n')
+}
+
 export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: string; content: string }[]> {
   const storage = useStorage('assets:firmware')
   const files: { name: string; content: string }[] = []
@@ -111,7 +141,7 @@ export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: stri
     if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
     files.push({ name, content: typeof content === 'string' ? content : String(content) })
   }
-  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() })
+  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() })
   return files
 }
 

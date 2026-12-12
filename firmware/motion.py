@@ -58,7 +58,14 @@ class Motion:
     def _run(self, coro):
         if self.task:
             self.task.cancel()
-        self.task = asyncio.create_task(coro)
+        self.task = asyncio.create_task(self._then_rest(coro))
+
+    async def _then_rest(self, coro):
+        await coro
+        # Let go once a move is done: hobby servos hum, jitter and draw current while they hold.
+        await asyncio.sleep_ms(250)
+        for s in (self.neck, self.left, self.right):
+            s.off()
 
     async def _g_center(self):
         c = self.cfg
@@ -93,6 +100,14 @@ class Motion:
 
     async def _g_droop(self):
         await self._glide(neck=self.cfg.get('neckCenter', 90), left=0, right=0, ms=900)
+
+    async def _g_cheer(self):
+        up = self.cfg.get('armUp', 110)
+        await self._glide(left=up + 40, right=up + 40, ms=250)
+        for _ in range(3):
+            await self._glide(left=up + 10, right=up + 10, ms=150)
+            await self._glide(left=up + 40, right=up + 40, ms=150)
+        await self._g_center()
 
     async def _g_dance(self):
         c, r = self.cfg.get('neckCenter', 90), self.cfg.get('neckRange', 35) * 0.5

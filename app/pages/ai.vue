@@ -2,7 +2,7 @@
 import { clone } from '~/lib/utils'
 import { LoaderCircle, Power, Send, Sparkles, Volume2 } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
-import { defaultPersona } from '~~/shared/settings'
+import { defaultPersona, faceLook } from '~~/shared/settings'
 
 const { settings, save } = useSettings()
 const ai = ref<Settings['ai'] | null>(null)
@@ -146,7 +146,7 @@ async function ask() {
             <label class="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Volume2 class="size-4" /> Speak replies <Switch v-model="speakReplies" /></label>
           </div>
           <div class="flex justify-center">
-            <RobotPreview :size="170" :expression="look.expression" :chest="look.chest" :gesture="look.gesture" :thinking="thinking && settings?.face.thinkingStyle === 'neural'" :eye-color="settings?.face.eyeColor" :bg-color="settings?.face.backgroundColor" :neural-color="settings?.face.neuralColor" :mono="settings?.chest.driver === 'max7219'" />
+            <RobotPreview :size="170" :expression="look.expression" :chest="look.chest" :gesture="look.gesture" :thinking="thinking && settings?.face.thinkingStyle === 'neural'" :look="faceLook(settings?.face)" :shell="settings?.face.shell" :mono="settings?.chest.driver === 'max7219'" />
           </div>
           <div class="max-h-80 min-h-32 space-y-3 overflow-y-auto rounded-2xl bg-background/40 p-3">
             <p v-if="!chat.length" class="py-8 text-center text-sm text-muted-foreground">Ask something, like "What's the weather tomorrow?" or "Tell me a joke".</p>

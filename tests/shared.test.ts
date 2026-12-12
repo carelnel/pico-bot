@@ -53,3 +53,74 @@ describe('boards', () => {
     }
   })
 })
+
+describe('face themes and expressions', () => {
+  it('every expression has a pose, and every theme draws every pose', async () => {
+    const { expressionKeys, poses, faceThemes, eyeSize, pixelEyes, pixelMouths, mouthFor } = await import('../shared/face')
+    for (const k of expressionKeys) expect(poses[k], k).toBeDefined()
+    for (const t of faceThemes) {
+      expect(eyeSize[t.key], t.key).toBeDefined()
+      for (const k of expressionKeys) {
+        const m = mouthFor(t.key, k)
+        if (m !== 'none') expect(pixelMouths[m], `${t.key} ${k} ${m}`).toBeDefined()
+        for (const eye of [poses[k].left, poses[k].right]) if (eye.shape !== 'open' && eye.shape !== 'ring') expect(pixelEyes[eye.shape], eye.shape).toBeDefined()
+      }
+    }
+  })
+
+  it('pixel sprites are rectangles of # and .', async () => {
+    const { pixelEyes, pixelMouths } = await import('../shared/face')
+    for (const [k, rows] of Object.entries({ ...pixelEyes, ...pixelMouths })) {
+      for (const row of rows) {
+        expect(row, k).toMatch(/^[.#]+$/)
+        expect(row.length, k).toBe(rows[0]!.length)
+      }
+    }
+  })
+
+  it('a robot with its own theme takes that theme\'s colours unless it has its own', async () => {
+    const { faceLook, defaultSettings } = await import('../shared/settings')
+    expect(faceLook(defaultSettings.face).theme).toBe('classic')
+    const toon = faceLook(defaultSettings.face, { faceTheme: 'toon' })
+    expect(toon.backgroundColor).toBe('#ffd27a')
+    expect(faceLook(defaultSettings.face, { faceTheme: 'toon', eyeColor: '#123456' }).eyeColor).toBe('#123456')
+  })
+
+  it('the default face theme is the one from the design', async () => {
+    const { defaultSettings } = await import('../shared/settings')
+    expect(defaultSettings.face.theme).toBe('classic')
+    expect(defaultSettings.face.eyeColor).toBe('#93e3fb')
+  })
+})
+
+describe('drawn chest animations', () => {
+  it('accepts a drawn animation in the settings and as a command', async () => {
+    const { chestSettings, defaultSettings } = await import('../shared/settings')
+    const custom = { key: 'custom-abc123', label: 'Wink', color: '#ff4f8b', frameMs: 200, frames: [Array(8).fill('#.#.#.#.')] }
+    expect(chestSettings.safeParse({ ...defaultSettings.chest, custom: [custom], idleAnimation: custom.key }).success).toBe(true)
+    expect(chestSettings.safeParse({ ...defaultSettings.chest, custom: [{ ...custom, frames: [['#']] }] }).success).toBe(false)
+    expect(commandSchema.safeParse({ type: 'chest', name: 'custom-abc123' }).success).toBe(true)
+    expect(commandSchema.safeParse({ type: 'chest', name: '../etc' }).success).toBe(false)
+  })
+})
+
+describe('firmware data files', () => {
+  it('are valid Python', async () => {
+    const { spawnSync } = await import('node:child_process')
+    if (spawnSync('python3', ['--version']).status !== 0) return
+    const { faceDataPy, chestFramesPy } = await import('../server/utils/firmware')
+    for (const source of [faceDataPy(), chestFramesPy()]) {
+      const r = spawnSync('python3', ['-c', 'import ast, sys; ast.parse(sys.stdin.read())'], { input: source })
+      expect(r.status, r.stderr.toString()).toBe(0)
+    }
+  })
+})
+
+describe('AI replies', () => {
+  it('still says something when the reply is not clean JSON', async () => {
+    const { parseReply } = await import('../server/utils/ai')
+    expect(parseReply('{"say":"Hi!","expression":"happy","chest":"heartbeat","gesture":"wave"}').expression).toBe('happy')
+    expect(parseReply('{"say":"Hi!","expression":"ecstatic","chest":"nope","gesture":"wave"}')).toEqual({ say: 'Hi!', expression: 'neutral', chest: 'speaking', gesture: 'wave' })
+    expect(parseReply('Just words, no JSON').say).toBe('Just words, no JSON')
+  })
+})

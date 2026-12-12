@@ -1,48 +1,115 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { BrainCircuit, Save, Smile } from '@lucide/vue'
-import { chestAnimations } from '~~/shared/chest'
-import { expressions } from '~~/shared/face'
+import { BrainCircuit, Brush, Check, Clapperboard, Palette, Pause, RotateCcw, Save, Smile, Sparkles, Undo2 } from '@lucide/vue'
+import { allChestAnimations } from '~~/shared/chest'
+import { expressions, faceTheme, faceThemes } from '~~/shared/face'
+import type { FaceThemeKey } from '~~/shared/face'
+import { faceLook } from '~~/shared/settings'
 import type { Settings } from '~~/shared/settings'
+import { shells } from '~~/shared/shell'
 
 const { settings, save } = useSettings()
 const face = ref<Settings['face'] | null>(null)
 const chest = ref<Settings['chest'] | null>(null)
-watch(
-  settings,
-  (s) => {
-    if (s && !face.value) {
-      face.value = clone(s.face)
-      chest.value = clone(s.chest)
-    }
-  },
-  { immediate: true },
-)
+function reset() {
+  if (!settings.value) return
+  face.value = clone(settings.value.face)
+  chest.value = clone(settings.value.chest)
+}
+watch(settings, (s) => s && !face.value && reset(), { immediate: true })
 
-const show = reactive({ expression: 'neutral', chest: 'heartbeat', thinking: false })
-watch(face, (f) => f && !show.thinking && (show.expression = show.expression || f.idleExpression), { once: true })
+const show = reactive({ expression: 'neutral', chest: 'heartbeat', thinking: false, gesture: null as string | null })
+watch(face, (f) => f && (show.expression = f.idleExpression), { once: true })
+watch(chest, (c) => c && (show.chest = c.idleAnimation), { once: true })
+const look = computed(() => faceLook(face.value))
+const anims = computed(() => allChestAnimations(chest.value?.custom ?? []))
 
 const changed = computed(() => settings.value && face.value && chest.value && (JSON.stringify(settings.value.face) !== JSON.stringify(face.value) || JSON.stringify(settings.value.chest) !== JSON.stringify(chest.value)))
+const saving = ref(false)
 async function saveAll() {
   if (!face.value || !chest.value) return
-  await save('face', face.value, true)
-  if (await save('chest', chest.value, true)) useToast().good('Saved. Your robots change their look within a few seconds.')
+  saving.value = true
+  const ok = (await save('face', face.value, true)) && (await save('chest', chest.value, true))
+  saving.value = false
+  if (ok) useToast().good('Saved. Your robots change their look within a few seconds.')
 }
+
+function pickTheme(key: FaceThemeKey) {
+  if (!face.value) return
+  const t = faceTheme(key)
+  Object.assign(face.value, { theme: key, eyeColor: t.eyeColor, backgroundColor: t.backgroundColor, accentColor: t.accentColor })
+  show.thinking = false
+}
+const themeColorsChanged = computed(() => {
+  if (!face.value) return false
+  const t = faceTheme(face.value.theme)
+  return t.eyeColor !== face.value.eyeColor || t.backgroundColor !== face.value.backgroundColor || t.accentColor !== face.value.accentColor
+})
+
+function try_(key: string) {
+  show.expression = key
+  show.thinking = false
+  stopReel()
+}
+
+// The mood reel: every face in turn, with a matching chest animation and gesture.
+const reelMoods: Record<string, [string, string | null]> = {
+  happy: ['happy', 'flap'],
+  love: ['heartbeat', null],
+  excited: ['happy', 'cheer'],
+  sad: ['off', 'droop'],
+  sleepy: ['sleeping', null],
+  thinking: ['thinking', 'look_right'],
+  listening: ['listening', null],
+  confused: ['notification', 'shake'],
+  dizzy: ['thinking', 'dance'],
+  scared: ['warning', null],
+  surprised: ['notification', null],
+}
+let reel: ReturnType<typeof setInterval> | undefined
+const reeling = ref(false)
+function startReel() {
+  stopReel()
+  reeling.value = true
+  show.thinking = false
+  let i = 0
+  const next = () => {
+    const e = expressions[i % expressions.length]!
+    show.expression = e.key
+    const [c, g] = reelMoods[e.key] ?? [chest.value?.idleAnimation ?? 'heartbeat', null]
+    show.chest = c
+    show.gesture = null
+    if (g) nextTick(() => (show.gesture = g))
+    i++
+  }
+  next()
+  reel = setInterval(next, 2200)
+}
+function stopReel() {
+  clearInterval(reel)
+  reeling.value = false
+}
+onBeforeUnmount(stopReel)
+
 function colorOf(key: string) {
-  return chest.value?.colors[key] ?? chestAnimations.find((a) => a.key === key)!.color
+  return chest.value?.colors[key] ?? anims.value.find((a) => a.key === key)?.color ?? '#ff3b30'
 }
 function setColor(key: string, value: string) {
   if (chest.value) chest.value.colors = { ...chest.value.colors, [key]: value }
 }
+const groups = [
+  { key: 'mood', label: 'Moods' },
+  { key: 'status', label: 'Status' },
+  { key: 'weather', label: 'Weather' },
+  { key: 'custom', label: 'Yours' },
+] as const
 </script>
 
 <template>
-  <div v-if="face && chest">
-    <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Design how every robot looks. The robot here moves exactly like the real one will.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="saveAll"><Save /> Save changes</Button>
-    </PageHeader>
+  <div v-if="face && chest" class="pb-16">
+    <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Pick a face theme, tune the colours and try every mood. The robot here moves exactly like the real one will." />
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,420px)_1fr]">
+    <div class="grid gap-6 xl:grid-cols-[minmax(0,400px)_1fr]">
       <!-- Preview -->
       <div class="space-y-4 xl:sticky xl:top-8 xl:self-start">
         <Card class="hero-gradient items-center gap-4 px-6">
@@ -51,65 +118,127 @@ function setColor(key: string, value: string) {
             :expression="show.expression"
             :chest="show.chest"
             :thinking="show.thinking"
-            :eye-color="face.eyeColor"
-            :bg-color="face.backgroundColor"
-            :neural-color="face.neuralColor"
+            :gesture="show.gesture"
+            :look="look"
+            :shell="face.shell"
             :chest-color="colorOf(show.chest)"
+            :chest-custom="chest.custom"
             :mono="chest.driver === 'max7219'"
             :look-around="face.lookAround"
             :blink-every="face.blinkEverySeconds"
           />
-          <p class="text-sm font-bold">{{ show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }} · {{ chestAnimations.find((a) => a.key === show.chest)?.label }}</p>
+          <div class="flex items-center gap-2 text-sm font-bold">
+            <span>{{ show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }}</span>
+            <span class="text-muted-foreground">·</span>
+            <span>{{ anims.find((a) => a.key === show.chest)?.label }}</span>
+          </div>
+          <div class="flex w-full flex-wrap justify-center gap-2">
+            <Button v-if="!reeling" variant="outline" size="sm" class="rounded-full" @click="startReel"><Clapperboard /> Play every mood</Button>
+            <Button v-else size="sm" class="rounded-full" @click="stopReel"><Pause /> Stop</Button>
+            <Button variant="outline" size="sm" class="rounded-full" @click="(show.thinking = !show.thinking), stopReel()"><BrainCircuit /> {{ show.thinking ? 'Stop thinking' : 'AI thinking' }}</Button>
+          </div>
         </Card>
-        <Card class="gap-3 px-5 py-5">
-          <p class="text-xs font-bold tracking-wider text-muted-foreground uppercase">Try a face</p>
-          <div class="grid grid-cols-5 gap-2">
+        <Card class="gap-3 px-5 py-4">
+          <p class="text-xs font-bold tracking-wider text-muted-foreground uppercase">Body colour</p>
+          <div class="flex flex-wrap gap-2">
             <button
-              v-for="e in expressions"
-              :key="e.key"
+              v-for="s in shells"
+              :key="s.key"
               type="button"
-              class="rounded-xl border p-1.5 transition-all hover:border-primary/60"
-              :class="show.expression === e.key && !show.thinking && 'border-primary ring-2 ring-primary/30'"
-              :title="e.label"
-              @click="(show.expression = e.key), (show.thinking = false)"
-            >
-              <div class="aspect-square overflow-hidden rounded-full"><RobotFace :expression="e.key" :eye-color="face.eyeColor" :bg-color="face.backgroundColor" :look-around="false" :blink-every="0" /></div>
-            </button>
+              class="size-8 rounded-xl border-2 shadow-sm transition-transform hover:scale-110"
+              :class="face.shell === s.key ? 'border-foreground scale-110' : 'border-transparent'"
+              :style="{ background: `linear-gradient(${s.hi}, ${s.lo})` }"
+              :title="s.label"
+              :aria-label="`${s.label} body`"
+              @click="face.shell = s.key"
+            />
           </div>
-          <Button variant="outline" size="sm" class="rounded-xl" @click="show.thinking = !show.thinking"><BrainCircuit /> {{ show.thinking ? 'Stop thinking' : 'Show the AI thinking' }}</Button>
-          <p class="mt-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">Try a chest animation</p>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="a in chestAnimations"
-              :key="a.key"
-              type="button"
-              class="rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
-              :class="show.chest === a.key ? 'border-primary bg-primary text-primary-foreground' : 'hover:border-primary/60'"
-              @click="show.chest = a.key"
-            >
-              {{ a.label }}
-            </button>
-          </div>
+          <p class="text-xs text-muted-foreground">Match the filament you printed it in. Only changes the pictures here.</p>
         </Card>
       </div>
 
       <!-- Settings -->
       <div class="min-w-0 space-y-6">
+        <!-- Themes -->
+        <Card class="gap-5 px-6">
+          <div class="flex items-center gap-3">
+            <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Sparkles class="size-5" /></span>
+            <div>
+              <h2 class="text-lg font-extrabold">Face theme</h2>
+              <p class="text-sm text-muted-foreground">How the eyes are drawn. Every theme does every expression.</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <button
+              v-for="t in faceThemes"
+              :key="t.key"
+              type="button"
+              class="group relative flex flex-col items-center gap-2 rounded-2xl border bg-background/40 p-3 text-center transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg"
+              :class="face.theme === t.key && 'border-primary ring-2 ring-primary/30'"
+              @click="pickTheme(t.key)"
+            >
+              <span v-if="face.theme === t.key" class="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check class="size-3" /></span>
+              <div class="size-24 overflow-hidden rounded-full shadow-inner ring-4 ring-black/10 transition-transform group-hover:scale-105">
+                <RobotFace
+                  :expression="face.theme === t.key ? show.expression : 'happy'"
+                  :look="face.theme === t.key ? look : { theme: t.key, eyeColor: t.eyeColor, backgroundColor: t.backgroundColor, accentColor: t.accentColor }"
+                  :look-around="face.theme === t.key"
+                  :blink-every="face.theme === t.key ? face.blinkEverySeconds : 0"
+                />
+              </div>
+              <span class="text-sm font-extrabold">{{ t.label }}</span>
+              <span class="text-xs leading-snug text-muted-foreground">{{ t.blurb }}</span>
+            </button>
+          </div>
+        </Card>
+
+        <!-- Colours -->
         <Card class="gap-6 px-6">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Palette class="size-5" /></span>
+              <div>
+                <h2 class="text-lg font-extrabold">Colours</h2>
+                <p class="text-sm text-muted-foreground">Start from the theme's colours, then make them yours.</p>
+              </div>
+            </div>
+            <Button v-if="themeColorsChanged" variant="ghost" size="sm" @click="pickTheme(face.theme)"><RotateCcw /> Theme colours</Button>
+          </div>
+          <Field :label="face.theme === 'toon' ? 'Pupils and lines' : 'Eye colour'"><ColorField v-model="face.eyeColor" /></Field>
+          <Field label="Screen background" hint="Black looks best on these screens; a dark tint gives a softer glow.">
+            <ColorField v-model="face.backgroundColor" :swatches="['#000000', '#0b0f18', '#101a2b', '#140d24', '#0d1f1a', '#ffd27a', '#f4f1ea']" />
+          </Field>
+          <Field label="Cheeks, hearts and sparkles" hint="Shown when it's in love, shy or excited.">
+            <ColorField v-model="face.accentColor" :swatches="['#ff6b9a', '#ff7eb6', '#ff7a8a', '#ffb03c', '#ffd447', '#7cf2c1']" />
+          </Field>
+        </Card>
+
+        <!-- Expressions -->
+        <Card class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Smile class="size-5" /></span>
             <div>
-              <h2 class="text-lg font-extrabold">Face</h2>
-              <p class="text-sm text-muted-foreground">The round GC9A01 screen.</p>
+              <h2 class="text-lg font-extrabold">Expressions</h2>
+              <p class="text-sm text-muted-foreground">{{ expressions.length }} moods. The AI picks one to match what it says; tap one to try it.</p>
             </div>
           </div>
-          <Field label="Eye colour"><ColorField v-model="face.eyeColor" /></Field>
-          <Field label="Screen background" hint="Black looks best on these screens; a dark tint gives a softer glow.">
-            <ColorField v-model="face.backgroundColor" :swatches="['#000000', '#0b0f18', '#101a2b', '#1a1026', '#0d1f1a']" />
-          </Field>
+          <div class="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
+            <button
+              v-for="e in expressions"
+              :key="e.key"
+              type="button"
+              class="flex flex-col items-center gap-1 rounded-2xl border p-1.5 transition-all hover:border-primary/60"
+              :class="show.expression === e.key && !show.thinking && 'border-primary bg-primary/10 ring-2 ring-primary/30'"
+              :title="e.use"
+              @click="try_(e.key)"
+            >
+              <div class="aspect-square w-full overflow-hidden rounded-full"><RobotFace :expression="e.key" :look="look" :look-around="false" :blink-every="0" /></div>
+              <span class="truncate text-[11px] font-bold">{{ e.label }}</span>
+            </button>
+          </div>
           <div class="grid gap-6 sm:grid-cols-2">
             <Field label="Resting face" hint="What the robot looks like when nothing is happening.">
-              <Select v-model="face.idleExpression" @change="show.expression = face.idleExpression">
+              <Select v-model="face.idleExpression" @change="try_(face.idleExpression)">
                 <option v-for="e in expressions" :key="e.key" :value="e.key">{{ e.emoji }} {{ e.label }}</option>
               </Select>
             </Field>
@@ -132,7 +261,7 @@ function setColor(key: string, value: string) {
                   { value: 'neural', label: 'Neural network' },
                   { value: 'face', label: 'Thinking face' },
                 ]"
-                @update:model-value="show.thinking = face.thinkingStyle === 'neural'"
+                @update:model-value="face.thinkingStyle === 'neural' ? (show.thinking = true) : try_('thinking')"
               />
             </Field>
             <Field v-if="face.thinkingStyle === 'neural'" label="Network colour" class="mt-4">
@@ -141,6 +270,7 @@ function setColor(key: string, value: string) {
           </div>
         </Card>
 
+        <!-- Chest -->
         <Card class="gap-6 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary">
@@ -148,7 +278,23 @@ function setColor(key: string, value: string) {
             </span>
             <div>
               <h2 class="text-lg font-extrabold">Chest</h2>
-              <p class="text-sm text-muted-foreground">The 8x8 LED matrix.</p>
+              <p class="text-sm text-muted-foreground">The 8x8 LED matrix. Tap an animation to play it on the preview.</p>
+            </div>
+          </div>
+          <div v-for="grp in groups.filter((g) => anims.some((a) => a.group === g.key))" :key="grp.key" class="space-y-2">
+            <p class="text-xs font-bold tracking-wider text-muted-foreground uppercase">{{ grp.label }}</p>
+            <div class="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
+              <button
+                v-for="a in anims.filter((a) => a.group === grp.key)"
+                :key="a.key"
+                type="button"
+                class="flex flex-col items-center gap-1.5 rounded-2xl border p-2 transition-all hover:border-primary/60"
+                :class="show.chest === a.key && 'border-primary bg-primary/10 ring-2 ring-primary/30'"
+                @click="show.chest = a.key"
+              >
+                <div class="rounded-lg bg-[#17181c] p-1.5"><ChestMatrix :animation="a.key" :custom="chest.custom" :dot="5" :mono="chest.driver === 'max7219'" :color="colorOf(a.key)" /></div>
+                <span class="truncate text-[11px] font-bold">{{ a.label }}</span>
+              </button>
             </div>
           </div>
           <Field label="Kind of matrix" hint="A MAX7219 module has one colour (usually red). A WS2812 / NeoPixel panel can show every colour.">
@@ -163,7 +309,7 @@ function setColor(key: string, value: string) {
           <div class="grid gap-6 sm:grid-cols-2">
             <Field label="Resting animation">
               <Select v-model="chest.idleAnimation" @change="show.chest = chest.idleAnimation">
-                <option v-for="a in chestAnimations" :key="a.key" :value="a.key">{{ a.label }}</option>
+                <option v-for="a in anims" :key="a.key" :value="a.key">{{ a.label }}</option>
               </Select>
             </Field>
             <Field :label="`Brightness: ${chest.brightness}%`">
@@ -189,15 +335,50 @@ function setColor(key: string, value: string) {
           <div v-if="chest.driver === 'ws2812'" class="space-y-3 border-t pt-5">
             <p class="text-sm font-semibold">Colours per animation</p>
             <div class="grid gap-2 sm:grid-cols-2">
-              <label v-for="a in chestAnimations.filter((a) => a.key !== 'off')" :key="a.key" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2" @click="show.chest = a.key">
+              <label v-for="a in anims.filter((a) => a.key !== 'off')" :key="a.key" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2" @click="show.chest = a.key">
                 <input type="color" :value="colorOf(a.key)" class="size-7 cursor-pointer rounded-full border-0 bg-transparent" @input="setColor(a.key, ($event.target as HTMLInputElement).value)" />
                 <span class="flex-1 text-sm font-semibold">{{ a.label }}</span>
-                <div class="rounded bg-[#17181c] p-1"><ChestMatrix :animation="a.key" :dot="3" :color="colorOf(a.key)" /></div>
+                <div class="rounded bg-[#17181c] p-1"><ChestMatrix :animation="a.key" :custom="chest.custom" :dot="3" :color="colorOf(a.key)" /></div>
               </label>
             </div>
           </div>
         </Card>
+
+        <!-- Draw your own -->
+        <Card class="gap-5 px-6">
+          <div class="flex items-center gap-3">
+            <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Brush class="size-5" /></span>
+            <div>
+              <h2 class="text-lg font-extrabold">Draw your own</h2>
+              <p class="text-sm text-muted-foreground">Paint chest animations dot by dot. Robots get them when you save; no re-flashing needed.</p>
+            </div>
+          </div>
+          <ChestEditor v-model="chest.custom" :mono="chest.driver === 'max7219'" @play="(k) => (show.chest = k)" />
+        </Card>
       </div>
     </div>
+
+    <!-- Unsaved changes -->
+    <Transition name="savebar">
+      <div v-if="changed" class="fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 lg:bottom-6 lg:pl-64">
+        <div class="glass flex items-center gap-3 rounded-2xl border py-2 pr-2 pl-4 shadow-2xl">
+          <span class="text-sm font-semibold">Unsaved changes</span>
+          <Button variant="ghost" size="sm" @click="reset"><Undo2 /> Undo</Button>
+          <Button size="sm" class="rounded-xl" :disabled="saving" @click="saveAll"><Save /> Save</Button>
+        </div>
+      </div>
+    </Transition>
   </div>
 </template>
+
+<style scoped>
+.savebar-enter-active,
+.savebar-leave-active {
+  transition: all 0.25s ease;
+}
+.savebar-enter-from,
+.savebar-leave-to {
+  opacity: 0;
+  transform: translateY(16px);
+}
+</style>
