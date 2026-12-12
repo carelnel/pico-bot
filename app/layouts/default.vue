@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bot, CloudSun, Cpu, House, Info, Mic, Monitor, Moon, Palette, Plus, Sparkles, Sun } from '@lucide/vue'
+import { AudioLines, Bot, CloudSun, Cpu, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, Plus, Smile, Sparkles, Sun } from '@lucide/vue'
 import { accents, useTheme } from '~/composables/useTheme'
 
 const { mode, accent } = useTheme()
@@ -11,7 +11,10 @@ const nav = [
   { to: '/robots/add', label: 'Add a robot', icon: Plus },
   { to: '/studio', label: 'Face & chest', icon: Palette },
   { to: '/voice', label: 'Voice', icon: Mic },
+  { to: '/wake', label: 'Wake word', icon: AudioLines },
   { to: '/ai', label: 'Brain (AI)', icon: Sparkles },
+  { to: '/personality', label: 'Personality', icon: Smile },
+  { to: '/commands', label: 'Voice commands', icon: MessageSquareQuote },
   { to: '/integrations', label: 'Weather & calendar', icon: CloudSun },
   { to: '/firmware', label: 'Build & flash', icon: Cpu },
   { to: '/about', label: 'System', icon: Info },
@@ -26,9 +29,9 @@ const modes = [
 </script>
 
 <template>
-  <div class="min-h-dvh lg:pl-64">
+  <div class="min-h-dvh lg:pl-64 print:pl-0">
     <!-- Sidebar (desktop) -->
-    <aside class="glass fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r px-4 py-6 lg:flex">
+    <aside class="glass print:hidden fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r px-4 py-6 lg:flex">
       <NuxtLink to="/" class="mb-8 flex items-center gap-3 px-2">
         <span class="flex size-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30">
           <Bot class="size-6" />
@@ -81,7 +84,7 @@ const modes = [
     </aside>
 
     <!-- Top bar (phone) -->
-    <header class="glass sticky top-0 z-30 flex items-center justify-between border-b px-4 py-3 lg:hidden">
+    <header class="glass print:hidden sticky top-0 z-30 flex items-center justify-between border-b px-4 py-3 lg:hidden">
       <NuxtLink to="/" class="flex items-center gap-2">
         <span class="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Bot class="size-5" /></span>
         <span class="font-extrabold">Pico-Bot</span>
@@ -99,7 +102,7 @@ const modes = [
     </main>
 
     <!-- Tab bar (phone) -->
-    <nav class="glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav class="glass print:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] lg:hidden">
       <NuxtLink
         v-for="item in mobileNav"
         :key="item.to"

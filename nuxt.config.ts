@@ -14,7 +14,13 @@ export default defineNuxtConfig({
   shadcn: { prefix: '', componentDir: '@/components/ui' },
   // The MicroPython firmware travels inside the server, so the portal can hand out a ready-to-copy
   // bundle with the person's Wi-Fi and server address baked in.
-  nitro: { serverAssets: [{ baseName: 'firmware', dir: '../firmware' }], compressPublicAssets: { gzip: true, brotli: true } },
+  nitro: {
+    serverAssets: [
+      { baseName: 'firmware', dir: '../firmware' },
+      // The built-in personalities (Markdown), editable copies of which live in DATA_DIR/personalities.
+      { baseName: 'personalities', dir: '../personalities' },
+    ],
+    compressPublicAssets: { gzip: true, brotli: true } },
   runtimeConfig: { public: { version: pkg.version } },
   app: {
     head: {

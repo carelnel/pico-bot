@@ -1,0 +1,142 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { matchCommand, normalizeHeard, parseDuration, replyKeys, spokenDate, spokenDuration, spokenTime, voiceCommands } from '../shared/commands'
+import { gestureKeys } from '../shared/face'
+import { HOUSE_RULES_ID, fillTemplate, parsePersonality, speechify } from '../shared/personality'
+
+const dir = join(__dirname, '..', 'personalities')
+const files = readdirSync(dir).filter((f) => f.endsWith('.md'))
+const personalities = files.filter((f) => !f.startsWith('_')).map((f) => parsePersonality(f.replace('.md', ''), readFileSync(join(dir, f), 'utf8'), true))
+
+describe('personality files', () => {
+  it('ships the house rules and six characters', () => {
+    expect(files).toContain(`${HOUSE_RULES_ID}.md`)
+    expect(personalities.map((p) => p.id).sort()).toEqual(['grumble', 'moss', 'nova', 'pico', 'reginald', 'sparky'])
+  })
+
+  it('each one has a prompt and a line for every built-in command', () => {
+    for (const p of personalities) {
+      expect(p.prompt.length, p.id).toBeGreaterThan(200)
+      expect(p.prompt, p.id).not.toMatch(/## Replies/)
+      for (const key of replyKeys) expect(p.replies[key]?.length ?? 0, `${p.id}: ${key}`).toBeGreaterThan(0)
+    }
+  })
+
+  it('only uses placeholders the server fills in', () => {
+    const known = new Set(['name', 'owner', 'greeting', 'time', 'date', 'weather', 'duration', 'left', 'result', 'last', 'persona', 'personas', 'commands'])
+    for (const p of personalities) {
+      for (const [key, lines] of Object.entries(p.replies)) {
+        for (const line of lines) for (const m of line.matchAll(/\{(\w+)\}/g)) expect(known.has(m[1]!), `${p.id} ${key}: {${m[1]}}`).toBe(true)
+      }
+    }
+  })
+
+  it('reads the front matter', () => {
+    const r = personalities.find((p) => p.id === 'reginald')!
+    expect(r.name).toBe('Reginald')
+    expect(r.voice).toBe('en_GB-alan-medium')
+    expect(r.color).toMatch(/^#/)
+    expect(personalities.find((p) => p.id === 'grumble')!.owner).toBe('boss')
+  })
+
+  it('fills templates and leaves no braces behind', () => {
+    expect(fillTemplate('Hi {owner}, it is {time}.{nope}', { owner: 'Carel', time: 'ten past five' })).toBe('Hi Carel, it is ten past five.')
+  })
+})
+
+describe('speaking like a person', () => {
+  it('drops chatbot openers and closers', () => {
+    expect(speechify('Certainly! Great question! It is sunny. Let me know if you need anything else!').text).toBe('It is sunny.')
+    expect(speechify('As an AI, I don\'t have feelings. But I like rain.').text).toBe('But I like rain.')
+  })
+
+  it('says symbols as words and removes markdown and emoji', () => {
+    expect(speechify('**Today**: 22°C — 40% rain 🌧️').text).toBe('Today: 22 degrees, 40 percent rain')
+    expect(speechify('- one\n- two').text).toBe('One, two')
+  })
+
+  it('keeps decimals and ellipses intact', () => {
+    expect(speechify('It is 3.5 degrees. Flipping... tails!').text).toBe('It is 3.5 degrees. Flipping... tails!')
+  })
+
+  it('caps the length', () => {
+    expect(speechify('One. Two. Three. Four. Five. Six.').text).toBe('One. Two. Three. Four.')
+  })
+
+  it('turns stage directions into gestures', () => {
+    expect(speechify('Watch this! *dance*', { gestures: gestureKeys })).toEqual({ text: 'Watch this!', gesture: 'dance' })
+  })
+})
+
+describe('voice commands', () => {
+  const m = (s: string) => matchCommand(s, 'Pico', personalities.map((p) => p.name))
+
+  it('every command has a reply in Pico', () => {
+    const pico = personalities.find((p) => p.id === 'pico')!
+    for (const c of voiceCommands) for (const r of c.replies) expect(pico.replies[r], r).toBeTruthy()
+  })
+
+  it('recognises everyday phrasings', () => {
+    expect(m('Hey Pico, what time is it?')?.key).toBe('time')
+    expect(m('What\'s the time please')?.key).toBe('time')
+    expect(m('What day is it today?')?.key).toBe('date')
+    expect(m('Is it going to rain today?')?.key).toBe('weather')
+    expect(m('Tell me a joke.')?.key).toBe('joke')
+    expect(m('Good night')?.key).toBe('sleep')
+    expect(m('Never mind')?.key).toBe('stop')
+    expect(m('Thank you')?.key).toBe('thanks')
+    expect(m('Flip a coin')?.key).toBe('coin')
+    expect(m('Captain Nova, roll the dice')?.key).toBe('dice')
+  })
+
+  it('leaves real questions to the AI', () => {
+    expect(m('What time is it in Tokyo?')).toBeNull()
+    expect(m('Why is the sky blue?')).toBeNull()
+    expect(m('Tell me a joke about cats')).toBeNull()
+  })
+
+  it('understands timers', () => {
+    expect(m('Set a timer for 5 minutes')).toEqual({ key: 'timer_set', seconds: 300 })
+    expect(m('ten minute timer')).toEqual({ key: 'timer_set', seconds: 600 })
+    expect(m('timer for an hour and a half')).toEqual({ key: 'timer_set', seconds: 5400 })
+    expect(m('remind me in half an hour')).toEqual({ key: 'timer_set', seconds: 1800 })
+    expect(m('set a timer for twenty five seconds')).toEqual({ key: 'timer_set', seconds: 25 })
+    expect(m('cancel the timer')?.key).toBe('timer_cancel')
+    expect(m('how long is left')?.key).toBe('timer_left')
+    expect(parseDuration('1 hour 30 minutes')).toBe(5400)
+  })
+
+  it('switches personalities by name', () => {
+    expect(m('Switch to Grumble')).toEqual({ key: 'switch', target: 'grumble' })
+    expect(m('switch to Pico')).toEqual({ key: 'switch', target: 'pico' })
+    expect(m('change personality to captain nova')).toEqual({ key: 'switch', target: 'captain nova' })
+    expect(m('next personality')).toEqual({ key: 'switch', target: 'next' })
+    expect(m('be reginald')).toEqual({ key: 'switch', target: 'reginald' })
+    expect(m('be quiet')?.key).toBe('stop')
+  })
+
+  it('strips greetings and fillers', () => {
+    expect(normalizeHeard('Okay Pico, can you tell me the time please?', 'Pico')).toBe('tell me the time')
+  })
+})
+
+describe('numbers in words', () => {
+  it('says the time like a person', () => {
+    const at = (h: number, m: number) => spokenTime(new Date(2026, 11, 12, h, m))
+    expect(at(15, 20)).toBe('twenty past three')
+    expect(at(15, 45)).toBe('quarter to four')
+    expect(at(9, 0)).toBe('nine o\'clock')
+    expect(at(12, 0)).toBe('midday')
+    expect(at(17, 7)).toBe('five oh seven')
+    expect(at(23, 30)).toBe('half past eleven')
+  })
+
+  it('says dates and durations', () => {
+    expect(spokenDate(new Date(2026, 11, 12))).toBe('Saturday the twelfth of December')
+    expect(spokenDuration(300)).toBe('five minutes')
+    expect(spokenDuration(5400)).toBe('an hour and a half')
+    expect(spokenDuration(3900)).toBe('an hour and five minutes')
+    expect(spokenDuration(90)).toBe('a minute and thirty seconds')
+  })
+})

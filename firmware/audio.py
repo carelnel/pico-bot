@@ -36,9 +36,10 @@ class Audio:
         self.mic_shift = mic_shift
         self.volume = 70
 
-    def _mic(self):
+    def _mic(self, buffer_chunks=8):
+        # The wake word stream asks for a bigger buffer, so a slow face redraw doesn't lose sound.
         return I2S(0, sck=Pin(self.p['mic_sck']), ws=Pin(self.p['mic_ws']), sd=Pin(self.p['mic_sd']),
-                   mode=I2S.RX, bits=32, format=I2S.MONO, rate=RATE, ibuf=CHUNK * 8)
+                   mode=I2S.RX, bits=32, format=I2S.MONO, rate=RATE, ibuf=CHUNK * buffer_chunks)
 
     def _amp(self):
         return I2S(1, sck=Pin(self.p['amp_bclk']), ws=Pin(self.p['amp_lrc']), sd=Pin(self.p['amp_din']),

@@ -2,11 +2,23 @@
 import { clone } from '~/lib/utils'
 import { LoaderCircle, Power, Send, Sparkles, Volume2 } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
+import type { Personality } from '~~/shared/personality'
 import { defaultPersona, faceLook } from '~~/shared/settings'
 
 const { settings, save } = useSettings()
 const ai = ref<Settings['ai'] | null>(null)
-watch(settings, (s) => s && !ai.value && (ai.value = clone(s.ai)), { immediate: true })
+watch(
+  settings,
+  (s) => {
+    if (!s || ai.value) return
+    ai.value = clone(s.ai)
+    // 0.1 kept its built-in character here; the personality files do that job now.
+    if (ai.value.persona === defaultPersona) ai.value.persona = ''
+  },
+  { immediate: true },
+)
+const personalities = ref<Personality[]>([])
+onMounted(async () => (personalities.value = (await api<Personality[]>('/api/personalities')) ?? []))
 const keySet = computed(() => settings.value?.secretsSet ?? {})
 const changed = computed(() => settings.value && ai.value && (JSON.stringify({ ...settings.value.ai, anthropicKey: '', openaiKey: '' }) !== JSON.stringify(ai.value) || !!ai.value.anthropicKey || !!ai.value.openaiKey))
 async function saveAi() {
@@ -30,7 +42,7 @@ const claudeModels = [
 ]
 
 // Chat with the robot's brain, and watch the preview react.
-interface Turn { me: string; reply?: { say: string; expression: string; chest: string; gesture: string; ms: number } }
+interface Turn { me: string; reply?: { say: string; expression: string; chest: string; gesture: string; ms: number; source?: string; command?: string; personality?: string } }
 const chat = ref<Turn[]>([])
 const message = ref('')
 const thinking = ref(false)
@@ -53,6 +65,7 @@ async function ask() {
     return
   }
   turn.reply = r
+  if (r.command === 'switch' && r.personality && ai.value) ai.value.personality = r.personality
   chat.value = [...chat.value]
   Object.assign(look, { expression: r.expression, chest: 'speaking', gesture: null })
   nextTick(() => (look.gesture = r.gesture))
@@ -126,9 +139,14 @@ async function ask() {
             <Field label="Robot's name" hint="What it calls itself."><Input v-model="ai.robotName" maxlength="40" /></Field>
             <Field label="Your name" hint="So it can greet you."><Input v-model="ai.ownerName" maxlength="60" placeholder="e.g. Carel" /></Field>
           </div>
-          <Field label="Who is it?" hint="Tell it how to behave. Short answers work best out loud.">
-            <Textarea v-model="ai.persona" rows="5" />
-            <button type="button" class="mt-1 text-xs font-semibold text-primary" @click="ai.persona = defaultPersona">Use the default personality</button>
+          <Field label="Who is it?" hint="Each personality has its own way of talking, quirks and replies to the voice commands.">
+            <Select v-model="ai.personality">
+              <option v-for="p in personalities" :key="p.id" :value="p.id">{{ p.name }}: {{ p.tagline }}</option>
+            </Select>
+            <NuxtLink to="/personality" class="mt-1 inline-block text-xs font-semibold text-primary">Meet the personalities, or write your own</NuxtLink>
+          </Field>
+          <Field label="Notes for every personality" hint="Things it should know whoever it is: about you, your home, your pets, words to avoid.">
+            <Textarea v-model="ai.persona" rows="3" placeholder="e.g. I work from home and drink too much coffee. The cat is called Biscuit." />
           </Field>
           <Field :label="ai.rememberTurns ? `Remembers the last ${ai.rememberTurns} exchanges` : 'Forgets after every answer'" hint="More memory means more natural chats, and a little more cost per answer.">
             <input v-model.number="ai.rememberTurns" type="range" min="0" max="30" class="w-full" />
@@ -154,7 +172,7 @@ async function ask() {
               <div class="flex justify-end"><p class="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm text-primary-foreground">{{ t.me }}</p></div>
               <div v-if="t.reply" class="space-y-1">
                 <p class="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3.5 py-2 text-sm">{{ t.reply.say }}</p>
-                <p class="text-[11px] text-muted-foreground">{{ t.reply.expression }} face · {{ t.reply.chest }} chest · {{ t.reply.gesture }} · {{ (t.reply.ms / 1000).toFixed(1) }} s</p>
+                <p class="text-[11px] text-muted-foreground"><span v-if="t.reply.source === 'command'" class="font-semibold text-primary">built-in command · </span>{{ t.reply.expression }} face · {{ t.reply.chest }} chest · {{ t.reply.gesture }} · {{ (t.reply.ms / 1000).toFixed(1) }} s</p>
               </div>
             </template>
             <div v-if="thinking" class="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle class="size-4 animate-spin" /> Thinking…</div>

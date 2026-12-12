@@ -12,7 +12,14 @@ export const DISCOVERY_PORT = 41234
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional() }),
   z.object({ type: z.literal('chest'), name: z.string().regex(chestKeyPattern), seconds: z.number().min(0).max(600).optional() }),
-  z.object({ type: z.literal('say'), text: z.string().min(1).max(1000) }),
+  z.object({
+    type: z.literal('say'),
+    text: z.string().min(1).max(1000),
+    /** How to look while saying it (a timer going off, a reminder). */
+    expression: z.enum(expressionKeys).optional(),
+    chest: z.string().regex(chestKeyPattern).optional(),
+    gesture: z.enum(gestureKeys).optional(),
+  }),
   z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys) }),
   z.object({
     type: z.literal('servo'),
@@ -24,6 +31,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('thinking'), on: z.boolean() }),
   z.object({ type: z.literal('text'), text: z.string().min(1).max(40), seconds: z.number().min(1).max(60).optional() }),
   z.object({ type: z.literal('identify') }),
+  z.object({ type: z.literal('sleep') }),
   z.object({ type: z.literal('reboot') }),
 ])
 export type Command = z.infer<typeof commandSchema>
@@ -39,6 +47,7 @@ export const commandLabels: Record<CommandType, string> = {
   thinking: 'Thinking',
   text: 'Show text',
   identify: 'Identify',
+  sleep: 'Sleep',
   reboot: 'Restart',
 }
 
@@ -62,6 +71,8 @@ export function describeCommand(c: Command): string {
       return `Show "${c.text}"`
     case 'identify':
       return 'Identify (wave and blink)'
+    case 'sleep':
+      return 'Go to sleep'
     case 'reboot':
       return 'Restart'
   }

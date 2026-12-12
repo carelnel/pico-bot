@@ -110,7 +110,7 @@ export function takeClip(id: string) {
 }
 
 /** The speech a robot will play, synthesised at the rate its speaker runs at. */
-export async function speechForRobot(text: string, voiceOverride?: { voice?: string; speaker?: number }, sampleRate = 16000) {
+export async function speechForRobot(text: string, voiceOverride?: { voice?: string; speaker?: number; speed?: number }, sampleRate = 16000) {
   const wav = await synthesize(text, { ...voiceOverride, sampleRate })
   const { pcm, sampleRate: rate } = wavToPcm(wav)
   return { id: keepClip(pcm, rate), bytes: pcm.length, sampleRate: rate }

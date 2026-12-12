@@ -10,6 +10,8 @@ import { faceLook } from '~~/shared/settings'
 const route = useRoute()
 const id = computed(() => String(route.params.id))
 const { settings } = useSettings()
+const personalities = ref<{ id: string; name: string }[]>([])
+onMounted(async () => (personalities.value = (await api<{ id: string; name: string }[]>('/api/personalities')) ?? []))
 const robot = ref<RobotSummary | null>(null)
 const history = ref<CommandRecord[]>([])
 const chats = ref<ConversationRecord[]>([])
@@ -331,8 +333,14 @@ watch(robot, (r) => {
             <Field label="Voice" hint="A Piper voice name, e.g. en_GB-alba-medium. Pick from the Voice page.">
               <Input :model-value="(robot.overrides.ttsVoice as string) ?? ''" :placeholder="settings?.voice.ttsVoice" @change="(e: Event) => saveOverrides({ ttsVoice: (e.target as HTMLInputElement).value })" />
             </Field>
-            <Field label="Personality" hint="Replaces the shared personality from the Brain page." class="sm:col-span-2">
-              <Textarea :model-value="(robot.overrides.persona as string) ?? ''" rows="3" placeholder="e.g. You are a grumpy but lovable robot who loves puns." @change="(e: Event) => saveOverrides({ persona: (e.target as HTMLTextAreaElement).value })" />
+            <Field label="Personality" hint="Or say “switch to Grumble” to the robot.">
+              <Select :model-value="(robot.overrides.personality as string) ?? ''" @update:model-value="(v) => saveOverrides({ personality: v })">
+                <option value="">Shared ({{ personalities.find((p) => p.id === settings?.ai.personality)?.name ?? settings?.ai.personality }})</option>
+                <option v-for="p in personalities" :key="p.id" :value="p.id">{{ p.name }}</option>
+              </Select>
+            </Field>
+            <Field label="Notes just for this robot" hint="Added to its personality, e.g. which room it's in." class="sm:col-span-2">
+              <Textarea :model-value="(robot.overrides.persona as string) ?? ''" rows="2" placeholder="e.g. You live in the kitchen and keep an eye on the kettle." @change="(e: Event) => saveOverrides({ persona: (e.target as HTMLTextAreaElement).value })" />
             </Field>
           </div>
           <div class="flex justify-end border-t pt-4">

@@ -72,8 +72,19 @@ When the robot starts it shows a 4-digit code on its face. Type it in **Add a ro
   animations dot by dot (robots get them with their settings, no re-flashing). A live robot
   preview plays every mood, in the body colour you printed it in.
 - **Voice**: Whisper model and language, Piper voice and accent, with try-it buttons.
-- **Brain (AI)**: Claude or OpenAI, model, personality. Claude requests use server-side
-  fallbacks, so a declined request is retried on a fallback model automatically.
+- **Brain (AI)**: Claude or OpenAI, model, which personality, and notes about you. Claude
+  requests use server-side fallbacks, so a declined request is retried on a fallback model automatically.
+- **Personality**: six characters (Pico, Grumble, Sparky, Reginald, Captain Nova, Moss), each a
+  Markdown file in `personalities/` with how it talks, its quirks, and its fixed lines for the voice
+  commands. Edit them, reset them, or write your own. `_house-rules.md` holds the speaking rules
+  every character follows (short, spoken, no chatbot phrases), and the server tidies every reply
+  before it's spoken. Each robot can have its own, or be told "switch to Grumble".
+- **Voice commands**: a printable cheat sheet of the built-in commands (time, date, weather,
+  timers, volume, sleep, jokes, coin, dice, dance, switching personality…). They're answered
+  instantly without the AI, in the current personality's words, with a "try a phrase" box.
+- **Wake word**: robots stream their mic to the server (TCP 8097), where openWakeWord listens for
+  a ready-made word ("Hey Jarvis", "Alexa", "Hey Mycroft", "Hey Rhasspy") or one you trained, or
+  Whisper listens for any phrase you type ("Hey Pico"). No recordings of your voice are needed.
 - **Weather & calendar**: Open-Meteo weather (no key needed) and any number of ICS calendar
   feeds, so the robot can answer "what's on today?".
 - **System**: versions, service health, and update commands.
@@ -121,6 +132,9 @@ Robot protocol (all JSON over HTTP, robot-initiated, so no ports open on the rob
 - `GET /api/device/audio/:id`: the reply as raw PCM at the robot's sample rate.
 - UDP broadcast on port 41234: a robot that can't reach its saved server asks the network
   and the server answers with its address.
+- TCP port 8097 (only with the wake word on): the robot sends a JSON hello line, then frames of
+  `A`/`J` + 2-byte length + 16 kHz PCM or JSON; the server answers with JSON lines (`wake`,
+  `thinking`, `reply`, `idle`). Try it without hardware: `node scripts/wake-test.mjs clip.wav`.
 
 ## Develop
 
