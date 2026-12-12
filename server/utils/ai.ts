@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { chestKeys } from '../../shared/chest'
-import { expressionKeys, gestureKeys } from '../../shared/face'
+import { expressionKeys, expressions, gestureKeys } from '../../shared/face'
 import type { Personality } from '../../shared/personality'
 import { fillTemplate, speechify } from '../../shared/personality'
 import type { Settings } from '../../shared/settings'
@@ -28,7 +28,7 @@ const jsonSchema = {
   required: ['say', 'expression', 'chest', 'gesture'],
   properties: {
     say: { type: 'string', description: 'What the robot says out loud. Short, spoken style, no markdown or emoji.' },
-    expression: { type: 'string', enum: [...expressionKeys], description: 'The face to show while speaking.' },
+    expression: { type: 'string', enum: [...expressionKeys], description: `The face to show while speaking: ${expressions.map((e) => `${e.key} (${e.use})`).join(', ')}.` },
     chest: { type: 'string', enum: [...chestKeys], description: 'The chest LED animation to show after speaking. Use a weather icon when talking about weather.' },
     gesture: { type: 'string', enum: [...gestureKeys], description: 'A small body movement that fits the mood, or none.' },
   },
@@ -72,14 +72,27 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
   return parts.join('\n\n')
 }
 
-function parseReply(text: string): AiReply {
+/** Reads the model's JSON reply. A reply that isn't quite right still has words worth saying. */
+export function parseReply(text: string): AiReply {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
-  const parsed = replySchema.safeParse(JSON.parse(start >= 0 ? text.slice(start, end + 1) : text))
+  let data: unknown
+  try {
+    data = JSON.parse(start >= 0 && end > start ? text.slice(start, end + 1) : text)
+  } catch {
+    data = null
+  }
+  const parsed = replySchema.safeParse(data)
   if (parsed.success) return parsed.data
-  // A reply with an odd field still has words worth saying.
-  const loose = JSON.parse(text.slice(start, end + 1)) as { say?: string }
-  return { say: String(loose.say ?? text), expression: 'neutral', chest: 'speaking', gesture: 'none' }
+  const loose = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+  const say = typeof loose.say === 'string' && loose.say.trim() ? loose.say : text.replace(/[{}"]/g, '').trim() || 'Hmm, I lost my words there.'
+  const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback)
+  return {
+    say,
+    expression: pick(loose.expression, expressionKeys, 'neutral'),
+    chest: pick(loose.chest, chestKeys, 'speaking'),
+    gesture: pick(loose.gesture, gestureKeys, 'none'),
+  }
 }
 
 type Turn = { role: 'user' | 'assistant'; content: string }

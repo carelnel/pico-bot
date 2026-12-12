@@ -1,10 +1,14 @@
 import { z } from 'zod'
-import { chestKeys } from './chest'
-import { expressionKeys } from './face'
+import { chestKeyPattern } from './chest'
+import type { FaceLook } from './face'
+import { expressionKeys, faceTheme, faceThemeKeys } from './face'
+import { shellKeys } from './shell'
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #93e3fb')
 
 export const faceSettings = z.object({
+  /** The face theme: how the eyes are drawn (see shared/face.ts). */
+  theme: z.enum(faceThemeKeys),
   eyeColor: color,
   backgroundColor: color,
   idleExpression: z.enum(expressionKeys),
@@ -13,19 +17,35 @@ export const faceSettings = z.object({
   /** "neural": a little neural network lights up on the face while the AI works; "face": the thinking face. */
   thinkingStyle: z.enum(['neural', 'face']),
   neuralColor: color,
+  /** Cheeks, hearts and sparkles. */
+  accentColor: color,
+  /** The body colour the portal draws the robot in (only the pictures; see shared/shell.ts). */
+  shell: z.enum(shellKeys),
   brightness: z.number().min(5).max(100),
   sleepAfterMinutes: z.number().min(0).max(240),
+})
+
+const chestKey = z.string().regex(chestKeyPattern, 'Not an animation name')
+
+export const customChestSchema = z.object({
+  key: z.string().regex(/^custom-[a-z0-9]{1,24}$/),
+  label: z.string().trim().min(1).max(24),
+  color,
+  frameMs: z.number().int().min(50).max(3000),
+  frames: z.array(z.array(z.string().regex(/^[.#]{8}$/)).length(8)).min(1).max(24),
 })
 
 export const chestSettings = z.object({
   driver: z.enum(['max7219', 'ws2812']),
   brightness: z.number().min(1).max(100),
-  idleAnimation: z.enum(chestKeys),
+  idleAnimation: chestKey,
   rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   mirror: z.boolean(),
   /** WS2812 panels are often wired in a zig-zag. */
   serpentine: z.boolean(),
   colors: z.record(z.string(), color),
+  /** Animations drawn in the portal's chest editor. */
+  custom: z.array(customChestSchema).max(16),
 })
 
 export const voiceSettings = z.object({
@@ -122,6 +142,7 @@ export const defaultPersona =
 
 export const defaultSettings: Settings = {
   face: {
+    theme: 'classic',
     eyeColor: '#93e3fb',
     backgroundColor: '#0b0f18',
     idleExpression: 'neutral',
@@ -129,10 +150,12 @@ export const defaultSettings: Settings = {
     lookAround: true,
     thinkingStyle: 'neural',
     neuralColor: '#ab77ff',
+    accentColor: '#ff6b9a',
+    shell: 'stone',
     brightness: 80,
     sleepAfterMinutes: 30,
   },
-  chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', rotate: 0, mirror: false, serpentine: false, colors: {} },
+  chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
   voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5 },
   ai: {
     provider: 'anthropic',
@@ -156,9 +179,12 @@ export const defaultSettings: Settings = {
 
 /** Settings a single robot can have of its own; the rest it shares with every robot. */
 export const robotOverrides = z.object({
+  faceTheme: z.enum(faceThemeKeys).optional(),
   eyeColor: color.optional(),
+  backgroundColor: color.optional(),
+  shell: z.enum(shellKeys).optional(),
   idleExpression: z.enum(expressionKeys).optional(),
-  idleAnimation: z.enum(chestKeys).optional(),
+  idleAnimation: chestKey.optional(),
   ttsVoice: z.string().optional(),
   speaker: z.number().int().min(0).optional(),
   persona: z.string().max(4000).optional(),
@@ -169,3 +195,20 @@ export type RobotOverrides = z.infer<typeof robotOverrides>
 
 /** The keys a person may type but the API never sends back. */
 export const secretFields: Record<string, string[]> = { ai: ['anthropicKey', 'openaiKey'] }
+
+/**
+ * The colours and theme a robot's face is drawn with: the shared face settings, with this robot's own
+ * choices on top. A robot with its own theme but no colours of its own takes that theme's colours.
+ */
+export function faceLook(face: Settings['face'] | null | undefined, overrides: Record<string, unknown> = {}): FaceLook {
+  const f = face ?? defaultSettings.face
+  const o = overrides as RobotOverrides
+  const own = o.faceTheme && o.faceTheme !== f.theme ? faceTheme(o.faceTheme) : null
+  return {
+    theme: o.faceTheme ?? f.theme,
+    eyeColor: o.eyeColor ?? own?.eyeColor ?? f.eyeColor,
+    backgroundColor: o.backgroundColor ?? own?.backgroundColor ?? f.backgroundColor,
+    accentColor: own?.accentColor ?? f.accentColor,
+    neuralColor: f.neuralColor,
+  }
+}

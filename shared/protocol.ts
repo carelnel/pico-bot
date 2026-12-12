@@ -2,7 +2,7 @@
 // asking every couple of seconds whether there is something to do (a "heartbeat"). That keeps the
 // MicroPython side small: no websockets, no open ports on the robot.
 import { z } from 'zod'
-import { chestKeys } from './chest'
+import { chestKeyPattern } from './chest'
 import { expressionKeys, gestureKeys } from './face'
 
 export const PROTOCOL_VERSION = 1
@@ -11,13 +11,13 @@ export const DISCOVERY_PORT = 41234
 
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional() }),
-  z.object({ type: z.literal('chest'), name: z.enum(chestKeys), seconds: z.number().min(0).max(600).optional() }),
+  z.object({ type: z.literal('chest'), name: z.string().regex(chestKeyPattern), seconds: z.number().min(0).max(600).optional() }),
   z.object({
     type: z.literal('say'),
     text: z.string().min(1).max(1000),
     /** How to look while saying it (a timer going off, a reminder). */
     expression: z.enum(expressionKeys).optional(),
-    chest: z.enum(chestKeys).optional(),
+    chest: z.string().regex(chestKeyPattern).optional(),
     gesture: z.enum(gestureKeys).optional(),
   }),
   z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys) }),

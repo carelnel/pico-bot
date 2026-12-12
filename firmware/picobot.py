@@ -257,10 +257,22 @@ class Robot:
             except Exception as e:
                 print('heartbeat failed:', e)
                 failures += 1
-            if failures == 5:
+            if failures and failures % 5 == 0:
+                # Lost touch: rejoin the Wi-Fi if it dropped, and if the Wi-Fi is fine, the server may
+                # have moved (a new address after a restart): ask the network where it is now.
                 self.chest.play('wifi', 4)
                 if not self.wlan.isconnected():
                     self.connect()
+                    self.idle()
+                elif failures % 10 == 0:
+                    me = net.identity()
+                    found = net.discover(me['id'], config.ROBOT_NAME, config.BOARD)
+                    if found and found != self.server.url:
+                        print('server found at', found)
+                        self.server.set_url(found)
+                        state = net.load_state()
+                        state['server'] = found
+                        net.save_state(state)
             gc.collect()
             await asyncio.sleep_ms(poll)
 
@@ -297,9 +309,8 @@ class Robot:
             elif kind == 'thinking':
                 self.thinking(cmd.get('on', True))
             elif kind == 'text':
-                self.face.show_text(cmd.get('text', '')[:7])
+                self.face.show_text(cmd.get('text', '')[:12])
                 self.revert_at = time.ticks_add(time.ticks_ms(), int(cmd.get('seconds', 5) * 1000))
-                self.face.expression = None  # so the revert redraws the eyes
             elif kind == 'identify':
                 self.express('happy', 4)
                 self.chest.play('heartbeat', 4)

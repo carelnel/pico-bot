@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Activity, Clock, Cpu, Plus, Wifi } from '@lucide/vue'
-import type { RobotSummary } from '~~/shared/protocol'
+import { Activity, Clock, Cpu, Hand, Heart, Plus, Smile, Wifi } from '@lucide/vue'
+import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
+import { faceLook } from '~~/shared/settings'
 
 const { settings } = useSettings()
 const robots = ref<RobotSummary[] | null>(null)
@@ -15,6 +16,26 @@ const hour = new Date().getHours()
 const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 const face = computed(() => settings.value?.face)
 const mono = computed(() => settings.value?.chest.driver === 'max7219')
+
+// The robot in the hero waves hello when the page opens.
+const heroGesture = ref<string | null>(null)
+onMounted(() => setTimeout(() => (heroGesture.value = 'wave'), 600))
+
+// Quick things to send from a robot's card, without opening it.
+const quick: { label: string; icon: unknown; command: Command; look: { expression?: string; gesture?: string; chest?: string } }[] = [
+  { label: 'Smile', icon: Smile, command: { type: 'expression', name: 'happy', seconds: 6 }, look: { expression: 'happy' } },
+  { label: 'Wave', icon: Hand, command: { type: 'gesture', name: 'wave' }, look: { gesture: 'wave' } },
+  { label: 'Love', icon: Heart, command: { type: 'expression', name: 'love', seconds: 6 }, look: { expression: 'love', chest: 'love' } },
+]
+const flash = reactive(new Map<string, { expression?: string; gesture?: string; chest?: string }>())
+async function send(r: RobotSummary, q: (typeof quick)[number]) {
+  flash.set(r.id, { ...q.look })
+  setTimeout(() => flash.delete(r.id), 4000)
+  if (q.look.chest) api(`/api/robots/${r.id}/commands`, { method: 'POST', body: { type: 'chest', name: q.look.chest, seconds: 6 } })
+  if (await api(`/api/robots/${r.id}/commands`, { method: 'POST', body: q.command })) useToast().good(r.online ? `${q.label}: sent to ${r.name}.` : `${r.name} is offline; it will ${q.label.toLowerCase()} when it's back.`)
+}
+const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep' }
+const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
 </script>
 
 <template>
@@ -41,8 +62,9 @@ const mono = computed(() => settings.value?.chest.driver === 'max7219')
             :size="220"
             :expression="robots?.length ? face?.idleExpression : 'happy'"
             :chest="settings?.chest.idleAnimation ?? 'heartbeat'"
-            :eye-color="face?.eyeColor"
-            :bg-color="face?.backgroundColor"
+            :look="faceLook(face)"
+            :shell="face?.shell"
+            :gesture="heroGesture"
             :mono="mono"
           />
         </div>
@@ -59,21 +81,33 @@ const mono = computed(() => settings.value?.chest.driver === 'max7219')
           <div class="flex items-start justify-between px-5">
             <div>
               <h3 class="text-lg font-extrabold">{{ r.name }}</h3>
-              <p class="text-xs text-muted-foreground">{{ r.board ?? 'Unknown board' }} · v{{ r.firmware ?? '?' }}</p>
+              <p class="text-xs text-muted-foreground">{{ r.board ?? 'Unknown board' }} · {{ version(r.firmware) }}<template v-if="r.online"> · {{ modeLabel[r.state.mode ?? 'idle'] ?? r.state.mode }}</template></p>
             </div>
             <StatusPill :online="r.online" />
           </div>
           <div class="flex justify-center">
             <RobotPreview
               :size="150"
-              :expression="r.state.expression && r.state.expression !== 'neural' && r.state.expression !== 'text' ? r.state.expression : face?.idleExpression"
-              :thinking="r.state.mode === 'thinking'"
-              :chest="r.state.chest ?? 'heartbeat'"
-              :eye-color="(r.overrides.eyeColor as string) ?? face?.eyeColor"
-              :bg-color="face?.backgroundColor"
+              :expression="flash.get(r.id)?.expression ?? (r.state.expression && r.state.expression !== 'neural' && r.state.expression !== 'text' ? r.state.expression : face?.idleExpression)"
+              :thinking="!flash.has(r.id) && r.state.mode === 'thinking'"
+              :chest="flash.get(r.id)?.chest ?? r.state.chest ?? 'heartbeat'"
+              :gesture="flash.get(r.id)?.gesture"
+              :look="faceLook(face, r.overrides)"
+              :shell="(r.overrides.shell as string) ?? face?.shell"
               :mono="mono"
               :offline="!r.online"
             />
+          </div>
+          <div class="flex justify-center gap-1.5 px-5">
+            <button
+              v-for="q in quick"
+              :key="q.label"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-full border bg-background/60 px-3 py-1 text-xs font-bold transition-colors hover:border-primary/60 hover:text-primary"
+              @click.prevent.stop="send(r, q)"
+            >
+              <component :is="q.icon" class="size-3.5" /> {{ q.label }}
+            </button>
           </div>
           <div class="grid grid-cols-3 gap-2 px-5 text-center text-xs">
             <div class="rounded-xl bg-muted/60 p-2">
