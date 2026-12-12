@@ -1,0 +1,346 @@
+<script setup lang="ts">
+import { ArrowLeft, BrainCircuit, Ear, Hand, MessageCircle, Pencil, Power, RotateCcw, Send, Trash2, Type, Wand2 } from '@lucide/vue'
+import { chestAnimations } from '~~/shared/chest'
+import { expressions, gestures } from '~~/shared/face'
+import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~~/shared/protocol'
+import { ago, when } from '~/lib/time'
+
+const route = useRoute()
+const id = computed(() => String(route.params.id))
+const { settings } = useSettings()
+const robot = ref<RobotSummary | null>(null)
+const history = ref<CommandRecord[]>([])
+const chats = ref<ConversationRecord[]>([])
+const tab = ref<'face' | 'chest' | 'speak' | 'move' | 'more'>('face')
+const activity = ref<'commands' | 'conversations'>('commands')
+const sayText = ref('')
+const showText = ref('')
+const servo = reactive({ neck: 90, left: 20, right: 20 })
+const preview = reactive({ expression: '', chest: '', gesture: null as string | null, thinking: false })
+const notFound = ref(false)
+
+async function load() {
+  try {
+    robot.value = await $fetch<RobotSummary>(`/api/robots/${id.value}`)
+  } catch {
+    notFound.value = true
+    return
+  }
+  history.value = (await $fetch<CommandRecord[]>(`/api/robots/${id.value}/commands?limit=60`).catch(() => null)) ?? history.value
+  if (activity.value === 'conversations') chats.value = (await $fetch<ConversationRecord[]>(`/api/robots/${id.value}/conversations`).catch(() => null)) ?? chats.value
+}
+usePoll(load, 2000)
+watch(activity, load)
+
+// The preview follows what the robot says it is doing; right after a button press, it shows the
+// new look straight away instead of waiting for the next heartbeat.
+const face = computed(() => settings.value?.face)
+const shown = computed(() => {
+  const s = robot.value?.state ?? {}
+  const thinking = preview.thinking || s.mode === 'thinking' || s.expression === 'neural'
+  return {
+    expression: preview.expression || (s.expression && !['neural', 'text'].includes(s.expression) ? s.expression : face.value?.idleExpression ?? 'neutral'),
+    chest: preview.chest || s.chest || 'heartbeat',
+    thinking,
+  }
+})
+let resetPreview: ReturnType<typeof setTimeout> | undefined
+function hold() {
+  clearTimeout(resetPreview)
+  resetPreview = setTimeout(() => Object.assign(preview, { expression: '', chest: '', thinking: false }), 4500)
+}
+
+async function send(command: Command, quiet = false) {
+  const done = await api<CommandRecord>(`/api/robots/${id.value}/commands`, { method: 'POST', body: command })
+  if (done) {
+    history.value = [done, ...history.value]
+    if (!quiet && !robot.value?.online) useToast().show('Queued. The robot is offline, so it will do this when it comes back (within 5 minutes).')
+  }
+  return done
+}
+function face_(name: string) {
+  preview.expression = name
+  preview.thinking = false
+  hold()
+  send({ type: 'expression', name: name as never, seconds: 8 })
+}
+function chest(name: string) {
+  preview.chest = name
+  hold()
+  send({ type: 'chest', name: name as never, seconds: 10 })
+}
+function gesture(name: string) {
+  preview.gesture = null
+  nextTick(() => (preview.gesture = name))
+  send({ type: 'gesture', name: name as never })
+}
+async function say() {
+  if (!sayText.value.trim()) return
+  preview.chest = 'speaking'
+  hold()
+  if (await send({ type: 'say', text: sayText.value.trim() })) sayText.value = ''
+}
+
+const editing = ref(false)
+const newName = ref('')
+async function rename() {
+  const r = await api<RobotSummary>(`/api/robots/${id.value}`, { method: 'PATCH', body: { name: newName.value } })
+  if (r) robot.value = r
+  editing.value = false
+}
+async function saveOverrides(patch: Record<string, unknown>) {
+  const merged: Record<string, unknown> = { ...(robot.value?.overrides ?? {}), ...patch }
+  const overrides = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== '' && v !== null))
+  const r = await api<RobotSummary>(`/api/robots/${id.value}`, { method: 'PATCH', body: { overrides } })
+  if (r) {
+    robot.value = r
+    useToast().good('Saved for this robot.')
+  }
+}
+const removeOpen = ref(false)
+async function remove() {
+  if (await api(`/api/robots/${id.value}`, { method: 'DELETE' })) {
+    useToast().good('Removed. Switch the robot off and on to pair it again.')
+    await navigateTo('/')
+  }
+}
+
+const tabs = [
+  { value: 'face' as const, label: 'Face' },
+  { value: 'chest' as const, label: 'Chest' },
+  { value: 'speak' as const, label: 'Speak' },
+  { value: 'move' as const, label: 'Move' },
+  { value: 'more' as const, label: 'More' },
+]
+const statusTone: Record<string, string> = { done: 'bg-good/15 text-good', failed: 'bg-destructive/15 text-destructive', queued: 'bg-warn/20', sent: 'bg-primary/15 text-primary', expired: 'bg-muted text-muted-foreground' }
+const caps = computed(() => robot.value?.capabilities ?? {})
+const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) === 'max7219')
+const eyeOverride = ref('')
+watch(robot, (r) => {
+  if (r && !eyeOverride.value) eyeOverride.value = (r.overrides.eyeColor as string) ?? ''
+})
+</script>
+
+<template>
+  <div v-if="notFound" class="py-20 text-center">
+    <p class="text-5xl">🔍</p>
+    <h1 class="mt-4 text-2xl font-extrabold">That robot isn't here</h1>
+    <p class="text-muted-foreground">It may have been removed.</p>
+    <Button as-child class="mt-6"><NuxtLink to="/">Back to my robots</NuxtLink></Button>
+  </div>
+  <div v-else-if="robot">
+    <NuxtLink to="/" class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> My robots</NuxtLink>
+
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
+      <!-- Live robot -->
+      <div class="space-y-4 lg:sticky lg:top-8 lg:self-start">
+        <Card class="hero-gradient items-center gap-3 px-6">
+          <div class="flex w-full items-center justify-between">
+            <div v-if="!editing" class="flex items-center gap-2">
+              <h1 class="text-2xl font-extrabold">{{ robot.name }}</h1>
+              <button type="button" class="text-muted-foreground hover:text-foreground" aria-label="Rename" @click="(editing = true), (newName = robot.name)"><Pencil class="size-4" /></button>
+            </div>
+            <form v-else class="flex gap-2" @submit.prevent="rename">
+              <Input v-model="newName" maxlength="40" class="h-8" />
+              <Button size="sm" type="submit">Save</Button>
+            </form>
+            <StatusPill :online="robot.online" />
+          </div>
+          <RobotPreview
+            :size="260"
+            :expression="shown.expression"
+            :chest="shown.chest"
+            :thinking="shown.thinking"
+            :gesture="preview.gesture"
+            :eye-color="(robot.overrides.eyeColor as string) ?? face?.eyeColor"
+            :bg-color="face?.backgroundColor"
+            :neural-color="face?.neuralColor"
+            :mono="mono"
+            :offline="!robot.online"
+          />
+          <p class="text-center text-xs text-muted-foreground">
+            {{ robot.online ? `Live: ${robot.state.mode ?? 'idle'}` : `Offline since ${ago(robot.lastSeen)}` }}
+          </p>
+        </Card>
+        <Card class="gap-0 px-5 py-4 text-sm">
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
+            <div><dt class="text-xs text-muted-foreground">Last active</dt><dd class="font-bold">{{ ago(robot.lastActive) }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Last online</dt><dd class="font-bold">{{ robot.online ? 'Now' : ago(robot.lastSeen) }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Board</dt><dd class="font-bold">{{ robot.board ?? '–' }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Firmware</dt><dd class="font-bold">{{ robot.firmware ?? '–' }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Address</dt><dd class="font-mono text-xs font-bold">{{ robot.ip ?? '–' }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Wi-Fi signal</dt><dd class="font-bold">{{ robot.state.rssi ? `${robot.state.rssi} dBm` : '–' }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Free memory</dt><dd class="font-bold">{{ robot.state.freeMemory ? `${Math.round(robot.state.freeMemory / 1024)} KB` : '–' }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Paired since</dt><dd class="font-bold">{{ ago(robot.firstSeen) }}</dd></div>
+          </dl>
+          <div class="mt-4 flex flex-wrap gap-1.5">
+            <Badge :tone="caps.audio ? 'good' : 'neutral'">{{ caps.audio ? 'Mic + speaker' : 'No audio' }}</Badge>
+            <Badge :tone="caps.servos ? 'good' : 'neutral'">{{ caps.servos ? 'Servos' : 'No servos' }}</Badge>
+            <Badge :tone="caps.touch && caps.touch !== 'none' ? 'good' : 'neutral'">{{ caps.touch && caps.touch !== 'none' ? 'Touch' : 'No touch' }}</Badge>
+            <Badge v-if="caps.matrix" tone="brand">{{ caps.matrix === 'ws2812' ? 'Colour matrix' : caps.matrix === 'none' ? 'No matrix' : 'MAX7219 matrix' }}</Badge>
+          </div>
+        </Card>
+      </div>
+
+      <!-- Controls + activity -->
+      <div class="min-w-0 space-y-6">
+        <Card class="gap-5 px-5 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-lg font-extrabold">Play with {{ robot.name }}</h2>
+            <Segmented v-model="tab" :options="tabs" size="sm" />
+          </div>
+
+          <div v-if="tab === 'face'" class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <button
+              v-for="e in expressions"
+              :key="e.key"
+              type="button"
+              class="group flex flex-col items-center gap-2 rounded-2xl border bg-background/40 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
+              :class="shown.expression === e.key && !shown.thinking && 'border-primary ring-2 ring-primary/30'"
+              @click="face_(e.key)"
+            >
+              <div class="size-16 overflow-hidden rounded-full"><RobotFace :expression="e.key" :eye-color="(robot.overrides.eyeColor as string) ?? face?.eyeColor" :bg-color="face?.backgroundColor" :look-around="false" :blink-every="0" /></div>
+              <span class="text-xs font-bold">{{ e.label }}</span>
+            </button>
+          </div>
+
+          <div v-else-if="tab === 'chest'" class="grid grid-cols-3 gap-3 sm:grid-cols-5">
+            <button
+              v-for="a in chestAnimations"
+              :key="a.key"
+              type="button"
+              class="flex flex-col items-center gap-2 rounded-2xl border bg-background/40 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
+              :class="shown.chest === a.key && 'border-primary ring-2 ring-primary/30'"
+              @click="chest(a.key)"
+            >
+              <div class="rounded-lg bg-[#17181c] p-1.5"><ChestMatrix :animation="a.key" :dot="5" :mono="mono" :color="settings?.chest.colors[a.key]" /></div>
+              <span class="text-xs font-bold">{{ a.label }}</span>
+            </button>
+          </div>
+
+          <div v-else-if="tab === 'speak'" class="space-y-4">
+            <form class="flex gap-2" @submit.prevent="say">
+              <Input v-model="sayText" placeholder="Type something for the robot to say…" maxlength="1000" class="h-11" />
+              <Button type="submit" size="lg" class="h-11" :disabled="!sayText.trim()"><Send /> Say it</Button>
+            </form>
+            <div class="flex flex-wrap gap-2">
+              <Button v-for="s in ['Hello! Nice to see you.', 'Time for a break!', 'You\'re doing great.', 'Good night!']" :key="s" variant="outline" size="sm" class="rounded-full" @click="(sayText = s), say()">{{ s }}</Button>
+            </div>
+            <div class="flex flex-wrap gap-2 border-t pt-4">
+              <Button variant="secondary" :disabled="!caps.audio" @click="send({ type: 'listen' })"><Ear /> Listen now</Button>
+              <p class="self-center text-xs text-muted-foreground">Starts a conversation, as if you pressed its talk button.</p>
+            </div>
+          </div>
+
+          <div v-else-if="tab === 'move'" class="space-y-5">
+            <p v-if="!caps.servos" class="rounded-xl bg-warn/15 px-4 py-3 text-sm">This robot was built without servos, so these only move the preview. Turn on "Servos" on Build & flash once they're fitted.</p>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Button v-for="g in gestures.filter((g) => g.key !== 'none')" :key="g.key" variant="outline" class="h-11 rounded-xl" @click="gesture(g.key)"><Hand class="size-4" /> {{ g.label }}</Button>
+            </div>
+            <div class="grid gap-4 border-t pt-4 sm:grid-cols-3">
+              <Field v-for="(label, key) in { neck: 'Head turn', left: 'Left arm', right: 'Right arm' }" :key="key" :label="`${label}: ${servo[key]}°`">
+                <input v-model.number="servo[key]" type="range" min="0" max="180" class="w-full" @change="send({ type: 'servo', [key]: servo[key] } as Command, true)" />
+              </Field>
+            </div>
+          </div>
+
+          <div v-else class="grid gap-3 sm:grid-cols-2">
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.thinking = true), hold(), send({ type: 'thinking', on: true })"><BrainCircuit /> Show the thinking animation</Button>
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'thinking', on: false })"><RotateCcw /> Back to normal</Button>
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.gesture = 'wave'), send({ type: 'identify' })"><Wand2 /> Identify (wave and beep)</Button>
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'reboot' })"><Power /> Restart the robot</Button>
+            <form class="flex gap-2 sm:col-span-2" @submit.prevent="showText.trim() && send({ type: 'text', text: showText.trim(), seconds: 6 })">
+              <Input v-model="showText" maxlength="7" placeholder="Short text for its face (7 letters)" class="h-11" />
+              <Button type="submit" variant="secondary" class="h-11"><Type /> Show</Button>
+            </form>
+          </div>
+        </Card>
+
+        <!-- Activity -->
+        <Card class="gap-4 px-5 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-lg font-extrabold">Activity</h2>
+            <Segmented v-model="activity" size="sm" :options="[{ value: 'commands', label: 'Commands' }, { value: 'conversations', label: 'Conversations' }]" />
+          </div>
+          <div v-if="activity === 'commands'" class="-mx-2 max-h-[28rem] overflow-y-auto">
+            <p v-if="!history.length" class="px-2 py-6 text-center text-sm text-muted-foreground">Nothing yet. Press a face above to send the first command.</p>
+            <div v-for="c in history" :key="c.id" class="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-muted/50">
+              <span class="w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-bold capitalize" :class="statusTone[c.status]">{{ c.status }}</span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-semibold">{{ c.summary }}</p>
+                <p v-if="c.error" class="truncate text-xs text-destructive">{{ c.error }}</p>
+              </div>
+              <span class="hidden shrink-0 text-xs text-muted-foreground sm:block">{{ c.source === 'portal' ? 'you' : c.source }}</span>
+              <span class="shrink-0 text-xs text-muted-foreground" :title="when(c.createdAt)">{{ ago(c.createdAt) }}</span>
+            </div>
+          </div>
+          <div v-else class="max-h-[28rem] space-y-4 overflow-y-auto">
+            <p v-if="!chats.length" class="py-6 text-center text-sm text-muted-foreground">No conversations yet. Press the robot's talk button (or touch and hold its head) and speak.</p>
+            <div v-for="c in chats" :key="c.id" class="space-y-2">
+              <div class="flex justify-end"><p class="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-sm text-primary-foreground">{{ c.heard }}</p></div>
+              <div class="flex items-end gap-2">
+                <MessageCircle class="size-4 shrink-0 text-muted-foreground" />
+                <p class="max-w-[80%] rounded-2xl rounded-bl-md bg-muted px-4 py-2 text-sm">{{ c.reply }}</p>
+              </div>
+              <p class="text-center text-[11px] text-muted-foreground">{{ when(c.createdAt) }} · answered in {{ (c.ms / 1000).toFixed(1) }} s</p>
+            </div>
+          </div>
+        </Card>
+
+        <!-- This robot's own settings -->
+        <Card class="gap-5 px-5 sm:px-6">
+          <div>
+            <h2 class="text-lg font-extrabold">Just for {{ robot.name }}</h2>
+            <p class="text-sm text-muted-foreground">Leave these empty to use the settings every robot shares.</p>
+          </div>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <Field label="Eye colour">
+              <ColorField v-model="eyeOverride" />
+              <div class="mt-2 flex gap-2">
+                <Button size="sm" @click="saveOverrides({ eyeColor: eyeOverride })">Use this colour</Button>
+                <Button size="sm" variant="ghost" @click="(eyeOverride = ''), saveOverrides({ eyeColor: '' })">Shared colour</Button>
+              </div>
+            </Field>
+            <Field label="Resting face">
+              <Select :model-value="(robot.overrides.idleExpression as string) ?? ''" @update:model-value="(v) => saveOverrides({ idleExpression: v })">
+                <option value="">Shared ({{ face?.idleExpression }})</option>
+                <option v-for="e in expressions" :key="e.key" :value="e.key">{{ e.emoji }} {{ e.label }}</option>
+              </Select>
+            </Field>
+            <Field label="Resting chest">
+              <Select :model-value="(robot.overrides.idleAnimation as string) ?? ''" @update:model-value="(v) => saveOverrides({ idleAnimation: v })">
+                <option value="">Shared ({{ settings?.chest.idleAnimation }})</option>
+                <option v-for="a in chestAnimations" :key="a.key" :value="a.key">{{ a.label }}</option>
+              </Select>
+            </Field>
+            <Field label="Voice" hint="A Piper voice name, e.g. en_GB-alba-medium. Pick from the Voice page.">
+              <Input :model-value="(robot.overrides.ttsVoice as string) ?? ''" :placeholder="settings?.voice.ttsVoice" @change="(e: Event) => saveOverrides({ ttsVoice: (e.target as HTMLInputElement).value })" />
+            </Field>
+            <Field label="Personality" hint="Replaces the shared personality from the Brain page." class="sm:col-span-2">
+              <Textarea :model-value="(robot.overrides.persona as string) ?? ''" rows="3" placeholder="e.g. You are a grumpy but lovable robot who loves puns." @change="(e: Event) => saveOverrides({ persona: (e.target as HTMLTextAreaElement).value })" />
+            </Field>
+          </div>
+          <div class="flex justify-end border-t pt-4">
+            <Dialog v-model:open="removeOpen">
+              <DialogTrigger as-child><Button variant="ghost" class="text-destructive"><Trash2 /> Remove robot</Button></DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Remove {{ robot.name }}?</DialogTitle>
+                  <DialogDescription>Its command history and conversations are deleted too. The robot will show a new pairing code the next time it starts.</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <Button variant="outline" @click="removeOpen = false">Keep it</Button>
+                  <Button variant="destructive" @click="remove">Remove</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </Card>
+      </div>
+    </div>
+  </div>
+  <div v-else class="grid gap-6 lg:grid-cols-[380px_1fr]">
+    <div class="h-[28rem] animate-pulse rounded-2xl bg-muted/60" />
+    <div class="h-[28rem] animate-pulse rounded-2xl bg-muted/60" />
+  </div>
+</template>

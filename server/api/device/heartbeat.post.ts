@@ -1,0 +1,19 @@
+import { heartbeatSchema } from '../../../shared/protocol'
+import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
+import { POLL_MS, robotConfig } from '../../utils/settings'
+import { commandAudio } from '../../utils/speech'
+
+// Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
+// gets new ones (and its settings, when they changed).
+export default defineEventHandler(async (event) => {
+  const robot = authenticateRobot(event)
+  const body = heartbeatSchema.safeParse((await readBody(event)) ?? {})
+  if (!body.success) throw createError({ statusCode: 400, statusMessage: `That heartbeat isn't valid: ${body.error.issues[0]?.message}` })
+  const { state, done, events, configVersion } = body.data
+  for (const d of done ?? []) finishCommand(robot.id, d.id, d.ok, d.error ?? undefined)
+  for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
+  touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.length))
+  const config = robotConfig(robotOverrides(robot.id))
+  const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
+  return { commands, pollMs: POLL_MS, ...(configVersion !== config.version ? { config } : {}) }
+})

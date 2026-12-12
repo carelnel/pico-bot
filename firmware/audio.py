@@ -1,0 +1,116 @@
+# Microphone (INMP441, I2S) and speaker amplifier (MAX98357A, I2S).
+# Sound is never kept whole in memory: the recording is streamed to the server while it is being
+# made, and the reply is played while it downloads, a few kilobytes at a time.
+import micropython
+from machine import I2S, Pin
+
+RATE = 16000
+CHUNK = 1024  # samples per read / write
+
+
+@micropython.viper
+def _to16(src: ptr32, dst: ptr16, n: int, shift: int):
+    # The INMP441 sends 24-bit samples in 32-bit slots; keep the top bits, a little louder.
+    for i in range(n):
+        v = src[i] >> shift
+        if v > 32767:
+            v = 32767
+        elif v < -32768:
+            v = -32768
+        dst[i] = v
+
+
+@micropython.viper
+def _scale(buf: ptr16, n: int, vol: int):
+    # vol 0..256
+    for i in range(n):
+        v = int(buf[i])
+        if v & 0x8000:
+            v -= 0x10000
+        buf[i] = (v * vol) >> 8
+
+
+class Audio:
+    def __init__(self, pins, mic_shift=14):
+        self.p = pins
+        self.mic_shift = mic_shift
+        self.volume = 70
+
+    def _mic(self):
+        return I2S(0, sck=Pin(self.p['mic_sck']), ws=Pin(self.p['mic_ws']), sd=Pin(self.p['mic_sd']),
+                   mode=I2S.RX, bits=32, format=I2S.MONO, rate=RATE, ibuf=CHUNK * 8)
+
+    def _amp(self):
+        return I2S(1, sck=Pin(self.p['amp_bclk']), ws=Pin(self.p['amp_lrc']), sd=Pin(self.p['amp_din']),
+                   mode=I2S.TX, bits=16, format=I2S.MONO, rate=RATE, ibuf=CHUNK * 8)
+
+    def record_to(self, sock, seconds, keep_going=None, tick=None):
+        """Records `seconds` of sound and writes it to `sock` as 16-bit samples. If keep_going()
+        turns False early (the talk button let go), the rest is sent as silence."""
+        total = int(seconds * RATE)
+        raw = bytearray(CHUNK * 4)
+        out = bytearray(CHUNK * 2)
+        mic = self._mic()
+        try:
+            # The first moments of an INMP441 are a pop; throw them away.
+            mic.readinto(raw)
+            sent = 0
+            silent = False
+            while sent < total:
+                n = min(CHUNK, total - sent)
+                if silent:
+                    for i in range(n * 2):
+                        out[i] = 0
+                else:
+                    mic.readinto(memoryview(raw)[:n * 4])
+                    _to16(raw, out, n, self.mic_shift)
+                sock.write(memoryview(out)[:n * 2])
+                sent += n
+                if keep_going and not silent and not keep_going():
+                    silent = True
+                if tick:
+                    tick()
+        finally:
+            mic.deinit()
+
+    def play_from(self, sock, length, tick=None):
+        """Plays `length` bytes of 16-bit samples read from `sock`."""
+        amp = self._amp()
+        buf = bytearray(CHUNK * 2)
+        mv = memoryview(buf)
+        vol = int(self.volume * 256 // 100)
+        left = length
+        try:
+            while left > 0:
+                want = min(len(buf), left)
+                got = 0
+                while got < want:
+                    n = sock.readinto(mv[got:want])
+                    if not n:
+                        left = 0
+                        break
+                    got += n
+                got -= got % 2
+                if got:
+                    _scale(buf, got // 2, vol)
+                    amp.write(mv[:got])
+                left -= want
+                if tick:
+                    tick()
+        finally:
+            amp.deinit()
+
+    def beep(self, freq=880, ms=120):
+        import math
+        amp = self._amp()
+        n = RATE * ms // 1000
+        buf = bytearray(n * 2)
+        vol = 6000 * self.volume // 100
+        for i in range(n):
+            v = int(vol * math.sin(2 * math.pi * freq * i / RATE))
+            buf[2 * i] = v & 0xFF
+            buf[2 * i + 1] = (v >> 8) & 0xFF
+        try:
+            amp.write(buf)
+        finally:
+            amp.deinit()

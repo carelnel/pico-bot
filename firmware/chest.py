@@ -1,0 +1,114 @@
+# The 8x8 LED matrix on the robot's chest: a MAX7219 module (one colour) or a WS2812 / NeoPixel
+# panel (full colour). The animations come from chest_frames.py, which the portal writes from the
+# same list its preview uses.
+import time
+from machine import Pin
+
+import chest_frames
+
+
+def _hex_rgb(h):
+    h = h.lstrip('#')
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _transform(rows, rotate, mirror):
+    """Rotates / mirrors 8 row-bytes (leftmost LED = highest bit), for a matrix mounted turned."""
+    if not rotate and not mirror:
+        return rows
+    grid = [[(rows[r] >> (7 - c)) & 1 for c in range(8)] for r in range(8)]
+    for _ in range((rotate // 90) % 4):
+        grid = [[grid[7 - c][r] for c in range(8)] for r in range(8)]
+    if mirror:
+        grid = [row[::-1] for row in grid]
+    return bytes(sum(bit << (7 - c) for c, bit in enumerate(row)) for row in grid)
+
+
+class Max7219:
+    """Bit-banged, so any three pins work and no SPI bus is taken from the screen."""
+
+    def __init__(self, clk, din, cs):
+        self.clk = Pin(clk, Pin.OUT, value=0)
+        self.din = Pin(din, Pin.OUT, value=0)
+        self.cs = Pin(cs, Pin.OUT, value=1)
+        for reg, val in ((0x0F, 0), (0x09, 0), (0x0B, 7), (0x0C, 1), (0x0A, 4)):
+            self._write(reg, val)
+        self.show(bytes(8), None, 40)
+
+    def _write(self, reg, val):
+        word = (reg << 8) | val
+        self.cs(0)
+        for i in range(15, -1, -1):
+            self.clk(0)
+            self.din((word >> i) & 1)
+            self.clk(1)
+        self.clk(0)
+        self.cs(1)
+
+    def show(self, rows, color, brightness):
+        self._write(0x0A, max(0, min(15, brightness * 15 // 100)))
+        for r in range(8):
+            self._write(r + 1, rows[r])
+
+
+class NeoMatrix:
+    def __init__(self, pin, serpentine=False):
+        import neopixel
+        self.np = neopixel.NeoPixel(Pin(pin), 64)
+        self.serpentine = serpentine
+
+    def show(self, rows, color, brightness):
+        r, g, b = _hex_rgb(color or '#ff0000')
+        # WS2812s are blinding at full power; 100% here is about a third of their maximum.
+        k = brightness / 300
+        on = (int(r * k), int(g * k), int(b * k))
+        for y in range(8):
+            for x in range(8):
+                i = y * 8 + ((7 - x) if (self.serpentine and y % 2) else x)
+                self.np[i] = on if (rows[y] >> (7 - x)) & 1 else (0, 0, 0)
+        self.np.write()
+
+
+class Chest:
+    def __init__(self, driver, cfg):
+        self.drv = driver
+        self.cfg = cfg
+        self.key = None
+        self.index = 0
+        self.until = 0
+        self.hold_until = None
+        self.after = None
+        self.play(cfg.get('idleAnimation', 'heartbeat'))
+
+    def configure(self, cfg):
+        self.cfg = cfg
+        self.until = 0  # redraw with the new colours and brightness
+
+    def play(self, key, seconds=None, then=None):
+        if key not in chest_frames.FRAMES:
+            key = 'heartbeat'
+        self.key = key
+        self.index = 0
+        self.until = 0
+        self.hold_until = time.ticks_add(time.ticks_ms(), int(seconds * 1000)) if seconds else None
+        self.after = then
+
+    def tick(self):
+        if not self.drv:
+            return
+        now = time.ticks_ms()
+        if self.hold_until is not None and time.ticks_diff(now, self.hold_until) > 0:
+            self.hold_until = None
+            self.play(self.after or self.cfg.get('idleAnimation', 'heartbeat'))
+        if time.ticks_diff(now, self.until) < 0:
+            return
+        frames = chest_frames.FRAMES[self.key]
+        ms = chest_frames.MS[self.key]
+        rows = _transform(frames[self.index], self.cfg.get('rotate', 0), self.cfg.get('mirror', False))
+        color = self.cfg.get('colors', {}).get(self.key) or chest_frames.COLORS.get(self.key)
+        self.drv.show(rows, color, self.cfg.get('brightness', 40))
+        self.until = time.ticks_add(now, ms[self.index % len(ms)])
+        if self.index + 1 < len(frames):
+            self.index += 1
+        elif self.key not in chest_frames.ONCE:
+            self.index = 0

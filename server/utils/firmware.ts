@@ -1,0 +1,120 @@
+// Builds the MicroPython files for one robot: the fixed firmware (firmware/ in this repository,
+// carried inside the server) plus config.py with this person's Wi-Fi and server address, and
+// chest_frames.py with the chest animations the portal shows.
+import { strToU8, zipSync } from 'fflate'
+import { board as boardDef } from '../../shared/boards'
+import type { FirmwareRequest } from '../../shared/boards'
+import { chestAnimations, frameBytes } from '../../shared/chest'
+import { getSettings, robotConfig } from './settings'
+
+export const FIRMWARE_VERSION = '0.1.0'
+
+/** The order to copy them in does not matter; main.py starts the robot. */
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py']
+
+const py = (value: unknown): string => {
+  if (value === null || value === undefined) return 'None'
+  if (typeof value === 'boolean') return value ? 'True' : 'False'
+  if (typeof value === 'number') return String(value)
+  if (typeof value === 'string') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(py).join(', ')}]`
+  return `{${Object.entries(value as Record<string, unknown>).map(([k, v]) => `${JSON.stringify(k)}: ${py(v)}`).join(', ')}}`
+}
+
+export function configPy(req: FirmwareRequest): string {
+  const b = boardDef(req.board)
+  const defaults = robotConfig({}, getSettings())
+  const pins = { ...b.pins, ...req.pins }
+  const lines = [
+    '# Settings for this pico-bot, made by the Pico-Bot portal.',
+    '# You can edit this file in Thonny; restart the board afterwards.',
+    '# It holds your Wi-Fi password, so keep it to yourself.',
+    '',
+    `ROBOT_NAME = ${py(req.robotName)}`,
+    `BOARD = ${py(req.board)}`,
+    `FIRMWARE_VERSION = ${py(FIRMWARE_VERSION)}`,
+    '',
+    `WIFI_SSID = ${py(req.wifiSsid)}`,
+    `WIFI_PASSWORD = ${py(req.wifiPassword)}`,
+    '',
+    '# Where the Pico-Bot server is. If it moves, the robot finds it again on the network by itself.',
+    `SERVER_URL = ${py(req.serverUrl.replace(/\/$/, ''))}`,
+    '',
+    "# What is fitted: MATRIX is 'max7219', 'ws2812' or 'none'; TOUCH is 'none', 'pad' (TTP223) or 'cst816s'.",
+    `MATRIX = ${py(req.matrix)}`,
+    `AUDIO = ${py(req.audio)}`,
+    `SERVOS = ${py(req.servos)}`,
+    `TOUCH = ${py(req.touch)}`,
+    '',
+    '# Which pin each wire goes to. -1 for talk_button means the board\'s own BOOT/BOOTSEL button.',
+    'PINS = {',
+    ...Object.entries(pins).map(([k, v]) => `    ${JSON.stringify(k)}: ${v},`),
+    '}',
+    '',
+    '# The screen: SPI bus, speed, and orientation/colour order (0x08 = BGR; try 0x00 if red and blue are swapped).',
+    `LCD_SPI_ID = ${req.board === 'esp32s3' ? 2 : 1}`,
+    'LCD_BAUD = 40_000_000',
+    'LCD_MADCTL = 0x08',
+    '',
+    '# Microphone loudness: lower is louder (13 = loud, 16 = quiet).',
+    'MIC_SHIFT = 14',
+    '',
+    '# How big the "thinking" neural network is drawn, in pixels (more memory = bigger).',
+    `NEURAL_SIZE = ${b.neuralSize}`,
+    '',
+    '# Looks until the server sends the ones set in the portal.',
+    `DEFAULTS = ${py({ face: defaults.face, chest: defaults.chest, voice: defaults.voice, motion: defaults.motion })}`,
+    '',
+  ]
+  return lines.join('\n')
+}
+
+export function chestFramesPy(): string {
+  const frames: string[] = []
+  const ms: string[] = []
+  const colors: string[] = []
+  const once: string[] = []
+  for (const a of chestAnimations) {
+    const bytes = a.frames.map((f) => `b'${frameBytes(f).map((b) => `\\x${b.toString(16).padStart(2, '0')}`).join('')}'`)
+    frames.push(`    ${JSON.stringify(a.key)}: (${bytes.join(', ')},),`)
+    const t = Array.isArray(a.frameMs) ? a.frameMs : [a.frameMs]
+    ms.push(`    ${JSON.stringify(a.key)}: (${t.join(', ')},),`)
+    colors.push(`    ${JSON.stringify(a.key)}: ${JSON.stringify(a.color)},`)
+    if (a.once) once.push(JSON.stringify(a.key))
+  }
+  return [
+    '# Chest animations, written by the Pico-Bot portal from the same list its preview shows.',
+    '# Each frame is 8 bytes, one per row from the top; the leftmost LED is the highest bit.',
+    '',
+    'FRAMES = {',
+    ...frames,
+    '}',
+    '',
+    'MS = {',
+    ...ms,
+    '}',
+    '',
+    'COLORS = {',
+    ...colors,
+    '}',
+    '',
+    `ONCE = (${once.join(', ')}${once.length === 1 ? ',' : ''})`,
+    '',
+  ].join('\n')
+}
+
+export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: string; content: string }[]> {
+  const storage = useStorage('assets:firmware')
+  const files: { name: string; content: string }[] = []
+  for (const name of firmwareFiles) {
+    const content = await storage.getItem<string>(name)
+    if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
+    files.push({ name, content: typeof content === 'string' ? content : String(content) })
+  }
+  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() })
+  return files
+}
+
+export function zipBundle(files: { name: string; content: string }[], folder: string): Uint8Array {
+  return zipSync(Object.fromEntries(files.map((f) => [`${folder}/${f.name}`, strToU8(f.content)])), { level: 6 })
+}
