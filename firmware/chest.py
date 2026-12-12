@@ -83,9 +83,20 @@ class Chest:
     def configure(self, cfg):
         self.cfg = cfg
         self.until = 0  # redraw with the new colours and brightness
+        if self.key not in chest_frames.FRAMES and self.key not in cfg.get('custom', {}):
+            self.play(cfg.get('idleAnimation', 'heartbeat'))
+
+    def _frames(self, key):
+        """The frames and timings of an animation: a built-in one, or one drawn in the portal."""
+        if key in chest_frames.FRAMES:
+            return chest_frames.FRAMES[key], chest_frames.MS[key]
+        drawn = self.cfg.get('custom', {}).get(key)
+        if drawn:
+            return drawn['frames'], (drawn.get('ms', 200),)
+        return chest_frames.FRAMES['heartbeat'], chest_frames.MS['heartbeat']
 
     def play(self, key, seconds=None, then=None):
-        if key not in chest_frames.FRAMES:
+        if key not in chest_frames.FRAMES and key not in self.cfg.get('custom', {}):
             key = 'heartbeat'
         self.key = key
         self.index = 0
@@ -102,8 +113,9 @@ class Chest:
             self.play(self.after or self.cfg.get('idleAnimation', 'heartbeat'))
         if time.ticks_diff(now, self.until) < 0:
             return
-        frames = chest_frames.FRAMES[self.key]
-        ms = chest_frames.MS[self.key]
+        frames, ms = self._frames(self.key)
+        if self.index >= len(frames):
+            self.index = 0
         rows = _transform(frames[self.index], self.cfg.get('rotate', 0), self.cfg.get('mirror', False))
         color = self.cfg.get('colors', {}).get(self.key) or chest_frames.COLORS.get(self.key)
         self.drv.show(rows, color, self.cfg.get('brightness', 40))

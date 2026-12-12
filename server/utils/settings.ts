@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Settings, SettingsSection, RobotOverrides } from '../../shared/settings'
-import { defaultSettings, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
-import { chestAnimations } from '../../shared/chest'
+import { defaultSettings, faceLook, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
+import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { now, parseJson, useDb } from './db'
 
 /** Every section, with the defaults filling in anything never saved (or added in a later version). */
@@ -57,12 +57,14 @@ export const POLL_MS = 2000
 /** What a robot needs to know to look and behave right. Sent when its version changes. */
 export function robotConfig(overrides: RobotOverrides, settings = getSettings()) {
   const { face, chest, voice, motion, ai } = settings
-  const colors = Object.fromEntries(chestAnimations.map((a) => [a.key, chest.colors[a.key] ?? a.color]))
+  const colors = Object.fromEntries(allChestAnimations(chest.custom).map((a) => [a.key, chest.colors[a.key] ?? a.color]))
+  // Drawn animations travel in the config: each frame as 8 row bytes, like chest_frames.py.
+  const custom = Object.fromEntries(chest.custom.map((c) => [c.key, { frames: c.frames.map(frameBytes), ms: c.frameMs }]))
   const config = {
     name: ai.robotName,
     pollMs: POLL_MS,
-    face: { ...face, eyeColor: overrides.eyeColor ?? face.eyeColor, idleExpression: overrides.idleExpression ?? face.idleExpression },
-    chest: { brightness: chest.brightness, idleAnimation: overrides.idleAnimation ?? chest.idleAnimation, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors },
+    face: { ...face, ...faceLook(face, overrides), idleExpression: overrides.idleExpression ?? face.idleExpression },
+    chest: { brightness: chest.brightness, idleAnimation: overrides.idleAnimation ?? chest.idleAnimation, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     voice: { volume: voice.volume, recordSeconds: voice.recordSeconds },
     motion,
   }

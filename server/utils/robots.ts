@@ -191,6 +191,10 @@ export function queueCommand(robotId: string, command: Command, source: CommandR
   const result = useDb()
     .prepare('INSERT INTO commands (robot_id, type, payload, summary, source, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(robotId, command.type, JSON.stringify(command), describeCommand(command), source, now())
+  // Keep the history from growing forever: the newest 1000 commands per robot.
+  if (Number(result.lastInsertRowid) % 50 === 0) {
+    useDb().prepare('DELETE FROM commands WHERE robot_id = ? AND id NOT IN (SELECT id FROM commands WHERE robot_id = ? ORDER BY id DESC LIMIT 1000)').run(robotId, robotId)
+  }
   return commandRecord(useDb().prepare('SELECT * FROM commands WHERE id = ?').get(result.lastInsertRowid) as unknown as CommandRow)
 }
 
@@ -199,6 +203,9 @@ export function takeCommands(robotId: string): CommandRecord[] {
   const db = useDb()
   const stale = new Date(Date.now() - 5 * 60_000).toISOString()
   db.prepare("UPDATE commands SET status = 'expired' WHERE robot_id = ? AND status = 'queued' AND created_at < ?").run(robotId, stale)
+  // Sent but never answered (the robot restarted or lost Wi-Fi halfway): stop showing them as in progress.
+  const lost = new Date(Date.now() - 2 * 60_000).toISOString()
+  db.prepare("UPDATE commands SET status = 'expired', error = 'No answer from the robot' WHERE robot_id = ? AND status = 'sent' AND sent_at < ?").run(robotId, lost)
   const rows = db.prepare("SELECT * FROM commands WHERE robot_id = ? AND status = 'queued' ORDER BY id LIMIT 10").all(robotId) as unknown as CommandRow[]
   if (rows.length) {
     const t = now()
@@ -229,6 +236,7 @@ export function saveConversation(robotId: string, heard: string, reply: string, 
   useDb()
     .prepare('INSERT INTO conversations (robot_id, heard, reply, expression, ms, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(robotId, heard, reply, expression, ms, now())
+  useDb().prepare('DELETE FROM conversations WHERE robot_id = ? AND id NOT IN (SELECT id FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT 500)').run(robotId, robotId)
 }
 
 export function conversations(robotId: string, limit = 30): ConversationRecord[] {

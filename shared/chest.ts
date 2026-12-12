@@ -15,7 +15,16 @@ export interface ChestAnimation {
   frames: string[][]
   /** Shown once and then held on the last frame, instead of looping. */
   once?: boolean
-  group: 'mood' | 'status' | 'weather'
+  group: 'mood' | 'status' | 'weather' | 'custom'
+}
+
+/** An animation someone drew in the portal's chest editor (kept in the chest settings). */
+export interface CustomChestAnimation {
+  key: string
+  label: string
+  color: string
+  frameMs: number
+  frames: string[][]
 }
 
 const blank = ['........', '........', '........', '........', '........', '........', '........', '........']
@@ -159,6 +168,77 @@ export const chestAnimations: ChestAnimation[] = [
     ],
   },
   {
+    key: 'love',
+    label: 'Love',
+    color: '#ff4f8b',
+    group: 'mood',
+    frameMs: [160, 160, 220, 160, 700],
+    frames: [
+      ['........', '........', '........', '...##...', '...##...', '........', '........', '........'],
+      ['........', '........', '..#..#..', '.######.', '.######.', '..####..', '...##...', '........'],
+      ['........', '.##..##.', '########', '########', '########', '.######.', '..####..', '...##...'],
+      ['........', '........', '..#..#..', '.######.', '.######.', '..####..', '...##...', '........'],
+      ['........', '.##..##.', '########', '########', '########', '.######.', '..####..', '...##...'],
+    ],
+  },
+  {
+    key: 'sad',
+    label: 'Sad',
+    color: '#5b8cff',
+    group: 'mood',
+    frameMs: [1800, 150],
+    frames: [
+      ['........', '.##..##.', '.##..##.', '........', '..####..', '.#....#.', '#......#', '........'],
+      ['........', '........', '.##..##.', '........', '..####..', '.#....#.', '#......#', '........'],
+    ],
+  },
+  {
+    key: 'sparkle',
+    label: 'Sparkle',
+    color: '#ffd447',
+    group: 'mood',
+    frameMs: 180,
+    frames: [
+      ['..#.....', '.###....', '..#.....', '........', '........', '......#.', '........', '........'],
+      ['........', '........', '........', '.....#..', '....###.', '.....#..', '.#......', '........'],
+      ['........', '......#.', '........', '........', '..#.....', '.###....', '..#.....', '........'],
+      ['........', '.#...#..', '....###.', '.....#..', '........', '........', '........', '........'],
+    ],
+  },
+  {
+    key: 'music',
+    label: 'Music',
+    color: '#ab77ff',
+    group: 'mood',
+    frameMs: 300,
+    frames: [
+      ['....###.', '....#..#', '....#...', '....#...', '..###...', '.####...', '..##....', '........'],
+      ['....#..#', '....#...', '....#...', '..###...', '.####...', '..##....', '........', '........'],
+    ],
+  },
+  {
+    key: 'check',
+    label: 'Done',
+    color: '#5ccb3f',
+    group: 'status',
+    once: true,
+    frameMs: [110, 110, 110, 1500],
+    frames: [
+      ['........', '........', '........', '#.......', '##......', '.##.....', '..#.....', '........'],
+      ['........', '........', '........', '#.......', '##..#...', '.####...', '..##....', '........'],
+      ['........', '........', '......#.', '#....##.', '##..##..', '.####...', '..##....', '........'],
+      ['........', '.......#', '......##', '#....##.', '##..##..', '.####...', '..##....', '........'],
+    ],
+  },
+  {
+    key: 'scan',
+    label: 'Scanning',
+    color: '#ff5a3c',
+    group: 'status',
+    frameMs: 70,
+    frames: [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1].map((c) => blank.map(() => '........'.slice(0, c) + '#' + '........'.slice(c + 1))),
+  },
+  {
     key: 'sun',
     label: 'Sunny',
     color: '#ffc531',
@@ -221,8 +301,21 @@ export const chestAnimations: ChestAnimation[] = [
 
 export const chestKeys = chestAnimations.map((a) => a.key) as [string, ...string[]]
 
-export function chestAnimation(key: string): ChestAnimation {
-  return chestAnimations.find((a) => a.key === key) ?? chestAnimations[0]!
+/** Keys of drawn animations start with this, so they never clash with the built-in ones. */
+export const CUSTOM_PREFIX = 'custom-'
+export const chestKeyPattern = /^(custom-[a-z0-9]{1,24}|[a-z]{2,20})$/
+
+export function customToAnimation(c: CustomChestAnimation): ChestAnimation {
+  return { key: c.key, label: c.label, color: c.color, frameMs: c.frameMs, frames: c.frames, group: 'custom' }
+}
+
+/** The built-in animations followed by the drawn ones. */
+export function allChestAnimations(custom: CustomChestAnimation[] = []): ChestAnimation[] {
+  return [...chestAnimations, ...custom.map(customToAnimation)]
+}
+
+export function chestAnimation(key: string, custom: CustomChestAnimation[] = []): ChestAnimation {
+  return chestAnimations.find((a) => a.key === key) ?? custom.map(customToAnimation).find((a) => a.key === key) ?? chestAnimations[0]!
 }
 
 export function frameDuration(animation: ChestAnimation, index: number): number {

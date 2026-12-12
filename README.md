@@ -66,8 +66,11 @@ When the robot starts it shows a 4-digit code on its face. Type it in **Add a ro
 
 - **My robots**: every robot with online state, last active, last online, and a page each
   to change its face, chest, make it speak or move, and see its command and conversation history.
-- **Face & chest**: eye colour, background, blinking, glancing, the "neural network"
-  thinking animation, and the chest's animations, with a live animated preview.
+- **Face & chest**: six face themes (Classic from the design, Soft, Toon, Sparkle, Scanner,
+  Pixel), 16 expressions, eye, background and cheek colours, blinking, glancing, the "neural
+  network" thinking animation, 23 chest animations, and an editor to draw your own chest
+  animations dot by dot (robots get them with their settings, no re-flashing). A live robot
+  preview plays every mood, in the body colour you printed it in.
 - **Voice**: Whisper model and language, Piper voice and accent, with try-it buttons.
 - **Brain (AI)**: Claude or OpenAI, model, personality. Claude requests use server-side
   fallbacks, so a declined request is retried on a fallback model automatically.
@@ -76,6 +79,28 @@ When the robot starts it shows a 4-digit code on its face. Type it in **Add a ro
 - **System**: versions, service health, and update commands.
 
 Light, dark and five accent colours; works on a phone.
+
+## Faces
+
+Everything a face looks like is data in `shared/face.ts`: each expression is a *pose* (eye shapes,
+lids, mouth, cheeks, extras such as Zzz or a sweat drop, where the eyes look), and each theme says
+how an eye is drawn. The portal draws it as SVG (`RobotFace.vue`); the firmware draws the same
+shapes with framebuf (`firmware/face.py`) from `face_data.py`, which the portal writes into every
+firmware download. Add an expression by adding a pose; both sides pick it up, and the AI is told
+about it.
+
+## Changes
+
+- **0.2.0**: face themes and per-robot themes, six new expressions (excited, confused, dizzy, shy,
+  bored, scared), livelier faces (pupils that follow, beating hearts, Zzz, a new face "pops" in),
+  seven new chest animations and a chest animation editor, body colours, quick actions on the
+  robot cards, a redesigned Face & chest page with an unsaved-changes bar and a mood reel.
+  Fixes: the robot now rejoins Wi-Fi and finds a moved server after any run of failed check-ins
+  (it only tried once before), long face text no longer runs off the screen, servos let go after
+  a move instead of humming, a "say" from the portal waits for its voice so the robot never gets
+  it silent, commands a robot never answered stop showing as sent, command and conversation
+  history is capped, and an AI reply that isn't clean JSON is still spoken.
+- **0.1.0**: first release.
 
 ## How it fits together
 

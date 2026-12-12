@@ -1,16 +1,22 @@
 <script setup lang="ts">
 // The whole robot as in the design mockups: round face in a soft square head, neck, body with the
 // 8x8 chest matrix, stubby arms and feet. Arms and head move for gestures, like the servos would.
+import type { CustomChestAnimation } from '~~/shared/chest'
+import type { FaceLook } from '~~/shared/face'
+import { shellColor } from '~~/shared/shell'
+
 const props = withDefaults(
   defineProps<{
     expression?: string
     chest?: string
     thinking?: boolean
     text?: string[] | null
-    eyeColor?: string
-    bgColor?: string
-    neuralColor?: string
+    look?: Partial<FaceLook> | null
+    /** The colour of the printed body: a key from shared/shell.ts. */
+    shell?: string | null
     chestColor?: string | null
+    /** Drawn chest animations not saved yet (the studio). */
+    chestCustom?: CustomChestAnimation[] | null
     mono?: boolean
     gesture?: string | null
     lookAround?: boolean
@@ -18,7 +24,7 @@ const props = withDefaults(
     size?: number
     offline?: boolean
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, eyeColor: '#93e3fb', bgColor: '#0b0f18', neuralColor: '#ab77ff', chestColor: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false },
 )
 
 // Gestures: angles for the arms (0 = resting down) and the head's turn, stepped like the servos.
@@ -32,6 +38,7 @@ const sequences: Record<string, [number, number, number, number][]> = {
   look_left: [[0, 0, -16, 500]],
   look_right: [[0, 0, 16, 500]],
   dance: [[80, 0, -10, 250], [0, 80, 10, 250], [80, 0, -10, 250], [0, 80, 10, 250], [80, 0, -10, 250], [0, 0, 0, 300]],
+  cheer: [[130, 130, 0, 250], [100, 100, 0, 150], [130, 130, 0, 150], [100, 100, 0, 150], [130, 130, 0, 150], [0, 0, 0, 400]],
   droop: [[-12, -12, 0, 900]],
   center: [[0, 0, 0, 500]],
 }
@@ -54,46 +61,48 @@ watch(() => props.gesture, play)
 defineExpose({ play })
 onBeforeUnmount(() => clearTimeout(gestureTimer))
 const scale = computed(() => props.size / 320)
+const shellC = computed(() => shellColor(props.shell))
+const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
 </script>
 
 <template>
   <div class="relative select-none" :style="{ width: `${size}px`, height: `${size * 1.18}px` }">
-    <div class="absolute top-0 left-0 origin-top-left" :style="{ width: '320px', height: '378px', transform: `scale(${scale})` }" :class="offline && 'opacity-60 grayscale-[0.4]'">
+    <div
+      class="absolute top-0 left-0 origin-top-left"
+      :style="{ width: '320px', height: '378px', transform: `scale(${scale})`, '--hi': shellC.hi, '--lo': shellC.lo, '--edge': shellC.edge, '--joint': shellC.joint }" :class="offline && 'opacity-60 grayscale-[0.4]'">
       <!-- base shadow -->
       <div class="absolute bottom-0 left-1/2 h-4 w-[210px] -translate-x-1/2 rounded-full bg-black/25 blur-[2px] dark:bg-black/50" />
       <!-- feet -->
-      <div class="absolute bottom-3 left-[92px] h-8 w-[60px] rounded-xl bg-[#74727c]" />
-      <div class="absolute bottom-3 left-[168px] h-8 w-[60px] rounded-xl bg-[#74727c]" />
+      <div class="absolute bottom-3 left-[92px] h-8 w-[60px] rounded-xl bg-(--joint)" />
+      <div class="absolute bottom-3 left-[168px] h-8 w-[60px] rounded-xl bg-(--joint)" />
       <!-- arms -->
       <div
-        class="absolute top-[212px] left-[34px] h-[100px] w-[40px] origin-[20px_14px] rounded-full border-2 border-[#6e6c78] bg-gradient-to-b from-[#b4b2bc] to-[#9d9ba6] ease-in-out"
+        class="absolute top-[212px] left-[34px] h-[100px] w-[40px] origin-[20px_14px] rounded-full border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) ease-in-out"
         :style="{ transform: `rotate(${16 + arms.left}deg)`, transition: `transform ${moveMs}ms` }"
       />
       <div
-        class="absolute top-[212px] right-[34px] h-[100px] w-[40px] origin-[20px_14px] rounded-full border-2 border-[#6e6c78] bg-gradient-to-b from-[#b4b2bc] to-[#9d9ba6] ease-in-out"
+        class="absolute top-[212px] right-[34px] h-[100px] w-[40px] origin-[20px_14px] rounded-full border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) ease-in-out"
         :style="{ transform: `rotate(${-16 - arms.right}deg)`, transition: `transform ${moveMs}ms` }"
       />
       <!-- body -->
-      <div class="absolute top-[196px] left-1/2 h-[140px] w-[150px] -translate-x-1/2 rounded-[34px] border-2 border-[#6e6c78] bg-gradient-to-b from-[#b2b0ba] to-[#9c9aa5] shadow-[inset_0_-8px_16px_rgb(0_0_0/0.12)]">
+      <div class="absolute top-[196px] left-1/2 h-[140px] w-[150px] -translate-x-1/2 rounded-[34px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-8px_16px_rgb(0_0_0/0.12)]">
         <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#505058] bg-[#17181c] p-[9px] shadow-inner">
-          <ChestMatrix :animation="chest" :color="chestColor" :mono="mono" :dot="10" />
+          <ChestMatrix :animation="chest" :color="chestColor" :custom="chestCustom" :mono="mono" :dot="10" />
         </div>
       </div>
       <!-- neck -->
-      <div class="absolute top-[176px] left-1/2 h-6 w-[40px] -translate-x-1/2 rounded-md bg-[#74727c]" />
+      <div class="absolute top-[176px] left-1/2 h-6 w-[40px] -translate-x-1/2 rounded-md bg-(--joint)" />
       <!-- head -->
       <div
-        class="absolute top-0 left-1/2 h-[180px] w-[176px] rounded-[48px] border-2 border-[#6e6c78] bg-gradient-to-b from-[#b4b2bc] to-[#a09ea9] shadow-[inset_0_-10px_20px_rgb(0_0_0/0.12)] ease-in-out"
+        class="absolute top-0 left-1/2 h-[180px] w-[176px] rounded-[48px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-10px_20px_rgb(0_0_0/0.12)] ease-in-out"
         :style="{ transform: `translateX(-50%) perspective(500px) rotateY(${arms.head}deg)`, transition: `transform ${moveMs}ms` }"
       >
-        <div class="absolute top-1/2 left-1/2 size-[146px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full ring-4 ring-[#3a3a42]/60" :style="{ boxShadow: `0 0 24px -6px ${eyeColor}66` }">
+        <div class="absolute top-1/2 left-1/2 size-[146px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full ring-4 ring-[#3a3a42]/60" :style="{ boxShadow: `0 0 24px -6px ${glowColor}66` }">
           <RobotFace
             :expression="expression"
             :thinking="thinking"
             :text="text"
-            :eye-color="eyeColor"
-            :bg-color="bgColor"
-            :neural-color="neuralColor"
+            :look="look"
             :look-around="lookAround"
             :blink-every="blinkEvery"
           />

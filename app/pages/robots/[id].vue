@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ArrowLeft, BrainCircuit, Ear, Hand, MessageCircle, Pencil, Power, RotateCcw, Send, Trash2, Type, Wand2 } from '@lucide/vue'
-import { chestAnimations } from '~~/shared/chest'
-import { expressions, gestures } from '~~/shared/face'
+import { allChestAnimations } from '~~/shared/chest'
+import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
+import { shellColor, shells } from '~~/shared/shell'
 import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~~/shared/protocol'
 import { ago, when } from '~/lib/time'
+import { faceLook } from '~~/shared/settings'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -35,6 +37,8 @@ watch(activity, load)
 // The preview follows what the robot says it is doing; right after a button press, it shows the
 // new look straight away instead of waiting for the next heartbeat.
 const face = computed(() => settings.value?.face)
+const look = computed(() => faceLook(face.value, robot.value?.overrides))
+const anims = computed(() => allChestAnimations(settings.value?.chest.custom ?? []))
 const shown = computed(() => {
   const s = robot.value?.state ?? {}
   const thinking = preview.thinking || s.mode === 'thinking' || s.expression === 'neural'
@@ -152,9 +156,8 @@ watch(robot, (r) => {
             :chest="shown.chest"
             :thinking="shown.thinking"
             :gesture="preview.gesture"
-            :eye-color="(robot.overrides.eyeColor as string) ?? face?.eyeColor"
-            :bg-color="face?.backgroundColor"
-            :neural-color="face?.neuralColor"
+            :look="look"
+            :shell="(robot.overrides.shell as string) ?? face?.shell"
             :mono="mono"
             :offline="!robot.online"
           />
@@ -190,23 +193,23 @@ watch(robot, (r) => {
             <Segmented v-model="tab" :options="tabs" size="sm" />
           </div>
 
-          <div v-if="tab === 'face'" class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div v-if="tab === 'face'" class="grid grid-cols-4 gap-2 sm:gap-3 xl:grid-cols-8">
             <button
               v-for="e in expressions"
               :key="e.key"
               type="button"
-              class="group flex flex-col items-center gap-2 rounded-2xl border bg-background/40 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
+              class="group flex flex-col items-center gap-1.5 rounded-2xl border bg-background/40 px-1 py-2.5 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
               :class="shown.expression === e.key && !shown.thinking && 'border-primary ring-2 ring-primary/30'"
               @click="face_(e.key)"
             >
-              <div class="size-16 overflow-hidden rounded-full"><RobotFace :expression="e.key" :eye-color="(robot.overrides.eyeColor as string) ?? face?.eyeColor" :bg-color="face?.backgroundColor" :look-around="false" :blink-every="0" /></div>
-              <span class="text-xs font-bold">{{ e.label }}</span>
+              <div class="size-12 overflow-hidden rounded-full sm:size-14"><RobotFace :expression="e.key" :look="look" :look-around="false" :blink-every="0" still /></div>
+              <span class="truncate text-[11px] font-bold">{{ e.label }}</span>
             </button>
           </div>
 
           <div v-else-if="tab === 'chest'" class="grid grid-cols-3 gap-3 sm:grid-cols-5">
             <button
-              v-for="a in chestAnimations"
+              v-for="a in anims"
               :key="a.key"
               type="button"
               class="flex flex-col items-center gap-2 rounded-2xl border bg-background/40 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
@@ -301,6 +304,18 @@ watch(robot, (r) => {
                 <Button size="sm" variant="ghost" @click="(eyeOverride = ''), saveOverrides({ eyeColor: '' })">Shared colour</Button>
               </div>
             </Field>
+            <Field label="Face theme" hint="Its own theme brings that theme's colours, unless it has its own eye colour.">
+              <Select :model-value="(robot.overrides.faceTheme as string) ?? ''" @update:model-value="(v) => saveOverrides({ faceTheme: v })">
+                <option value="">Shared ({{ faceTheme(face?.theme).label }})</option>
+                <option v-for="t in faceThemes" :key="t.key" :value="t.key">{{ t.label }}</option>
+              </Select>
+            </Field>
+            <Field label="Body colour" hint="So its picture here matches the real one.">
+              <Select :model-value="(robot.overrides.shell as string) ?? ''" @update:model-value="(v) => saveOverrides({ shell: v })">
+                <option value="">Shared ({{ shellColor(face?.shell).label }})</option>
+                <option v-for="sh in shells" :key="sh.key" :value="sh.key">{{ sh.label }}</option>
+              </Select>
+            </Field>
             <Field label="Resting face">
               <Select :model-value="(robot.overrides.idleExpression as string) ?? ''" @update:model-value="(v) => saveOverrides({ idleExpression: v })">
                 <option value="">Shared ({{ face?.idleExpression }})</option>
@@ -310,7 +325,7 @@ watch(robot, (r) => {
             <Field label="Resting chest">
               <Select :model-value="(robot.overrides.idleAnimation as string) ?? ''" @update:model-value="(v) => saveOverrides({ idleAnimation: v })">
                 <option value="">Shared ({{ settings?.chest.idleAnimation }})</option>
-                <option v-for="a in chestAnimations" :key="a.key" :value="a.key">{{ a.label }}</option>
+                <option v-for="a in anims" :key="a.key" :value="a.key">{{ a.label }}</option>
               </Select>
             </Field>
             <Field label="Voice" hint="A Piper voice name, e.g. en_GB-alba-medium. Pick from the Voice page.">
