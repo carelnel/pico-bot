@@ -1,0 +1,13 @@
+node_modules
+.nuxt
+.output
+.data
+data
+dist
+*.log
+.env
+*.tsbuildinfo
+__pycache__/
+*.pyc
+.venv
+speech/.models

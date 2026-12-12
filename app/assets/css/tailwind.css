@@ -1,0 +1,176 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Light theme: soft, airy, a little blue, like a toy fresh out of the box. */
+:root {
+  --radius: 1rem;
+  --background: oklch(0.975 0.006 250);
+  --foreground: oklch(0.22 0.03 265);
+  --card: oklch(1 0 0 / 82%);
+  --card-solid: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --secondary: oklch(0.95 0.01 255);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.95 0.01 255);
+  --muted-foreground: oklch(0.5 0.025 260);
+  --accent: oklch(0.94 0.02 250);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.6 0.22 25);
+  --border: oklch(0.9 0.012 255);
+  --input: oklch(0.88 0.015 255);
+  --good: oklch(0.66 0.17 150);
+  --warn: oklch(0.76 0.16 75);
+  --glow: oklch(0.8 0.12 220 / 35%);
+  --hero-from: oklch(0.93 0.05 230);
+  --hero-to: oklch(0.95 0.04 300);
+  color-scheme: light;
+}
+
+/* Dark theme: a calm night-blue desk, where the robot's glowing eyes look their best. */
+.dark {
+  --background: oklch(0.15 0.025 265);
+  --foreground: oklch(0.96 0.01 250);
+  --card: oklch(0.2 0.03 265 / 78%);
+  --card-solid: oklch(0.2 0.03 265);
+  --popover: oklch(0.21 0.03 265);
+  --secondary: oklch(0.26 0.035 265);
+  --muted: oklch(0.25 0.03 265);
+  --muted-foreground: oklch(0.72 0.03 255);
+  --accent: oklch(0.27 0.04 265);
+  --destructive: oklch(0.7 0.19 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --good: oklch(0.76 0.17 150);
+  --warn: oklch(0.82 0.15 80);
+  --glow: oklch(0.7 0.14 220 / 30%);
+  --hero-from: oklch(0.24 0.07 250);
+  --hero-to: oklch(0.22 0.07 300);
+  color-scheme: dark;
+}
+
+/* Colour themes: the one strong colour, used for the main action and highlights. */
+:root,
+[data-accent='aqua'] {
+  --primary: oklch(0.68 0.13 220);
+  --primary-foreground: oklch(0.99 0 0);
+}
+[data-accent='violet'] {
+  --primary: oklch(0.6 0.2 295);
+  --primary-foreground: oklch(0.99 0 0);
+}
+[data-accent='sunset'] {
+  --primary: oklch(0.7 0.17 50);
+  --primary-foreground: oklch(0.99 0 0);
+}
+[data-accent='mint'] {
+  --primary: oklch(0.7 0.15 165);
+  --primary-foreground: oklch(0.99 0 0);
+}
+[data-accent='rose'] {
+  --primary: oklch(0.65 0.2 5);
+  --primary-foreground: oklch(0.99 0 0);
+}
+.dark[data-accent='aqua'],
+.dark:not([data-accent]) {
+  --primary: oklch(0.8 0.12 215);
+  --primary-foreground: oklch(0.18 0.03 250);
+}
+.dark[data-accent='violet'] {
+  --primary: oklch(0.72 0.17 295);
+}
+.dark[data-accent='sunset'] {
+  --primary: oklch(0.78 0.15 55);
+  --primary-foreground: oklch(0.2 0.03 50);
+}
+.dark[data-accent='mint'] {
+  --primary: oklch(0.8 0.15 165);
+  --primary-foreground: oklch(0.18 0.03 165);
+}
+.dark[data-accent='rose'] {
+  --primary: oklch(0.74 0.17 5);
+}
+:root {
+  --ring: var(--primary);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-solid: var(--card-solid);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --font-sans: 'Nunito', ui-rounded, 'SF Pro Rounded', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 25%, transparent) transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    background-image:
+      radial-gradient(60rem 40rem at 110% -10%, color-mix(in oklch, var(--primary) 14%, transparent), transparent 60%),
+      radial-gradient(50rem 30rem at -20% 110%, color-mix(in oklch, var(--hero-to) 60%, transparent), transparent 60%);
+    background-attachment: fixed;
+  }
+  select {
+    color: var(--foreground);
+  }
+  select option {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
+  button:not(:disabled),
+  [role='button'] {
+    cursor: pointer;
+  }
+  input[type='range'] {
+    accent-color: var(--primary);
+  }
+}
+
+@layer components {
+  .glass {
+    @apply bg-card backdrop-blur-xl;
+  }
+  .hero-gradient {
+    background: linear-gradient(135deg, var(--hero-from), var(--hero-to));
+  }
+  .text-gradient {
+    background: linear-gradient(90deg, var(--primary), color-mix(in oklch, var(--primary) 50%, oklch(0.7 0.2 300)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+body > :not(#__nuxt) {
+  pointer-events: auto;
+}

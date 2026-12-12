@@ -1,0 +1,34 @@
+name: CI
+
+# Checks every pull request: lint, types, tests, a full build, and that the robot firmware,
+# the speech service and the installer at least parse.
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Firmware and speech service compile
+        run: python3 -m py_compile firmware/*.py speech/server.py
+      - name: Installer parses
+        run: bash -n scripts/install.sh && bash -n scripts/package.sh

@@ -1,0 +1,30 @@
+import tailwindcss from '@tailwindcss/vite'
+import pkg from './package.json'
+
+export default defineNuxtConfig({
+  compatibilityDate: '2026-01-01',
+  // A home-network tool: rendering in the browser keeps the server small.
+  ssr: false,
+  devtools: { enabled: false },
+  modules: ['shadcn-nuxt', '@nuxt/eslint'],
+  // Components are used by their file name alone (RobotFace, ChestMatrix, PageHeader), whatever folder they're in.
+  components: [{ path: '~/components', pathPrefix: false }],
+  css: ['~/assets/css/tailwind.css'],
+  vite: { plugins: [tailwindcss()] },
+  shadcn: { prefix: '', componentDir: '@/components/ui' },
+  // The MicroPython firmware travels inside the server, so the portal can hand out a ready-to-copy
+  // bundle with the person's Wi-Fi and server address baked in.
+  nitro: { serverAssets: [{ baseName: 'firmware', dir: '../firmware' }], compressPublicAssets: { gzip: true, brotli: true } },
+  runtimeConfig: { public: { version: pkg.version } },
+  app: {
+    head: {
+      title: 'Pico-Bot',
+      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+        { name: 'theme-color', content: '#0b1020' },
+      ],
+    },
+  },
+  typescript: { strict: true },
+})

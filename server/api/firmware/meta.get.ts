@@ -1,0 +1,13 @@
+import { boards, pinDefs } from '../../../shared/boards'
+import { serverUrlFor } from '../../utils/discovery'
+import { FIRMWARE_VERSION, firmwareFiles } from '../../utils/firmware'
+
+// What the firmware page needs: boards, pins, and the address robots should use to reach this server.
+export default defineEventHandler((event) => {
+  const host = getRequestHost(event, { xForwardedHost: true })
+  const fromBrowser = `${getRequestProtocol(event, { xForwardedProto: true })}://${host}`
+  // A browser on "localhost" would give the robot an address it can't reach; use the network address.
+  const local = /^(localhost|127\.|\[::1\])/.test(host)
+  const suggested = process.env.PUBLIC_URL || (local ? serverUrlFor('192.168.0.1') : undefined) || fromBrowser
+  return { boards, pinDefs, files: [...firmwareFiles, 'config.py', 'chest_frames.py'], version: FIRMWARE_VERSION, serverUrl: suggested }
+})

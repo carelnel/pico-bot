@@ -1,0 +1,250 @@
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
+import type { H3Event } from 'h3'
+import type { Announce, Command, CommandRecord, ConversationRecord, RobotState, RobotSummary } from '../../shared/protocol'
+import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
+import type { RobotOverrides } from '../../shared/settings'
+import { now, parseJson, useDb } from './db'
+
+interface RobotRow {
+  id: string
+  name: string
+  board: string | null
+  firmware: string | null
+  ip: string | null
+  mac: string | null
+  status: 'pending' | 'paired'
+  secret_hash: string
+  pair_code: string | null
+  capabilities: string
+  state: string
+  overrides: string
+  first_seen: string
+  last_seen: string | null
+  last_active: string | null
+  paired_at: string | null
+}
+
+const hash = (secret: string) => createHash('sha256').update(secret).digest('hex')
+
+function summary(row: RobotRow): RobotSummary {
+  return {
+    id: row.id,
+    name: row.name,
+    board: row.board,
+    firmware: row.firmware,
+    ip: row.ip,
+    status: row.status,
+    online: Boolean(row.last_seen && Date.now() - Date.parse(row.last_seen) < ONLINE_WINDOW_MS),
+    firstSeen: row.first_seen,
+    lastSeen: row.last_seen,
+    lastActive: row.last_active,
+    state: parseJson<RobotState>(row.state, {}),
+    overrides: parseJson(row.overrides, {}),
+    capabilities: parseJson(row.capabilities, {}),
+  }
+}
+
+export function listRobots(status?: 'pending' | 'paired'): RobotSummary[] {
+  const rows = (
+    status
+      ? useDb().prepare('SELECT * FROM robots WHERE status = ? ORDER BY name').all(status)
+      : useDb().prepare('SELECT * FROM robots ORDER BY name').all()
+  ) as unknown as RobotRow[]
+  return rows.map(summary)
+}
+
+function row(id: string): RobotRow | undefined {
+  return useDb().prepare('SELECT * FROM robots WHERE id = ?').get(id) as unknown as RobotRow | undefined
+}
+
+export function getRobot(id: string): RobotSummary {
+  const r = row(id)
+  if (!r) throw createError({ statusCode: 404, statusMessage: 'That robot isn\'t known here. It may have been removed.' })
+  return summary(r)
+}
+
+export function robotOverrides(id: string): RobotOverrides {
+  return parseJson(row(id)?.overrides, {})
+}
+
+/** Pending robots that stopped saying hello an hour ago are forgotten. */
+function forgetStalePending(): void {
+  const cutoff = new Date(Date.now() - 3600_000).toISOString()
+  useDb().prepare("DELETE FROM robots WHERE status = 'pending' AND (last_seen IS NULL OR last_seen < ?)").run(cutoff)
+}
+
+/**
+ * A robot saying hello. A new one is listed as waiting to be paired and is given a 4-digit code to
+ * show on its face; the person types that code in the portal, which proves it is the robot in front
+ * of them. A robot that is already paired (and knows its secret) is simply told so.
+ */
+export function announce(hello: Announce, ip: string | undefined): { status: 'pending' | 'paired'; code?: string; name: string } {
+  forgetStalePending()
+  const db = useDb()
+  const existing = row(hello.id)
+  const seen = now()
+  const address = hello.ip || ip || null
+  if (existing && existing.secret_hash === hash(hello.secret)) {
+    db.prepare('UPDATE robots SET last_seen = ?, ip = ?, firmware = COALESCE(?, firmware), board = COALESCE(?, board), capabilities = ? WHERE id = ?')
+      .run(seen, address, hello.firmware ?? null, hello.board ?? null, JSON.stringify(hello.capabilities ?? {}), hello.id)
+    return { status: existing.status, code: existing.status === 'pending' ? existing.pair_code ?? undefined : undefined, name: existing.name }
+  }
+  // A robot that lost its memory (re-flashed) or a new one with an old id: it has to be paired again.
+  const code = String(randomInt(0, 10000)).padStart(4, '0')
+  const name = hello.name?.trim() || `Pico-Bot ${hello.id.slice(-4).toUpperCase()}`
+  if (existing) {
+    db.prepare("UPDATE robots SET status = 'pending', secret_hash = ?, pair_code = ?, last_seen = ?, ip = ?, firmware = ?, board = ?, capabilities = ? WHERE id = ?")
+      .run(hash(hello.secret), code, seen, address, hello.firmware ?? null, hello.board ?? null, JSON.stringify(hello.capabilities ?? {}), hello.id)
+  } else {
+    db.prepare(
+      "INSERT INTO robots (id, name, board, firmware, ip, mac, status, secret_hash, pair_code, capabilities, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
+    ).run(hello.id, name, hello.board ?? null, hello.firmware ?? null, address, hello.mac ?? null, hash(hello.secret), code, JSON.stringify(hello.capabilities ?? {}), seen, seen)
+  }
+  return { status: 'pending', code, name }
+}
+
+export function pair(id: string, code: string, name?: string): RobotSummary {
+  const r = row(id)
+  if (!r) throw createError({ statusCode: 404, statusMessage: 'That robot stopped saying hello. Switch it off and on again, then try once more.' })
+  if (r.status === 'paired') return summary(r)
+  if (!r.pair_code || r.pair_code !== code.trim()) {
+    throw createError({ statusCode: 400, statusMessage: 'That code doesn\'t match the one on the robot\'s face. Check the screen and try again.' })
+  }
+  useDb()
+    .prepare("UPDATE robots SET status = 'paired', pair_code = NULL, paired_at = ?, name = COALESCE(?, name), last_active = ? WHERE id = ?")
+    .run(now(), name?.trim() || null, now(), id)
+  queueCommand(id, { type: 'expression', name: 'happy', seconds: 4 }, 'system')
+  queueCommand(id, { type: 'gesture', name: 'flap' }, 'system')
+  return getRobot(id)
+}
+
+/** Checks the robot's secret, sent as "Authorization: Bearer <secret>" with its id in "X-Robot-Id". */
+export function authenticateRobot(event: H3Event): RobotSummary {
+  const id = getHeader(event, 'x-robot-id') ?? ''
+  const secret = (getHeader(event, 'authorization') ?? '').replace(/^Bearer\s+/i, '')
+  const r = id ? row(id) : undefined
+  const ok = r && secret && timingSafeEqual(Buffer.from(r.secret_hash), Buffer.from(hash(secret)))
+  if (!r || !ok) throw createError({ statusCode: 401, statusMessage: 'Unknown robot or wrong secret. Say hello again at /api/device/announce.' })
+  if (r.status !== 'paired') throw createError({ statusCode: 403, statusMessage: 'Not paired yet. Type the code on the robot\'s face into the portal.' })
+  return summary(r)
+}
+
+export function updateRobot(id: string, patch: { name?: string; overrides?: RobotOverrides }): RobotSummary {
+  getRobot(id)
+  if (patch.name !== undefined) useDb().prepare('UPDATE robots SET name = ? WHERE id = ?').run(patch.name.trim(), id)
+  if (patch.overrides !== undefined) useDb().prepare('UPDATE robots SET overrides = ? WHERE id = ?').run(JSON.stringify(patch.overrides), id)
+  return getRobot(id)
+}
+
+export function removeRobot(id: string): void {
+  useDb().prepare('DELETE FROM robots WHERE id = ?').run(id)
+}
+
+export function touchRobot(id: string, state: RobotState | undefined, ip: string | undefined, active = false): void {
+  const r = row(id)
+  if (!r) return
+  const fresh = Object.fromEntries(Object.entries(state ?? {}).filter(([, v]) => v !== null && v !== undefined))
+  const merged = { ...parseJson<RobotState>(r.state, {}), ...fresh }
+  const t = now()
+  useDb()
+    .prepare('UPDATE robots SET last_seen = ?, state = ?, ip = COALESCE(?, ip), firmware = COALESCE(?, firmware), last_active = CASE WHEN ? THEN ? ELSE last_active END WHERE id = ?')
+    .run(t, JSON.stringify(merged), state?.ip ?? ip ?? null, state?.firmware ?? null, active ? 1 : 0, t, id)
+}
+
+export function markActive(id: string): void {
+  useDb().prepare('UPDATE robots SET last_active = ? WHERE id = ?').run(now(), id)
+}
+
+// --- Commands -------------------------------------------------------------------------------
+
+interface CommandRow {
+  id: number
+  robot_id: string
+  type: string
+  payload: string
+  summary: string
+  source: CommandRecord['source']
+  status: CommandRecord['status']
+  error: string | null
+  created_at: string
+  sent_at: string | null
+  done_at: string | null
+}
+
+function commandRecord(r: CommandRow): CommandRecord {
+  return {
+    id: r.id,
+    robotId: r.robot_id,
+    type: r.type as CommandRecord['type'],
+    payload: parseJson(r.payload, {} as Command),
+    summary: r.summary,
+    source: r.source,
+    status: r.status,
+    error: r.error,
+    createdAt: r.created_at,
+    sentAt: r.sent_at,
+    doneAt: r.done_at,
+  }
+}
+
+export function queueCommand(robotId: string, command: Command, source: CommandRecord['source'] = 'portal'): CommandRecord {
+  const result = useDb()
+    .prepare('INSERT INTO commands (robot_id, type, payload, summary, source, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(robotId, command.type, JSON.stringify(command), describeCommand(command), source, now())
+  return commandRecord(useDb().prepare('SELECT * FROM commands WHERE id = ?').get(result.lastInsertRowid) as unknown as CommandRow)
+}
+
+/** Commands waiting for this robot, marked as sent. Ones nobody picked up in 5 minutes are dropped. */
+export function takeCommands(robotId: string): CommandRecord[] {
+  const db = useDb()
+  const stale = new Date(Date.now() - 5 * 60_000).toISOString()
+  db.prepare("UPDATE commands SET status = 'expired' WHERE robot_id = ? AND status = 'queued' AND created_at < ?").run(robotId, stale)
+  const rows = db.prepare("SELECT * FROM commands WHERE robot_id = ? AND status = 'queued' ORDER BY id LIMIT 10").all(robotId) as unknown as CommandRow[]
+  if (rows.length) {
+    const t = now()
+    const mark = db.prepare("UPDATE commands SET status = 'sent', sent_at = ? WHERE id = ?")
+    for (const r of rows) mark.run(t, r.id)
+  }
+  return rows.map(commandRecord)
+}
+
+export function finishCommand(robotId: string, id: number, ok: boolean, error?: string): void {
+  useDb()
+    .prepare('UPDATE commands SET status = ?, error = ?, done_at = ? WHERE id = ? AND robot_id = ?')
+    .run(ok ? 'done' : 'failed', error ?? null, now(), id, robotId)
+}
+
+export function commandHistory(robotId: string, limit = 50, before?: number): CommandRecord[] {
+  const rows = (
+    before
+      ? useDb().prepare('SELECT * FROM commands WHERE robot_id = ? AND id < ? ORDER BY id DESC LIMIT ?').all(robotId, before, limit)
+      : useDb().prepare('SELECT * FROM commands WHERE robot_id = ? ORDER BY id DESC LIMIT ?').all(robotId, limit)
+  ) as unknown as CommandRow[]
+  return rows.map(commandRecord)
+}
+
+// --- Conversations and events ----------------------------------------------------------------
+
+export function saveConversation(robotId: string, heard: string, reply: string, expression: string | null, ms: number): void {
+  useDb()
+    .prepare('INSERT INTO conversations (robot_id, heard, reply, expression, ms, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(robotId, heard, reply, expression, ms, now())
+}
+
+export function conversations(robotId: string, limit = 30): ConversationRecord[] {
+  const rows = useDb().prepare('SELECT * FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT ?').all(robotId, limit) as unknown as {
+    id: number
+    robot_id: string
+    heard: string
+    reply: string
+    expression: string | null
+    ms: number
+    created_at: string
+  }[]
+  return rows.map((r) => ({ id: r.id, robotId: r.robot_id, heard: r.heard, reply: r.reply, expression: r.expression, ms: r.ms, createdAt: r.created_at }))
+}
+
+export function logEvent(robotId: string, type: string, detail?: string): void {
+  useDb().prepare('INSERT INTO events (robot_id, type, detail, created_at) VALUES (?, ?, ?, ?)').run(robotId, type, detail ?? null, now())
+  useDb().prepare("DELETE FROM events WHERE robot_id = ? AND id NOT IN (SELECT id FROM events WHERE robot_id = ? ORDER BY id DESC LIMIT 500)").run(robotId, robotId)
+}
