@@ -1,0 +1,3 @@
+# Installed with "pip install --no-deps": openWakeWord asks for tflite-runtime on Linux, which has no
+# builds for current Python versions. The service runs openWakeWord on onnxruntime instead.
+openwakeword==0.6.0

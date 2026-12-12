@@ -8,8 +8,11 @@
 #
 # What it sets up:
 #   - the portal (Node.js 22, a private copy in /opt/pico-bot/node), systemd unit pico-bot
-#   - the speech service (Python venv with faster-whisper + Piper), systemd unit pico-bot-speech
-#   - the default Whisper model and Piper voice, downloaded ahead of time
+#   - the speech service (Python venv with faster-whisper, Piper and openWakeWord), systemd unit pico-bot-speech
+#   - the default Whisper model, Piper voice and wake word models, downloaded ahead of time
+#
+# Ports robots use: 8095 (portal, HTTP), 8097 (wake word microphone stream, TCP; WAKE_PORT in the
+# env file) and 41234 (UDP, finding the server on the network).
 #
 # After that:
 #   update                          # same as `pico-bot update`
@@ -192,13 +195,13 @@ install_node() {
   rm -rf "$tmp"
 }
 
-# The speech service's Python packages (faster-whisper, Piper). Reinstalled only when a release
-# changes speech/requirements.txt; the venv lives outside the app folder so updates stay quick.
+# The speech service's Python packages (faster-whisper, Piper, openWakeWord). Reinstalled only when a
+# release changes the requirements files; the venv lives outside the app folder so updates stay quick.
 install_speech() {
   [ "${PICO_BOT_NO_SPEECH:-0}" = 1 ] && return 0
-  local req="$1/speech/requirements.txt" want have
+  local req="$1/speech/requirements.txt" nodeps="$1/speech/requirements-nodeps.txt" want have
   [ -f "$req" ] || return 0
-  want=$(sha256sum "$req" | cut -d' ' -f1)
+  want=$(cat "$req" "$nodeps" 2> /dev/null | sha256sum | cut -d' ' -f1)
   have=$(cat "$VENV/.requirements" 2> /dev/null || true)
   [ "$want" = "$have" ] && [ -x "$VENV/bin/python" ] && return 0
   info "Installing the speech service (Whisper and Piper; a few minutes the first time)"
@@ -208,6 +211,10 @@ install_speech() {
     warn "The speech packages didn't install. The portal works, but robots can't talk yet. Run 'update --force' to try again."
     return 0
   fi
+  # openWakeWord asks for tflite-runtime, which has no builds for current Python; it runs on onnxruntime instead.
+  if [ -f "$nodeps" ] && ! "$VENV/bin/pip" install -q --no-deps -r "$nodeps"; then
+    warn "openWakeWord didn't install, so the wake word won't work yet. Run 'update --force' to try again."
+  fi
   echo "$want" > "$VENV/.requirements"
 }
 
@@ -216,10 +223,10 @@ preload_models() {
   [ "${PICO_BOT_NO_SPEECH:-0}" = 1 ] && return 0
   [ -x "$VENV/bin/python" ] || return 0
   local whisper="${PICO_BOT_WHISPER:-base}" voice="${PICO_BOT_VOICE:-en_US-lessac-medium}"
-  info "Downloading the Whisper model '$whisper' and the Piper voice '$voice'"
+  info "Downloading the Whisper model '$whisper', the Piper voice '$voice' and the wake word models"
   local log
   log=$(mktemp)
-  if ! speech_run --preload "$whisper" "$voice" > "$log" 2>&1; then
+  if ! speech_run --preload wakeword "$whisper" "$voice" > "$log" 2>&1; then
     tail -n 2 "$log" >&2
     warn "Couldn't download the speech models now (is huggingface.co reachable?). They download on first use instead."
   fi
@@ -250,6 +257,8 @@ HOST=0.0.0.0
 DATA_DIR=$DATA_DIR
 SPEECH_URL=http://127.0.0.1:$SPEECH_PORT
 NODE_ENV=production
+# Robots stream their microphone here when the wake word is on (TCP):
+# WAKE_PORT=8097
 # The address robots use to reach this server, if the automatic guess is wrong (e.g. behind NAT):
 # PUBLIC_URL=http://192.168.1.50:$port
 # API keys can also go here instead of the portal's Brain page:

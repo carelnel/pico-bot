@@ -15,7 +15,7 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/pico-bot"
 mkdir -p "$app/speech" "$app/scripts"
 cp -r .output/server .output/public .output/nitro.json "$app/"
-cp speech/server.py speech/requirements.txt "$app/speech/"
+cp speech/server.py speech/wake.py speech/requirements.txt speech/requirements-nodeps.txt "$app/speech/"
 cp scripts/sim-robot.mjs "$app/scripts/"
 cp scripts/install.sh "$app/install.sh"
 echo "$version" > "$app/VERSION"

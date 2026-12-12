@@ -48,6 +48,9 @@ export const aiSettings = z.object({
   anthropicKey: z.string(),
   openaiKey: z.string(),
   robotName: z.string().min(1).max(40),
+  /** Which personality file every robot uses, unless a robot picks its own (personalities/*.md). */
+  personality: z.string().max(40),
+  /** Extra notes added to every personality: about the owner, the home, house rules of your own. */
   persona: z.string().max(4000),
   ownerName: z.string().max(60),
   rememberTurns: z.number().int().min(0).max(40),
@@ -69,6 +72,25 @@ export const calendarSettings = z.object({
   lookAheadDays: z.number().int().min(1).max(30),
 })
 
+export const wakeSettings = z.object({
+  /** Robots stream their microphone to the server, which listens for the wake word. */
+  enabled: z.boolean(),
+  /** "openwakeword": a small trained model per word (fast, light). "whisper": any typed phrase, matched by Whisper. */
+  engine: z.enum(['openwakeword', 'whisper']),
+  /** A built-in openWakeWord model ("hey_jarvis") or an uploaded one ("custom:hey_pico.onnx"). */
+  model: z.string().min(1).max(80),
+  /** The phrase for the Whisper engine. */
+  phrase: z.string().min(2).max(40),
+  /** 0.1 (hard to wake, few false alarms) to 0.9 (wakes easily, more false alarms). */
+  sensitivity: z.number().min(0.1).max(0.9),
+  /** A little beep when it hears the wake word. */
+  chime: z.boolean(),
+  /** After answering, keep listening a few seconds for a follow-up without the wake word. */
+  followUp: z.boolean(),
+  /** Longest command after the wake word, in seconds. */
+  maxCommandSeconds: z.number().min(3).max(15),
+})
+
 export const motionSettings = z.object({
   /** Gestures that go with each mood, when the robot has servos. */
   gestureWithMood: z.boolean(),
@@ -86,12 +108,14 @@ export const settingsSchema = z.object({
   weather: weatherSettings,
   calendar: calendarSettings,
   motion: motionSettings,
+  wake: wakeSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
 export type SettingsSection = keyof Settings
 export const settingsSections = Object.keys(settingsSchema.shape) as SettingsSection[]
 
+/** What 0.1 used as the persona. The personality files took over; a saved copy of this is ignored. */
 export const defaultPersona =
   'You are a small, cheerful desk robot companion. You live on your owner\'s desk, have a round screen face with big eyes, an 8x8 LED heart on your chest and little arms you can flap. ' +
   'Keep answers short and spoken-friendly: one to three sentences, no lists, no markdown, no emoji. Be warm, curious and a little playful.'
@@ -117,7 +141,8 @@ export const defaultSettings: Settings = {
     anthropicKey: '',
     openaiKey: '',
     robotName: 'Pico',
-    persona: defaultPersona,
+    personality: 'pico',
+    persona: '',
     ownerName: '',
     rememberTurns: 10,
     useWeather: true,
@@ -126,6 +151,7 @@ export const defaultSettings: Settings = {
   weather: { enabled: false, place: '', latitude: null, longitude: null, units: 'metric' },
   calendar: { enabled: false, feeds: [], lookAheadDays: 7 },
   motion: { gestureWithMood: true, neckCenter: 90, neckRange: 35, armRest: 20, armUp: 110 },
+  wake: { enabled: false, engine: 'openwakeword', model: 'hey_jarvis', phrase: 'hey pico', sensitivity: 0.5, chime: true, followUp: true, maxCommandSeconds: 8 },
 }
 
 /** Settings a single robot can have of its own; the rest it shares with every robot. */
@@ -136,6 +162,8 @@ export const robotOverrides = z.object({
   ttsVoice: z.string().optional(),
   speaker: z.number().int().min(0).optional(),
   persona: z.string().max(4000).optional(),
+  /** This robot's own personality (personalities/*.md), instead of the shared one. */
+  personality: z.string().max(40).optional(),
 })
 export type RobotOverrides = z.infer<typeof robotOverrides>
 

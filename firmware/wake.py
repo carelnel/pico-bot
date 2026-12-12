@@ -1,0 +1,151 @@
+# Wake word: with it switched on in the portal, the robot streams its microphone to the server all
+# the time (about 32 KB a second over Wi-Fi), and the server listens for the wake word. When it hears
+# it, it tells the robot to look up and listen, records the question, and sends back the answer.
+#
+# Only one thing may use the microphone at a time, so this task owns it while it runs, and stops it
+# while the robot speaks (so it doesn't hear itself).
+import json
+
+try:
+    import asyncio
+except ImportError:
+    import uasyncio as asyncio
+
+import net
+from audio import CHUNK, _to16
+
+
+class WakeStream:
+    def __init__(self, robot):
+        self.robot = robot
+        self.connected = False
+        self.inbox = []
+        self.writer = None
+
+    def enabled(self):
+        w = self.robot.cfg.get('wake') or {}
+        return bool(w.get('enabled')) and self.robot.audio is not None
+
+    async def run(self):
+        while True:
+            if self.enabled() and self.robot.server:
+                try:
+                    await self.session()
+                except Exception as e:
+                    print('wake stream:', e)
+                self.connected = False
+                self.writer = None
+                await asyncio.sleep_ms(5000)
+            else:
+                await asyncio.sleep_ms(2000)
+
+    def request_listen(self):
+        """The talk button, or the portal's Listen command: record a question without the wake word."""
+        self.inbox.append({'event': '_listen'})
+
+    async def _send_json(self, obj):
+        data = json.dumps(obj).encode()
+        self.writer.write(b'J' + bytes((len(data) & 0xFF, len(data) >> 8)) + data)
+        await self.writer.drain()
+
+    async def _receive(self, reader):
+        while True:
+            line = await reader.readline()
+            if not line:
+                self.inbox.append({'event': '_closed'})
+                return
+            try:
+                self.inbox.append(json.loads(line))
+            except ValueError:
+                pass
+
+    async def session(self):
+        robot = self.robot
+        me = net.identity()
+        port = robot.cfg['wake'].get('port', 8097)
+        reader, writer = await asyncio.open_connection(robot.server.host, port)
+        self.writer = writer
+        writer.write((json.dumps({'id': me['id'], 'secret': me['secret'], 'rate': 16000}) + '\n').encode())
+        await writer.drain()
+        hello = json.loads(await asyncio.wait_for(reader.readline(), 10))
+        if not hello.get('ok'):
+            print('wake stream refused:', hello.get('message'))
+            writer.close()
+            await asyncio.sleep_ms(25000)
+            return
+        chime = hello.get('chime', True)
+        self.connected = True
+        print('wake word listening')
+        receiver = asyncio.create_task(self._receive(reader))
+        audio = robot.audio
+        raw = bytearray(CHUNK * 4)
+        pcm = bytearray(CHUNK * 2)
+        head = b'A' + bytes(((CHUNK * 2) & 0xFF, (CHUNK * 2) >> 8))
+        mic = None
+        sreader = None
+        try:
+            while self.enabled():
+                # Messages from the server, handled between reads so the microphone has one owner.
+                while self.inbox:
+                    msg = self.inbox.pop(0)
+                    kind = msg.get('event')
+                    if kind == '_closed':
+                        return
+                    if kind == '_listen':
+                        await self._send_json({'type': 'listen'})
+                    elif kind == 'wake':
+                        robot.poke()
+                        robot.mode = 'listening'
+                        robot.face.neural(False)
+                        robot.face.set('listening')
+                        robot.chest.play('listening')
+                        if chime:
+                            if mic:
+                                mic.deinit()
+                                mic = None
+                            audio.beep(1175, 70)
+                    elif kind == 'thinking':
+                        robot.thinking(True)
+                    elif kind == 'idle':
+                        robot.idle()
+                    elif kind == 'reply':
+                        if mic:
+                            mic.deinit()
+                            mic = None
+                        await robot.say(msg.get('say', ''), msg.get('audio'), msg.get('expression'), msg.get('chest'), msg.get('gesture'))
+                        if msg.get('after') == 'sleep':
+                            robot.go_to_sleep()
+                        await self._send_json({'type': 'ready'})
+                if robot.busy:
+                    # Someone else is using the speaker or the microphone right now.
+                    if mic:
+                        mic.deinit()
+                        mic = None
+                    await asyncio.sleep_ms(50)
+                    continue
+                if mic is None:
+                    mic = audio._mic(16)
+                    sreader = asyncio.StreamReader(mic)
+                    await sreader.readinto(raw)  # the first moments are a pop
+                n = await sreader.readinto(raw)
+                samples = n // 4
+                if not samples:
+                    continue
+                _to16(raw, pcm, samples, audio.mic_shift)
+                if samples == CHUNK:
+                    writer.write(head)
+                    writer.write(pcm)
+                else:
+                    writer.write(b'A' + bytes(((samples * 2) & 0xFF, (samples * 2) >> 8)))
+                    writer.write(bytes(pcm[:samples * 2]))
+                await writer.drain()
+        finally:
+            receiver.cancel()
+            if mic:
+                mic.deinit()
+            self.connected = False
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception:
+                pass

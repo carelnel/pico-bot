@@ -10,7 +10,7 @@ import { getSettings, robotConfig } from './settings'
 export const FIRMWARE_VERSION = '0.1.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'

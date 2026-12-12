@@ -68,6 +68,10 @@ class Robot:
         self.busy = False
         self.server = None
         self.wlan = None
+        self.wake = None
+        if self.audio:
+            from wake import WakeStream
+            self.wake = WakeStream(self)
 
     # --- small helpers ------------------------------------------------------------------
 
@@ -91,6 +95,20 @@ class Robot:
         if self.mode == 'sleeping':
             self.face.configure(self.cfg['face'])
             self.idle()
+
+    def go_to_sleep(self):
+        self.mode = 'sleeping'
+        self.face.neural(False)
+        self.face.set('sleepy')
+        self.chest.play('sleeping')
+        self.display.brightness(max(5, self.cfg['face'].get('brightness', 80) // 4))
+
+    def listen(self, keep_going=None):
+        """Talk button, long touch or the portal: through the wake word stream when it's running."""
+        if self.wake and self.wake.connected:
+            self.wake.request_listen()
+        else:
+            asyncio.create_task(self.converse(keep_going))
 
     def apply_config(self, cfg):
         self.cfg = cfg
@@ -200,11 +218,11 @@ class Robot:
                         self.motion.gesture('flap')
                 elif t == 'hold' and self.audio and not self.busy:
                     self.events.append({'type': 'hold'})
-                    asyncio.create_task(self.converse())
+                    self.listen()
             pressed = self.talk()
             if pressed and not held and self.audio and not self.busy:
                 self.events.append({'type': 'button'})
-                asyncio.create_task(self.converse(self.talk))
+                self.listen(self.talk)
             held = pressed
 
     async def heartbeat(self):
@@ -249,7 +267,7 @@ class Robot:
     async def run(self, cmd):
         kind = cmd.get('type')
         ok, error = True, None
-        if kind not in ('thinking',):
+        if kind not in ('thinking', 'sleep'):
             self.poke()
         try:
             if kind == 'expression':
@@ -268,10 +286,12 @@ class Robot:
                 else:
                     ok, error = False, 'no servos fitted'
             elif kind == 'say':
-                await self.say(cmd.get('text', ''), cmd.get('audio'))
+                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'))
+            elif kind == 'sleep':
+                self.go_to_sleep()
             elif kind == 'listen':
                 if self.audio and not self.busy:
-                    asyncio.create_task(self.converse())
+                    self.listen()
                 else:
                     ok, error = False, 'no microphone fitted' if not self.audio else 'busy'
             elif kind == 'thinking':
@@ -387,6 +407,8 @@ class Robot:
             if s:
                 s.close()
         await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'))
+        if answer.get('after') == 'sleep':
+            self.go_to_sleep()
 
     async def main(self):
         self.connect()
@@ -396,6 +418,8 @@ class Robot:
             self.motion.gesture('center')
         asyncio.create_task(self.animate())
         asyncio.create_task(self.watch_inputs())
+        if self.wake:
+            asyncio.create_task(self.wake.run())
         await self.heartbeat()
 
 

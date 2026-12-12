@@ -4,8 +4,12 @@ import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { chestKeys } from '../../shared/chest'
 import { expressionKeys, gestureKeys } from '../../shared/face'
+import type { Personality } from '../../shared/personality'
+import { fillTemplate, speechify } from '../../shared/personality'
 import type { Settings } from '../../shared/settings'
+import { defaultPersona } from '../../shared/settings'
 import { agendaForPrompt, upcomingEvents } from './calendar'
+import { getPersonality, houseRules } from './personality'
 import { conversations } from './robots'
 import { getSettings } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
@@ -39,10 +43,15 @@ export const anthropicModels = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest, cheapest)' },
 ]
 
-async function systemPrompt(settings: Settings, persona: string): Promise<string> {
+async function systemPrompt(settings: Settings, personality: Personality, notes: string[]): Promise<string> {
   const { ai } = settings
+  const vars = { name: ai.robotName, owner: ai.ownerName || `your owner (call them "${personality.owner}")` }
+  const extra = notes.map((n) => n.trim()).filter((n) => n && n !== defaultPersona)
   const parts = [
-    persona,
+    `You are a character, not an assistant: ${ai.robotName}, a small desk robot with a round screen face, an LED heart on its chest and little arms. Here is who you are and how you talk. Stay in character in every reply.`,
+    fillTemplate(personality.prompt, vars),
+    `# Rules for talking (they apply to every character)\n${await houseRules()}`,
+    ...(extra.length ? [`# Notes from your owner\n${extra.join('\n\n')}`] : []),
     `Your name is ${ai.robotName}.${ai.ownerName ? ` Your owner is called ${ai.ownerName}.` : ''}`,
     `It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short' }).format(new Date())} (server time).`,
     'You hear people through a microphone, so the text you get may have small transcription mistakes; guess sensibly.',
@@ -75,7 +84,17 @@ function parseReply(text: string): AiReply {
 
 type Turn = { role: 'user' | 'assistant'; content: string }
 
-export async function askAi(robotId: string | null, heard: string, opts: { persona?: string } = {}): Promise<AiReply> {
+/**
+ * Asks the AI, in character. `personality` defaults to the shared one; `notes` are extra notes from
+ * the owner (the Brain page, and a robot's own). The words come back tidied for speaking.
+ */
+export async function askAi(robotId: string | null, heard: string, opts: { personality?: Personality; notes?: string[] } = {}): Promise<AiReply> {
+  const reply = await askAiRaw(robotId, heard, opts)
+  const spoken = speechify(reply.say, { gestures: gestureKeys })
+  return { ...reply, say: spoken.text, gesture: reply.gesture === 'none' && spoken.gesture ? (spoken.gesture as AiReply['gesture']) : reply.gesture }
+}
+
+async function askAiRaw(robotId: string | null, heard: string, opts: { personality?: Personality; notes?: string[] }): Promise<AiReply> {
   const settings = getSettings()
   const { ai } = settings
   const history: Turn[] = []
@@ -84,7 +103,8 @@ export async function askAi(robotId: string | null, heard: string, opts: { perso
       history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ say: c.reply, expression: c.expression ?? 'neutral', chest: 'speaking', gesture: 'none' }) })
     }
   }
-  const system = await systemPrompt(settings, opts.persona || ai.persona)
+  const personality = opts.personality ?? (await getPersonality(ai.personality))
+  const system = await systemPrompt(settings, personality, opts.notes ?? [ai.persona])
   const messages: Turn[] = [...history, { role: 'user', content: heard }]
 
   if (ai.provider === 'none') {

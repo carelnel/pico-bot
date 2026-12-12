@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Settings, SettingsSection, RobotOverrides } from '../../shared/settings'
 import { defaultSettings, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
 import { chestAnimations } from '../../shared/chest'
+import { WAKE_PORT } from '../../shared/wake'
 import { now, parseJson, useDb } from './db'
 
 /** Every section, with the defaults filling in anything never saved (or added in a later version). */
@@ -56,7 +57,7 @@ export const POLL_MS = 2000
 
 /** What a robot needs to know to look and behave right. Sent when its version changes. */
 export function robotConfig(overrides: RobotOverrides, settings = getSettings()) {
-  const { face, chest, voice, motion, ai } = settings
+  const { face, chest, voice, motion, ai, wake } = settings
   const colors = Object.fromEntries(chestAnimations.map((a) => [a.key, chest.colors[a.key] ?? a.color]))
   const config = {
     name: ai.robotName,
@@ -65,6 +66,7 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings())
     chest: { brightness: chest.brightness, idleAnimation: overrides.idleAnimation ?? chest.idleAnimation, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors },
     voice: { volume: voice.volume, recordSeconds: voice.recordSeconds },
     motion,
+    wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime },
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)
   return { ...config, version }
