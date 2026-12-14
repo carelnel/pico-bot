@@ -99,7 +99,7 @@ export function poseFor(expression: string | null | undefined): Pose {
 
 // --- Face themes ------------------------------------------------------------------------------
 
-export type FaceThemeKey = 'classic' | 'soft' | 'toon' | 'anime' | 'scanner' | 'pixel'
+export type FaceThemeKey = 'classic' | 'soft' | 'anime' | 'scanner' | 'pixel'
 
 export interface FaceTheme {
   key: FaceThemeKey
@@ -109,8 +109,6 @@ export interface FaceTheme {
   backgroundColor: string
   /** Cheeks, hearts and sparkles. */
   accentColor: string
-  /** Soft cheeks on every face, not only the shy and loving ones. */
-  blush?: boolean
   /** Mouths this theme adds to expressions that have none of their own. */
   mouths?: Partial<Record<ExpressionKey, MouthKey>>
 }
@@ -118,16 +116,6 @@ export interface FaceTheme {
 export const faceThemes: FaceTheme[] = [
   { key: 'classic', label: 'Classic', blurb: 'Glowing oval eyes, as in the design.', eyeColor: '#93e3fb', backgroundColor: '#0b0f18', accentColor: '#ff6b9a' },
   { key: 'soft', label: 'Soft', blurb: 'Rounded square eyes, calm and friendly.', eyeColor: '#7cf2c1', backgroundColor: '#0b0f18', accentColor: '#ff8fab' },
-  {
-    key: 'toon',
-    label: 'Buddy',
-    blurb: 'Big friendly cartoon eyes, rosy cheeks and a smile.',
-    eyeColor: '#3b2f52',
-    backgroundColor: '#ffd9c4',
-    accentColor: '#ff8a9a',
-    blush: true,
-    mouths: { neutral: 'smile', happy: 'grin', sad: 'frown', angry: 'flat', love: 'smile', listening: 'small', sleepy: 'small' },
-  },
   {
     key: 'anime',
     label: 'Sparkle',
@@ -162,16 +150,8 @@ export function mouthFor(themeKey: string, expression: string | null | undefined
   return faceTheme(themeKey).mouths?.[(expression ?? 'neutral') as ExpressionKey] ?? 'none'
 }
 
-/** The colours a theme used to ship with, so a face saved with them moves to the theme's new ones. */
-export const retiredThemeColors: Partial<Record<FaceThemeKey, { eyeColor: string; backgroundColor: string; accentColor: string }>> = {
-  // 0.2's Toon: staring white eyes with tiny pupils on sand. People found it eerie; it became Buddy.
-  toon: { eyeColor: '#2b2f45', backgroundColor: '#ffd27a', accentColor: '#ff7a8a' },
-}
-
-/** Whether a theme puts cheeks on this face. */
-export function cheeksFor(themeKey: string, expression: string | null | undefined): boolean {
-  return poseFor(expression).cheeks || Boolean(faceTheme(themeKey).blush)
-}
+/** Themes that were taken out. A face or robot saved with one goes back to Classic. */
+export const retiredThemes = ['toon']
 
 /** Everything that colours a face; what the previews take and what a robot gets in its config. */
 export interface FaceLook {
@@ -190,7 +170,6 @@ export const defaultLook: FaceLook = { theme: 'classic', eyeColor: '#93e3fb', ba
 export const eyeSize: Record<FaceThemeKey, { rx: number; ry: number }> = {
   classic: { rx: 29, ry: 46 },
   soft: { rx: 26, ry: 41 },
-  toon: { rx: 29, ry: 33 },
   anime: { rx: 30, ry: 39 },
   scanner: { rx: 36, ry: 13 },
   pixel: { rx: 20, ry: 32 },

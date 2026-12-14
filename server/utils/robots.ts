@@ -3,7 +3,15 @@ import type { H3Event } from 'h3'
 import type { Announce, Command, CommandRecord, ConversationRecord, RobotState, RobotSummary } from '../../shared/protocol'
 import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import type { RobotOverrides } from '../../shared/settings'
+import { retiredThemes } from '../../shared/face'
 import { now, parseJson, useDb } from './db'
+
+/** A robot's own settings; a face theme that was taken out (Toon) is dropped, so it uses the shared one. */
+function savedOverrides(raw: string | undefined): Record<string, unknown> {
+  const o = parseJson<Record<string, unknown>>(raw, {})
+  if (retiredThemes.includes(String(o.faceTheme))) delete o.faceTheme
+  return o
+}
 
 interface RobotRow {
   id: string
@@ -39,7 +47,7 @@ function summary(row: RobotRow): RobotSummary {
     lastSeen: row.last_seen,
     lastActive: row.last_active,
     state: parseJson<RobotState>(row.state, {}),
-    overrides: parseJson(row.overrides, {}),
+    overrides: savedOverrides(row.overrides),
     capabilities: parseJson(row.capabilities, {}),
   }
 }
@@ -64,7 +72,7 @@ export function getRobot(id: string): RobotSummary {
 }
 
 export function robotOverrides(id: string): RobotOverrides {
-  return parseJson(row(id)?.overrides, {})
+  return savedOverrides(row(id)?.overrides)
 }
 
 /** Pending robots that stopped saying hello an hour ago are forgotten. */

@@ -255,9 +255,9 @@ const groups = [
             </div>
             <Button v-if="themeColorsChanged" variant="ghost" size="sm" @click="pickTheme(face.theme)"><RotateCcw /> Theme colours</Button>
           </div>
-          <Field :label="face.theme === 'toon' ? 'Pupils and lines' : 'Eye colour'"><ColorField v-model="face.eyeColor" /></Field>
+          <Field label="Eye colour"><ColorField v-model="face.eyeColor" /></Field>
           <Field label="Screen background" hint="Black looks best on these screens; a dark tint gives a softer glow.">
-            <ColorField v-model="face.backgroundColor" :swatches="['#000000', '#0b0f18', '#101a2b', '#140d24', '#0d1f1a', '#ffd9c4', '#f4f1ea']" />
+            <ColorField v-model="face.backgroundColor" :swatches="['#000000', '#0b0f18', '#101a2b', '#140d24', '#0d1f1a', '#f4f1ea']" />
           </Field>
           <Field label="Cheeks, hearts and sparkles" hint="Shown when it's in love, shy or excited.">
             <ColorField v-model="face.accentColor" :swatches="['#ff6b9a', '#ff7eb6', '#ff7a8a', '#ffb03c', '#ffd447', '#7cf2c1']" />

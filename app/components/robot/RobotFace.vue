@@ -4,7 +4,7 @@
 // Every part is built from the few shapes framebuf can draw too: ellipses, rounded boxes, polygons,
 // thick arcs and lines.
 import type { EyePose, FaceLook, FaceThemeKey } from '~~/shared/face'
-import { cheeksFor, defaultLook, eyeSize, faceGeometry as g, mouthFor, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, poseFor, spiralPoints, starPoints } from '~~/shared/face'
+import { defaultLook, eyeSize, faceGeometry as g, mouthFor, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, poseFor, spiralPoints, starPoints } from '~~/shared/face'
 import { mixHex } from '~~/shared/color'
 
 const props = withDefaults(
@@ -153,7 +153,7 @@ function heart(cx: number, cy: number, s: number, fill: string): Shape[] {
 /** The lid cut across the top of an open eye: a polygon in the background colour. */
 function lidPoints(kind: EyePose['lid'], side: number, cx: number, cy: number, ew: number, eh: number): [number, number][] | null {
   if (!kind) return null
-  const top = cy - eh - (theme.value === 'toon' ? 5 : 1)
+  const top = cy - eh - 1
   const x0 = cx - ew - 2
   const x1 = cx + ew + 2
   const cut = Math.round(2 * eh * (theme.value === 'scanner' ? 0.75 : 0.45))
@@ -227,17 +227,6 @@ function eye(side: number, p: EyePose): Shape[] {
   } else if (t === 'scanner') {
     out.push(rrect(cx, cy, ew * 2, eh * 2, 10, fg))
     if (eh > 6) out.push(rrect(cx, cy, ew * 2 - 10, Math.max(2, eh * 2 - 14), 6, mixHex(fg, '#ffffff', 0.55)))
-  } else if (t === 'toon') {
-    out.push(ellipse(cx, cy, ew + 3, eh + 3, fg), ellipse(cx, cy, ew, eh, '#f7f7fb'))
-    if (eh > 8) {
-      // Big soft pupils with two shines: friendly, not staring.
-      const prx = ring ? 13 : Math.round(ew * 0.62)
-      const pry = Math.min(ring ? 14 : prx + 2, eh - 3)
-      const px = cx + Math.round(gaze.x * 0.5)
-      const py = cy + Math.round(gaze.y * 0.5) + 2
-      out.push(ellipse(px, py, prx, pry, fg))
-      if (pry > 8) out.push(ellipse(px - 6, py - 7, 6, 6, '#ffffff'), ellipse(px + 7, py + 6, 3, 3, '#ffffff'))
-    }
   } else if (t === 'anime') {
     out.push(ellipse(cx, cy, ew, eh, fg))
     if (eh > 10) {
@@ -247,14 +236,7 @@ function eye(side: number, p: EyePose): Shape[] {
     }
   }
   const lid = lidPoints(p.lid, side, cx, cy, ew, eh)
-  if (lid) {
-    out.push(poly(lid, bg))
-    if (t === 'toon') {
-      // A brow along the lid's edge.
-      const edge = p.lid === 'flat' ? [lid[2]!, lid[3]!] : p.lid && lid[2]![0] === lid[1]![0] ? [lid[0]!, lid[2]!] : [lid[1]!, lid[2]!]
-      out.push(line(edge, fg, 4))
-    }
-  }
+  if (lid) out.push(poly(lid, bg))
   return out
 }
 
@@ -349,9 +331,9 @@ const faceShapes = computed<Shape[]>(() => {
   void frame.value
   void open.value
   const p = pose.value
-  return [...(cheeksFor(theme.value, props.expression) ? cheeks() : []), ...eye(-1, p.left), ...eye(1, p.right), ...mouth(), ...extra()]
+  return [...(p.cheeks ? cheeks() : []), ...eye(-1, p.left), ...eye(1, p.right), ...mouth(), ...extra()]
 })
-const glowOn = computed(() => theme.value !== 'toon')
+const glowOn = computed(() => true) // every theme glows now
 // Cut-outs in the background colour (lids, the hole in a ring) are drawn crisp on top, outside the glow,
 // so the glow doesn't outline them.
 const glowing = computed(() => faceShapes.value.map((s, i) => ({ s, i })).filter(({ s }) => !glowOn.value || s.attrs.fill !== L.value.backgroundColor))

@@ -66,13 +66,12 @@ When the robot starts it shows a 4-digit code on its face. Type it in **Add a ro
 
 - **My robots**: every robot with online state, last active, last online, and a page each
   to change its face, chest, make it speak or move, and see its command and conversation history.
-- **Face & chest**: six face themes (Classic from the design, Soft, Buddy, Sparkle, Scanner,
-  Pixel), 16 expressions, eye, background and cheek colours, blinking, glancing, the "neural
+- **Face & chest**: five face themes (Classic from the design, Soft, Sparkle, Scanner, Pixel), 16 expressions, eye, background and cheek colours, blinking, glancing, the "neural
   network" thinking animation, 23 chest animations, and an editor to draw your own chest
   animations dot by dot (robots get them with their settings, no re-flashing). A live robot
   preview plays every mood, in the body colour you printed it in. **Clock while resting**: after
-  a few quiet minutes the eyes make way for one of six clock faces (Classic, Minimal and Orbit
-  analog; Digital, Arcade and Peekaboo digital), with 12/24-hour time, seconds, date, time zone,
+  a few quiet minutes the eyes make way for one of nine clock faces (Classic, Skeleton with
+  turning gears, Chronograph, Minimal and Orbit analog; Digital, Flip, Arcade and Peekaboo digital), with 12/24-hour time, seconds, date, time zone,
   a dimmed clock while it dozes, and a choice of what brings the eyes back (touch, talking to it,
   the portal).
 - **Voice**: Whisper model and language, Piper voice and accent, with try-it buttons.
@@ -113,6 +112,10 @@ it in horizontal bands through the face's scratch buffer. The pixel font and seg
 in `clock_data.py`. Robots get the time with every heartbeat and set their own RTC from it.
 
 ## Changes
+
+- **0.3.1**: three more clock faces (Skeleton, a mechanical watch with brass gears ticking round;
+  Chronograph with three small dials; Flip, a retro flip clock), and the Toon/Buddy face theme is
+  gone. Faces and robots saved with it go back to Classic.
 
 - **0.3.0**: clock faces while resting (six faces, settings on the Face & chest page, a clock
   face per robot, a "show the clock" button, "what time is it?" shows the clock for a moment), a

@@ -146,7 +146,6 @@ class Face:
         self.fg = rgb565(fg)
         self.accent = rgb565(cfg.get('accentColor', '#ff6b9a'))
         self.white = rgb565('#ffffff')
-        self.sclera = rgb565('#f7f7fb')
         self.iris = rgb565(mix(fg, '#000000', 0.5))
         self.inner = rgb565(mix(fg, '#ffffff', 0.55))
         self.sweat = rgb565('#7cc8ff')
@@ -284,7 +283,7 @@ class Face:
             for side in (-1, 1):
                 x0 = 120 + side * EYE_DX - EYE_W // 2
                 c = Canvas(self.buf, x0, EYE_Y - EYE_H // 2, EYE_W, EYE_H, self.bg)
-                if p['cheeks'] or self.theme in D.THEME_BLUSH:
+                if p['cheeks']:
                     self._cheek(c, side)
                 self._eye(c, side, p['left'] if side == -1 else p['right'])
                 self.d.blit(self.buf, x0, EYE_Y - EYE_H // 2, EYE_W, EYE_H)
@@ -322,7 +321,7 @@ class Face:
     def _lid(self, kind, side, cx, cy, ew, eh):
         if not kind:
             return None
-        top = cy - eh - (5 if self.theme == 'toon' else 1)
+        top = cy - eh - 1
         x0, x1 = cx - ew - 2, cx + ew + 2
         cut = round(2 * eh * (0.75 if self.theme == 'scanner' else 0.45))
         if kind == 'flat':
@@ -402,18 +401,6 @@ class Face:
             c.rrect(cx, cy, ew * 2, eh * 2, 10, fg)
             if eh > 6:
                 c.rrect(cx, cy, ew * 2 - 10, max(2, eh * 2 - 14), 6, self.inner)
-        elif t == 'toon':
-            c.ellipse(cx, cy, ew + 3, eh + 3, fg)
-            c.ellipse(cx, cy, ew, eh, self.sclera)
-            if eh > 8:
-                # Big soft pupils with two shines: friendly, not staring.
-                prx = 13 if ring else round(ew * 0.62)
-                pry = min(14 if ring else prx + 2, eh - 3)
-                px, py = cx + round(self.gaze[0] * 0.5), cy + round(self.gaze[1] * 0.5) + 2
-                c.ellipse(px, py, prx, pry, fg)
-                if pry > 8:
-                    c.ellipse(px - 6, py - 7, 6, 6, self.white)
-                    c.ellipse(px + 7, py + 6, 3, 3, self.white)
         elif t == 'anime':
             c.ellipse(cx, cy, ew, eh, fg)
             if eh > 10:
@@ -423,9 +410,6 @@ class Face:
         lid = self._lid(e.get('lid'), side, cx, cy, ew, eh)
         if lid:
             c.poly(lid, bg)
-            if t == 'toon':
-                edge = (lid[2], lid[3]) if e.get('lid') == 'flat' else (lid[0], lid[2]) if lid[2][0] == lid[1][0] else (lid[1], lid[2])
-                c.line(edge, 4, fg)
 
     def _mouth(self, c, kind):
         fg, bg, f = self.fg, self.bg, self.frame

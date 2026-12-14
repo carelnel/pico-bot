@@ -5,7 +5,7 @@
 // The font and the face list travel to the robot in clock_data.py, written from this file.
 import { mixHex } from './color'
 
-export type ClockFaceKey = 'classic' | 'minimal' | 'orbit' | 'digital' | 'arcade' | 'peekaboo'
+export type ClockFaceKey = 'classic' | 'skeleton' | 'chrono' | 'minimal' | 'orbit' | 'digital' | 'flip' | 'arcade' | 'peekaboo'
 
 export interface ClockPalette {
   /** Screen, hands and digits, second hand and highlights. */
@@ -24,9 +24,12 @@ export interface ClockFace {
 
 export const clockFaces: ClockFace[] = [
   { key: 'classic', label: 'Classic', kind: 'analog', blurb: 'A proper watch dial with a red seconds hand.', colors: { bg: '#0b0f18', fg: '#eef2f8', accent: '#ff5a5f' } },
+  { key: 'skeleton', label: 'Skeleton', kind: 'analog', blurb: 'An open mechanical watch: brass gears tick round behind the hands.', colors: { bg: '#120d08', fg: '#f1dfb8', accent: '#d08a3c' } },
+  { key: 'chrono', label: 'Chronograph', kind: 'analog', blurb: 'A pilot\'s watch with three little dials: seconds, 24 hours and the date.', colors: { bg: '#141a22', fg: '#f2efe6', accent: '#ffb547' } },
   { key: 'minimal', label: 'Minimal', kind: 'analog', blurb: 'Twelve dots, two soft hands, on warm paper.', colors: { bg: '#f4efe6', fg: '#2d2a32', accent: '#ff7a45' } },
   { key: 'orbit', label: 'Orbit', kind: 'analog', blurb: 'Little planets for hours and minutes, a ring of seconds.', colors: { bg: '#0d0b1f', fg: '#93e3fb', accent: '#ffb3d1' } },
   { key: 'digital', label: 'Digital', kind: 'digital', blurb: 'Big glowing segment digits with the date.', colors: { bg: '#05070c', fg: '#7cf2c1', accent: '#ffd166' } },
+  { key: 'flip', label: 'Flip', kind: 'digital', blurb: 'A retro flip clock: two tiles, split down the middle.', colors: { bg: '#0f0f12', fg: '#f5f3ee', accent: '#ff6b4a' } },
   { key: 'arcade', label: 'Arcade', kind: 'digital', blurb: 'Chunky 8-bit digits and a seconds bar.', colors: { bg: '#000000', fg: '#7dff6a', accent: '#ff5f9e' } },
   { key: 'peekaboo', label: 'Peekaboo', kind: 'digital', blurb: 'Sleepy eyes peeking over the time. Still him, just resting.', colors: { bg: '#0b0f18', fg: '#93e3fb', accent: '#ff6b9a' } },
 ]
@@ -287,6 +290,33 @@ function hand(out: ClockShape[], turn: number, length: number, tail: number, bas
   ])
 }
 
+/** A box with rounded corners. */
+function rbox(out: ClockShape[], x: number, y: number, w: number, h: number, rad: number, color: string) {
+  out.push(['r', x + rad, y, w - 2 * rad, h, color], ['r', x, y + rad, w, h - 2 * rad, color])
+  for (const [cx, cy] of [[x + rad, y + rad], [x + w - rad - 1, y + rad], [x + rad, y + h - rad - 1], [x + w - rad - 1, y + h - rad - 1]] as const) out.push(['e', cx, cy, rad, rad, color])
+}
+
+/** A gear: teeth all round, a dark inner disc with four spokes, and a hub. turn: how far it has turned. */
+function gear(out: ClockShape[], cx: number, cy: number, radius: number, teeth: number, turn: number, body: string, inner: string, bg: string) {
+  const pts: [number, number][] = []
+  const step = 1 / teeth
+  for (let k = 0; k < teeth; k++) {
+    const base = turn + k * step
+    pts.push(polar(cx, cy, radius - 6, base - step * 0.32), polar(cx, cy, radius, base - step * 0.17), polar(cx, cy, radius, base + step * 0.17), polar(cx, cy, radius - 6, base + step * 0.32))
+  }
+  out.push(['p', pts, body], ['e', cx, cy, radius - 12, radius - 12, inner])
+  for (let k = 0; k < 4; k++) out.push(['l', [[cx, cy], polar(cx, cy, radius - 13, turn + k / 4)], 5, body])
+  out.push(['e', cx, cy, 7, 7, body], ['e', cx, cy, 3, 3, bg])
+}
+
+/** A Breguet hand: a slim shaft with an open ring near the tip. */
+function breguet(out: ClockShape[], turn: number, length: number, width: number, color: string, bg: string) {
+  out.push(['l', [[120, 120], polar(120, 120, r(length * 0.62), turn)], width, color])
+  const [x, y] = polar(120, 120, r(length * 0.7), turn)
+  out.push(['e', x, y, 6, 6, color], ['e', x, y, 3, 3, bg])
+  out.push(['l', [polar(120, 120, r(length * 0.78), turn), polar(120, 120, length, turn)], Math.max(2, width - 1), color])
+}
+
 /** The shapes of a clock face at a time, background first. */
 export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, colors: ClockPalette): ClockShape[] {
   const { bg, fg, accent } = colors
@@ -323,6 +353,64 @@ export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, color
       out.push(['e', ...polar(120, 120, 96, t.s / 60), 3, 3, accent])
     }
     out.push(['e', 120, 120, 6, 6, secs ? accent : fg], ['e', 120, 120, 2, 2, bg])
+  } else if (face === 'skeleton') {
+    // The movement: four meshing gears that step round once a second (once a minute without seconds).
+    const brass = mixHex(bg, accent, 0.8)
+    const dark = mixHex(bg, accent, 0.3)
+    const t1 = (secs ? t.s : t.m) / 36
+    gear(out, 92, 92, 44, 18, t1, brass, dark, bg)
+    gear(out, 142, 142, 30, 12, -t1 * 1.5 + 0.5 / 12, mixHex(bg, fg, 0.7), dark, bg)
+    gear(out, 150, 77, 20, 10, -t1 * 1.8 + 0.05, brass, dark, bg)
+    gear(out, 72, 155, 26, 11, -t1 * (18 / 11) + 0.5 / 11, mixHex(bg, accent, 0.6), dark, bg)
+    for (let i = 0; i < 60; i++) {
+      const [x, y] = polar(120, 120, 106, i / 60)
+      out.push(['e', x, y, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? fg : mixHex(bg, fg, 0.4)])
+    }
+    for (const [n, turn] of [['XII', 0], ['III', 0.25], ['VI', 0.5], ['IX', 0.75]] as const) {
+      const [x, y] = polar(120, 120, 86, turn)
+      text(out, n, x, y - 7, 2, fg)
+    }
+    if (opts.showDate) {
+      rbox(out, 172, 158, 26, 20, 3, fg)
+      text(out, pad2(t.d), 185, 161, 2, bg)
+    }
+    breguet(out, hourTurn, 56, 5, fg, bg)
+    breguet(out, minuteTurn, 88, 4, fg, bg)
+    if (secs) {
+      out.push(['l', [polar(120, 120, -20, t.s / 60), polar(120, 120, 98, t.s / 60)], 2, accent])
+      out.push(['e', ...polar(120, 120, -20, t.s / 60), 4, 4, accent])
+    }
+    out.push(['e', 120, 120, 6, 6, fg], ['e', 120, 120, 2, 2, accent])
+  } else if (face === 'chrono') {
+    for (let i = 0; i < 60; i++) {
+      if (i % 5 === 0) out.push(['l', [polar(120, 120, 103, i / 60), polar(120, 120, 113, i / 60)], 3, fg])
+      else {
+        const [x, y] = polar(120, 120, 109, i / 60)
+        out.push(['e', x, y, 1, 1, dim])
+      }
+    }
+    const [nx, ny] = polar(120, 120, 86, 0)
+    text(out, '12', nx, ny - 7, 2, fg)
+    const ring = mixHex(bg, fg, 0.35)
+    const face2 = mixHex(bg, fg, 0.07)
+    const subs: [number, number][] = [[74, 120], [166, 120], [120, 166]]
+    for (const [cx, cy] of subs) {
+      out.push(['e', cx, cy, 28, 28, ring], ['e', cx, cy, 26, 26, face2])
+      for (let i = 0; i < 12; i++) {
+        const [x, y] = polar(cx, cy, 21, i / 12)
+        out.push(['e', x, y, 1, 1, mixHex(bg, fg, 0.55)])
+      }
+    }
+    if (secs) out.push(['l', [[74, 120], polar(74, 120, 20, t.s / 60)], 2, accent])
+    out.push(['l', [[166, 120], polar(166, 120, 18, (t.h + t.m / 60) / 24)], 3, fg])
+    if (opts.showDate) {
+      text(out, WEEKDAYS[t.wd]!.toUpperCase(), 120, 153, 2, mixHex(bg, fg, 0.6))
+      text(out, String(t.d), 120, 170, 2, accent)
+    }
+    for (const [cx, cy] of subs.slice(0, 2)) out.push(['e', cx, cy, 2, 2, fg])
+    hand(out, hourTurn, 58, 12, 6, 3, fg)
+    hand(out, minuteTurn, 92, 14, 5, 2, fg)
+    out.push(['e', 120, 120, 6, 6, accent], ['e', 120, 120, 2, 2, bg])
   } else if (face === 'minimal') {
     for (let i = 0; i < 12; i++) {
       const [x, y] = polar(120, 120, 100, i / 12)
@@ -369,6 +457,20 @@ export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, color
         const lit = i <= t.s
         out.push(['l', [polar(120, 120, 108, i / 60), polar(120, 120, 115, i / 60)], 3, lit ? (i === t.s ? accent : fg) : dim])
       }
+  } else if (face === 'flip') {
+    const tile = mixHex(bg, fg, 0.12)
+    const digits = (opts.hour24 ? pad2(hh) : hh < 10 ? ` ${hh}` : String(hh)) + pad2(t.m)
+    if (opts.showDate) text(out, dateLine(t), 120, 52, 2, mixHex(bg, fg, 0.6))
+    for (const [k, x0] of [[0, 24], [1, 124]] as const) {
+      rbox(out, x0, 78, 92, 86, 10, tile)
+      const cx = x0 + 46
+      digit(out, digits[k * 2]!, cx - 34, 93, 30, 56, 8, 'round', fg, null)
+      digit(out, digits[k * 2 + 1]!, cx + 4, 93, 30, 56, 8, 'round', fg, null)
+      // The hinge the leaves flip on.
+      out.push(['r', x0, 120, 92, 2, bg])
+    }
+    if (!opts.hour24) text(out, pm ? 'PM' : 'AM', 70, 172, 2, mixHex(bg, fg, 0.6))
+    if (secs) text(out, pad2(t.s), 170, 172, 2, accent)
   } else if (face === 'arcade') {
     const digits = (opts.hour24 ? pad2(hh) : hh < 10 ? ` ${hh}` : String(hh)) + pad2(t.m)
     const s = 7
