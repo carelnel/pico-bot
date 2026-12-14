@@ -81,9 +81,9 @@ describe('face themes and expressions', () => {
   it('a robot with its own theme takes that theme\'s colours unless it has its own', async () => {
     const { faceLook, defaultSettings } = await import('../shared/settings')
     expect(faceLook(defaultSettings.face).theme).toBe('classic')
-    const toon = faceLook(defaultSettings.face, { faceTheme: 'toon' })
-    expect(toon.backgroundColor).toBe('#ffd9c4')
-    expect(faceLook(defaultSettings.face, { faceTheme: 'toon', eyeColor: '#123456' }).eyeColor).toBe('#123456')
+    const pixel = faceLook(defaultSettings.face, { faceTheme: 'pixel' })
+    expect(pixel.backgroundColor).toBe('#000000')
+    expect(faceLook(defaultSettings.face, { faceTheme: 'pixel', eyeColor: '#123456' }).eyeColor).toBe('#123456')
   })
 
   it('the default face theme is the one from the design', async () => {
@@ -192,13 +192,14 @@ describe('clock faces', () => {
   })
 })
 
-describe('Buddy (the old Toon theme)', () => {
-  it('has friendly colours and blush, and remembers the old ones to move faces off them', async () => {
-    const { faceTheme, retiredThemeColors, cheeksFor } = await import('../shared/face')
-    const t = faceTheme('toon')
-    expect(t.label).toBe('Buddy')
-    expect(t.backgroundColor).not.toBe(retiredThemeColors.toon!.backgroundColor)
-    expect(cheeksFor('toon', 'neutral')).toBe(true)
-    expect(cheeksFor('classic', 'neutral')).toBe(false)
+describe('retired face themes', () => {
+  it('Toon is gone, and nothing asks for it', async () => {
+    const { faceThemes, faceTheme, retiredThemes } = await import('../shared/face')
+    const { robotOverrides, settingsSchema, defaultSettings } = await import('../shared/settings')
+    expect(retiredThemes).toContain('toon')
+    expect(faceThemes.map((t) => t.key)).not.toContain('toon')
+    expect(faceTheme('toon').key).toBe('classic')
+    expect(settingsSchema.shape.face.safeParse({ ...defaultSettings.face, theme: 'toon' }).success).toBe(false)
+    expect(robotOverrides.safeParse({ faceTheme: 'toon' }).success).toBe(false)
   })
 })

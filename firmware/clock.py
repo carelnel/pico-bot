@@ -121,6 +121,38 @@ def _hh(t, hour24, hh):
     return ' ' + str(hh) if hh < 10 else str(hh)
 
 
+def _rbox(out, x, y, w, h, rad, color):
+    out.append(('r', x + rad, y, w - 2 * rad, h, color))
+    out.append(('r', x, y + rad, w, h - 2 * rad, color))
+    for cx, cy in ((x + rad, y + rad), (x + w - rad - 1, y + rad), (x + rad, y + h - rad - 1), (x + w - rad - 1, y + h - rad - 1)):
+        out.append(('e', cx, cy, rad, rad, color))
+
+
+def _gear(out, cx, cy, radius, teeth, turn, body, inner, bg):
+    pts = []
+    step = 1 / teeth
+    for k in range(teeth):
+        base = turn + k * step
+        pts.append(_polar(cx, cy, radius - 6, base - step * 0.32))
+        pts.append(_polar(cx, cy, radius, base - step * 0.17))
+        pts.append(_polar(cx, cy, radius, base + step * 0.17))
+        pts.append(_polar(cx, cy, radius - 6, base + step * 0.32))
+    out.append(('p', pts, body))
+    out.append(('e', cx, cy, radius - 12, radius - 12, inner))
+    for k in range(4):
+        out.append(('l', [[cx, cy], _polar(cx, cy, radius - 13, turn + k / 4)], 5, body))
+    out.append(('e', cx, cy, 7, 7, body))
+    out.append(('e', cx, cy, 3, 3, bg))
+
+
+def _breguet(out, turn, length, width, color, bg):
+    out.append(('l', [[120, 120], _polar(120, 120, _r(length * 0.62), turn)], width, color))
+    x, y = _polar(120, 120, _r(length * 0.7), turn)
+    out.append(('e', x, y, 6, 6, color))
+    out.append(('e', x, y, 3, 3, bg))
+    out.append(('l', [_polar(120, 120, _r(length * 0.78), turn), _polar(120, 120, length, turn)], max(2, width - 1), color))
+
+
 def shapes(key, t, opts, colors):
     """t is time.localtime(): (year, month, day, hour, minute, second, weekday 0=Monday, ...)."""
     bg, fg, accent = colors['bg'], colors['fg'], colors['accent']
@@ -134,7 +166,65 @@ def shapes(key, t, opts, colors):
     minute_turn = (m + (s / 60 if secs else 0)) / 60
     hh, pm = _hours(t, hour24)
 
-    if key == 'minimal':
+    if key == 'skeleton':
+        brass = mix(bg, accent, 0.8)
+        dark = mix(bg, accent, 0.3)
+        t1 = (s if secs else m) / 36
+        _gear(out, 92, 92, 44, 18, t1, brass, dark, bg)
+        _gear(out, 142, 142, 30, 12, -t1 * 1.5 + 0.5 / 12, mix(bg, fg, 0.7), dark, bg)
+        _gear(out, 150, 77, 20, 10, -t1 * 1.8 + 0.05, brass, dark, bg)
+        _gear(out, 72, 155, 26, 11, -t1 * (18 / 11) + 0.5 / 11, mix(bg, accent, 0.6), dark, bg)
+        minor = mix(bg, fg, 0.4)
+        for i in range(60):
+            x, y = _polar(120, 120, 106, i / 60)
+            big = i % 5 == 0
+            out.append(('e', x, y, 2 if big else 1, 2 if big else 1, fg if big else minor))
+        for n, turn in (('XII', 0), ('III', 0.25), ('VI', 0.5), ('IX', 0.75)):
+            x, y = _polar(120, 120, 86, turn)
+            _text(out, n, x, y - 7, 2, fg)
+        if show_date:
+            _rbox(out, 172, 158, 26, 20, 3, fg)
+            _text(out, _pad2(t[2]), 185, 161, 2, bg)
+        _breguet(out, hour_turn, 56, 5, fg, bg)
+        _breguet(out, minute_turn, 88, 4, fg, bg)
+        if secs:
+            out.append(('l', [_polar(120, 120, -20, s / 60), _polar(120, 120, 98, s / 60)], 2, accent))
+            x, y = _polar(120, 120, -20, s / 60)
+            out.append(('e', x, y, 4, 4, accent))
+        out.append(('e', 120, 120, 6, 6, fg))
+        out.append(('e', 120, 120, 2, 2, accent))
+    elif key == 'chrono':
+        for i in range(60):
+            if i % 5 == 0:
+                out.append(('l', [_polar(120, 120, 103, i / 60), _polar(120, 120, 113, i / 60)], 3, fg))
+            else:
+                x, y = _polar(120, 120, 109, i / 60)
+                out.append(('e', x, y, 1, 1, dim))
+        nx, ny = _polar(120, 120, 86, 0)
+        _text(out, '12', nx, ny - 7, 2, fg)
+        ring = mix(bg, fg, 0.35)
+        face2 = mix(bg, fg, 0.07)
+        dot = mix(bg, fg, 0.55)
+        subs = ((74, 120), (166, 120), (120, 166))
+        for cx, cy in subs:
+            out.append(('e', cx, cy, 28, 28, ring))
+            out.append(('e', cx, cy, 26, 26, face2))
+            for i in range(12):
+                x, y = _polar(cx, cy, 21, i / 12)
+                out.append(('e', x, y, 1, 1, dot))
+        if secs:
+            out.append(('l', [[74, 120], _polar(74, 120, 20, s / 60)], 2, accent))
+        out.append(('l', [[166, 120], _polar(166, 120, 18, (h + m / 60) / 24)], 3, fg))
+        if show_date:
+            _text(out, WEEKDAYS[t[6]], 120, 153, 2, mix(bg, fg, 0.6))
+            _text(out, str(t[2]), 120, 170, 2, accent)
+        for cx, cy in subs[:2]:
+            out.append(('e', cx, cy, 2, 2, fg))
+        _hand(out, hour_turn, 58, 12, 6, 3, fg)
+        _hand(out, minute_turn, 92, 14, 5, 2, fg)
+        out.append(('e', 120, 120, 6, 6, accent))
+        out.append(('e', 120, 120, 2, 2, bg))
+    elif key == 'minimal':
         for i in range(12):
             x, y = _polar(120, 120, 100, i / 12)
             big = i % 3 == 0
@@ -184,6 +274,21 @@ def shapes(key, t, opts, colors):
         if secs:
             for i in range(60):
                 out.append(('l', [_polar(120, 120, 108, i / 60), _polar(120, 120, 115, i / 60)], 3, (accent if i == s else fg) if i <= s else dim))
+    elif key == 'flip':
+        tile = mix(bg, fg, 0.12)
+        digits = _hh(t, hour24, hh) + _pad2(m)
+        if show_date:
+            _text(out, _date_line(t), 120, 52, 2, mix(bg, fg, 0.6))
+        for k, x0 in ((0, 24), (1, 124)):
+            _rbox(out, x0, 78, 92, 86, 10, tile)
+            cx = x0 + 46
+            _digit(out, digits[k * 2], cx - 34, 93, 30, 56, 8, 'round', fg, None)
+            _digit(out, digits[k * 2 + 1], cx + 4, 93, 30, 56, 8, 'round', fg, None)
+            out.append(('r', x0, 120, 92, 2, bg))
+        if not hour24:
+            _text(out, 'PM' if pm else 'AM', 70, 172, 2, mix(bg, fg, 0.6))
+        if secs:
+            _text(out, _pad2(s), 170, 172, 2, accent)
     elif key == 'arcade':
         digits = _hh(t, hour24, hh) + _pad2(m)
         sc, top = 7, 94

@@ -9,7 +9,7 @@ import { eyeSize, faceGeometry, faceThemes, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, 
 import { FONT, SEGMENTS } from '../../shared/clock'
 import { getSettings, robotConfig } from './settings'
 
-export const FIRMWARE_VERSION = '0.3.0'
+export const FIRMWARE_VERSION = '0.3.1'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
 export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py']
@@ -125,7 +125,6 @@ export function faceDataPy(): string {
     `EYE_SIZE = ${py(Object.fromEntries(Object.entries(eyeSize).map(([k, v]) => [k, [v.rx, v.ry]])))}`,
     '',
     `THEME_MOUTHS = ${py(Object.fromEntries(faceThemes.map((t) => [t.key, t.mouths ?? {}])))}`,
-    `THEME_BLUSH = ${py(faceThemes.filter((t) => t.blush).map((t) => t.key))}`,
     '',
     `PIXEL_EYE_BLOCK = ${PIXEL_EYE_BLOCK}`,
     `PIXEL_MOUTH_BLOCK = ${PIXEL_MOUTH_BLOCK}`,

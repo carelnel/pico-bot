@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Settings, SettingsSection, RobotOverrides } from '../../shared/settings'
 import { defaultSettings, faceLook, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
 import { clockPalette, validTimeZone } from '../../shared/clock'
-import { faceTheme, retiredThemeColors } from '../../shared/face'
+import { faceTheme, retiredThemes } from '../../shared/face'
 import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { WAKE_PORT } from '../../shared/wake'
 import { now, parseJson, useDb } from './db'
@@ -12,22 +12,18 @@ export function getSettings(): Settings {
   const rows = useDb().prepare('SELECT section, value FROM settings').all() as { section: string; value: string }[]
   const saved = Object.fromEntries(rows.map((r) => [r.section, parseJson<Record<string, unknown>>(r.value, {})]))
   const out = {} as Record<string, unknown>
+  // A face saved in a theme that was taken out (Toon, 0.3) goes back to Classic, in Classic's colours.
+  const savedFace = saved.face as Record<string, unknown> | undefined
+  if (savedFace && retiredThemes.includes(String(savedFace.theme))) {
+    const t = faceTheme('classic')
+    Object.assign(savedFace, { theme: t.key, eyeColor: t.eyeColor, backgroundColor: t.backgroundColor, accentColor: t.accentColor })
+  }
   for (const section of settingsSections) {
     const merged = { ...defaultSettings[section], ...(saved[section] ?? {}) }
     const parsed = settingsSchema.shape[section].safeParse(merged)
     out[section] = parsed.success ? parsed.data : defaultSettings[section]
   }
-  return retireThemeColors(out as Settings)
-}
-
-/** A face still in a theme's old colours gets the theme's new ones (Toon became the friendlier Buddy in 0.3). */
-function retireThemeColors(s: Settings): Settings {
-  const old = retiredThemeColors[s.face.theme]
-  if (old && old.eyeColor === s.face.eyeColor && old.backgroundColor === s.face.backgroundColor) {
-    const t = faceTheme(s.face.theme)
-    s.face = { ...s.face, eyeColor: t.eyeColor, backgroundColor: t.backgroundColor, accentColor: old.accentColor === s.face.accentColor ? t.accentColor : s.face.accentColor }
-  }
-  return s
+  return out as Settings
 }
 
 /** Settings as the browser sees them: secrets become "set" or "" and never leave the server. */
