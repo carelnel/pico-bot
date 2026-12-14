@@ -82,7 +82,7 @@ describe('face themes and expressions', () => {
     const { faceLook, defaultSettings } = await import('../shared/settings')
     expect(faceLook(defaultSettings.face).theme).toBe('classic')
     const toon = faceLook(defaultSettings.face, { faceTheme: 'toon' })
-    expect(toon.backgroundColor).toBe('#ffd27a')
+    expect(toon.backgroundColor).toBe('#ffd9c4')
     expect(faceLook(defaultSettings.face, { faceTheme: 'toon', eyeColor: '#123456' }).eyeColor).toBe('#123456')
   })
 
@@ -108,8 +108,8 @@ describe('firmware data files', () => {
   it('are valid Python', async () => {
     const { spawnSync } = await import('node:child_process')
     if (spawnSync('python3', ['--version']).status !== 0) return
-    const { faceDataPy, chestFramesPy } = await import('../server/utils/firmware')
-    for (const source of [faceDataPy(), chestFramesPy()]) {
+    const { faceDataPy, chestFramesPy, clockDataPy } = await import('../server/utils/firmware')
+    for (const source of [faceDataPy(), chestFramesPy(), clockDataPy()]) {
       const r = spawnSync('python3', ['-c', 'import ast, sys; ast.parse(sys.stdin.read())'], { input: source })
       expect(r.status, r.stderr.toString()).toBe(0)
     }
@@ -122,5 +122,83 @@ describe('AI replies', () => {
     expect(parseReply('{"say":"Hi!","expression":"happy","chest":"heartbeat","gesture":"wave"}').expression).toBe('happy')
     expect(parseReply('{"say":"Hi!","expression":"ecstatic","chest":"nope","gesture":"wave"}')).toEqual({ say: 'Hi!', expression: 'neutral', chest: 'speaking', gesture: 'wave' })
     expect(parseReply('Just words, no JSON').say).toBe('Just words, no JSON')
+  })
+})
+
+describe('clock faces', () => {
+  const at = { y: 2026, mo: 12, d: 14, h: 21, m: 7, s: 42, wd: 0 }
+
+  it('every face draws on the screen, in valid colours, with every option', async () => {
+    const { clockFaces, clockShapes } = await import('../shared/clock')
+    for (const f of clockFaces) {
+      for (const opts of [{ hour24: true, showSeconds: true, showDate: true }, { hour24: false, showSeconds: false, showDate: false }]) {
+        const shapes = clockShapes(f.key, at, opts, f.colors)
+        expect(shapes.length, f.key).toBeGreaterThan(5)
+        expect(shapes[0], f.key).toEqual(['r', 0, 0, 240, 240, f.colors.bg])
+        for (const s of shapes) {
+          const color = s[s.length - 1] as string
+          expect(color, `${f.key} ${JSON.stringify(s)}`).toMatch(/^#[0-9a-f]{6}$/)
+          const nums = JSON.stringify(s.slice(1, -1)).match(/-?\d+(\.\d+)?/g)!.map(Number)
+          for (const n of nums) {
+            expect(Number.isInteger(n), `${f.key}: whole pixels only (${JSON.stringify(s)})`).toBe(true)
+            expect(n, f.key).toBeGreaterThanOrEqual(0)
+            expect(n, f.key).toBeLessThanOrEqual(240)
+          }
+        }
+      }
+    }
+  })
+
+  it('shows the time it is given', async () => {
+    const { clockShapes, FONT } = await import('../shared/clock')
+    const opts = { hour24: true, showSeconds: true, showDate: false }
+    // Different minutes, different picture; the same time, the same picture.
+    const a = clockShapes('digital', at, opts, { bg: '#000000', fg: '#ffffff', accent: '#ff0000' })
+    const b = clockShapes('digital', { ...at, m: 8 }, opts, { bg: '#000000', fg: '#ffffff', accent: '#ff0000' })
+    expect(a).not.toEqual(b)
+    expect(clockShapes('digital', at, opts, { bg: '#000000', fg: '#ffffff', accent: '#ff0000' })).toEqual(a)
+    for (const [ch, rows] of Object.entries(FONT)) {
+      expect(rows, ch).toHaveLength(7)
+      for (const row of rows) expect(row, ch).toMatch(/^[.#]{5}$/)
+    }
+  })
+
+  it('reads the wall clock in a time zone', async () => {
+    const { clockTime, validTimeZone, zonedDate } = await import('../shared/clock')
+    const noonUtc = new Date('2026-12-14T12:00:05Z')
+    expect(clockTime('Africa/Johannesburg', noonUtc)).toEqual({ y: 2026, mo: 12, d: 14, h: 14, m: 0, s: 5, wd: 0 })
+    expect(clockTime('America/New_York', noonUtc).h).toBe(7)
+    expect(clockTime('Pacific/Auckland', noonUtc)).toMatchObject({ d: 15, h: 1, wd: 1 })
+    expect(validTimeZone('Mars/Olympus')).toBeUndefined()
+    expect(validTimeZone('')).toBeUndefined()
+    expect(zonedDate('Africa/Johannesburg', noonUtc).getHours()).toBe(14)
+  })
+
+  it('robots get the clock settings and its colours in their config', async () => {
+    const { defaultSettings, settingsSchema, robotOverrides } = await import('../shared/settings')
+    expect(settingsSchema.safeParse(defaultSettings).success).toBe(true)
+    expect(settingsSchema.shape.clock.safeParse({ ...defaultSettings.clock, timeZone: 'Nowhere/Land' }).success).toBe(false)
+    expect(settingsSchema.shape.clock.safeParse({ ...defaultSettings.clock, timeZone: 'Africa/Johannesburg' }).success).toBe(true)
+    expect(robotOverrides.safeParse({ clockFace: 'orbit' }).success).toBe(true)
+    expect(robotOverrides.safeParse({ clockFace: 'sundial' }).success).toBe(false)
+  })
+
+  it('the firmware gets the font and the clock module', async () => {
+    const { clockDataPy, firmwareFiles } = await import('../server/utils/firmware')
+    const py = clockDataPy()
+    expect(py).toContain('FONT = {')
+    expect(py).toContain('SEGMENTS = {')
+    expect(firmwareFiles).toContain('clock.py')
+  })
+})
+
+describe('Buddy (the old Toon theme)', () => {
+  it('has friendly colours and blush, and remembers the old ones to move faces off them', async () => {
+    const { faceTheme, retiredThemeColors, cheeksFor } = await import('../shared/face')
+    const t = faceTheme('toon')
+    expect(t.label).toBe('Buddy')
+    expect(t.backgroundColor).not.toBe(retiredThemeColors.toon!.backgroundColor)
+    expect(cheeksFor('toon', 'neutral')).toBe(true)
+    expect(cheeksFor('classic', 'neutral')).toBe(false)
   })
 })

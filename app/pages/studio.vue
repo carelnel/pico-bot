@@ -1,35 +1,47 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { BrainCircuit, Brush, Check, Clapperboard, Palette, Pause, RotateCcw, Save, Smile, Sparkles, Undo2 } from '@lucide/vue'
+import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, Palette, Pause, RotateCcw, Save, Smile, Sparkles, Undo2 } from '@lucide/vue'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes } from '~~/shared/face'
 import type { FaceThemeKey } from '~~/shared/face'
 import { faceLook } from '~~/shared/settings'
 import type { Settings } from '~~/shared/settings'
 import { shells } from '~~/shared/shell'
+import { clockFace, clockFaces, clockPalette } from '~~/shared/clock'
 
 const { settings, save } = useSettings()
 const face = ref<Settings['face'] | null>(null)
 const chest = ref<Settings['chest'] | null>(null)
+const clock = ref<Settings['clock'] | null>(null)
 function reset() {
   if (!settings.value) return
   face.value = clone(settings.value.face)
   chest.value = clone(settings.value.chest)
+  clock.value = clone(settings.value.clock)
 }
 watch(settings, (s) => s && !face.value && reset(), { immediate: true })
 
-const show = reactive({ expression: 'neutral', chest: 'heartbeat', thinking: false, gesture: null as string | null })
+const show = reactive({ expression: 'neutral', chest: 'heartbeat', thinking: false, gesture: null as string | null, clock: false })
 watch(face, (f) => f && (show.expression = f.idleExpression), { once: true })
 watch(chest, (c) => c && (show.chest = c.idleAnimation), { once: true })
 const look = computed(() => faceLook(face.value))
 const anims = computed(() => allChestAnimations(chest.value?.custom ?? []))
 
-const changed = computed(() => settings.value && face.value && chest.value && (JSON.stringify(settings.value.face) !== JSON.stringify(face.value) || JSON.stringify(settings.value.chest) !== JSON.stringify(chest.value)))
+const changed = computed(
+  () =>
+    settings.value &&
+    face.value &&
+    chest.value &&
+    clock.value &&
+    (JSON.stringify(settings.value.face) !== JSON.stringify(face.value) ||
+      JSON.stringify(settings.value.chest) !== JSON.stringify(chest.value) ||
+      JSON.stringify(settings.value.clock) !== JSON.stringify(clock.value)),
+)
 const saving = ref(false)
 async function saveAll() {
-  if (!face.value || !chest.value) return
+  if (!face.value || !chest.value || !clock.value) return
   saving.value = true
-  const ok = (await save('face', face.value, true)) && (await save('chest', chest.value, true))
+  const ok = (await save('face', face.value, true)) && (await save('chest', chest.value, true)) && (await save('clock', clock.value, true))
   saving.value = false
   if (ok) useToast().good('Saved. Your robots change their look within a few seconds.')
 }
@@ -49,8 +61,44 @@ const themeColorsChanged = computed(() => {
 function try_(key: string) {
   show.expression = key
   show.thinking = false
+  show.clock = false
   stopReel()
 }
+
+// --- The clock while resting ---
+const clockPreview = computed(() => {
+  if (!clock.value) return null
+  return { face: clock.value.face, colors: clockPalette(clock.value.face, clock.value.matchFace, look.value), options: clock.value, timeZone: clock.value.timeZone }
+})
+const clockColors = computed({
+  get: () => (clock.value?.matchFace ? 'face' : 'own'),
+  set: (v: string) => clock.value && (clock.value.matchFace = v === 'face'),
+})
+function pickClock(key: string) {
+  if (!clock.value) return
+  clock.value.face = key as Settings['clock']['face']
+  showClock()
+}
+function showClock() {
+  stopReel()
+  show.thinking = false
+  show.clock = true
+}
+const timeZones = (() => {
+  try {
+    return Intl.supportedValuesOf('timeZone')
+  } catch {
+    return [] as string[]
+  }
+})()
+const zoneNow = computed(() => {
+  const tz = clock.value?.timeZone || settings.value?.serverTimeZone
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: tz || undefined, hour: '2-digit', minute: '2-digit', hourCycle: clock.value?.hour24 === false ? 'h12' : 'h23' }).format(new Date())
+  } catch {
+    return ''
+  }
+})
 
 // The mood reel: every face in turn, with a matching chest animation and gesture.
 const reelMoods: Record<string, [string, string | null]> = {
@@ -72,6 +120,7 @@ function startReel() {
   stopReel()
   reeling.value = true
   show.thinking = false
+  show.clock = false
   let i = 0
   const next = () => {
     const e = expressions[i % expressions.length]!
@@ -106,7 +155,7 @@ const groups = [
 </script>
 
 <template>
-  <div v-if="face && chest" class="pb-16">
+  <div v-if="face && chest && clock" class="pb-16">
     <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Pick a face theme, tune the colours and try every mood. The robot here moves exactly like the real one will." />
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,400px)_1fr]">
@@ -126,16 +175,18 @@ const groups = [
             :mono="chest.driver === 'max7219'"
             :look-around="face.lookAround"
             :blink-every="face.blinkEverySeconds"
+            :clock="show.clock ? clockPreview : null"
           />
           <div class="flex items-center gap-2 text-sm font-bold">
-            <span>{{ show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }}</span>
+            <span>{{ show.clock ? `${clockFace(clock?.face).label} clock` : show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }}</span>
             <span class="text-muted-foreground">·</span>
             <span>{{ anims.find((a) => a.key === show.chest)?.label }}</span>
           </div>
           <div class="flex w-full flex-wrap justify-center gap-2">
             <Button v-if="!reeling" variant="outline" size="sm" class="rounded-full" @click="startReel"><Clapperboard /> Play every mood</Button>
             <Button v-else size="sm" class="rounded-full" @click="stopReel"><Pause /> Stop</Button>
-            <Button variant="outline" size="sm" class="rounded-full" @click="(show.thinking = !show.thinking), stopReel()"><BrainCircuit /> {{ show.thinking ? 'Stop thinking' : 'AI thinking' }}</Button>
+            <Button variant="outline" size="sm" class="rounded-full" @click="(show.thinking = !show.thinking), (show.clock = false), stopReel()"><BrainCircuit /> {{ show.thinking ? 'Stop thinking' : 'AI thinking' }}</Button>
+            <Button variant="outline" size="sm" class="rounded-full" @click="show.clock ? (show.clock = false) : showClock()"><AlarmClock /> {{ show.clock ? 'Back to the eyes' : 'Resting clock' }}</Button>
           </div>
         </Card>
         <Card class="gap-3 px-5 py-4">
@@ -206,7 +257,7 @@ const groups = [
           </div>
           <Field :label="face.theme === 'toon' ? 'Pupils and lines' : 'Eye colour'"><ColorField v-model="face.eyeColor" /></Field>
           <Field label="Screen background" hint="Black looks best on these screens; a dark tint gives a softer glow.">
-            <ColorField v-model="face.backgroundColor" :swatches="['#000000', '#0b0f18', '#101a2b', '#140d24', '#0d1f1a', '#ffd27a', '#f4f1ea']" />
+            <ColorField v-model="face.backgroundColor" :swatches="['#000000', '#0b0f18', '#101a2b', '#140d24', '#0d1f1a', '#ffd9c4', '#f4f1ea']" />
           </Field>
           <Field label="Cheeks, hearts and sparkles" hint="Shown when it's in love, shy or excited.">
             <ColorField v-model="face.accentColor" :swatches="['#ff6b9a', '#ff7eb6', '#ff7a8a', '#ffb03c', '#ffd447', '#7cf2c1']" />
@@ -267,6 +318,87 @@ const groups = [
             <Field v-if="face.thinkingStyle === 'neural'" label="Network colour" class="mt-4">
               <ColorField v-model="face.neuralColor" :swatches="['#ab77ff', '#93e3fb', '#7cf2c1', '#ffd166', '#ff8fab']" @update:model-value="show.thinking = true" />
             </Field>
+          </div>
+        </Card>
+
+        <!-- Clock while resting -->
+        <Card class="gap-5 px-6">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><AlarmClock class="size-5" /></span>
+              <div>
+                <h2 class="text-lg font-extrabold">Clock while resting</h2>
+                <p class="text-sm text-muted-foreground">When nobody's around for a while, the eyes make way for a clock. Touch or talk to it and they're back.</p>
+              </div>
+            </div>
+            <Switch v-model="clock.enabled" aria-label="Show a clock while resting" />
+          </div>
+          <div :class="!clock.enabled && 'pointer-events-none opacity-50 transition-opacity'" class="space-y-6">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <button
+                v-for="c in clockFaces"
+                :key="c.key"
+                type="button"
+                class="group relative flex flex-col items-center gap-2 rounded-2xl border bg-background/40 p-3 text-center transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg"
+                :class="clock.face === c.key && 'border-primary ring-2 ring-primary/30'"
+                @click="pickClock(c.key)"
+              >
+                <span v-if="clock.face === c.key" class="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check class="size-3" /></span>
+                <div class="size-24 overflow-hidden rounded-full shadow-inner ring-4 ring-black/10 transition-transform group-hover:scale-105">
+                  <ClockFace :face="c.key" :colors="clockPalette(c.key, clock.matchFace, look)" :options="clock" :time-zone="clock.timeZone" />
+                </div>
+                <span class="text-sm font-extrabold">{{ c.label }}<span v-if="c.label.toLowerCase() !== c.kind" class="font-semibold text-muted-foreground"> · {{ c.kind === 'analog' ? 'Analog' : 'Digital' }}</span></span>
+                <span class="text-xs leading-snug text-muted-foreground">{{ c.blurb }}</span>
+              </button>
+            </div>
+            <div class="grid gap-6 sm:grid-cols-2">
+              <Field :label="`Show it after ${clock.afterMinutes} min alone`" hint="Counting from the last touch, word or command.">
+                <input v-model.number="clock.afterMinutes" type="range" min="1" max="60" class="w-full" />
+              </Field>
+              <Field label="Colours">
+                <Segmented
+                  v-model="clockColors"
+                  size="sm"
+                  :options="[
+                    { value: 'own', label: 'The clock\'s own' },
+                    { value: 'face', label: 'Match the face' },
+                  ]"
+                  @update:model-value="showClock"
+                />
+              </Field>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-3">
+              <Field label="24-hour time" inline><Switch v-model="clock.hour24" @update:model-value="showClock" /></Field>
+              <Field label="Seconds" inline><Switch v-model="clock.showSeconds" @update:model-value="showClock" /></Field>
+              <Field label="Date" inline><Switch v-model="clock.showDate" @update:model-value="showClock" /></Field>
+            </div>
+            <div class="rounded-2xl border bg-background/40 p-4">
+              <p class="text-sm font-semibold">What brings the eyes back</p>
+              <p class="mb-3 text-xs text-muted-foreground">Anything you switch off still gets answered, then the clock comes straight back. Handy for a bedside clock.</p>
+              <div class="grid gap-3 sm:grid-cols-3">
+                <Field label="A touch on the head" inline><Switch v-model="clock.wakeOnTouch" /></Field>
+                <Field label="Talking to it" hint="Wake word or talk button." inline><Switch v-model="clock.wakeOnVoice" /></Field>
+                <Field label="The portal" hint="Commands, timers, reminders." inline><Switch v-model="clock.wakeOnCommand" /></Field>
+              </div>
+            </div>
+            <div class="grid gap-6 sm:grid-cols-2">
+              <Field label="Once it dozes off" :hint="face.sleepAfterMinutes ? `After ${face.sleepAfterMinutes} min alone (set under Expressions), the screen dims.` : 'Dozing off is switched off under Expressions.'">
+                <Segmented
+                  v-model="clock.whileAsleep"
+                  size="sm"
+                  :options="[
+                    { value: 'clock', label: 'Dimmed clock' },
+                    { value: 'sleepy', label: 'Sleepy face' },
+                  ]"
+                />
+              </Field>
+              <Field label="Time zone" :hint="zoneNow ? `It's ${zoneNow} there. Also used when it tells you the time.` : undefined">
+                <Select v-model="clock.timeZone" @change="showClock">
+                  <option value="">This server's ({{ settings?.serverTimeZone ?? 'unknown' }})</option>
+                  <option v-for="tz in timeZones" :key="tz" :value="tz">{{ tz.replaceAll('_', ' ') }}</option>
+                </Select>
+              </Field>
+            </div>
           </div>
         </Card>
 

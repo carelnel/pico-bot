@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { Settings, SettingsSection, RobotOverrides } from '../../shared/settings'
 import { defaultSettings, faceLook, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
+import { clockPalette, validTimeZone } from '../../shared/clock'
+import { faceTheme, retiredThemeColors } from '../../shared/face'
 import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { WAKE_PORT } from '../../shared/wake'
 import { now, parseJson, useDb } from './db'
@@ -15,13 +17,24 @@ export function getSettings(): Settings {
     const parsed = settingsSchema.shape[section].safeParse(merged)
     out[section] = parsed.success ? parsed.data : defaultSettings[section]
   }
-  return out as Settings
+  return retireThemeColors(out as Settings)
+}
+
+/** A face still in a theme's old colours gets the theme's new ones (Toon became the friendlier Buddy in 0.3). */
+function retireThemeColors(s: Settings): Settings {
+  const old = retiredThemeColors[s.face.theme]
+  if (old && old.eyeColor === s.face.eyeColor && old.backgroundColor === s.face.backgroundColor) {
+    const t = faceTheme(s.face.theme)
+    s.face = { ...s.face, eyeColor: t.eyeColor, backgroundColor: t.backgroundColor, accentColor: old.accentColor === s.face.accentColor ? t.accentColor : s.face.accentColor }
+  }
+  return s
 }
 
 /** Settings as the browser sees them: secrets become "set" or "" and never leave the server. */
-export function publicSettings(settings = getSettings()): Settings & { secretsSet: Record<string, boolean> } {
-  const copy = structuredClone(settings) as Settings & { secretsSet: Record<string, boolean> }
+export function publicSettings(settings = getSettings()): Settings & { secretsSet: Record<string, boolean>; serverTimeZone: string } {
+  const copy = structuredClone(settings) as Settings & { secretsSet: Record<string, boolean>; serverTimeZone: string }
   copy.secretsSet = {}
+  copy.serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   for (const [section, keys] of Object.entries(secretFields)) {
     for (const key of keys) {
       const bag = copy[section as SettingsSection] as Record<string, unknown>
@@ -57,14 +70,27 @@ export const POLL_MS = 2000
 
 /** What a robot needs to know to look and behave right. Sent when its version changes. */
 export function robotConfig(overrides: RobotOverrides, settings = getSettings()) {
-  const { face, chest, voice, motion, ai, wake } = settings
+  const { face, chest, voice, motion, ai, wake, clock } = settings
+  const look = faceLook(face, overrides)
+  const clockFace = overrides.clockFace ?? clock.face
   const colors = Object.fromEntries(allChestAnimations(chest.custom).map((a) => [a.key, chest.colors[a.key] ?? a.color]))
   // Drawn animations travel in the config: each frame as 8 row bytes, like chest_frames.py.
   const custom = Object.fromEntries(chest.custom.map((c) => [c.key, { frames: c.frames.map(frameBytes), ms: c.frameMs }]))
   const config = {
     name: ai.robotName,
     pollMs: POLL_MS,
-    face: { ...face, ...faceLook(face, overrides), idleExpression: overrides.idleExpression ?? face.idleExpression },
+    face: { ...face, ...look, idleExpression: overrides.idleExpression ?? face.idleExpression },
+    clock: {
+      enabled: clock.enabled,
+      face: clockFace,
+      afterMinutes: clock.afterMinutes,
+      hour24: clock.hour24,
+      showSeconds: clock.showSeconds,
+      showDate: clock.showDate,
+      whileAsleep: clock.whileAsleep,
+      wakeOn: { touch: clock.wakeOnTouch, voice: clock.wakeOnVoice, command: clock.wakeOnCommand },
+      colors: clockPalette(clockFace, clock.matchFace, look),
+    },
     chest: { brightness: chest.brightness, idleAnimation: overrides.idleAnimation ?? chest.idleAnimation, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     voice: { volume: voice.volume, recordSeconds: voice.recordSeconds },
     motion,
@@ -72,4 +98,9 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings())
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)
   return { ...config, version }
+}
+
+/** The time zone robots' clocks and spoken times use (undefined: the server's own). */
+export function timeZone(settings = getSettings()): string | undefined {
+  return validTimeZone(settings.clock.timeZone)
 }

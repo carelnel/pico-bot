@@ -3,6 +3,7 @@ import { chestKeyPattern } from './chest'
 import type { FaceLook } from './face'
 import { expressionKeys, faceTheme, faceThemeKeys } from './face'
 import { shellKeys } from './shell'
+import { clockFaceKeys, validTimeZone } from './clock'
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #93e3fb')
 
@@ -111,6 +112,30 @@ export const wakeSettings = z.object({
   maxCommandSeconds: z.number().min(3).max(15),
 })
 
+export const clockSettings = z.object({
+  /** Show a clock face instead of the eyes when nobody has been around for a while. */
+  enabled: z.boolean(),
+  face: z.enum(clockFaceKeys),
+  /** Minutes without anyone touching or talking to it before the clock comes up. */
+  afterMinutes: z.number().int().min(1).max(120),
+  hour24: z.boolean(),
+  showSeconds: z.boolean(),
+  showDate: z.boolean(),
+  /** Draw the clock in the face's colours instead of the clock's own. */
+  matchFace: z.boolean(),
+  /** Once it dozes off (face settings): a dimmed clock, or the sleepy face. */
+  whileAsleep: z.enum(['clock', 'sleepy']),
+  /** What brings the eyes back. Anything else is still answered, then it rests again. */
+  wakeOnTouch: z.boolean(),
+  wakeOnVoice: z.boolean(),
+  wakeOnCommand: z.boolean(),
+  /** IANA time zone for clocks and spoken times; '' is the server's own. */
+  timeZone: z
+    .string()
+    .max(64)
+    .refine((tz) => tz === '' || validTimeZone(tz) !== undefined, 'Not a time zone this server knows'),
+})
+
 export const motionSettings = z.object({
   /** Gestures that go with each mood, when the robot has servos. */
   gestureWithMood: z.boolean(),
@@ -129,6 +154,7 @@ export const settingsSchema = z.object({
   calendar: calendarSettings,
   motion: motionSettings,
   wake: wakeSettings,
+  clock: clockSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -174,6 +200,20 @@ export const defaultSettings: Settings = {
   weather: { enabled: false, place: '', latitude: null, longitude: null, units: 'metric' },
   calendar: { enabled: false, feeds: [], lookAheadDays: 7 },
   motion: { gestureWithMood: true, neckCenter: 90, neckRange: 35, armRest: 20, armUp: 110 },
+  clock: {
+    enabled: true,
+    face: 'peekaboo',
+    afterMinutes: 5,
+    hour24: true,
+    showSeconds: true,
+    showDate: true,
+    matchFace: false,
+    whileAsleep: 'clock',
+    wakeOnTouch: true,
+    wakeOnVoice: true,
+    wakeOnCommand: true,
+    timeZone: '',
+  },
   wake: { enabled: false, engine: 'openwakeword', model: 'hey_jarvis', phrase: 'hey pico', sensitivity: 0.5, chime: true, followUp: true, maxCommandSeconds: 8 },
 }
 
@@ -185,6 +225,8 @@ export const robotOverrides = z.object({
   shell: z.enum(shellKeys).optional(),
   idleExpression: z.enum(expressionKeys).optional(),
   idleAnimation: chestKey.optional(),
+  /** This robot's own clock face. */
+  clockFace: z.enum(clockFaceKeys).optional(),
   ttsVoice: z.string().optional(),
   speaker: z.number().int().min(0).optional(),
   persona: z.string().max(4000).optional(),

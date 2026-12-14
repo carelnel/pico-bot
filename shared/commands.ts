@@ -23,7 +23,7 @@ export interface VoiceCommand {
 }
 
 export const voiceCommands: VoiceCommand[] = [
-  { key: 'time', title: 'The time', group: 'Everyday', examples: ['What time is it?', 'What\'s the time?'], does: 'Says the time the way people do ("twenty past three").', replies: ['time'], expression: 'neutral', chest: 'speaking' },
+  { key: 'time', title: 'The time', group: 'Everyday', examples: ['What time is it?', 'What\'s the time?'], does: 'Says the time the way people do ("twenty past three"), then shows the clock face for a few seconds.', replies: ['time'], expression: 'neutral', chest: 'speaking' },
   { key: 'date', title: 'The date', group: 'Everyday', examples: ['What\'s the date?', 'What day is it?'], does: 'Says the day and date.', replies: ['date'], expression: 'neutral', chest: 'speaking' },
   { key: 'weather', title: 'The weather', group: 'Everyday', examples: ['What\'s the weather like?', 'Is it going to rain?', 'How cold is it?'], does: 'Now and later today, and shows a weather icon on the chest.', replies: ['weather', 'weather_off'], expression: 'happy', chest: 'sun', needs: 'A place set on the Weather & calendar page' },
   { key: 'timer_set', title: 'Start a timer', group: 'Timers', examples: ['Set a timer for 5 minutes', 'Ten minute timer', 'Timer for an hour and a half'], does: 'Counts down on the server and calls out when it ends. One timer per robot; a new one replaces the old.', replies: ['timer_set', 'timer_done'], expression: 'happy', chest: 'notification' },

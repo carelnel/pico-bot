@@ -1,6 +1,6 @@
 import type { Settings, SettingsSection } from '~~/shared/settings'
 
-type PublicSettings = Settings & { secretsSet: Record<string, boolean> }
+type PublicSettings = Settings & { secretsSet: Record<string, boolean>; serverTimeZone?: string }
 const settings = ref<PublicSettings | null>(null)
 
 /** The portal's settings, shared by every page, with a save per section. */

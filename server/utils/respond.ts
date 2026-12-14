@@ -8,7 +8,8 @@ import { gestureKeys } from '../../shared/face'
 import { askAi } from './ai'
 import { getPersonality, listPersonalities } from './personality'
 import { conversations, queueCommand, robotOverrides, saveConversation, updateRobot } from './robots'
-import { getSettings, updateSection } from './settings'
+import { zonedDate } from '../../shared/clock'
+import { getSettings, timeZone, updateSection } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
 import { getWeather } from './weather'
 
@@ -23,7 +24,7 @@ export interface RobotReply {
   command?: string
   personality: string
   /** Something to do after speaking. */
-  after?: 'sleep'
+  after?: 'sleep' | 'clock'
 }
 
 /** The personality a robot uses: its own, or the shared one. */
@@ -56,8 +57,9 @@ async function line(p: Personality, key: string, vars: Record<string, string | n
 }
 
 function baseVars(p: Personality, robotId: string | null) {
-  const { ai } = getSettings()
-  const now = new Date()
+  const settings = getSettings()
+  const { ai } = settings
+  const now = zonedDate(timeZone(settings))
   return {
     name: ai.robotName,
     owner: ai.ownerName || p.owner,
@@ -163,6 +165,10 @@ async function runCommand(match: CommandMatch, heard: string, robotId: string | 
     }
     case 'sleep':
       return { ...look, say: await say('sleep'), after: 'sleep' }
+    case 'time':
+    case 'date':
+      // Say it, then show the clock face for a few seconds.
+      return { ...look, say: await say(match.key), after: getSettings().clock.enabled ? 'clock' : undefined }
     case 'coin':
       return { ...look, say: await say('coin', { result: Math.random() < 0.5 ? 'heads' : 'tails' }) }
     case 'dice':

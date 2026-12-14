@@ -11,7 +11,7 @@ import { defaultPersona } from '../../shared/settings'
 import { agendaForPrompt, upcomingEvents } from './calendar'
 import { getPersonality, houseRules } from './personality'
 import { conversations } from './robots'
-import { getSettings } from './settings'
+import { getSettings, timeZone } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
 
 export const replySchema = z.object({
@@ -53,7 +53,7 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
     `# Rules for talking (they apply to every character)\n${await houseRules()}`,
     ...(extra.length ? [`# Notes from your owner\n${extra.join('\n\n')}`] : []),
     `Your name is ${ai.robotName}.${ai.ownerName ? ` Your owner is called ${ai.ownerName}.` : ''}`,
-    `It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short' }).format(new Date())} (server time).`,
+    `It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`,
     'You hear people through a microphone, so the text you get may have small transcription mistakes; guess sensibly.',
     'Reply with JSON only: "say" (what you speak), "expression" (your face), "chest" (your chest LEDs) and "gesture" (a little movement).',
   ]

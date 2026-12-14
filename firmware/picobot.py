@@ -65,6 +65,9 @@ class Robot:
         self.config_version = None
         self.last_active = time.ticks_ms()
         self.revert_at = None
+        self.hold_until = None              # after something that doesn't wake it: when to rest again
+        self.clock_until = None             # "what time is it?": the clock, for a few seconds
+        self.synced_at = None               # when the server last set the clock
         self.busy = False
         self.server = None
         self.wlan = None
@@ -90,17 +93,64 @@ class Robot:
         self.face.set(expression)
         self.revert_at = time.ticks_add(time.ticks_ms(), int(seconds * 1000)) if seconds else None
 
-    def poke(self):
-        self.last_active = time.ticks_ms()
-        if self.mode == 'sleeping':
+    def poke(self, source=None):
+        """Something happened: a touch, talking to it ('voice') or the portal ('command').
+        Returns False when the robot is resting and the clock settings say this shouldn't wake it."""
+        now = time.ticks_ms()
+        resting = self.mode in ('clock', 'sleeping')
+        wake_on = self._clock_cfg().get('wakeOn') or {}
+        if resting and source and not wake_on.get(source, True):
+            if source == 'touch':
+                return False
+            # It still answers or shows what was asked, then goes back to resting a few seconds later.
+            self.mode = 'idle'
+            self.display.brightness(self.cfg['face'].get('brightness', 80))
+            self.hold_until = time.ticks_add(now, 8000)
+            return False
+        self.last_active = now
+        self.hold_until = None
+        self.clock_until = None
+        if resting:
             self.face.configure(self.cfg['face'])
             self.idle()
+        return True
+
+    def _clock_cfg(self):
+        return self.cfg.get('clock') or {}
+
+    def clock_ready(self):
+        """Clock faces need the time, which the server sends with every heartbeat."""
+        return self.synced_at is not None and time.localtime()[0] >= 2024
+
+    def show_clock(self, seconds=None):
+        if not self.clock_ready():
+            return False
+        self.mode = 'clock'
+        self.face.show_clock(self._clock_cfg())
+        self.clock_until = time.ticks_add(time.ticks_ms(), int(seconds * 1000)) if seconds else None
+        return True
+
+    def set_time(self, t):
+        """[year, month, day, hour, minute, second, weekday]: the server's wall clock. Set now and then."""
+        now = time.ticks_ms()
+        if self.synced_at is not None and time.ticks_diff(now, self.synced_at) < 600000:
+            return
+        try:
+            machine.RTC().datetime((t[0], t[1], t[2], t[6], t[3], t[4], t[5], 0))
+            self.synced_at = now
+        except Exception as e:
+            print('setting the clock failed:', e)
 
     def go_to_sleep(self):
-        self.mode = 'sleeping'
         self.face.neural(False)
-        self.face.set('sleepy')
-        self.chest.play('sleeping')
+        c = self._clock_cfg()
+        if c.get('enabled') and c.get('whileAsleep', 'clock') == 'clock' and self.show_clock():
+            self.chest.play('sleeping')
+        else:
+            self.face.set('sleepy')
+            self.chest.play('sleeping')
+        self.mode = 'sleeping'
+        self.clock_until = None
         self.display.brightness(max(5, self.cfg['face'].get('brightness', 80) // 4))
 
     def listen(self, keep_going=None):
@@ -121,6 +171,15 @@ class Robot:
             self.motion.configure(cfg['motion'])
         if self.mode == 'idle':
             self.idle()
+        elif self.face.mode == 'clock':
+            if self._clock_cfg().get('enabled'):
+                self.face.show_clock(self._clock_cfg())
+            elif self.mode == 'clock':
+                self.idle()
+            else:
+                self.face.set('sleepy')
+        if self.mode == 'sleeping':
+            self.display.brightness(max(5, cfg['face'].get('brightness', 80) // 4))
 
     # --- start up -----------------------------------------------------------------------
 
@@ -201,21 +260,30 @@ class Robot:
                 self.revert_at = None
                 if self.mode == 'idle':
                     self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
-            sleep_after = self.cfg['face'].get('sleepAfterMinutes', 30)
-            if sleep_after and self.mode == 'idle' and time.ticks_diff(now, self.last_active) > sleep_after * 60000:
-                self.mode = 'sleeping'
-                self.face.set('sleepy')
-                self.chest.play('sleeping')
-                self.display.brightness(max(5, self.cfg['face'].get('brightness', 80) // 4))
+            if self.clock_until and time.ticks_diff(now, self.clock_until) > 0:
+                # The clock was only shown for a moment ("what time is it?").
+                self.clock_until = None
+                if self.mode == 'clock':
+                    self.idle()
+            if self.hold_until and time.ticks_diff(now, self.hold_until) > 0:
+                self.hold_until = None
+            if self.mode in ('idle', 'clock') and not self.hold_until:
+                quiet = time.ticks_diff(now, self.last_active)
+                sleep_after = self.cfg['face'].get('sleepAfterMinutes', 30)
+                c = self._clock_cfg()
+                if sleep_after and quiet > sleep_after * 60000:
+                    self.go_to_sleep()
+                elif self.mode == 'idle' and c.get('enabled') and quiet > c.get('afterMinutes', 5) * 60000:
+                    self.show_clock()
             if self.touch:
                 t = self.touch.poll()
                 if t == 'tap':
-                    self.poke()
                     self.events.append({'type': 'touch'})
-                    self.express('happy', 3)
-                    self.chest.play('happy', 3)
-                    if self.motion:
-                        self.motion.gesture('flap')
+                    if self.poke('touch'):
+                        self.express('happy', 3)
+                        self.chest.play('happy', 3)
+                        if self.motion:
+                            self.motion.gesture('flap')
                 elif t == 'hold' and self.audio and not self.busy:
                     self.events.append({'type': 'hold'})
                     self.listen()
@@ -246,6 +314,8 @@ class Robot:
                 poll = answer.get('pollMs', 2000)
                 if answer.get('config'):
                     self.apply_config(answer['config'])
+                if answer.get('time'):
+                    self.set_time(answer['time'])
                 for cmd in answer.get('commands', []):
                     await self.run(cmd)
             except net.HttpError as e:
@@ -279,8 +349,8 @@ class Robot:
     async def run(self, cmd):
         kind = cmd.get('type')
         ok, error = True, None
-        if kind not in ('thinking', 'sleep'):
-            self.poke()
+        if kind not in ('thinking', 'sleep', 'clock'):
+            self.poke('command')
         try:
             if kind == 'expression':
                 self.face.neural(False)
@@ -301,6 +371,14 @@ class Robot:
                 await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'))
             elif kind == 'sleep':
                 self.go_to_sleep()
+            elif kind == 'clock':
+                if not cmd.get('on', True):
+                    if self.mode == 'clock':
+                        self.poke()
+                elif self.mode == 'sleeping':
+                    ok, error = False, 'asleep'
+                elif not self.show_clock(cmd.get('seconds')):
+                    ok, error = False, 'no time from the server yet'
             elif kind == 'listen':
                 if self.audio and not self.busy:
                     self.listen()
@@ -383,7 +461,7 @@ class Robot:
         """Listens, sends the recording to the server, and says the answer."""
         if self.busy:
             return
-        self.poke()
+        self.poke('voice')
         self.mode = 'listening'
         self.face.neural(False)
         self.face.set('listening')
@@ -418,8 +496,14 @@ class Robot:
             if s:
                 s.close()
         await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'))
-        if answer.get('after') == 'sleep':
+        self.after(answer.get('after'))
+
+    def after(self, what):
+        """Something to do once a reply is said: go to sleep, or show the clock for a bit."""
+        if what == 'sleep':
             self.go_to_sleep()
+        elif what == 'clock':
+            self.show_clock(10)
 
     async def main(self):
         self.connect()

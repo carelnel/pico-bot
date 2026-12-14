@@ -3,6 +3,7 @@ import { Activity, Clock, Cpu, Hand, Heart, Plus, Smile, Wifi } from '@lucide/vu
 import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
 import { faceLook } from '~~/shared/settings'
+import { clockPalette } from '~~/shared/clock'
 
 const { settings } = useSettings()
 const robots = ref<RobotSummary[] | null>(null)
@@ -16,6 +17,13 @@ const hour = new Date().getHours()
 const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 const face = computed(() => settings.value?.face)
 const mono = computed(() => settings.value?.chest.driver === 'max7219')
+/** A resting robot shows its clock face; so does its card. */
+function clockFor(r: RobotSummary) {
+  const c = settings.value?.clock
+  if (!c) return null
+  const key = (r.overrides.clockFace as string) || c.face
+  return { face: key, colors: clockPalette(key, c.matchFace, faceLook(face.value, r.overrides)), options: c, timeZone: c.timeZone }
+}
 
 // The robot in the hero waves hello when the page opens.
 const heroGesture = ref<string | null>(null)
@@ -34,7 +42,7 @@ async function send(r: RobotSummary, q: (typeof quick)[number]) {
   if (q.look.chest) api(`/api/robots/${r.id}/commands`, { method: 'POST', body: { type: 'chest', name: q.look.chest, seconds: 6 } })
   if (await api(`/api/robots/${r.id}/commands`, { method: 'POST', body: q.command })) useToast().good(r.online ? `${q.label}: sent to ${r.name}.` : `${r.name} is offline; it will ${q.label.toLowerCase()} when it's back.`)
 }
-const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep' }
+const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting' }
 const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
 </script>
 
@@ -96,6 +104,7 @@ const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
               :shell="(r.overrides.shell as string) ?? face?.shell"
               :mono="mono"
               :offline="!r.online"
+              :clock="!flash.has(r.id) && r.online && r.state.expression === 'clock' ? clockFor(r) : null"
             />
           </div>
           <div class="flex justify-center gap-1.5 px-5">
