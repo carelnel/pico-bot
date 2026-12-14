@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, Palette, Pause, RotateCcw, Save, Smile, Sparkles, Undo2 } from '@lucide/vue'
+import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, Palette, Pause, Play, Power, RotateCcw, Save, Smile, Sparkles, Undo2, VolumeX } from '@lucide/vue'
+import { chimes, startupTimeline } from '~~/shared/startup'
+import { playChime } from '~/lib/chime'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes } from '~~/shared/face'
 import type { FaceThemeKey } from '~~/shared/face'
@@ -13,11 +15,13 @@ const { settings, save } = useSettings()
 const face = ref<Settings['face'] | null>(null)
 const chest = ref<Settings['chest'] | null>(null)
 const clock = ref<Settings['clock'] | null>(null)
+const startup = ref<Settings['startup'] | null>(null)
 function reset() {
   if (!settings.value) return
   face.value = clone(settings.value.face)
   chest.value = clone(settings.value.chest)
   clock.value = clone(settings.value.clock)
+  startup.value = clone(settings.value.startup)
 }
 watch(settings, (s) => s && !face.value && reset(), { immediate: true })
 
@@ -33,15 +37,21 @@ const changed = computed(
     face.value &&
     chest.value &&
     clock.value &&
+    startup.value &&
     (JSON.stringify(settings.value.face) !== JSON.stringify(face.value) ||
+      JSON.stringify(settings.value.startup) !== JSON.stringify(startup.value) ||
       JSON.stringify(settings.value.chest) !== JSON.stringify(chest.value) ||
       JSON.stringify(settings.value.clock) !== JSON.stringify(clock.value)),
 )
 const saving = ref(false)
 async function saveAll() {
-  if (!face.value || !chest.value || !clock.value) return
+  if (!face.value || !chest.value || !clock.value || !startup.value) return
   saving.value = true
-  const ok = (await save('face', face.value, true)) && (await save('chest', chest.value, true)) && (await save('clock', clock.value, true))
+  const ok =
+    (await save('face', face.value, true)) &&
+    (await save('chest', chest.value, true)) &&
+    (await save('clock', clock.value, true)) &&
+    (await save('startup', startup.value, true))
   saving.value = false
   if (ok) useToast().good('Saved. Your robots change their look within a few seconds.')
 }
@@ -100,6 +110,28 @@ const zoneNow = computed(() => {
   }
 })
 
+// --- The power-on show ---
+const booting = ref(0)
+const bootPlaying = ref(false)
+let stopSound = () => {}
+const volume = computed(() => settings.value?.voice.volume ?? 70)
+function playStartup() {
+  stopReel()
+  stopSound()
+  show.thinking = false
+  show.clock = false
+  booting.value++
+  bootPlaying.value = true
+  if (startup.value && startup.value.chime !== 'off') stopSound = playChime(startup.value.chime, volume.value, startupTimeline.chimeAt)
+}
+function pickChime(key: Settings['startup']['chime']) {
+  if (!startup.value) return
+  startup.value.chime = key
+  stopSound()
+  if (key !== 'off') stopSound = playChime(key, volume.value)
+}
+onBeforeUnmount(() => stopSound())
+
 // The mood reel: every face in turn, with a matching chest animation and gesture.
 const reelMoods: Record<string, [string, string | null]> = {
   happy: ['happy', 'flap'],
@@ -155,7 +187,7 @@ const groups = [
 </script>
 
 <template>
-  <div v-if="face && chest && clock" class="pb-16">
+  <div v-if="face && chest && clock && startup" class="pb-16">
     <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Pick a face theme, tune the colours and try every mood. The robot here moves exactly like the real one will." />
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,400px)_1fr]">
@@ -176,8 +208,11 @@ const groups = [
             :look-around="face.lookAround"
             :blink-every="face.blinkEverySeconds"
             :clock="show.clock ? clockPreview : null"
+            :startup="booting"
+            @startup-done="bootPlaying = false"
           />
-          <div class="flex items-center gap-2 text-sm font-bold">
+          <div v-if="bootPlaying" class="flex items-center gap-2 text-sm font-bold"><span>Starting up…</span></div>
+          <div v-else class="flex items-center gap-2 text-sm font-bold">
             <span>{{ show.clock ? `${clockFace(clock?.face).label} clock` : show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }}</span>
             <span class="text-muted-foreground">·</span>
             <span>{{ anims.find((a) => a.key === show.chest)?.label }}</span>
@@ -187,6 +222,7 @@ const groups = [
             <Button v-else size="sm" class="rounded-full" @click="stopReel"><Pause /> Stop</Button>
             <Button variant="outline" size="sm" class="rounded-full" @click="(show.thinking = !show.thinking), (show.clock = false), stopReel()"><BrainCircuit /> {{ show.thinking ? 'Stop thinking' : 'AI thinking' }}</Button>
             <Button variant="outline" size="sm" class="rounded-full" @click="show.clock ? (show.clock = false) : showClock()"><AlarmClock /> {{ show.clock ? 'Back to the eyes' : 'Resting clock' }}</Button>
+            <Button variant="outline" size="sm" class="rounded-full" @click="playStartup"><Power /> Power on</Button>
           </div>
         </Card>
         <Card class="gap-3 px-5 py-4">
@@ -318,6 +354,45 @@ const groups = [
             <Field v-if="face.thinkingStyle === 'neural'" label="Network colour" class="mt-4">
               <ColorField v-model="face.neuralColor" :swatches="['#ab77ff', '#93e3fb', '#7cf2c1', '#ffd166', '#ff8fab']" @update:model-value="show.thinking = true" />
             </Field>
+          </div>
+        </Card>
+
+        <!-- Power-on show -->
+        <Card class="gap-5 px-6">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Power class="size-5" /></span>
+              <div>
+                <h2 class="text-lg font-extrabold">Power-on show</h2>
+                <p class="text-sm text-muted-foreground">Plug it in and it wakes up with a spark, a ring of light round its face and chest, a happy hello and a little chime. About three seconds, no Wi-Fi needed.</p>
+              </div>
+            </div>
+            <Switch v-model="startup.enabled" aria-label="Play the power-on show" />
+          </div>
+          <div :class="!startup.enabled && 'pointer-events-none opacity-50 transition-opacity'" class="space-y-3">
+            <p class="text-sm font-semibold">Chime</p>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <button
+                v-for="c in [...chimes, { key: 'off', label: 'Quiet', blurb: 'Just the lights.' }]"
+                :key="c.key"
+                type="button"
+                class="group relative flex flex-col items-start gap-1 rounded-2xl border bg-background/40 p-3 text-left transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg"
+                :class="startup.chime === c.key && 'border-primary ring-2 ring-primary/30'"
+                @click="pickChime(c.key as Settings['startup']['chime'])"
+              >
+                <span class="flex size-8 items-center justify-center rounded-full bg-primary/15 text-primary">
+                  <VolumeX v-if="c.key === 'off'" class="size-4" />
+                  <Play v-else class="size-4" />
+                </span>
+                <span class="text-sm font-extrabold">{{ c.label }}</span>
+                <span class="text-xs leading-snug text-muted-foreground">{{ c.blurb }}</span>
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-xs text-muted-foreground">Played at the robot's volume ({{ volume }}%, under Voice). Robots without a speaker skip it.</p>
+              <Button variant="outline" size="sm" class="rounded-full" @click="playStartup"><Power /> Watch it</Button>
+            </div>
+            <p class="text-xs text-muted-foreground">A robot picks up a change the next time it checks in, and shows it from its next power-on.</p>
           </div>
         </Card>
 

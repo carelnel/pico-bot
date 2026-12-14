@@ -55,6 +55,20 @@ function barsFrame(heights: number[]): string[] {
   return grid.map((row) => row.join(''))
 }
 
+// Starting up (shared/startup.ts): a dot in the middle, the ring filling clockwise in step with the
+// ring on the face, the dot splitting in two like the eyes, then a heart. Played once, on power-on.
+function withCenter(frame: string[], cols = [3, 4]): string[] {
+  return frame.map((row, r) => (r === 3 || r === 4 ? row.split('').map((ch, c) => (cols.includes(c) ? '#' : ch)).join('') : row))
+}
+const startupFrames: string[][] = [
+  blank,
+  withCenter(blank),
+  ...Array.from({ length: 10 }, (_, k) => withCenter(ringFrame(0, 2 * (k + 1)))),
+  withCenter(blank, [2, 3, 4, 5]),
+  withCenter(blank, [1, 2, 5, 6]),
+  ['........', '.##..##.', '########', '########', '########', '.######.', '..####..', '...##...'],
+]
+
 export const chestAnimations: ChestAnimation[] = [
   {
     key: 'heartbeat',
@@ -295,6 +309,15 @@ export const chestAnimations: ChestAnimation[] = [
       ['#.....#.', '...#....', '.#....#.', '....#...', '#.......', '...#..#.', '.#......', '.....#..'],
       ['.....#..', '#.....#.', '...#....', '.#....#.', '....#...', '#.......', '...#..#.', '.#......'],
     ],
+  },
+  {
+    key: 'startup',
+    label: 'Starting up',
+    color: '#93e3fb',
+    group: 'status',
+    once: true,
+    frameMs: [150, 300, ...Array<number>(10).fill(100), 175, 175, 1100],
+    frames: startupFrames,
   },
   { key: 'off', label: 'Off', color: '#000000', group: 'status', frameMs: 1000, frames: [blank] },
 ]

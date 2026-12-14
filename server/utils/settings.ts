@@ -66,7 +66,7 @@ export const POLL_MS = 2000
 
 /** What a robot needs to know to look and behave right. Sent when its version changes. */
 export function robotConfig(overrides: RobotOverrides, settings = getSettings()) {
-  const { face, chest, voice, motion, ai, wake, clock } = settings
+  const { face, chest, voice, motion, ai, wake, clock, startup } = settings
   const look = faceLook(face, overrides)
   const clockFace = overrides.clockFace ?? clock.face
   const colors = Object.fromEntries(allChestAnimations(chest.custom).map((a) => [a.key, chest.colors[a.key] ?? a.color]))
@@ -90,6 +90,7 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings())
     chest: { brightness: chest.brightness, idleAnimation: overrides.idleAnimation ?? chest.idleAnimation, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     voice: { volume: voice.volume, recordSeconds: voice.recordSeconds },
     motion,
+    startup,
     wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime },
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)

@@ -7,12 +7,13 @@ import type { FirmwareRequest } from '../../shared/boards'
 import { chestAnimations, frameBytes } from '../../shared/chest'
 import { eyeSize, faceGeometry, faceThemes, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, poses } from '../../shared/face'
 import { FONT, SEGMENTS } from '../../shared/clock'
+import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } from '../../shared/startup'
 import { getSettings, robotConfig } from './settings'
 
-export const FIRMWARE_VERSION = '0.3.1'
+export const FIRMWARE_VERSION = '0.4.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'
@@ -65,7 +66,7 @@ export function configPy(req: FirmwareRequest): string {
     `NEURAL_SIZE = ${b.neuralSize}`,
     '',
     '# Looks until the server sends the ones set in the portal.',
-    `DEFAULTS = ${py({ face: defaults.face, chest: defaults.chest, voice: defaults.voice, motion: defaults.motion })}`,
+    `DEFAULTS = ${py({ face: defaults.face, chest: defaults.chest, voice: defaults.voice, motion: defaults.motion, startup: defaults.startup })}`,
     '',
   ]
   return lines.join('\n')
@@ -149,6 +150,25 @@ export function clockDataPy(): string {
   ].join('\n')
 }
 
+/** startup_data.py: the power-on show's timings and chimes, from the same numbers the preview plays. */
+export function startupDataPy(): string {
+  const t = startupTimeline
+  return [
+    '# The power-on show, written by the Pico-Bot portal from the same numbers its preview plays.',
+    '# TIMELINE: milliseconds from power-on. CHIMES: (start ms, Hz, glide to Hz, length ms, loudness 0..1) per note.',
+    '',
+    `TIMELINE = ${py({ spark_end: t.sparkEnd, ring_end: t.ringEnd, split_end: t.splitEnd, hello: t.hello, end: t.end, chime_at: t.chimeAt })}`,
+    `RING = ${py({ dots: startupRing.dots, radius: startupRing.radius, dot_r: startupRing.dotRadius, spark_r: startupRing.sparkRadius, eye_dot_r: startupRing.eyeDotRadius })}`,
+    `ATTACK_MS = ${CHIME_ATTACK_MS}`,
+    `OCTAVE = ${CHIME_OCTAVE}`,
+    '',
+    'CHIMES = {',
+    ...chimes.map((c) => `    ${JSON.stringify(c.key)}: (${c.notes.map((n) => `(${n.at}, ${n.freq}, ${n.to ?? n.freq}, ${n.ms}, ${n.gain})`).join(', ')},),`),
+    '}',
+    '',
+  ].join('\n')
+}
+
 export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: string; content: string }[]> {
   const storage = useStorage('assets:firmware')
   const files: { name: string; content: string }[] = []
@@ -157,7 +177,7 @@ export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: stri
     if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
     files.push({ name, content: typeof content === 'string' ? content : String(content) })
   }
-  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() })
+  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() }, { name: 'startup_data.py', content: startupDataPy() })
   return files
 }
 

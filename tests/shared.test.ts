@@ -203,3 +203,45 @@ describe('retired face themes', () => {
     expect(robotOverrides.safeParse({ faceTheme: 'toon' }).success).toBe(false)
   })
 })
+
+describe('startup show', () => {
+  it('the chest ring fills in step with the face ring, and the timings add up', async () => {
+    const { chestAnimation, frameDuration } = await import('../shared/chest')
+    const { startupTimeline, ringLit, startupRing } = await import('../shared/startup')
+    const a = chestAnimation('startup', [])
+    expect(a.once).toBe(true)
+    let t = 0
+    const starts: number[] = []
+    for (let i = 0; i < a.frames.length; i++) {
+      starts.push(t)
+      t += frameDuration(a, i)
+    }
+    // Frame 2 is the first ring frame; the last frame (the heart) comes up as the eyes open.
+    expect(starts[2]).toBe(startupTimeline.sparkEnd)
+    expect(starts[12]).toBe(startupTimeline.ringEnd)
+    expect(starts[a.frames.length - 1]).toBe(startupTimeline.hello)
+    expect(ringLit(startupTimeline.ringEnd - 1)).toBe(startupRing.dots)
+    expect(ringLit(startupTimeline.sparkEnd)).toBe(1)
+  })
+
+  it('each chime is short and its top note lands around when the eyes open', async () => {
+    const { chimes, chimeMs, startupTimeline } = await import('../shared/startup')
+    for (const c of chimes) {
+      expect(chimeMs(c)).toBeLessThanOrEqual(1000)
+      const last = Math.max(...c.notes.map((n) => n.at))
+      expect(Math.abs(startupTimeline.chimeAt + last - startupTimeline.hello)).toBeLessThanOrEqual(60)
+    }
+  })
+
+  it('robots and the firmware get the startup settings', async () => {
+    const { defaultSettings, settingsSchema } = await import('../shared/settings')
+    expect(settingsSchema.shape.startup.safeParse({ enabled: false, chime: 'off' }).success).toBe(true)
+    expect(settingsSchema.shape.startup.safeParse({ enabled: true, chime: 'kazoo' }).success).toBe(false)
+    expect(defaultSettings.startup.enabled).toBe(true)
+    const { startupDataPy, firmwareFiles } = await import('../server/utils/firmware')
+    const py = startupDataPy()
+    expect(py).toContain('TIMELINE = {')
+    expect(py).toContain('"twinkle": ((0, 1047, 1047, 420, 0.7),')
+    expect(firmwareFiles).toContain('startup.py')
+  })
+})

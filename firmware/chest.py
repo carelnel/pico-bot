@@ -119,7 +119,9 @@ class Chest:
         rows = _transform(frames[self.index], self.cfg.get('rotate', 0), self.cfg.get('mirror', False))
         color = self.cfg.get('colors', {}).get(self.key) or chest_frames.COLORS.get(self.key)
         self.drv.show(rows, color, self.cfg.get('brightness', 40))
-        self.until = time.ticks_add(now, ms[self.index % len(ms)])
+        # Keep to the beat: count from when this frame was due, unless it's far behind (just started).
+        due = self.until if time.ticks_diff(now, self.until) < 100 else now
+        self.until = time.ticks_add(due, ms[self.index % len(ms)])
         if self.index + 1 < len(frames):
             self.index += 1
         elif self.key not in chest_frames.ONCE:
