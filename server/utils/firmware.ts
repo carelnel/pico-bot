@@ -10,7 +10,7 @@ import { FONT, SEGMENTS } from '../../shared/clock'
 import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } from '../../shared/startup'
 import { getSettings, robotConfig } from './settings'
 
-export const FIRMWARE_VERSION = '0.4.0'
+export const FIRMWARE_VERSION = '0.4.1'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
 export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py']
@@ -55,7 +55,7 @@ export function configPy(req: FirmwareRequest): string {
     '}',
     '',
     '# The screen: SPI bus, speed, and orientation/colour order (0x08 = BGR; try 0x00 if red and blue are swapped).',
-    `LCD_SPI_ID = ${req.board === 'esp32s3' ? 2 : 1}`,
+    `LCD_SPI_ID = ${b.lcdSpiId}`,
     'LCD_BAUD = 40_000_000',
     'LCD_MADCTL = 0x08',
     '',

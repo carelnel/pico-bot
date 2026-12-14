@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boardName } from '~~/shared/boards'
 import { Activity, Clock, Cpu, Hand, Heart, Plus, Smile, Wifi } from '@lucide/vue'
 import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
@@ -89,7 +90,7 @@ const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
           <div class="flex items-start justify-between px-5">
             <div>
               <h3 class="text-lg font-extrabold">{{ r.name }}</h3>
-              <p class="text-xs text-muted-foreground">{{ r.board ?? 'Unknown board' }} · {{ version(r.firmware) }}<template v-if="r.online"> · {{ modeLabel[r.state.mode ?? 'idle'] ?? r.state.mode }}</template></p>
+              <p class="text-xs text-muted-foreground">{{ boardName(r.board) ?? 'Unknown board' }} · {{ version(r.firmware) }}<template v-if="r.online"> · {{ modeLabel[r.state.mode ?? 'idle'] ?? r.state.mode }}</template></p>
             </div>
             <StatusPill :online="r.online" />
           </div>
