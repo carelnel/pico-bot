@@ -3,7 +3,7 @@
 A little desk robot you build yourself, and the home server that gives it a brain.
 
 The robot has a round screen for a face, an 8x8 LED chest, a speaker and microphone, and
-(optionally) a touch-sensitive head and three servos to turn its head and flap its arms.
+(optionally) a touch-sensitive head and two servos to flap its arms.
 It runs MicroPython on a **DFRobot FireBeetle 2 ESP32-S3**, a **Raspberry Pi Pico W / Pico 2 W** or
 another **ESP32-S3** board. The server runs
 in a container on your network: it pairs robots, listens (Whisper), thinks (Claude or OpenAI),
@@ -70,7 +70,7 @@ The BOOT button is the talk button.
 - GC9A01 1.28" round 240x240 SPI screen
 - 8x8 LED matrix: MAX7219 module (one colour) or WS2812 panel (full colour)
 - INMP441 I2S microphone, MAX98357A I2S amplifier, small 4 to 8 Ω speaker
-- Optional: 3x SG90/MG90S servos (neck, left arm, right arm), TTP223 touch pad or CST816S touch screen
+- Optional: 2x SG90/MG90S servos (left arm, right arm), TTP223 touch pad or CST816S touch screen
 - 5 V 2 A USB supply
 
 ## The portal
@@ -134,6 +134,11 @@ chime (Twinkle, Hel-lo, Bubble or quiet) on the Face & chest page. Robots keep t
 `robot.json`, since the show plays before there's any network.
 
 ## Changes
+
+- **0.4.2**: servos on the arms only. The head/neck servo is gone everywhere: its pin on every
+  board (on the FireBeetle 2, IO6 is now spare), the head-turn slider, and the "shake head",
+  "look left" and "look right" gestures; dance and droop use the arms alone. Saved settings and
+  firmware forms that still mention the neck servo are tidied up by themselves.
 
 - **0.4.1**: the DFRobot FireBeetle 2 ESP32-S3 is a board choice on Build & flash, with its own
   pins, a wiring picture of the board, warnings for pins used twice or shared with its camera, and

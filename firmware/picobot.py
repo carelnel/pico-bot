@@ -375,7 +375,7 @@ class Robot:
                     ok, error = False, 'no servos fitted'
             elif kind == 'servo':
                 if self.motion:
-                    self.motion.set(cmd.get('neck'), cmd.get('left'), cmd.get('right'))
+                    self.motion.set(cmd.get('left'), cmd.get('right'))
                 else:
                     ok, error = False, 'no servos fitted'
             elif kind == 'say':
