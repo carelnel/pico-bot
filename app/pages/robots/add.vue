@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boardName } from '~~/shared/boards'
 import { Check, Cpu, Plug, Radar, ScanFace } from '@lucide/vue'
 import type { RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
@@ -60,7 +61,7 @@ const steps = [
           <RobotPreview :size="110" :text="['PAIR', '••••']" chest="notification" />
           <div class="min-w-0 space-y-1">
             <h3 class="text-lg font-extrabold">{{ r.name }}</h3>
-            <p class="text-sm text-muted-foreground">{{ r.board ?? 'Unknown board' }} · {{ r.ip ?? 'no address' }}</p>
+            <p class="text-sm text-muted-foreground">{{ boardName(r.board) ?? 'Unknown board' }} · {{ r.ip ?? 'no address' }}</p>
             <p class="text-xs text-muted-foreground">Said hello {{ ago(r.lastSeen) }}</p>
           </div>
         </div>

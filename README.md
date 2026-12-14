@@ -4,7 +4,8 @@ A little desk robot you build yourself, and the home server that gives it a brai
 
 The robot has a round screen for a face, an 8x8 LED chest, a speaker and microphone, and
 (optionally) a touch-sensitive head and three servos to turn its head and flap its arms.
-It runs MicroPython on a **Raspberry Pi Pico W / Pico 2 W** or an **ESP32-S3**. The server runs
+It runs MicroPython on a **DFRobot FireBeetle 2 ESP32-S3**, a **Raspberry Pi Pico W / Pico 2 W** or
+another **ESP32-S3** board. The server runs
 in a container on your network: it pairs robots, listens (Whisper), thinks (Claude or OpenAI),
 talks back (Piper), and gives you a web portal to play with and configure every robot.
 
@@ -53,9 +54,19 @@ When the robot starts it shows a 4-digit code on its face. Type it in **Add a ro
 > A plain Raspberry Pi Pico (no "W") has no Wi-Fi, so it can't reach the server. Use a
 > Pico W, Pico 2 W or an ESP32-S3.
 
+### FireBeetle 2 ESP32-S3
+
+The FireBeetle 2 has its own wiring on Build & flash, drawn as a picture of the board. The screen
+goes on the board's GDI display pins (SCK 17, MOSI 15, CS 18, DC 3, RST 38, BL 21), the MAX7219
+on A4/A5/D12 and the microphone on D10/D11/MISO, all clear of the camera. The speaker amplifier,
+servos and touch use pins the camera connector shares (IO1, 2, 4 to 8), so unplug the camera if
+you fit them. Flash the ESP32-S3 **SPIRAM_OCT** build of MicroPython to get its 8 MB of PSRAM.
+The BOOT button is the talk button.
+
 ### Parts
 
-- Raspberry Pi Pico W / Pico 2 W, or ESP32-S3 (N16R8 recommended)
+- DFRobot FireBeetle 2 ESP32-S3 (DFR0975, recommended), Raspberry Pi Pico W / Pico 2 W, or another
+  ESP32-S3 (N16R8)
 - GC9A01 1.28" round 240x240 SPI screen
 - 8x8 LED matrix: MAX7219 module (one colour) or WS2812 panel (full colour)
 - INMP441 I2S microphone, MAX98357A I2S amplifier, small 4 to 8 Ω speaker
@@ -123,6 +134,10 @@ chime (Twinkle, Hel-lo, Bubble or quiet) on the Face & chest page. Robots keep t
 `robot.json`, since the show plays before there's any network.
 
 ## Changes
+
+- **0.4.1**: the DFRobot FireBeetle 2 ESP32-S3 is a board choice on Build & flash, with its own
+  pins, a wiring picture of the board, warnings for pins used twice or shared with its camera, and
+  a flashing guide. Robot lists show the board's name.
 
 - **0.4.0**: a power-on show on the face, chest and speaker, with a choice of chime and a preview
   on the Face & chest page. After it, the eyes stay awake while it joins the Wi-Fi.

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boardName } from '~~/shared/boards'
 import { AlarmClock, ArrowLeft, BrainCircuit, Ear, Hand, MessageCircle, Pencil, Power, RotateCcw, Send, Trash2, Type, Wand2 } from '@lucide/vue'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
@@ -181,7 +182,7 @@ watch(robot, (r) => {
           <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
             <div><dt class="text-xs text-muted-foreground">Last active</dt><dd class="font-bold">{{ ago(robot.lastActive) }}</dd></div>
             <div><dt class="text-xs text-muted-foreground">Last online</dt><dd class="font-bold">{{ robot.online ? 'Now' : ago(robot.lastSeen) }}</dd></div>
-            <div><dt class="text-xs text-muted-foreground">Board</dt><dd class="font-bold">{{ robot.board ?? '–' }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Board</dt><dd class="font-bold">{{ boardName(robot.board) ?? '–' }}</dd></div>
             <div><dt class="text-xs text-muted-foreground">Firmware</dt><dd class="font-bold">{{ robot.firmware ?? '–' }}</dd></div>
             <div><dt class="text-xs text-muted-foreground">Address</dt><dd class="font-mono text-xs font-bold">{{ robot.ip ?? '–' }}</dd></div>
             <div><dt class="text-xs text-muted-foreground">Wi-Fi signal</dt><dd class="font-bold">{{ robot.state.rssi ? `${robot.state.rssi} dBm` : '–' }}</dd></div>

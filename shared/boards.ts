@@ -2,7 +2,8 @@
 // these as a wiring table and writes them into config.py; every pin can be changed there.
 import { z } from 'zod'
 
-export type BoardKey = 'pico_w' | 'pico2_w' | 'esp32s3'
+export type BoardKey = 'pico_w' | 'pico2_w' | 'esp32s3' | 'firebeetle2_s3'
+export const boardKeys = ['pico_w', 'pico2_w', 'esp32s3', 'firebeetle2_s3'] as const satisfies readonly BoardKey[]
 
 export interface PinDef {
   key: string
@@ -32,22 +33,47 @@ export const pinDefs: PinDef[] = [
   { key: 'servo_neck', label: 'Signal', part: 'Servo 1: neck' },
   { key: 'servo_left', label: 'Signal', part: 'Servo 2: left arm' },
   { key: 'servo_right', label: 'Signal', part: 'Servo 3: right arm' },
-  { key: 'touch_pin', label: 'OUT / INT', part: 'Touch (TTP223 pad, or CST816S INT)' },
+  { key: 'touch_pin', label: 'OUT', part: 'Touch pad (TTP223)' },
   { key: 'touch_sda', label: 'SDA', part: 'Touch (CST816S on touch screens)' },
   { key: 'touch_scl', label: 'SCL', part: 'Touch (CST816S on touch screens)' },
   { key: 'talk_button', label: 'Button to GND', part: 'Talk button (optional)' },
 ]
+
+/** One pin on a board's edge, for the wiring picture. `gpio` is what config.py calls it. */
+export interface HeaderPin {
+  label: string
+  gpio?: number
+  kind?: 'power' | 'ground' | 'other'
+}
 
 export interface Board {
   key: BoardKey
   label: string
   chip: string
   short: string
+  /** Which flashing guide fits: the Pico way (drag a .uf2), or esptool for ESP32-S3 boards. */
+  family: 'rp2' | 'esp32s3'
   micropython: string
   thonnyInterpreter: string
   pins: Record<string, number>
   /** Size of the drawing buffer the firmware may use, in pixels per side, for the neural network animation. */
   neuralSize: number
+  /** MicroPython's SPI bus number for the screen. */
+  lcdSpiId: number
+  /** How a pin is written on this board: "GP10", "GPIO 10", or the silkscreen name. */
+  pinPrefix: string
+  /** The name printed next to a pin on the board, when it isn't just its number (FireBeetle: 4 is "A0"). */
+  silkscreen?: Record<number, string>
+  /** Where the 5 V parts (matrix, amplifier, servos) take their power. */
+  power5v: string
+  /** The talk button when talk_button is -1 or the board's own button pin. */
+  buttonName: string
+  /** Pins that are on the board's edge but busy with something on the board itself, and why. */
+  shared?: { pins: number[]; what: string; advice: string }
+  /** The two rows of header pins, top (USB end) to bottom, as seen from the front. Draws the wiring picture. */
+  header?: { left: HeaderPin[]; right: HeaderPin[] }
+  /** Name in the parts list. */
+  buyName: string
   notes: string[]
 }
 
@@ -62,16 +88,52 @@ const rp2Pins = {
   talk_button: -1,
 }
 
+// The Pico W's 40 pins, pin 1 (GP0) at the top left with the USB plug pointing up.
+const picoHeader: Board['header'] = {
+  left: [0, 1, 'GND', 2, 3, 4, 5, 'GND', 6, 7, 8, 9, 'GND', 10, 11, 12, 13, 'GND', 14, 15].map(headerPin('GP')),
+  right: ['VBUS', 'VSYS', 'GND', '3V3_EN', '3V3', 'VREF', 28, 'GND', 27, 26, 'RUN', 22, 'GND', 21, 20, 19, 18, 'GND', 17, 16].map(headerPin('GP')),
+}
+
+function headerPin(prefix: string) {
+  return (p: number | string): HeaderPin => {
+    if (typeof p === 'number') return { label: `${prefix}${p}`, gpio: p }
+    if (p === 'GND') return { label: p, kind: 'ground' }
+    if (/^(VBUS|VSYS|VCC|3V3|5V)$/.test(p)) return { label: p, kind: 'power' }
+    return { label: p, kind: 'other' }
+  }
+}
+
+const rp2Common = {
+  lcdSpiId: 1,
+  pinPrefix: 'GP',
+  power5v: 'VBUS (pin 40)',
+  buttonName: 'BOOTSEL button',
+  header: picoHeader,
+}
+
+// DFRobot FireBeetle 2 ESP32-S3 (DFR0975, ESP32-S3-WROOM-1-N16R8), from DFRobot's wiki pinout.
+// The screen uses the same pins as the board's own GDI display connector, so a DFRobot GDI screen
+// would work too. GPIO 1, 2 and 4-8 also go to the camera connector (CAM): pico-bot puts only the
+// optional parts there, so a robot without sound, servos and touch can keep the camera plugged in.
+const fbSilk: Record<number, string> = {
+  0: 'D9', 1: 'SDA', 2: 'SCL', 3: 'D2', 4: 'A0', 5: 'A1', 6: 'A2', 7: 'D5', 8: 'A3', 9: 'D7', 10: 'A4', 11: 'A5',
+  12: 'D12', 13: 'D11', 14: 'D10', 15: 'MOSI', 16: 'MISO', 17: 'SCK', 18: 'D6', 21: 'D13', 38: 'D3', 43: 'TX', 44: 'RX', 47: 'D14',
+}
+const fbPin = (p: number | string): HeaderPin => (typeof p === 'number' ? { label: fbSilk[p] ?? `IO${p}`, gpio: p } : headerPin('')(p))
+
 export const boards: Board[] = [
   {
     key: 'pico_w',
     label: 'Raspberry Pi Pico W',
     chip: 'RP2040',
     short: 'Pico W',
+    family: 'rp2',
     micropython: 'https://micropython.org/download/RPI_PICO_W/',
     thonnyInterpreter: 'MicroPython (Raspberry Pi Pico)',
     pins: rp2Pins,
     neuralSize: 120,
+    ...rp2Common,
+    buyName: 'Raspberry Pi Pico W (or Pico WH, with pins)',
     notes: [
       'Needs the "W" (wireless) model. A plain Raspberry Pi Pico has no Wi-Fi, so it cannot talk to the server.',
       'GP23, GP24, GP25 and GP29 are used by the Wi-Fi chip; leave them free.',
@@ -84,10 +146,13 @@ export const boards: Board[] = [
     label: 'Raspberry Pi Pico 2 W',
     chip: 'RP2350',
     short: 'Pico 2 W',
+    family: 'rp2',
     micropython: 'https://micropython.org/download/RPI_PICO2_W/',
     thonnyInterpreter: 'MicroPython (Raspberry Pi Pico)',
     pins: rp2Pins,
     neuralSize: 160,
+    ...rp2Common,
+    buyName: 'Raspberry Pi Pico 2 W',
     notes: [
       'Same pins as the Pico W, with twice the memory (520 KB), so animations can be bigger.',
       'GP23, GP24, GP25 and GP29 are used by the Wi-Fi chip; leave them free.',
@@ -99,6 +164,7 @@ export const boards: Board[] = [
     label: 'ESP32-S3 N16R8',
     chip: 'ESP32-S3 (16 MB flash, 8 MB PSRAM)',
     short: 'ESP32-S3',
+    family: 'esp32s3',
     micropython: 'https://micropython.org/download/ESP32_GENERIC_S3/',
     thonnyInterpreter: 'MicroPython (ESP32)',
     pins: {
@@ -111,11 +177,58 @@ export const boards: Board[] = [
       talk_button: 0,
     },
     neuralSize: 200,
+    lcdSpiId: 2,
+    pinPrefix: 'GPIO ',
+    power5v: '5V pin',
+    buttonName: 'BOOT button',
+    buyName: 'ESP32-S3 N16R8 dev board (DevKitC-1 style)',
     notes: [
       'Flash the SPIRAM_OCT ("Octal-SPIRAM") build of MicroPython: the N16R8 has octal PSRAM.',
       'GPIO 35, 36 and 37 belong to the PSRAM, and GPIO 19/20 are the USB port; leave them free.',
       'GPIO 0 is the BOOT button, which doubles as the talk button once the robot is running.',
       'Plenty of memory, so the neural network animation is drawn larger.',
+    ],
+  },
+  {
+    key: 'firebeetle2_s3',
+    label: 'FireBeetle 2 ESP32-S3',
+    chip: 'DFRobot DFR0975 · 16 MB flash, 8 MB PSRAM',
+    short: 'FireBeetle 2',
+    family: 'esp32s3',
+    micropython: 'https://micropython.org/download/ESP32_GENERIC_S3/',
+    thonnyInterpreter: 'MicroPython (ESP32)',
+    pins: {
+      // The screen on the GDI connector's own pins.
+      lcd_sck: 17, lcd_mosi: 15, lcd_cs: 18, lcd_dc: 3, lcd_rst: 38, lcd_bl: 21,
+      mx_clk: 12, mx_din: 11, mx_cs: 10, np_pin: 11,
+      mic_sck: 13, mic_ws: 14, mic_sd: 16,
+      amp_bclk: 9, amp_lrc: 4, amp_din: 5,
+      servo_neck: 6, servo_left: 7, servo_right: 8,
+      touch_pin: 1, touch_sda: 1, touch_scl: 2,
+      talk_button: 0,
+    },
+    neuralSize: 200,
+    lcdSpiId: 2,
+    pinPrefix: 'IO',
+    silkscreen: fbSilk,
+    power5v: 'VCC pin, the USB 5 V',
+    buttonName: 'BOOT button',
+    shared: {
+      pins: [1, 2, 4, 5, 6, 7, 8],
+      what: 'the camera connector (CAM)',
+      advice: 'pico-bot doesn\'t use the camera. Unplug its ribbon cable (flip up the dark latch on the CAM connector, slide the cable out) before you wire these, or the camera fights the speaker, servos and touch for the pins.',
+    },
+    header: {
+      left: ['RST', '3V3', 'NC', 'GND', 'NC', 17, 15, 16, 2, 1, 0, 9, 18, 7, 38, 3, 43, 44].map(fbPin),
+      right: ['VCC', 'D+', 'D-', 47, 11, 10, 8, 6, 5, 4, 21, 12, 13, 14].map(fbPin),
+    },
+    buyName: 'DFRobot FireBeetle 2 ESP32-S3 (DFR0975, N16R8)',
+    notes: [
+      'Flash the SPIRAM_OCT ("Octal-SPIRAM") build of MicroPython: its ESP32-S3-WROOM-1-N16R8 module has 8 MB of octal PSRAM.',
+      'The screen goes on the same pins as the board\'s GDI display connector. The backlight shares IO21 with the little green LED, so the small onboard LED lights up with the screen.',
+      'Speaker, servos and touch use pins that also go to the camera connector. Unplug the camera if you fit any of them; the face screen, chest matrix and microphone never touch the camera\'s pins.',
+      'The BOOT button (IO0) doubles as the talk button once the robot is running. Leave TX/RX (IO43/44) free.',
+      'Power the MAX7219, amplifier and servos from VCC, and everything else from 3V3. One USB-C port does power, flashing and Thonny.',
     ],
   },
 ]
@@ -124,8 +237,43 @@ export function board(key: string): Board {
   return boards.find((b) => b.key === key) ?? boards[0]!
 }
 
+/** A robot's board as a person would say it ("FireBeetle 2"), or what the robot sent if it's not one we know. */
+export function boardName(key: string | null | undefined): string | null {
+  if (!key) return null
+  return boards.find((b) => b.key === key)?.label ?? key
+}
+
+export interface FittedParts {
+  matrix: 'max7219' | 'ws2812' | 'none'
+  audio: boolean
+  servos: boolean
+  touch: 'none' | 'pad' | 'cst816s'
+}
+
+/** The wires that matter for what's fitted. Parts that aren't fitted may share a pin with ones that are. */
+export function usedPins(parts: FittedParts): PinDef[] {
+  return pinDefs.filter((p) => {
+    if (p.key.startsWith('mx_')) return parts.matrix === 'max7219'
+    if (p.key === 'np_pin') return parts.matrix === 'ws2812'
+    if (p.key.startsWith('mic_') || p.key.startsWith('amp_')) return parts.audio
+    if (p.key.startsWith('servo_')) return parts.servos
+    if (p.key === 'touch_pin') return parts.touch === 'pad'
+    if (p.key === 'touch_sda' || p.key === 'touch_scl') return parts.touch === 'cst816s'
+    if (p.key === 'talk_button') return parts.audio
+    return true
+  })
+}
+
+/** How a pin reads on the board: "GP10", "GPIO 10", or "A0 · IO4" where the board prints a name. */
+export function pinName(b: Board, n: number, key?: string): string {
+  if (n < 0) return b.buttonName
+  if (key === 'talk_button' && n === b.pins.talk_button) return `${b.buttonName} (${b.pinPrefix}${n})`
+  const silk = b.silkscreen?.[n]
+  return silk ? `${silk} · ${b.pinPrefix}${n}` : `${b.pinPrefix}${n}`
+}
+
 export const firmwareRequest = z.object({
-  board: z.enum(['pico_w', 'pico2_w', 'esp32s3']),
+  board: z.enum(boardKeys),
   robotName: z.string().min(1).max(40),
   wifiSsid: z.string().min(1).max(64),
   wifiPassword: z.string().max(64),

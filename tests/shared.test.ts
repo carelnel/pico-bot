@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { boards } from '../shared/boards'
+import { board, boardName, boards, firmwareRequest, pinDefs, pinName, usedPins } from '../shared/boards'
+import type { FittedParts } from '../shared/boards'
 import { chestAnimations, frameBytes } from '../shared/chest'
 import { expressionKeys } from '../shared/face'
 import { commandSchema, heartbeatSchema } from '../shared/protocol'
@@ -45,12 +46,49 @@ describe('protocol', () => {
 })
 
 describe('boards', () => {
-  it('never puts two parts on one pin', () => {
+  const combos: FittedParts[] = []
+  for (const matrix of ['max7219', 'ws2812', 'none'] as const)
+    for (const audio of [true, false])
+      for (const servos of [true, false])
+        for (const touch of ['none', 'pad', 'cst816s'] as const) combos.push({ matrix, audio, servos, touch })
+
+  it('never puts two fitted parts on one pin', () => {
     for (const b of boards) {
-      const used = Object.entries(b.pins).filter(([, v]) => v >= 0)
-      const pins = used.map(([, v]) => v)
-      expect(new Set(pins).size, b.key).toBe(pins.length)
+      for (const parts of combos) {
+        const pins = usedPins(parts).map((p) => b.pins[p.key]!).filter((n) => n >= 0)
+        expect(new Set(pins).size, `${b.key} ${JSON.stringify(parts)}`).toBe(pins.length)
+      }
     }
+  })
+
+  it('has a pin for every wire, and the firmware request accepts every board', () => {
+    for (const b of boards) {
+      for (const p of pinDefs) expect(b.pins[p.key], `${b.key} ${p.key}`).toBeTypeOf('number')
+      expect(firmwareRequest.shape.board.safeParse(b.key).success, b.key).toBe(true)
+    }
+  })
+
+  it('wires the FireBeetle 2 only to pins on its header, clear of USB, UART and PSRAM', () => {
+    const fb = board('firebeetle2_s3')
+    const onHeader = new Set([...fb.header!.left, ...fb.header!.right].map((p) => p.gpio).filter((n) => n !== undefined))
+    for (const [key, n] of Object.entries(fb.pins)) {
+      expect(onHeader.has(n), `${key} on IO${n}`).toBe(true)
+      expect([19, 20, 43, 44, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 45, 46]).not.toContain(n)
+    }
+    // The screen sits on the board's own GDI display pins.
+    expect(fb.pins).toMatchObject({ lcd_sck: 17, lcd_mosi: 15, lcd_cs: 18, lcd_dc: 3, lcd_rst: 38, lcd_bl: 21 })
+    // The face, chest and microphone stay off the camera's pins.
+    const core = usedPins({ matrix: 'max7219', audio: false, servos: false, touch: 'none' }).map((p) => fb.pins[p.key]!)
+    for (const n of [...core, fb.pins.mic_sck!, fb.pins.mic_ws!, fb.pins.mic_sd!]) expect(fb.shared!.pins).not.toContain(n)
+  })
+
+  it('names pins the way the board prints them', () => {
+    expect(pinName(board('firebeetle2_s3'), 4)).toBe('A0 · IO4')
+    expect(pinName(board('firebeetle2_s3'), 0, 'talk_button')).toBe('BOOT button (IO0)')
+    expect(pinName(board('pico_w'), 10)).toBe('GP10')
+    expect(pinName(board('pico_w'), -1, 'talk_button')).toBe('BOOTSEL button')
+    expect(boardName('firebeetle2_s3')).toBe('FireBeetle 2 ESP32-S3')
+    expect(boardName('something_else')).toBe('something_else')
   })
 })
 

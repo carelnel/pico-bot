@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Check, Copy, Cpu, Download, FileCode, LoaderCircle, Ruler, ShoppingBasket, TriangleAlert, Wrench } from '@lucide/vue'
-import type { Board, FirmwareRequest, PinDef } from '~~/shared/boards'
+import { Camera, Check, Copy, Cpu, Download, FileCode, LoaderCircle, Ruler, ShoppingBasket, TriangleAlert, Wrench } from '@lucide/vue'
+import { pinName, usedPins as partsPins } from '~~/shared/boards'
+import type { Board, BoardKey, FirmwareRequest, PinDef } from '~~/shared/boards'
 
 interface Meta { boards: Board[]; pinDefs: PinDef[]; files: string[]; version: string; serverUrl: string }
 const meta = ref<Meta | null>(null)
@@ -34,19 +35,24 @@ function setPin(key: string, value: string) {
   const n = Number(value)
   if (Number.isInteger(n)) form.pins = { ...form.pins, [key]: n }
 }
-const usedPins = computed(() =>
-  (meta.value?.pinDefs ?? []).filter((p) => {
-    if (p.key.startsWith('mx_')) return form.matrix === 'max7219'
-    if (p.key === 'np_pin') return form.matrix === 'ws2812'
-    if (p.key.startsWith('mic_') || p.key.startsWith('amp_')) return form.audio
-    if (p.key.startsWith('servo_')) return form.servos
-    if (p.key === 'touch_pin') return form.touch !== 'none'
-    if (p.key === 'touch_sda' || p.key === 'touch_scl') return form.touch === 'cst816s'
-    if (p.key === 'talk_button') return form.audio
-    return true
-  }),
-)
-const pinLabel = (n: number) => (n < 0 ? (form.board === 'esp32s3' ? 'BOOT button' : 'BOOTSEL button') : form.board === 'esp32s3' ? `GPIO ${n}` : `GP${n}`)
+const usedPins = computed(() => (meta.value ? partsPins(form) : []))
+const pinLabel = (n: number, key?: string) => (board.value ? pinName(board.value, n, key) : String(n))
+// Two fitted parts on one pin, and wires on pins the board also uses for something else (the FireBeetle's camera).
+const clashes = computed(() => {
+  const seen = new Map<number, string[]>()
+  for (const p of usedPins.value) {
+    const n = pinOf(p.key)
+    if (n < 0) continue
+    seen.set(n, [...(seen.get(n) ?? []), `${p.part} ${p.label}`])
+  }
+  return [...seen.entries()].filter(([, parts]) => parts.length > 1).map(([n, parts]) => ({ pin: pinLabel(n), parts }))
+})
+const onShared = computed(() => {
+  const shared = board.value?.shared
+  if (!shared) return []
+  return usedPins.value.filter((p) => shared.pins.includes(pinOf(p.key)) && !(p.key === 'talk_button' && pinOf(p.key) === board.value?.pins.talk_button))
+})
+const ownButton = computed(() => usedPins.value.some((p) => p.key === 'talk_button') && board.value && (pinOf('talk_button') < 0 || pinOf('talk_button') === board.value.pins.talk_button))
 const ready = computed(() => form.wifiSsid.trim() && form.serverUrl.trim() && form.robotName.trim())
 
 const busy = ref(false)
@@ -80,8 +86,15 @@ async function copy(text: string, what: string) {
 }
 const shownFile = computed(() => files.value.find((f) => f.name === openFile.value))
 
-const guide = ref<'rp2' | 'esp32s3'>('rp2')
-watch(() => form.board, (b) => (guide.value = b === 'esp32s3' ? 'esp32s3' : 'rp2'), { immediate: true })
+// The flashing guide follows the board picked above, but can be switched to read another.
+const guide = ref<BoardKey>('pico_w')
+watch(() => form.board, (b) => (guide.value = b === 'pico2_w' ? 'pico_w' : b), { immediate: true })
+const guideBoard = computed(() => meta.value?.boards.find((b) => b.key === guide.value))
+const guideOptions = [
+  { value: 'pico_w' as BoardKey, label: 'Pico W / Pico 2 W' },
+  { value: 'firebeetle2_s3' as BoardKey, label: 'FireBeetle 2 ESP32-S3' },
+  { value: 'esp32s3' as BoardKey, label: 'Other ESP32-S3' },
+]
 </script>
 
 <template>
@@ -93,7 +106,7 @@ watch(() => form.board, (b) => (guide.value = b === 'esp32s3' ? 'esp32s3' : 'rp2
         <!-- 1. Board -->
         <Card class="gap-5 px-6">
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">1</span> Your board</h2>
-          <div class="grid gap-3 sm:grid-cols-3">
+          <div class="grid gap-3 sm:grid-cols-2">
             <button
               v-for="b in meta.boards"
               :key="b.key"
@@ -102,7 +115,10 @@ watch(() => form.board, (b) => (guide.value = b === 'esp32s3' ? 'esp32s3' : 'rp2
               :class="form.board === b.key ? 'border-primary bg-primary/10 ring-2 ring-primary/25' : 'bg-background/40 hover:border-primary/50'"
               @click="form.board = b.key"
             >
-              <Cpu class="mb-2 size-6 text-primary" />
+              <div class="mb-2 flex items-center justify-between">
+                <Cpu class="size-6 text-primary" />
+                <span v-if="b.key === 'firebeetle2_s3'" class="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary uppercase">Recommended</span>
+              </div>
               <p class="font-extrabold">{{ b.label }}</p>
               <p class="text-xs text-muted-foreground">{{ b.chip }}</p>
             </button>
@@ -148,6 +164,18 @@ watch(() => form.board, (b) => (guide.value = b === 'esp32s3' ? 'esp32s3' : 'rp2
         <Card class="gap-4 px-6">
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">4</span> Wiring</h2>
           <p class="text-sm text-muted-foreground">Connect each part's pin to the board pin shown. Change a number if you wired it differently; it goes into config.py.</p>
+          <div v-if="board?.header" class="flex justify-center rounded-2xl border bg-background/40 px-2 py-4">
+            <BoardWiring :board="board" :used="usedPins" :pin-of="pinOf" />
+          </div>
+          <p v-if="ownButton" class="text-xs text-muted-foreground"><b class="text-foreground">Talk button:</b> the board's own {{ board?.buttonName }} does it, so there's nothing to wire. Want a bigger button? Wire it from any free pin to GND and type that pin below.</p>
+          <div v-for="c in clashes" :key="c.pin" class="flex gap-3 rounded-2xl bg-destructive/15 px-4 py-3 text-sm">
+            <TriangleAlert class="size-5 shrink-0 text-destructive" />
+            <p><b>{{ c.pin }} is used twice:</b> {{ c.parts.join(' and ') }}. Give one of them another pin.</p>
+          </div>
+          <div v-if="onShared.length && board?.shared" class="flex gap-3 rounded-2xl bg-warn/15 px-4 py-3 text-sm">
+            <Camera class="size-5 shrink-0 text-warn" />
+            <p><b>{{ onShared.length }} of these wires use pins shared with {{ board.shared.what }}</b> (dashed rings in the picture). {{ board.shared.advice }}</p>
+          </div>
           <div class="overflow-x-auto rounded-xl border">
             <table class="w-full text-sm">
               <thead class="bg-muted/60 text-left text-xs text-muted-foreground uppercase">
@@ -157,17 +185,17 @@ watch(() => form.board, (b) => (guide.value = b === 'esp32s3' ? 'esp32s3' : 'rp2
                 <tr v-for="p in usedPins" :key="p.key" class="border-t">
                   <td class="px-3 py-2 font-semibold">{{ p.part }}</td>
                   <td class="px-3 py-2">{{ p.label }}</td>
-                  <td class="px-3 py-2 font-mono font-bold text-primary">{{ pinLabel(pinOf(p.key)) }}</td>
+                  <td class="px-3 py-2 font-mono font-bold whitespace-nowrap text-primary">{{ pinLabel(pinOf(p.key), p.key) }}</td>
                   <td class="px-3 py-2">
                     <input :value="pinOf(p.key)" type="number" min="-1" max="48" class="w-16 rounded-md border bg-transparent px-2 py-1 text-right font-mono text-xs" :aria-label="`${p.part} ${p.label} pin`" @change="setPin(p.key, ($event.target as HTMLInputElement).value)" />
-                    <span v-if="p.note && form.board !== 'esp32s3'" class="ml-2 text-[11px] text-muted-foreground">{{ p.note }}</span>
+                    <span v-if="p.note && board?.family === 'rp2'" class="ml-2 text-[11px] text-muted-foreground">{{ p.note }}</span>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <div class="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-            <p><b class="text-foreground">Power:</b> screen, microphone and touch on <b>3V3</b>. MAX7219 / WS2812, amplifier and servos on <b>5V</b> ({{ form.board === 'esp32s3' ? '5V pin' : 'VBUS, pin 40' }}).</p>
+            <p><b class="text-foreground">Power:</b> screen, microphone and touch on <b>3V3</b>. MAX7219 / WS2812, amplifier and servos on <b>5V</b> ({{ board?.power5v }}).</p>
             <p><b class="text-foreground">Ground:</b> every part's GND to the board's GND. INMP441: L/R pin to GND. Servos: add a 470–1000 µF capacitor across 5V and GND.</p>
           </div>
         </Card>
@@ -209,7 +237,7 @@ watch(() => form.board, (b) => (guide.value = b === 'esp32s3' ? 'esp32s3' : 'rp2
             <p class="text-sm text-muted-foreground">With Thonny, the free Python editor for microcontrollers.</p>
           </div>
         </div>
-        <Segmented v-model="guide" :options="[{ value: 'rp2', label: 'Pico W / Pico 2 W' }, { value: 'esp32s3', label: 'ESP32-S3 N16R8' }]" />
+        <Segmented v-model="guide" :options="guideOptions" />
       </div>
 
       <ol class="space-y-5">
@@ -222,11 +250,26 @@ watch(() => form.board, (b) => (guide.value = b === 'esp32s3' ? 'esp32s3' : 'rp2
         </li>
         <li class="flex gap-4">
           <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">2</span>
-          <div v-if="guide === 'rp2'" class="space-y-1 text-sm">
+          <div v-if="guideBoard?.family === 'rp2'" class="space-y-1 text-sm">
             <p class="font-bold">Put MicroPython on the Pico</p>
             <p class="text-muted-foreground">Hold the white <b>BOOTSEL</b> button while you plug the Pico into your computer, then let go. It shows up as a USB drive called RPI-RP2 (or RP2350).</p>
             <p class="text-muted-foreground">In Thonny: <b>Tools → Options → Interpreter</b>, choose <i>MicroPython (Raspberry Pi Pico)</i>, then click <b>Install or update MicroPython</b>. Pick the variant <i>Raspberry Pi • Pico W / Pico WH</i> (or <i>Pico 2 W</i>) and press Install.</p>
             <p class="text-muted-foreground">Prefer doing it by hand? Download the .uf2 file from <a :href="board?.micropython ?? 'https://micropython.org/download/RPI_PICO_W/'" target="_blank" rel="noopener" class="font-semibold text-primary">micropython.org</a> and drag it onto the RPI-RP2 drive.</p>
+          </div>
+          <div v-else-if="guide === 'firebeetle2_s3'" class="space-y-2 text-sm">
+            <p class="font-bold">Put MicroPython on the FireBeetle 2</p>
+            <p class="text-muted-foreground">Plug the board into your computer with a USB-C <b>data</b> cable (some cables only charge). The FireBeetle has one USB-C port for power, flashing and Thonny.</p>
+            <p class="text-muted-foreground"><b>Put it in download mode:</b> hold the <b>BOOT</b> button, tap <b>RST</b>, then let go of BOOT. (A brand-new board, or one running Arduino code, may need this; once MicroPython is on it, Thonny finds it by itself.)</p>
+            <p class="text-muted-foreground">In Thonny: <b>Tools → Options → Interpreter</b>, choose <i>MicroPython (ESP32)</i>, then click <b>Install or update MicroPython (esptool)</b>. Pick the board's port, family <i>ESP32-S3</i>, variant <i>Espressif • ESP32-S3 (Octal-SPIRAM)</i>, the newest version, and press <b>Install</b>. Octal-SPIRAM is the build that switches on the board's 8 MB of PSRAM; the plain build only sees 512 KB.</p>
+            <p class="text-muted-foreground"><b>When it says Done, press RST.</b> The board comes back as a new port (another COM number on Windows); choose that one in Thonny.</p>
+            <details class="rounded-xl bg-muted/50 px-3 py-2 text-muted-foreground">
+              <summary class="cursor-pointer font-semibold text-foreground">Rather use the command line?</summary>
+              <p class="mt-2">Download the <b>SPIRAM_OCT</b> .bin from <a :href="guideBoard?.micropython" target="_blank" rel="noopener" class="font-semibold text-primary">micropython.org</a>, put the board in download mode as above, then:</p>
+              <pre class="mt-2 overflow-x-auto rounded-lg bg-[#0d1117] p-3 font-mono text-[11px] text-[#c9d1d9]">pip install esptool
+esptool --chip esp32s3 erase_flash
+esptool --chip esp32s3 --baud 460800 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-*.bin</pre>
+              <p class="mt-2">Press RST afterwards. Check it worked: in Thonny's Shell, <code class="rounded bg-muted px-1">import gc; print(gc.mem_free())</code> should say about 8 000 000. Around 300 000 means the plain build went on; flash the SPIRAM_OCT one.</p>
+            </details>
           </div>
           <div v-else class="space-y-1 text-sm">
             <p class="font-bold">Put MicroPython on the ESP32-S3</p>
@@ -264,7 +307,7 @@ watch(() => form.board, (b) => (guide.value = b === 'esp32s3' ? 'esp32s3' : 'rp2
         <div class="space-y-2 text-sm">
           <p class="flex items-center gap-2 font-bold"><ShoppingBasket class="size-4 text-primary" /> Parts list</p>
           <ul class="list-disc space-y-1 pl-5 text-muted-foreground">
-            <li>{{ guide === 'rp2' ? 'Raspberry Pi Pico W or Pico 2 W' : 'ESP32-S3 N16R8 dev board (DevKitC-1 style)' }}</li>
+            <li>{{ guideBoard?.family === 'rp2' ? 'Raspberry Pi Pico W or Pico 2 W' : guideBoard?.buyName }}</li>
             <li>GC9A01 1.28" round 240x240 screen (SPI)</li>
             <li>8x8 LED matrix: MAX7219 module, or a WS2812 8x8 panel for colours</li>
             <li>INMP441 I2S microphone + MAX98357A I2S amplifier + small 4–8 Ω speaker (28–40 mm)</li>
