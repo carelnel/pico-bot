@@ -32,6 +32,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string().min(1).max(40), seconds: z.number().min(1).max(60).optional() }),
   z.object({ type: z.literal('identify') }),
   z.object({ type: z.literal('sleep') }),
+  /** A clock face instead of the eyes: for some seconds, or until someone wakes it (on: false brings the eyes back). */
+  z.object({ type: z.literal('clock'), on: z.boolean(), seconds: z.number().min(1).max(600).optional() }),
   z.object({ type: z.literal('reboot') }),
 ])
 export type Command = z.infer<typeof commandSchema>
@@ -48,6 +50,7 @@ export const commandLabels: Record<CommandType, string> = {
   text: 'Show text',
   identify: 'Identify',
   sleep: 'Sleep',
+  clock: 'Clock',
   reboot: 'Restart',
 }
 
@@ -73,6 +76,8 @@ export function describeCommand(c: Command): string {
       return 'Identify (wave and blink)'
     case 'sleep':
       return 'Go to sleep'
+    case 'clock':
+      return c.on ? `Show the clock${c.seconds ? ` for ${c.seconds} s` : ''}` : 'Back to the eyes'
     case 'reboot':
       return 'Restart'
   }

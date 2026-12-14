@@ -2,6 +2,7 @@
 // The whole robot as in the design mockups: round face in a soft square head, neck, body with the
 // 8x8 chest matrix, stubby arms and feet. Arms and head move for gestures, like the servos would.
 import type { CustomChestAnimation } from '~~/shared/chest'
+import type { ClockOptions, ClockPalette } from '~~/shared/clock'
 import type { FaceLook } from '~~/shared/face'
 import { shellColor } from '~~/shared/shell'
 
@@ -23,8 +24,10 @@ const props = withDefaults(
     blinkEvery?: number
     size?: number
     offline?: boolean
+    /** Show this clock face on the screen instead of the eyes. */
+    clock?: { face: string; colors: ClockPalette; options: ClockOptions; timeZone?: string } | null
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null },
 )
 
 // Gestures: angles for the arms (0 = resting down) and the head's turn, stepped like the servos.
@@ -98,7 +101,9 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
         :style="{ transform: `translateX(-50%) perspective(500px) rotateY(${arms.head}deg)`, transition: `transform ${moveMs}ms` }"
       >
         <div class="absolute top-1/2 left-1/2 size-[146px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full ring-4 ring-[#3a3a42]/60" :style="{ boxShadow: `0 0 24px -6px ${glowColor}66` }">
+          <ClockFace v-if="clock" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" />
           <RobotFace
+            v-else
             :expression="expression"
             :thinking="thinking"
             :text="text"

@@ -89,6 +89,10 @@ function run(cmd) {
       setTimeout(() => Object.assign(state, { mode: 'idle', chest: 'heartbeat' }), 3000)
       log(`🔊 "${cmd.text}"${cmd.audio ? ` (voice clip ${Math.round(cmd.audio.bytes / 1024)} KB)` : ' (no voice: speech service offline)'}`)
       break
+    case 'clock':
+      Object.assign(state, cmd.on ? { mode: 'clock', expression: 'clock' } : { mode: 'idle', expression: 'neutral' })
+      if (cmd.on && cmd.seconds) setTimeout(() => Object.assign(state, { mode: 'idle', expression: 'neutral' }), cmd.seconds * 1000)
+      break
     case 'listen':
       done.push({ id: cmd.id, ok: false, error: 'the simulator has no microphone' })
       return

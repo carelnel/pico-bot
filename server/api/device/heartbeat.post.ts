@@ -1,6 +1,7 @@
 import { heartbeatSchema } from '../../../shared/protocol'
 import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
-import { POLL_MS, robotConfig } from '../../utils/settings'
+import { clockTime } from '../../../shared/clock'
+import { POLL_MS, robotConfig, timeZone } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
@@ -15,5 +16,7 @@ export default defineEventHandler(async (event) => {
   touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.length))
   const config = robotConfig(robotOverrides(robot.id))
   const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
-  return { commands, pollMs: POLL_MS, ...(configVersion !== config.version ? { config } : {}) }
+  // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
+  const t = clockTime(timeZone())
+  return { commands, pollMs: POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], ...(configVersion !== config.version ? { config } : {}) }
 })

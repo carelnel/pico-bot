@@ -94,7 +94,7 @@ class WakeStream:
                     if kind == '_listen':
                         await self._send_json({'type': 'listen'})
                     elif kind == 'wake':
-                        robot.poke()
+                        robot.poke('voice')
                         robot.mode = 'listening'
                         robot.face.neural(False)
                         robot.face.set('listening')
@@ -113,8 +113,7 @@ class WakeStream:
                             mic.deinit()
                             mic = None
                         await robot.say(msg.get('say', ''), msg.get('audio'), msg.get('expression'), msg.get('chest'), msg.get('gesture'))
-                        if msg.get('after') == 'sleep':
-                            robot.go_to_sleep()
+                        robot.after(msg.get('after'))
                         await self._send_json({'type': 'ready'})
                 if robot.busy:
                     # Someone else is using the speaker or the microphone right now.

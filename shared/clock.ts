@@ -1,0 +1,417 @@
+// Clock faces for the round 240 x 240 screen, shown when the robot has been left alone for a while.
+// clockShapes() turns a face and a time into a short list of plain shapes (ellipses, boxes, polygons
+// and thick lines). The portal draws that list as SVG (ClockFace.vue); the firmware's clock.py builds
+// the very same list, with the same arithmetic, and draws it with framebuf. Tests compare the two.
+// The font and the face list travel to the robot in clock_data.py, written from this file.
+import { mixHex } from './color'
+
+export type ClockFaceKey = 'classic' | 'minimal' | 'orbit' | 'digital' | 'arcade' | 'peekaboo'
+
+export interface ClockPalette {
+  /** Screen, hands and digits, second hand and highlights. */
+  bg: string
+  fg: string
+  accent: string
+}
+
+export interface ClockFace {
+  key: ClockFaceKey
+  label: string
+  kind: 'analog' | 'digital'
+  blurb: string
+  colors: ClockPalette
+}
+
+export const clockFaces: ClockFace[] = [
+  { key: 'classic', label: 'Classic', kind: 'analog', blurb: 'A proper watch dial with a red seconds hand.', colors: { bg: '#0b0f18', fg: '#eef2f8', accent: '#ff5a5f' } },
+  { key: 'minimal', label: 'Minimal', kind: 'analog', blurb: 'Twelve dots, two soft hands, on warm paper.', colors: { bg: '#f4efe6', fg: '#2d2a32', accent: '#ff7a45' } },
+  { key: 'orbit', label: 'Orbit', kind: 'analog', blurb: 'Little planets for hours and minutes, a ring of seconds.', colors: { bg: '#0d0b1f', fg: '#93e3fb', accent: '#ffb3d1' } },
+  { key: 'digital', label: 'Digital', kind: 'digital', blurb: 'Big glowing segment digits with the date.', colors: { bg: '#05070c', fg: '#7cf2c1', accent: '#ffd166' } },
+  { key: 'arcade', label: 'Arcade', kind: 'digital', blurb: 'Chunky 8-bit digits and a seconds bar.', colors: { bg: '#000000', fg: '#7dff6a', accent: '#ff5f9e' } },
+  { key: 'peekaboo', label: 'Peekaboo', kind: 'digital', blurb: 'Sleepy eyes peeking over the time. Still him, just resting.', colors: { bg: '#0b0f18', fg: '#93e3fb', accent: '#ff6b9a' } },
+]
+
+export const clockFaceKeys = clockFaces.map((c) => c.key) as [ClockFaceKey, ...ClockFaceKey[]]
+
+export function clockFace(key: string | null | undefined): ClockFace {
+  return clockFaces.find((c) => c.key === key) ?? clockFaces[0]!
+}
+
+/** How much of the main colour the faint parts (unlit segments, the dial's small ticks) get. */
+export const DIM = 0.2
+
+// --- Time ---------------------------------------------------------------------------------------
+
+/** A wall-clock time. wd: 0 is Monday. */
+export interface ClockTime {
+  y: number
+  mo: number
+  d: number
+  h: number
+  m: number
+  s: number
+  wd: number
+}
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/** A valid IANA time zone, or undefined for this machine's own. */
+export function validTimeZone(tz: string | null | undefined): string | undefined {
+  if (!tz) return undefined
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz })
+    return tz
+  } catch {
+    return undefined
+  }
+}
+
+/** The wall-clock time in a time zone ('' is this machine's own). */
+export function clockTime(tz?: string | null, at = new Date()): ClockTime {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: validTimeZone(tz),
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+    weekday: 'short',
+  }).formatToParts(at)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  return { y: +get('year'), mo: +get('month'), d: +get('day'), h: +get('hour') % 24, m: +get('minute'), s: +get('second'), wd: Math.max(0, WEEKDAYS.indexOf(get('weekday'))) }
+}
+
+/** A Date whose local fields (getHours and so on) read the wall-clock time in that zone. */
+export function zonedDate(tz?: string | null, at = new Date()): Date {
+  const t = clockTime(tz, at)
+  return new Date(t.y, t.mo - 1, t.d, t.h, t.m, t.s)
+}
+
+// --- The pixel font -----------------------------------------------------------------------------
+// 5 x 7 blocks per letter, '#' lit. Used for dates, numerals on dials and the Arcade digits.
+
+export const FONT: Record<string, string[]> = {
+  '0': ['.###.', '#...#', '#..##', '#.#.#', '##..#', '#...#', '.###.'],
+  '1': ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  '2': ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+  '3': ['#####', '...#.', '..#..', '...#.', '....#', '#...#', '.###.'],
+  '4': ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+  '5': ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
+  '6': ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],
+  '7': ['#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'],
+  '8': ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
+  '9': ['.###.', '#...#', '#...#', '.####', '....#', '...#.', '.##..'],
+  A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+  C: ['.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'],
+  D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+  E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
+  F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+  G: ['.###.', '#...#', '#....', '#.###', '#...#', '#...#', '.####'],
+  H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  I: ['.###.', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  J: ['..###', '...#.', '...#.', '...#.', '...#.', '#..#.', '.##..'],
+  K: ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
+  L: ['#....', '#....', '#....', '#....', '#....', '#....', '#####'],
+  M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
+  N: ['#...#', '#...#', '##..#', '#.#.#', '#..##', '#...#', '#...#'],
+  O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+  Q: ['.###.', '#...#', '#...#', '#...#', '#.#.#', '#..#.', '.##.#'],
+  R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+  S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
+  T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+  U: ['#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  V: ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
+  W: ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '#.#.#', '.#.#.'],
+  X: ['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'],
+  Y: ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
+  Z: ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
+  ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
+  ':': ['.....', '..#..', '..#..', '.....', '..#..', '..#..', '.....'],
+  '-': ['.....', '.....', '.....', '#####', '.....', '.....', '.....'],
+}
+
+// --- Segment digits -----------------------------------------------------------------------------
+
+/** Which of the seven segments (a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle) each digit lights. */
+export const SEGMENTS: Record<string, string> = {
+  '0': 'abcdef',
+  '1': 'bc',
+  '2': 'abdeg',
+  '3': 'abcdg',
+  '4': 'bcfg',
+  '5': 'acdfg',
+  '6': 'acdefg',
+  '7': 'abc',
+  '8': 'abcdefg',
+  '9': 'abcdfg',
+}
+
+// --- Shapes ------------------------------------------------------------------------------------
+
+/** e: ellipse (cx, cy, rx, ry); r: box (x, y, w, h); p: polygon; l: thick line with round ends (points, width). */
+export type ClockShape =
+  | ['e', number, number, number, number, string]
+  | ['r', number, number, number, number, string]
+  | ['p', [number, number][], string]
+  | ['l', [number, number][], number, string]
+
+export interface ClockOptions {
+  hour24: boolean
+  showSeconds: boolean
+  showDate: boolean
+}
+
+/** Rounds half up, the same in JavaScript and in MicroPython (whose round() rounds half to even). */
+const r = (x: number) => Math.floor(x + 0.5)
+
+function polar(cx: number, cy: number, radius: number, turn: number): [number, number] {
+  // turn: 0 is twelve o'clock, 1 is all the way round, clockwise.
+  const a = turn * 2 * Math.PI
+  return [r(cx + Math.sin(a) * radius), r(cy - Math.cos(a) * radius)]
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n)
+}
+
+/** Width of a line of the pixel font, at a block size. */
+export function textWidth(text: string, scale: number): number {
+  return text.length * 6 * scale - scale
+}
+
+/** A line of the pixel font, centred on cx, its top at y. gap: blank pixels between blocks. */
+function text(out: ClockShape[], str: string, cx: number, y: number, scale: number, color: string, gap = 0) {
+  let x = cx - Math.floor(textWidth(str, scale) / 2)
+  for (const ch of str) {
+    const rows = FONT[ch] ?? FONT[' ']!
+    for (let row = 0; row < 7; row++) {
+      // Runs of lit blocks become one box (fewer shapes), unless the blocks show gaps.
+      let col = 0
+      while (col < 5) {
+        if (rows[row]![col] !== '#') {
+          col++
+          continue
+        }
+        let end = col
+        if (gap) end = col + 1
+        else while (end < 5 && rows[row]![end] === '#') end++
+        out.push(['r', x + col * scale, y + row * scale, (end - col) * scale - gap, scale - gap, color])
+        col = end
+      }
+    }
+    x += 6 * scale
+  }
+}
+
+/** One segment from (x0, y0) to (x1, y1), as a pointed bar (style 'hex') or a rounded one ('round'). */
+function segment(out: ClockShape[], x0: number, y0: number, x1: number, y1: number, t: number, style: 'hex' | 'round', color: string) {
+  const h = Math.floor(t / 2)
+  const g = 1
+  if (style === 'round') {
+    const k = h + g
+    if (y0 === y1) out.push(['l', [[x0 + k, y0], [x1 - k, y1]], t, color])
+    else out.push(['l', [[x0, y0 + k], [x1, y1 - k]], t, color])
+    return
+  }
+  if (y0 === y1) {
+    const a = x0 + g
+    const b = x1 - g
+    out.push(['p', [[a, y0], [a + h, y0 - h], [b - h, y0 - h], [b, y0], [b - h, y0 + h], [a + h, y0 + h]], color])
+  } else {
+    const a = y0 + g
+    const b = y1 - g
+    out.push(['p', [[x0, a], [x0 + h, a + h], [x0 + h, b - h], [x0, b], [x0 - h, b - h], [x0 - h, a + h]], color])
+  }
+}
+
+/** A seven-segment digit in the box (x, y, w, h). Unlit segments are drawn in `off` when given. */
+function digit(out: ClockShape[], ch: string, x: number, y: number, w: number, hh: number, t: number, style: 'hex' | 'round', on: string, off: string | null) {
+  const lit = SEGMENTS[ch] ?? ''
+  const h = Math.floor(t / 2)
+  const xl = x + h
+  const xr = x + w - h
+  const yt = y + h
+  const ym = y + Math.floor(hh / 2)
+  const yb = y + hh - h
+  const segs: [string, number, number, number, number][] = [
+    ['a', xl, yt, xr, yt],
+    ['b', xr, yt, xr, ym],
+    ['c', xr, ym, xr, yb],
+    ['d', xl, yb, xr, yb],
+    ['e', xl, ym, xl, yb],
+    ['f', xl, yt, xl, ym],
+    ['g', xl, ym, xr, ym],
+  ]
+  for (const [name, x0, y0, x1, y1] of segs) {
+    const isOn = lit.includes(name)
+    if (isOn || off) segment(out, x0, y0, x1, y1, t, style, isOn ? on : off!)
+  }
+}
+
+/** Hours to show: 0-23, or 1-12 with a flag for the afternoon. */
+function hours(t: ClockTime, hour24: boolean): [number, boolean] {
+  if (hour24) return [t.h, false]
+  const h12 = t.h % 12 === 0 ? 12 : t.h % 12
+  return [h12, t.h >= 12]
+}
+
+function dateLine(t: ClockTime): string {
+  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+  return `${WEEKDAYS[t.wd]!.toUpperCase()} ${t.d} ${months[t.mo - 1] ?? ''}`
+}
+
+/** A tapered hand: wide at the centre, narrow at the tip. */
+function hand(out: ClockShape[], turn: number, length: number, tail: number, base: number, tip: number, color: string) {
+  const a = turn * 2 * Math.PI
+  const dx = Math.sin(a)
+  const dy = -Math.cos(a)
+  const px = -dy
+  const py = dx
+  const bx = 120 - dx * tail
+  const by = 120 - dy * tail
+  const tx = 120 + dx * length
+  const ty = 120 + dy * length
+  out.push([
+    'p',
+    [
+      [r(bx + px * base), r(by + py * base)],
+      [r(tx + px * tip), r(ty + py * tip)],
+      [r(tx - px * tip), r(ty - py * tip)],
+      [r(bx - px * base), r(by - py * base)],
+    ],
+    color,
+  ])
+}
+
+/** The shapes of a clock face at a time, background first. */
+export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, colors: ClockPalette): ClockShape[] {
+  const { bg, fg, accent } = colors
+  const dim = mixHex(bg, fg, DIM)
+  const out: ClockShape[] = [['r', 0, 0, 240, 240, bg]]
+  const secs = opts.showSeconds
+  const hourTurn = ((t.h % 12) + t.m / 60) / 12
+  const minuteTurn = (t.m + (secs ? t.s / 60 : 0)) / 60
+  const [hh, pm] = hours(t, opts.hour24)
+  const face = clockFace(key).key
+
+  if (face === 'classic') {
+    for (let i = 0; i < 60; i++) {
+      if (i % 5 === 0) out.push(['l', [polar(120, 120, 101, i / 60), polar(120, 120, 112, i / 60)], i % 15 === 0 ? 6 : 4, i % 15 === 0 ? fg : mixHex(bg, fg, 0.7)])
+      else {
+        const [x, y] = polar(120, 120, 109, i / 60)
+        out.push(['e', x, y, 1, 1, dim])
+      }
+    }
+    for (const [n, turn] of [[12, 0], [3, 0.25], [6, 0.5], [9, 0.75]] as const) {
+      const [x, y] = polar(120, 120, 80, turn)
+      text(out, String(n), x, y - 10, 3, mixHex(bg, fg, 0.55))
+    }
+    if (opts.showDate) {
+      const s = `${WEEKDAYS[t.wd]!.toUpperCase()} ${t.d}`
+      const w = textWidth(s, 2)
+      out.push(['r', 120 - Math.floor(w / 2) - 5, 147, w + 10, 22, mixHex(bg, fg, 0.12)])
+      text(out, s, 120, 151, 2, accent)
+    }
+    hand(out, hourTurn, 56, 12, 6, 3, fg)
+    hand(out, minuteTurn, 88, 14, 5, 2, fg)
+    if (secs) {
+      out.push(['l', [polar(120, 120, -22, t.s / 60), polar(120, 120, 96, t.s / 60)], 2, accent])
+      out.push(['e', ...polar(120, 120, 96, t.s / 60), 3, 3, accent])
+    }
+    out.push(['e', 120, 120, 6, 6, secs ? accent : fg], ['e', 120, 120, 2, 2, bg])
+  } else if (face === 'minimal') {
+    for (let i = 0; i < 12; i++) {
+      const [x, y] = polar(120, 120, 100, i / 12)
+      const big = i % 3 === 0
+      out.push(['e', x, y, big ? 5 : 3, big ? 5 : 3, i === 0 ? accent : big ? fg : mixHex(bg, fg, 0.45)])
+    }
+    if (opts.showDate) text(out, dateLine(t), 120, 158, 2, mixHex(bg, fg, 0.5))
+    out.push(['l', [[120, 120], polar(120, 120, 52, hourTurn)], 12, fg])
+    out.push(['l', [[120, 120], polar(120, 120, 82, minuteTurn)], 8, fg])
+    if (secs) {
+      const [x, y] = polar(120, 120, 100, t.s / 60)
+      out.push(['e', x, y, 6, 6, accent])
+    }
+    out.push(['e', 120, 120, 9, 9, fg], ['e', 120, 120, 3, 3, accent])
+  } else if (face === 'orbit') {
+    for (const radius of [58, 92]) out.push(['e', 120, 120, radius + 1, radius + 1, dim], ['e', 120, 120, radius - 1, radius - 1, bg])
+    if (secs)
+      for (let i = 0; i < 60; i++) {
+        const [x, y] = polar(120, 120, 110, i / 60)
+        const lit = i <= t.s
+        out.push(['e', x, y, i % 5 === 0 ? 3 : 2, i % 5 === 0 ? 3 : 2, lit ? (i % 5 === 0 ? accent : mixHex(bg, fg, 0.75)) : dim])
+      }
+    const label = `${opts.hour24 ? pad2(hh) : hh}:${pad2(t.m)}`
+    text(out, label, 120, opts.showDate ? 103 : 110, 3, fg)
+    if (opts.showDate) text(out, `${WEEKDAYS[t.wd]!.toUpperCase()} ${t.d}`, 120, 129, 2, mixHex(bg, fg, 0.5))
+    const [hx, hy] = polar(120, 120, 58, hourTurn)
+    out.push(['e', hx, hy, 13, 13, bg], ['e', hx, hy, 11, 11, fg], ['e', hx - 3, hy - 3, 3, 3, mixHex(fg, '#ffffff', 0.6)])
+    const [mx, my] = polar(120, 120, 92, minuteTurn)
+    out.push(['e', mx, my, 10, 10, bg], ['e', mx, my, 8, 8, accent])
+  } else if (face === 'digital') {
+    const w = 36
+    const h = 70
+    const th = 9
+    const top = 86
+    const digits = (opts.hour24 ? pad2(hh) : hh < 10 ? ` ${hh}` : String(hh)) + pad2(t.m)
+    const xs = [22, 64, 138, 180]
+    for (let i = 0; i < 4; i++) digit(out, digits[i]!, xs[i]!, top, w, h, th, 'hex', fg, dim)
+    const colonOn = !secs || t.s % 2 === 0
+    for (const y of [top + 20, top + h - 22]) out.push(['r', 116, y, 8, 8, colonOn ? fg : dim])
+    if (opts.showDate) text(out, dateLine(t), 120, 56, 2, accent)
+    if (!opts.hour24) text(out, pm ? 'PM' : 'AM', 120, 170, 2, mixHex(bg, fg, 0.6))
+    if (secs)
+      for (let i = 0; i < 60; i++) {
+        const lit = i <= t.s
+        out.push(['l', [polar(120, 120, 108, i / 60), polar(120, 120, 115, i / 60)], 3, lit ? (i === t.s ? accent : fg) : dim])
+      }
+  } else if (face === 'arcade') {
+    const digits = (opts.hour24 ? pad2(hh) : hh < 10 ? ` ${hh}` : String(hh)) + pad2(t.m)
+    const s = 7
+    const xs = [32, 72, 134, 174]
+    const top = 94
+    for (let i = 0; i < 4; i++) text(out, digits[i]!, xs[i]! + 17, top, s, fg, 1)
+    const colonOn = !secs || t.s % 2 === 0
+    for (const y of [top + 12, top + 33]) out.push(['r', 117, y, s - 1, s - 1, colonOn ? accent : bg])
+    if (opts.showDate) text(out, dateLine(t), 120, 62, 2, accent, 0)
+    if (!opts.hour24) text(out, pm ? 'PM' : 'AM', 120, 160, 2, mixHex(bg, fg, 0.6))
+    if (secs) {
+      const lit = Math.floor(t.s / 5)
+      for (let i = 0; i < 12; i++) out.push(['r', 54 + i * 11, opts.hour24 ? 166 : 184, 9, 9, i <= lit ? (i === lit ? accent : fg) : dim])
+    }
+  } else {
+    // Peekaboo: sleepy eyes over the time, blinking now and then.
+    const blink = secs && t.s % 9 === 4
+    for (const side of [-1, 1]) {
+      const cx = 120 + side * 32
+      if (blink) out.push(['l', [[cx - 14, 66], [cx + 14, 66]], 5, fg])
+      else {
+        out.push(['e', cx, 66, 15, 20, fg])
+        // Heavy lids: the eyes are resting.
+        out.push(['r', cx - 17, 44, 34, 18, bg])
+      }
+    }
+    const w = 30
+    const h = 54
+    const th = 8
+    const top = 98
+    const digits = (opts.hour24 ? pad2(hh) : hh < 10 ? ` ${hh}` : String(hh)) + pad2(t.m)
+    const xs = [38, 76, 134, 172]
+    for (let i = 0; i < 4; i++) digit(out, digits[i]!, xs[i]!, top, w, h, th, 'round', fg, null)
+    const colonOn = !secs || t.s % 2 === 0
+    if (colonOn) for (const y of [top + 16, top + h - 18]) out.push(['e', 120, y, 4, 4, accent])
+    const below = opts.showDate ? dateLine(t) + (opts.hour24 ? '' : pm ? ' PM' : ' AM') : opts.hour24 ? '' : pm ? 'PM' : 'AM'
+    if (below) text(out, below, 120, 172, 2, mixHex(bg, fg, 0.5))
+  }
+  return out
+}
+
+/** The colours a clock is drawn in: its own, or the face's when the person picked "match the face". */
+export function clockPalette(key: string, matchFace: boolean, look: { eyeColor: string; backgroundColor: string; accentColor: string }): ClockPalette {
+  if (!matchFace) return clockFace(key).colors
+  return { bg: look.backgroundColor, fg: look.eyeColor, accent: look.accentColor }
+}

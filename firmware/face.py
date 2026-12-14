@@ -1,6 +1,7 @@
 # The robot's face on the round screen: eyes in the chosen face theme for each expression, blinking,
 # glancing around, cheeks, mouths and little extras (Zzz, sparkles, a sweat drop), a "neural network"
-# that lights up while the AI thinks, and big text for the pairing code.
+# that lights up while the AI thinks, big text for the pairing code, and a clock face (clock.py) while
+# the robot rests.
 # What each expression and theme looks like comes from face_data.py, which the portal writes from the
 # same data its preview (RobotFace.vue) draws, in the same 240 x 240 pixels.
 import framebuf
@@ -118,7 +119,9 @@ class Face:
         self.buf = bytearray(size)          # one scratch buffer, reused for every part of the face
         self.expression = 'neutral'
         self.pose = D.POSES['neutral']
-        self.mode = 'eyes'                  # eyes, neural, text
+        self.mode = 'eyes'                  # eyes, neural, text, clock
+        self._clock = None
+        self.clock_cfg = None
         self.gaze = [0.0, 0.0]
         self.gaze_target = [0, 0]
         self.open = 1.0
@@ -154,6 +157,8 @@ class Face:
         self.d.brightness(cfg.get('brightness', 80))
         if self.mode == 'eyes':
             self.d.fill(self.bg)
+        elif self.mode == 'clock' and self._clock:
+            self._clock.drawn = None
         self._drawn = [None, None, None]
 
     # --- what to show ---------------------------------------------------------------------
@@ -181,6 +186,16 @@ class Face:
             self.mode = 'eyes'
             self.d.fill(self.bg)
             self._drawn = [None, None, None]
+
+    def show_clock(self, ccfg):
+        """A clock face instead of the eyes (see clock.py), until set() brings the eyes back."""
+        if self._clock is None:
+            from clock import Clock
+            self._clock = Clock(self.d, self.buf, rgb565)
+        if self.mode != 'clock' or ccfg is not self.clock_cfg:
+            self._clock.drawn = None
+        self.clock_cfg = ccfg
+        self.mode = 'clock'
 
     def show_text(self, *lines):
         """Big text in the middle of the face, e.g. ('PAIR', '4821')."""
@@ -217,6 +232,9 @@ class Face:
         self.frame += 1
         if self.mode == 'neural':
             self._nn_frame()
+            return
+        if self.mode == 'clock':
+            self._clock.tick(self.clock_cfg, time.localtime())
             return
         if self.mode != 'eyes':
             return
@@ -266,7 +284,7 @@ class Face:
             for side in (-1, 1):
                 x0 = 120 + side * EYE_DX - EYE_W // 2
                 c = Canvas(self.buf, x0, EYE_Y - EYE_H // 2, EYE_W, EYE_H, self.bg)
-                if p['cheeks']:
+                if p['cheeks'] or self.theme in D.THEME_BLUSH:
                     self._cheek(c, side)
                 self._eye(c, side, p['left'] if side == -1 else p['right'])
                 self.d.blit(self.buf, x0, EYE_Y - EYE_H // 2, EYE_W, EYE_H)
@@ -304,7 +322,7 @@ class Face:
     def _lid(self, kind, side, cx, cy, ew, eh):
         if not kind:
             return None
-        top = cy - eh - 1
+        top = cy - eh - (5 if self.theme == 'toon' else 1)
         x0, x1 = cx - ew - 2, cx + ew + 2
         cut = round(2 * eh * (0.75 if self.theme == 'scanner' else 0.45))
         if kind == 'flat':
@@ -388,10 +406,14 @@ class Face:
             c.ellipse(cx, cy, ew + 3, eh + 3, fg)
             c.ellipse(cx, cy, ew, eh, self.sclera)
             if eh > 8:
-                pr = 7 if ring else 12
-                px, py = cx + round(self.gaze[0] * 0.9), cy + round(self.gaze[1] * 0.9) + 2
-                c.ellipse(px, py, pr, min(pr, eh - 2), fg)
-                c.ellipse(px - 4, py - 4, 3, 3, self.white)
+                # Big soft pupils with two shines: friendly, not staring.
+                prx = 13 if ring else round(ew * 0.62)
+                pry = min(14 if ring else prx + 2, eh - 3)
+                px, py = cx + round(self.gaze[0] * 0.5), cy + round(self.gaze[1] * 0.5) + 2
+                c.ellipse(px, py, prx, pry, fg)
+                if pry > 8:
+                    c.ellipse(px - 6, py - 7, 6, 6, self.white)
+                    c.ellipse(px + 7, py + 6, 3, 3, self.white)
         elif t == 'anime':
             c.ellipse(cx, cy, ew, eh, fg)
             if eh > 10:

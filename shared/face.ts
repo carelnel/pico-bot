@@ -109,6 +109,8 @@ export interface FaceTheme {
   backgroundColor: string
   /** Cheeks, hearts and sparkles. */
   accentColor: string
+  /** Soft cheeks on every face, not only the shy and loving ones. */
+  blush?: boolean
   /** Mouths this theme adds to expressions that have none of their own. */
   mouths?: Partial<Record<ExpressionKey, MouthKey>>
 }
@@ -118,11 +120,12 @@ export const faceThemes: FaceTheme[] = [
   { key: 'soft', label: 'Soft', blurb: 'Rounded square eyes, calm and friendly.', eyeColor: '#7cf2c1', backgroundColor: '#0b0f18', accentColor: '#ff8fab' },
   {
     key: 'toon',
-    label: 'Toon',
-    blurb: 'Cartoon eyes with pupils that follow you, and a smile.',
-    eyeColor: '#2b2f45',
-    backgroundColor: '#ffd27a',
-    accentColor: '#ff7a8a',
+    label: 'Buddy',
+    blurb: 'Big friendly cartoon eyes, rosy cheeks and a smile.',
+    eyeColor: '#3b2f52',
+    backgroundColor: '#ffd9c4',
+    accentColor: '#ff8a9a',
+    blush: true,
     mouths: { neutral: 'smile', happy: 'grin', sad: 'frown', angry: 'flat', love: 'smile', listening: 'small', sleepy: 'small' },
   },
   {
@@ -159,6 +162,17 @@ export function mouthFor(themeKey: string, expression: string | null | undefined
   return faceTheme(themeKey).mouths?.[(expression ?? 'neutral') as ExpressionKey] ?? 'none'
 }
 
+/** The colours a theme used to ship with, so a face saved with them moves to the theme's new ones. */
+export const retiredThemeColors: Partial<Record<FaceThemeKey, { eyeColor: string; backgroundColor: string; accentColor: string }>> = {
+  // 0.2's Toon: staring white eyes with tiny pupils on sand. People found it eerie; it became Buddy.
+  toon: { eyeColor: '#2b2f45', backgroundColor: '#ffd27a', accentColor: '#ff7a8a' },
+}
+
+/** Whether a theme puts cheeks on this face. */
+export function cheeksFor(themeKey: string, expression: string | null | undefined): boolean {
+  return poseFor(expression).cheeks || Boolean(faceTheme(themeKey).blush)
+}
+
 /** Everything that colours a face; what the previews take and what a robot gets in its config. */
 export interface FaceLook {
   theme: FaceThemeKey
@@ -176,7 +190,7 @@ export const defaultLook: FaceLook = { theme: 'classic', eyeColor: '#93e3fb', ba
 export const eyeSize: Record<FaceThemeKey, { rx: number; ry: number }> = {
   classic: { rx: 29, ry: 46 },
   soft: { rx: 26, ry: 41 },
-  toon: { rx: 27, ry: 35 },
+  toon: { rx: 29, ry: 33 },
   anime: { rx: 30, ry: 39 },
   scanner: { rx: 36, ry: 13 },
   pixel: { rx: 20, ry: 32 },

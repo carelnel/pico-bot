@@ -6,12 +6,13 @@ import { board as boardDef } from '../../shared/boards'
 import type { FirmwareRequest } from '../../shared/boards'
 import { chestAnimations, frameBytes } from '../../shared/chest'
 import { eyeSize, faceGeometry, faceThemes, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, poses } from '../../shared/face'
+import { FONT, SEGMENTS } from '../../shared/clock'
 import { getSettings, robotConfig } from './settings'
 
-export const FIRMWARE_VERSION = '0.2.0'
+export const FIRMWARE_VERSION = '0.3.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'
@@ -124,11 +125,27 @@ export function faceDataPy(): string {
     `EYE_SIZE = ${py(Object.fromEntries(Object.entries(eyeSize).map(([k, v]) => [k, [v.rx, v.ry]])))}`,
     '',
     `THEME_MOUTHS = ${py(Object.fromEntries(faceThemes.map((t) => [t.key, t.mouths ?? {}])))}`,
+    `THEME_BLUSH = ${py(faceThemes.filter((t) => t.blush).map((t) => t.key))}`,
     '',
     `PIXEL_EYE_BLOCK = ${PIXEL_EYE_BLOCK}`,
     `PIXEL_MOUTH_BLOCK = ${PIXEL_MOUTH_BLOCK}`,
     `PIXEL_EYES = ${py(pixelEyes)}`,
     `PIXEL_MOUTHS = ${py(pixelMouths)}`,
+    '',
+  ].join('\n')
+}
+
+/** clock_data.py: the clock faces' pixel font and segment table, from the same data the preview draws. */
+export function clockDataPy(): string {
+  return [
+    '# Clock data, written by the Pico-Bot portal from the same tables its preview draws.',
+    '# FONT: 5 x 7 letters (# = lit). SEGMENTS: which of the seven segments each digit lights.',
+    '',
+    'FONT = {',
+    ...Object.entries(FONT).map(([k, rows]) => `    ${JSON.stringify(k)}: ${py(rows)},`),
+    '}',
+    '',
+    `SEGMENTS = ${py(SEGMENTS)}`,
     '',
   ].join('\n')
 }
@@ -141,7 +158,7 @@ export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: stri
     if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
     files.push({ name, content: typeof content === 'string' ? content : String(content) })
   }
-  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() })
+  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() })
   return files
 }
 

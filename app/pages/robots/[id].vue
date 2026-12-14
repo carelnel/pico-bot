@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ArrowLeft, BrainCircuit, Ear, Hand, MessageCircle, Pencil, Power, RotateCcw, Send, Trash2, Type, Wand2 } from '@lucide/vue'
+import { AlarmClock, ArrowLeft, BrainCircuit, Ear, Hand, MessageCircle, Pencil, Power, RotateCcw, Send, Trash2, Type, Wand2 } from '@lucide/vue'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
 import { shellColor, shells } from '~~/shared/shell'
 import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~~/shared/protocol'
 import { ago, when } from '~/lib/time'
 import { faceLook } from '~~/shared/settings'
+import { clockFace, clockFaces, clockPalette } from '~~/shared/clock'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -20,7 +21,7 @@ const activity = ref<'commands' | 'conversations'>('commands')
 const sayText = ref('')
 const showText = ref('')
 const servo = reactive({ neck: 90, left: 20, right: 20 })
-const preview = reactive({ expression: '', chest: '', gesture: null as string | null, thinking: false })
+const preview = reactive({ expression: '', chest: '', gesture: null as string | null, thinking: false, clock: false })
 const notFound = ref(false)
 
 async function load() {
@@ -45,15 +46,23 @@ const shown = computed(() => {
   const s = robot.value?.state ?? {}
   const thinking = preview.thinking || s.mode === 'thinking' || s.expression === 'neural'
   return {
-    expression: preview.expression || (s.expression && !['neural', 'text'].includes(s.expression) ? s.expression : face.value?.idleExpression ?? 'neutral'),
+    expression: preview.expression || (s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : face.value?.idleExpression ?? 'neutral'),
     chest: preview.chest || s.chest || 'heartbeat',
     thinking,
   }
 })
+// While the robot rests it shows its clock face, and so does the picture here.
+const clockShown = computed(() => {
+  const c = settings.value?.clock
+  const s = robot.value?.state ?? {}
+  if (!c || preview.expression || preview.thinking || !(s.expression === 'clock' || preview.clock)) return null
+  const key = (robot.value?.overrides.clockFace as string) || c.face
+  return { face: key, colors: clockPalette(key, c.matchFace, look.value), options: c, timeZone: c.timeZone }
+})
 let resetPreview: ReturnType<typeof setTimeout> | undefined
 function hold() {
   clearTimeout(resetPreview)
-  resetPreview = setTimeout(() => Object.assign(preview, { expression: '', chest: '', thinking: false }), 4500)
+  resetPreview = setTimeout(() => Object.assign(preview, { expression: '', chest: '', thinking: false, clock: false }), 4500)
 }
 
 async function send(command: Command, quiet = false) {
@@ -162,6 +171,7 @@ watch(robot, (r) => {
             :shell="(robot.overrides.shell as string) ?? face?.shell"
             :mono="mono"
             :offline="!robot.online"
+            :clock="clockShown"
           />
           <p class="text-center text-xs text-muted-foreground">
             {{ robot.online ? `Live: ${robot.state.mode ?? 'idle'}` : `Offline since ${ago(robot.lastSeen)}` }}
@@ -252,6 +262,8 @@ watch(robot, (r) => {
           <div v-else class="grid gap-3 sm:grid-cols-2">
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.thinking = true), hold(), send({ type: 'thinking', on: true })"><BrainCircuit /> Show the thinking animation</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'thinking', on: false })"><RotateCcw /> Back to normal</Button>
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.clock = true), (preview.expression = ''), hold(), send({ type: 'clock', on: true, seconds: 15 })"><AlarmClock /> Show the clock for a bit</Button>
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'clock', on: false })"><RotateCcw /> Back to the eyes</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.gesture = 'wave'), send({ type: 'identify' })"><Wand2 /> Identify (wave and beep)</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'reboot' })"><Power /> Restart the robot</Button>
             <form class="flex gap-2 sm:col-span-2" @submit.prevent="showText.trim() && send({ type: 'text', text: showText.trim(), seconds: 6 })">
@@ -310,6 +322,12 @@ watch(robot, (r) => {
               <Select :model-value="(robot.overrides.faceTheme as string) ?? ''" @update:model-value="(v) => saveOverrides({ faceTheme: v })">
                 <option value="">Shared ({{ faceTheme(face?.theme).label }})</option>
                 <option v-for="t in faceThemes" :key="t.key" :value="t.key">{{ t.label }}</option>
+              </Select>
+            </Field>
+            <Field label="Clock face" hint="What it shows while it rests (set up on the Face & chest page).">
+              <Select :model-value="(robot.overrides.clockFace as string) ?? ''" @update:model-value="(v) => saveOverrides({ clockFace: v })">
+                <option value="">Shared ({{ clockFace(settings?.clock.face).label }})</option>
+                <option v-for="c in clockFaces" :key="c.key" :value="c.key">{{ c.label }}</option>
               </Select>
             </Field>
             <Field label="Body colour" hint="So its picture here matches the real one.">
