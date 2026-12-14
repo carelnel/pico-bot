@@ -2,6 +2,7 @@
 // A clock face on the round screen, drawn from the same shape list the firmware's clock.py builds
 // (shared/clock.ts), so what you pick here is what the robot shows. Ticks once a second.
 import type { ClockOptions, ClockPalette, ClockShape, ClockTime } from '~~/shared/clock'
+import type { RobotWeather } from '~~/shared/weather'
 import { clockFace, clockShapes, clockTime } from '~~/shared/clock'
 
 const props = withDefaults(
@@ -15,8 +16,10 @@ const props = withDefaults(
     at?: ClockTime | null
     /** Draw once and stop. */
     still?: boolean
+    /** The weather for the weather faces: the portal's current weather (or a sample) when left out. */
+    weather?: RobotWeather | null
   }>(),
-  { face: 'classic', colors: null, options: () => ({}), timeZone: '', at: null, still: false },
+  { face: 'classic', colors: null, options: () => ({}), timeZone: '', at: null, still: false, weather: undefined },
 )
 
 const now = ref<ClockTime>(props.at ?? clockTime(props.timeZone || undefined))
@@ -32,7 +35,10 @@ onBeforeUnmount(() => clearInterval(timer))
 watch(() => [props.timeZone, props.at], () => (now.value = props.at ?? clockTime(props.timeZone || undefined)))
 
 const opts = computed<ClockOptions>(() => ({ hour24: true, showSeconds: true, showDate: true, ...props.options }))
-const shapes = computed(() => clockShapes(props.face, props.at ?? now.value, opts.value, props.colors ?? clockFace(props.face).colors))
+const { shown: liveWeather } = useWeather()
+const shapes = computed(() =>
+  clockShapes(props.face, props.at ?? now.value, opts.value, props.colors ?? clockFace(props.face).colors, props.weather === undefined ? liveWeather.value : props.weather),
+)
 
 function attrs(s: ClockShape): { tag: string; a: Record<string, string | number> } {
   switch (s[0]) {

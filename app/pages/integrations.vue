@@ -2,6 +2,7 @@
 import { clone } from '~/lib/utils'
 import { CalendarDays, CloudSun, Droplets, MapPin, Plus, RefreshCw, Search, Trash2, Wind } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
+import { weatherEmoji } from '~~/shared/weather'
 
 const { settings, save } = useSettings()
 const weather = ref<Settings['weather'] | null>(null)
@@ -24,8 +25,10 @@ interface Report {
   days: { date: string; min: number; max: number; rainChance: number; text: string; icon: string }[]
 }
 const report = ref<Report | null>(null)
+const shared = useWeather()
 async function loadWeather() {
   report.value = await $fetch<Report | null>('/api/weather').catch(() => null)
+  shared.reload()
 }
 onMounted(loadWeather)
 
@@ -74,7 +77,7 @@ async function saveCalendar() {
   if (calendar.value && (await save('calendar', calendar.value))) loadEvents(true)
 }
 const deg = computed(() => (report.value?.units === 'imperial' ? '°F' : '°C'))
-const icons: Record<string, string> = { sun: '☀️', cloud: '☁️', rain: '🌧️', snow: '❄️', storm: '⛈️' }
+const icons: Record<string, string> = weatherEmoji
 const day = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short' })
 const fmt = (e: Event) =>
   e.allDay ? new Date(e.start).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : new Date(e.start).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -120,6 +123,10 @@ const fmt = (e: Event) =>
               <p class="text-muted-foreground">{{ d.rainChance }}% rain</p>
             </div>
           </div>
+          <NuxtLink to="/studio" class="mt-4 flex items-center justify-between gap-3 rounded-xl bg-background/50 px-3 py-2.5 text-sm transition-colors hover:bg-background/80">
+            <span><span class="font-bold">Show it on your robots.</span> <span class="text-muted-foreground">Pick "Current weather" for the chest, or a weather face for while it rests.</span></span>
+            <span class="shrink-0 font-semibold text-primary">Face & chest →</span>
+          </NuxtLink>
         </div>
 
         <Field label="Your place" :hint="weather.place ? `Now: ${weather.place}` : 'Search for your town or suburb.'">

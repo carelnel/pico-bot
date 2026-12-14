@@ -153,8 +153,100 @@ def _breguet(out, turn, length, width, color, bg):
     out.append(('l', [_polar(120, 120, _r(length * 0.78), turn), _polar(120, 120, length, turn)], max(2, width - 1), color))
 
 
-def shapes(key, t, opts, colors):
-    """t is time.localtime(): (year, month, day, hour, minute, second, weekday 0=Monday, ...)."""
+# --- The sky (weather faces): the same shapes as sky() in shared/clock.ts ---------------------------
+
+def _cloud(out, cx, cy, s, color):
+    out.append(('e', _r(cx - 0.5 * s), _r(cy + 0.15 * s), _r(0.3 * s), _r(0.3 * s), color))
+    out.append(('e', _r(cx + 0.5 * s), _r(cy + 0.15 * s), _r(0.3 * s), _r(0.3 * s), color))
+    out.append(('e', _r(cx - 0.1 * s), _r(cy - 0.12 * s), _r(0.42 * s), _r(0.42 * s), color))
+    out.append(('e', _r(cx + 0.32 * s), _r(cy - 0.02 * s), _r(0.32 * s), _r(0.32 * s), color))
+    out.append(('r', _r(cx - 0.5 * s), _r(cy + 0.05 * s), _r(s), _r(0.4 * s) + 1, color))
+
+
+def _sun(out, cx, cy, s, step):
+    twist = (step % 2) / 16
+    w = max(2, _r(0.1 * s))
+    for k in range(8):
+        out.append(('l', [_polar(cx, cy, 0.56 * s, k / 8 + twist), _polar(cx, cy, 0.76 * s, k / 8 + twist)], w, CD.SKY['sun']))
+    out.append(('e', _r(cx), _r(cy), _r(0.4 * s), _r(0.4 * s), CD.SKY['sun']))
+
+
+def _falling(out, cx, cy, s, step, kind, count):
+    for i in range(count):
+        x = _r(cx + (-0.45 + (0.9 / (count - 1)) * i) * s)
+        phase = (step + i) % 3
+        y = _r(cy + (0.32 + 0.12 * phase) * s)
+        if kind == 'rain':
+            out.append(('l', [[x, y], [x - _r(0.08 * s), y + _r(0.2 * s)]], max(2, _r(0.07 * s)), CD.SKY['rain']))
+        else:
+            d = max(2, _r(0.06 * s))
+            out.append(('e', x, y + _r(0.06 * s), d, d, CD.SKY['snow']))
+
+
+def _sky(out, icon, cx, cy, s, step, bg):
+    sky = CD.SKY
+    if icon == 'sun':
+        _sun(out, cx, cy, s, step)
+    elif icon == 'night':
+        out.append(('e', _r(cx), _r(cy), _r(0.5 * s), _r(0.5 * s), sky['moon']))
+        out.append(('e', _r(cx + 0.26 * s), _r(cy - 0.18 * s), _r(0.42 * s), _r(0.42 * s), bg))
+        for i, (dx, dy) in enumerate(((0.55, -0.55), (0.7, 0.25), (-0.65, 0.6))):
+            rr = max(2, _r(0.06 * s)) if (step + i) % 3 == 0 else 1
+            out.append(('e', _r(cx + dx * s), _r(cy + dy * s), rr, rr, sky['moon']))
+    elif icon == 'partly':
+        _sun(out, cx - 0.28 * s, cy - 0.25 * s, 0.7 * s, step)
+        _cloud(out, cx + 0.1 * s, cy + 0.12 * s, 0.85 * s, sky['cloud'])
+    elif icon == 'fog':
+        _cloud(out, cx, cy - 0.22 * s, 0.85 * s, sky['shade'])
+        for i in range(3):
+            y = _r(cy + (0.3 + 0.2 * i) * s)
+            off = ((step + i) % 2) * _r(0.12 * s)
+            out.append(('l', [[_r(cx - 0.6 * s) + off, y], [_r(cx + 0.48 * s) + off, y]], max(3, _r(0.09 * s)), sky['cloud']))
+    elif icon == 'rain':
+        _cloud(out, cx, cy - 0.22 * s, 0.9 * s, sky['cloud'])
+        _falling(out, cx, cy, s, step, 'rain', 4)
+    elif icon == 'storm':
+        _cloud(out, cx, cy - 0.22 * s, 0.9 * s, sky['shade'])
+        _falling(out, cx, cy, s, step, 'rain', 2)
+        if step % 4 != 3:
+            bolt = ((0.08, 0.1), (-0.16, 0.5), (0.02, 0.5), (-0.08, 0.84), (0.24, 0.38), (0.06, 0.38), (0.18, 0.1))
+            out.append(('p', [[_r(cx + dx * s), _r(cy + dy * s)] for dx, dy in bolt], sky['bolt']))
+    elif icon == 'snow':
+        _cloud(out, cx, cy - 0.22 * s, 0.9 * s, sky['cloud'])
+        _falling(out, cx, cy, s, step, 'snow', 4)
+    else:
+        _cloud(out, cx + 0.22 * s, cy - 0.14 * s, 0.7 * s, sky['shade'])
+        _cloud(out, cx - 0.08 * s, cy + 0.06 * s, 0.9 * s, sky['cloud'])
+
+
+def _big_temp(out, temp, cx, top, w, h, th, color, bg):
+    digits = str(abs(temp))
+    gap = (w * 3) // 10
+    sign_w = (w * 6) // 10 + gap if temp < 0 else 0
+    deg = (h * 13) // 100
+    total = sign_w + len(digits) * w + (len(digits) - 1) * gap + gap + deg * 2
+    x = cx - total // 2
+    half = th // 2
+    if temp < 0:
+        out.append(('l', [[x + half, top + h // 2], [x + sign_w - gap - half, top + h // 2]], th, color))
+        x += sign_w
+    for ch in digits:
+        _digit(out, ch, x, top, w, h, th, 'round', color, None)
+        x += w + gap
+    inner = max(1, deg - half - 1)
+    out.append(('e', x + deg, top + deg, deg, deg, color))
+    out.append(('e', x + deg, top + deg, inner, inner, bg))
+
+
+def _hi_lo(w):
+    if w.get('hi') is None or w.get('lo') is None:
+        return ''
+    return 'H' + str(w['hi']) + ' L' + str(w['lo'])
+
+
+def shapes(key, t, opts, colors, weather=None):
+    """t is time.localtime(): (year, month, day, hour, minute, second, weekday 0=Monday, ...).
+    weather: what the server sent ({icon, temp, hi, lo}), for the weather faces; None until it has."""
     bg, fg, accent = colors['bg'], colors['fg'], colors['accent']
     dim = mix(bg, fg, DIM)
     out = [('r', 0, 0, 240, 240, bg)]
@@ -305,6 +397,44 @@ def shapes(key, t, opts, colors):
             lit = s // 5
             for i in range(12):
                 out.append(('r', 54 + i * 11, 166 if hour24 else 184, 9, 9, (accent if i == lit else fg) if i <= lit else dim))
+    elif key == 'weather':
+        step = s if secs else 0
+        soft = mix(bg, fg, 0.6)
+        line = (_pad2(hh) if hour24 else str(hh)) + ':' + _pad2(m) + ('' if hour24 else (' PM' if pm else ' AM'))
+        _text(out, WEEKDAYS[t[6]] + ' ' + line if show_date else line, 120, 24, 2, soft)
+        if weather:
+            _sky(out, weather['icon'], 120, 88, 54, step, bg)
+            _big_temp(out, weather['temp'], 120, 134, 26, 48, 8, fg, bg)
+            _text(out, CD.WEATHER_WORDS.get(weather['icon'], ''), 120, 190, 2, accent)
+            hl = _hi_lo(weather)
+            if hl:
+                _text(out, hl, 120, 210, 2, soft)
+        else:
+            _cloud(out, 120, 88, 60, dim)
+            _text(out, '--', 120, 140, 5, dim)
+            _text(out, 'NO WEATHER', 120, 190, 2, soft)
+    elif key == 'skyclock':
+        w, ht, th, top = 30, 54, 8, 62
+        digits = _hh(t, hour24, hh) + _pad2(m)
+        if show_date:
+            _text(out, _date_line(t), 120, 38, 2, accent)
+        for i, x in enumerate((38, 76, 134, 172)):
+            _digit(out, digits[i], x, top, w, ht, th, 'round', fg, None)
+        if (not secs) or s % 2 == 0:
+            for y in (top + 16, top + ht - 18):
+                out.append(('e', 120, y, 4, 4, accent))
+        if not hour24:
+            _text(out, 'PM' if pm else 'AM', 120, 124, 2, mix(bg, fg, 0.5))
+        out.append(('r', 60, 141, 120, 2, mix(bg, fg, 0.15)))
+        if weather:
+            _sky(out, weather['icon'], 80, 172, 40, s if secs else 0, bg)
+            _text(out, str(weather['temp']) + '\u00b0', 164, 152, 4, fg)
+            hl = _hi_lo(weather)
+            if hl:
+                _text(out, hl, 164, 186, 2, mix(bg, fg, 0.55))
+        else:
+            _cloud(out, 80, 170, 40, dim)
+            _text(out, '--', 164, 156, 4, dim)
     elif key == 'peekaboo':
         blink = secs and s % 9 == 4
         for side in (-1, 1):
@@ -383,13 +513,17 @@ class Clock:
             c = self.colors[hex_color] = self.rgb565(hex_color)
         return c
 
-    def tick(self, cfg, t):
-        """Redraws when what the face shows changed (every second, or every minute without seconds)."""
+    def tick(self, cfg, t, weather=None):
+        """Redraws when what the face shows changed (every second, or every minute without seconds,
+        or new weather on a weather face)."""
         secs = cfg.get('showSeconds', True)
-        state = (cfg.get('face'), t[3], t[4], t[5] if secs else -1, t[2])
+        face = cfg.get('face', 'classic')
+        w = weather if face in ('weather', 'skyclock') else None
+        sky = (w['icon'], w['temp'], w.get('hi'), w.get('lo')) if w else None
+        state = (face, t[3], t[4], t[5] if secs else -1, t[2], sky)
         if state == self.drawn:
             return False
-        self.draw(shapes(cfg.get('face', 'classic'), t, cfg, cfg['colors']))
+        self.draw(shapes(face, t, cfg, cfg['colors'], w))
         self.drawn = state
         return True
 

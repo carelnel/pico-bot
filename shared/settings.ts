@@ -41,6 +41,8 @@ export const chestSettings = z.object({
   driver: z.enum(['max7219', 'ws2812']),
   brightness: z.number().min(1).max(100),
   idleAnimation: chestKey,
+  /** "Current weather" on the chest: the temperature after the icon. */
+  weatherTemp: z.boolean(),
   rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   mirror: z.boolean(),
   /** WS2812 panels are often wired in a zig-zag. */
@@ -124,7 +126,7 @@ export const clockSettings = z.object({
   showDate: z.boolean(),
   /** Draw the clock in the face's colours instead of the clock's own. */
   matchFace: z.boolean(),
-  /** Once it dozes off (face settings): a dimmed clock, or the sleepy face. */
+  /** Once it dozes off (face settings): the resting face dimmed (clock or weather), or the sleepy face. */
   whileAsleep: z.enum(['clock', 'sleepy']),
   /** What brings the eyes back. Anything else is still answered, then it rests again. */
   wakeOnTouch: z.boolean(),
@@ -190,7 +192,7 @@ export const defaultSettings: Settings = {
     brightness: 80,
     sleepAfterMinutes: 30,
   },
-  chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
+  chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
   voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5 },
   ai: {
     provider: 'anthropic',

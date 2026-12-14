@@ -4,6 +4,7 @@
 import type { CustomChestAnimation } from '~~/shared/chest'
 import type { ClockOptions, ClockPalette } from '~~/shared/clock'
 import type { FaceLook } from '~~/shared/face'
+import type { RobotWeather } from '~~/shared/weather'
 import { shellColor } from '~~/shared/shell'
 import { startupTimeline } from '~~/shared/startup'
 
@@ -19,6 +20,8 @@ const props = withDefaults(
     chestColor?: string | null
     /** Drawn chest animations not saved yet (the studio). */
     chestCustom?: CustomChestAnimation[] | null
+    /** Unsaved "temperature after the icon" for the chest's Current weather (the studio). */
+    chestWeatherTemp?: boolean | null
     mono?: boolean
     gesture?: string | null
     lookAround?: boolean
@@ -26,11 +29,11 @@ const props = withDefaults(
     size?: number
     offline?: boolean
     /** Show this clock face on the screen instead of the eyes. */
-    clock?: { face: string; colors: ClockPalette; options: ClockOptions; timeZone?: string } | null
+    clock?: { face: string; colors: ClockPalette; options: ClockOptions; timeZone?: string; weather?: RobotWeather | null } | null
     /** Change this number to play the power-on show (shared/startup.ts) once. */
     startup?: number
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0 },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0 },
 )
 const emit = defineEmits<{ startupDone: [] }>()
 
@@ -122,7 +125,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
       <!-- body -->
       <div class="absolute top-[196px] left-1/2 h-[140px] w-[150px] -translate-x-1/2 rounded-[34px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-8px_16px_rgb(0_0_0/0.12)]">
         <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#505058] bg-[#17181c] p-[9px] shadow-inner">
-          <ChestMatrix :animation="booting ? 'startup' : chest" :color="booting ? null : chestColor" :custom="chestCustom" :mono="mono" :dot="10" />
+          <ChestMatrix :animation="booting ? 'startup' : chest" :color="booting ? null : chestColor" :custom="chestCustom" :weather-temp="chestWeatherTemp" :mono="mono" :dot="10" />
         </div>
       </div>
       <!-- neck -->
@@ -134,7 +137,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
       >
         <div class="absolute top-1/2 left-1/2 size-[146px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full ring-4 ring-[#3a3a42]/60" :style="{ boxShadow: `0 0 24px -6px ${glowColor}66` }">
           <StartupFace v-if="booting && bootT < startupTimeline.hello" :t="bootT" :look="look" />
-          <ClockFace v-else-if="clock && !booting" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" />
+          <ClockFace v-else-if="clock && !booting" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" :weather="clock.weather" />
           <RobotFace
             v-else
             :expression="booting ? 'happy' : expression"

@@ -78,10 +78,11 @@ The BOOT button is the talk button.
 - **My robots**: every robot with online state, last active, last online, and a page each
   to change its face, chest, make it speak or move, and see its command and conversation history.
 - **Face & chest**: five face themes (Classic from the design, Soft, Sparkle, Scanner, Pixel), 16 expressions, eye, background and cheek colours, blinking, glancing, the "neural
-  network" thinking animation, 23 chest animations, and an editor to draw your own chest
+  network" thinking animation, 27 chest animations (including **Current weather**, the live sky
+  and then the temperature), and an editor to draw your own chest
   animations dot by dot (robots get them with their settings, no re-flashing). A live robot
-  preview plays every mood, in the body colour you printed it in. **Clock while resting**: after
-  a few quiet minutes the eyes make way for one of nine clock faces (Classic, Skeleton with
+  preview plays every mood, in the body colour you printed it in. **Clock or weather while resting**: after
+  a few quiet minutes the eyes make way for one of two weather faces (Weather; Time & weather) or nine clock faces (Classic, Skeleton with
   turning gears, Chronograph, Minimal and Orbit analog; Digital, Flip, Arcade and Peekaboo digital), with 12/24-hour time, seconds, date, time zone,
   a dimmed clock while it dozes, and a choice of what brings the eyes back (touch, talking to it,
   the portal).
@@ -100,7 +101,8 @@ The BOOT button is the talk button.
   a ready-made word ("Hey Jarvis", "Alexa", "Hey Mycroft", "Hey Rhasspy") or one you trained, or
   Whisper listens for any phrase you type ("Hey Pico"). No recordings of your voice are needed.
 - **Weather & calendar**: Open-Meteo weather (no key needed) and any number of ICS calendar
-  feeds, so the robot can answer "what's on today?".
+  feeds, so the robot can answer "what's on today?". The weather also drives the chest's Current
+  weather and the weather faces.
 - **System**: versions, service health, and update commands.
 
 Light, dark and five accent colours; works on a phone.
@@ -122,6 +124,17 @@ plain shapes (ellipses, boxes, polygons, thick lines); the portal draws that lis
 it in horizontal bands through the face's scratch buffer. The pixel font and segment table travel
 in `clock_data.py`. Robots get the time with every heartbeat and set their own RTC from it.
 
+## Weather on the robot
+
+Set your place on **Weather & calendar**, then on **Face & chest** pick **Current weather** as the
+chest's resting animation (the sky's icon for about four seconds, then the temperature, from -9 to
+99), and/or the **Weather** or **Time & weather** face under "Clock or weather while resting". The
+server sends a small weather summary with every heartbeat (`robotWeatherNow()`, refreshed from
+Open-Meteo every ten minutes), so robots follow the sky without new settings. Icons, words and the
+8x8 temperature live in `shared/weather.ts`; the weather faces' shapes are in `shared/clock.ts` and
+`firmware/clock.py`, built the same way as the clocks. The simulator (`pico-bot sim "Desk Pal"`) rests too;
+add `--quick` to count the rest timers in seconds instead of minutes.
+
 ## Power-on show
 
 Plug a robot in and, before it even looks for Wi-Fi, it plays a three-second show: a spark in the
@@ -134,6 +147,10 @@ chime (Twinkle, Hel-lo, Bubble or quiet) on the Face & chest page. Robots keep t
 `robot.json`, since the show plays before there's any network.
 
 ## Changes
+
+- **0.5.0**: weather on the robot. "Current weather" for the chest (animated sky, then the
+  temperature), two weather faces for while it rests (Weather; Time & weather), new chest skies
+  (clear night, partly cloudy, fog), the moon at night, and a simulator that rests like a robot.
 
 - **0.4.1**: the DFRobot FireBeetle 2 ESP32-S3 is a board choice on Build & flash, with its own
   pins, a wiring picture of the board, warnings for pins used twice or shared with its camera, and

@@ -253,6 +253,19 @@ export const chestAnimations: ChestAnimation[] = [
     frames: [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1].map((c) => blank.map(() => '........'.slice(0, c) + '#' + '........'.slice(c + 1))),
   },
   {
+    // Stands in for the live weather: the robot and the previews swap in the current sky and the
+    // temperature (shared/weather.ts). Shown as a cloud until the first report arrives.
+    key: 'weather',
+    label: 'Current weather',
+    color: '#c9d4e3',
+    group: 'weather',
+    frameMs: 600,
+    frames: [
+      ['........', '........', '...##...', '..####..', '.######.', '########', '########', '........'],
+      ['........', '........', '....##..', '...####.', '..######', '.#######', '.#######', '........'],
+    ],
+  },
+  {
     key: 'sun',
     label: 'Sunny',
     color: '#ffc531',
@@ -264,6 +277,28 @@ export const chestAnimations: ChestAnimation[] = [
     ],
   },
   {
+    key: 'night',
+    label: 'Clear night',
+    color: '#f2e7b5',
+    group: 'weather',
+    frameMs: 700,
+    frames: [
+      ['...###.#', '..##....', '.##.....', '.##.....', '.##.....', '..##....', '...###..', '........'],
+      ['...###..', '..##....', '.##.....', '.##.....', '.##...#.', '..##....', '...###..', '........'],
+    ],
+  },
+  {
+    key: 'partly',
+    label: 'Partly cloudy',
+    color: '#ffd27a',
+    group: 'weather',
+    frameMs: 550,
+    frames: [
+      ['..#.....', '.###....', '#####...', '.###.##.', '..#.####', '...#####', '..######', '........'],
+      ['#...#...', '.###....', '.###....', '.###.##.', '#...####', '...#####', '..######', '........'],
+    ],
+  },
+  {
     key: 'cloud',
     label: 'Cloudy',
     color: '#c9d4e3',
@@ -272,6 +307,17 @@ export const chestAnimations: ChestAnimation[] = [
     frames: [
       ['........', '........', '...##...', '..####..', '.######.', '########', '########', '........'],
       ['........', '........', '....##..', '...####.', '..######', '.#######', '.#######', '........'],
+    ],
+  },
+  {
+    key: 'fog',
+    label: 'Fog',
+    color: '#aab6c8',
+    group: 'weather',
+    frameMs: 650,
+    frames: [
+      ['........', '..######', '........', '######..', '........', '.######.', '........', '........'],
+      ['........', '.######.', '........', '.######.', '........', '######..', '........', '........'],
     ],
   },
   {

@@ -4,8 +4,10 @@
 // the very same list, with the same arithmetic, and draws it with framebuf. Tests compare the two.
 // The font and the face list travel to the robot in clock_data.py, written from this file.
 import { mixHex } from './color'
+import type { RobotWeather } from './weather'
+import { weatherWords } from './weather'
 
-export type ClockFaceKey = 'classic' | 'skeleton' | 'chrono' | 'minimal' | 'orbit' | 'digital' | 'flip' | 'arcade' | 'peekaboo'
+export type ClockFaceKey = 'classic' | 'skeleton' | 'chrono' | 'minimal' | 'orbit' | 'digital' | 'flip' | 'arcade' | 'peekaboo' | 'weather' | 'skyclock'
 
 export interface ClockPalette {
   /** Screen, hands and digits, second hand and highlights. */
@@ -17,7 +19,8 @@ export interface ClockPalette {
 export interface ClockFace {
   key: ClockFaceKey
   label: string
-  kind: 'analog' | 'digital'
+  /** 'weather' faces show the current weather (shared/weather.ts) with the time. */
+  kind: 'analog' | 'digital' | 'weather'
   blurb: string
   colors: ClockPalette
 }
@@ -32,6 +35,8 @@ export const clockFaces: ClockFace[] = [
   { key: 'flip', label: 'Flip', kind: 'digital', blurb: 'A retro flip clock: two tiles, split down the middle.', colors: { bg: '#0f0f12', fg: '#f5f3ee', accent: '#ff6b4a' } },
   { key: 'arcade', label: 'Arcade', kind: 'digital', blurb: 'Chunky 8-bit digits and a seconds bar.', colors: { bg: '#000000', fg: '#7dff6a', accent: '#ff5f9e' } },
   { key: 'peekaboo', label: 'Peekaboo', kind: 'digital', blurb: 'Sleepy eyes peeking over the time. Still him, just resting.', colors: { bg: '#0b0f18', fg: '#93e3fb', accent: '#ff6b9a' } },
+  { key: 'weather', label: 'Weather', kind: 'weather', blurb: 'The sky outside right now, big and animated, with the temperature, today\'s high and low, and the time.', colors: { bg: '#0c1630', fg: '#f4f7ff', accent: '#ffc531' } },
+  { key: 'skyclock', label: 'Time & weather', kind: 'weather', blurb: 'The time up top, and underneath a little sky with the temperature.', colors: { bg: '#0a1220', fg: '#e8f1ff', accent: '#7cc4ff' } },
 ]
 
 export const clockFaceKeys = clockFaces.map((c) => c.key) as [ClockFaceKey, ...ClockFaceKey[]]
@@ -135,6 +140,7 @@ export const FONT: Record<string, string[]> = {
   ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
   ':': ['.....', '..#..', '..#..', '.....', '..#..', '..#..', '.....'],
   '-': ['.....', '.....', '.....', '#####', '.....', '.....', '.....'],
+  '°': ['.##..', '#..#.', '#..#.', '.##..', '.....', '.....', '.....'],
 }
 
 // --- Segment digits -----------------------------------------------------------------------------
@@ -317,8 +323,106 @@ function breguet(out: ClockShape[], turn: number, length: number, width: number,
   out.push(['l', [polar(120, 120, r(length * 0.78), turn), polar(120, 120, length, turn)], Math.max(2, width - 1), color])
 }
 
+// --- The sky (weather faces) ----------------------------------------------------------------------
+
+/** The weather icons' own colours: a sun stays yellow whatever the face's colours are. */
+export const SKY = { sun: '#ffc531', moon: '#f2e7b5', cloud: '#dfe6f0', shade: '#9aa7ba', rain: '#4f9cff', snow: '#ffffff', bolt: '#ffd84a' }
+
+/** A puffy cloud about s wide, centred on (cx, cy). */
+function cloud(out: ClockShape[], cx: number, cy: number, s: number, color: string) {
+  out.push(['e', r(cx - 0.5 * s), r(cy + 0.15 * s), r(0.3 * s), r(0.3 * s), color])
+  out.push(['e', r(cx + 0.5 * s), r(cy + 0.15 * s), r(0.3 * s), r(0.3 * s), color])
+  out.push(['e', r(cx - 0.1 * s), r(cy - 0.12 * s), r(0.42 * s), r(0.42 * s), color])
+  out.push(['e', r(cx + 0.32 * s), r(cy - 0.02 * s), r(0.32 * s), r(0.32 * s), color])
+  out.push(['r', r(cx - 0.5 * s), r(cy + 0.05 * s), r(s), r(0.4 * s) + 1, color])
+}
+
+function sun(out: ClockShape[], cx: number, cy: number, s: number, step: number) {
+  const twist = (step % 2) / 16
+  const w = Math.max(2, r(0.1 * s))
+  for (let k = 0; k < 8; k++) out.push(['l', [polar(cx, cy, 0.56 * s, k / 8 + twist), polar(cx, cy, 0.76 * s, k / 8 + twist)], w, SKY.sun])
+  out.push(['e', r(cx), r(cy), r(0.4 * s), r(0.4 * s), SKY.sun])
+}
+
+/** Short slanted drops (rain) or dots (snow) under a cloud, falling a step each second. */
+function falling(out: ClockShape[], cx: number, cy: number, s: number, step: number, kind: 'rain' | 'snow', count: number) {
+  for (let i = 0; i < count; i++) {
+    const x = r(cx + (-0.45 + (0.9 / (count - 1)) * i) * s)
+    const phase = (step + i) % 3
+    const y = r(cy + (0.32 + 0.12 * phase) * s)
+    if (kind === 'rain') out.push(['l', [[x, y], [x - r(0.08 * s), y + r(0.2 * s)]], Math.max(2, r(0.07 * s)), SKY.rain])
+    else out.push(['e', x, y + r(0.06 * s), Math.max(2, r(0.06 * s)), Math.max(2, r(0.06 * s)), SKY.snow])
+  }
+}
+
+/** A weather icon about s across, centred on (cx, cy). step: seconds, for the little animations. */
+export function sky(out: ClockShape[], icon: string, cx: number, cy: number, s: number, step: number, bg: string) {
+  if (icon === 'sun') sun(out, cx, cy, s, step)
+  else if (icon === 'night') {
+    out.push(['e', r(cx), r(cy), r(0.5 * s), r(0.5 * s), SKY.moon])
+    out.push(['e', r(cx + 0.26 * s), r(cy - 0.18 * s), r(0.42 * s), r(0.42 * s), bg])
+    const stars: [number, number][] = [[0.55, -0.55], [0.7, 0.25], [-0.65, 0.6]]
+    stars.forEach(([dx, dy], i) => {
+      const big = (step + i) % 3 === 0
+      const rr = big ? Math.max(2, r(0.06 * s)) : 1
+      out.push(['e', r(cx + dx * s), r(cy + dy * s), rr, rr, SKY.moon])
+    })
+  } else if (icon === 'partly') {
+    sun(out, cx - 0.28 * s, cy - 0.25 * s, 0.7 * s, step)
+    cloud(out, cx + 0.1 * s, cy + 0.12 * s, 0.85 * s, SKY.cloud)
+  } else if (icon === 'fog') {
+    cloud(out, cx, cy - 0.22 * s, 0.85 * s, SKY.shade)
+    for (let i = 0; i < 3; i++) {
+      const y = r(cy + (0.3 + 0.2 * i) * s)
+      const off = ((step + i) % 2) * r(0.12 * s)
+      out.push(['l', [[r(cx - 0.6 * s) + off, y], [r(cx + 0.48 * s) + off, y]], Math.max(3, r(0.09 * s)), SKY.cloud])
+    }
+  } else if (icon === 'rain') {
+    cloud(out, cx, cy - 0.22 * s, 0.9 * s, SKY.cloud)
+    falling(out, cx, cy, s, step, 'rain', 4)
+  } else if (icon === 'storm') {
+    cloud(out, cx, cy - 0.22 * s, 0.9 * s, SKY.shade)
+    falling(out, cx, cy, s, step, 'rain', 2)
+    if (step % 4 !== 3) {
+      const bolt: [number, number][] = [[0.08, 0.1], [-0.16, 0.5], [0.02, 0.5], [-0.08, 0.84], [0.24, 0.38], [0.06, 0.38], [0.18, 0.1]]
+      out.push(['p', bolt.map(([dx, dy]) => [r(cx + dx * s), r(cy + dy * s)] as [number, number]), SKY.bolt])
+    }
+  } else if (icon === 'snow') {
+    cloud(out, cx, cy - 0.22 * s, 0.9 * s, SKY.cloud)
+    falling(out, cx, cy, s, step, 'snow', 4)
+  } else {
+    // Cloudy: a grey cloud behind a white one.
+    cloud(out, cx + 0.22 * s, cy - 0.14 * s, 0.7 * s, SKY.shade)
+    cloud(out, cx - 0.08 * s, cy + 0.06 * s, 0.9 * s, SKY.cloud)
+  }
+}
+
+/** A temperature in big round segment digits with a degree ring, centred on cx. */
+function bigTemp(out: ClockShape[], temp: number, cx: number, top: number, w: number, h: number, th: number, color: string, bg: string) {
+  const digits = String(Math.abs(temp))
+  const gap = Math.floor((w * 3) / 10)
+  const signW = temp < 0 ? Math.floor((w * 6) / 10) + gap : 0
+  const deg = Math.floor((h * 13) / 100)
+  const total = signW + digits.length * w + (digits.length - 1) * gap + gap + deg * 2
+  let x = cx - Math.floor(total / 2)
+  const half = Math.floor(th / 2)
+  if (temp < 0) {
+    out.push(['l', [[x + half, top + Math.floor(h / 2)], [x + signW - gap - half, top + Math.floor(h / 2)]], th, color])
+    x += signW
+  }
+  for (const ch of digits) {
+    digit(out, ch, x, top, w, h, th, 'round', color, null)
+    x += w + gap
+  }
+  out.push(['e', x + deg, top + deg, deg, deg, color], ['e', x + deg, top + deg, Math.max(1, deg - half - 1), Math.max(1, deg - half - 1), bg])
+}
+
+function hiLo(w: RobotWeather): string {
+  return w.hi === null || w.lo === null ? '' : `H${w.hi} L${w.lo}`
+}
+
 /** The shapes of a clock face at a time, background first. */
-export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, colors: ClockPalette): ClockShape[] {
+export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, colors: ClockPalette, weather: RobotWeather | null = null): ClockShape[] {
   const { bg, fg, accent } = colors
   const dim = mixHex(bg, fg, DIM)
   const out: ClockShape[] = [['r', 0, 0, 240, 240, bg]]
@@ -484,6 +588,44 @@ export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, color
     if (secs) {
       const lit = Math.floor(t.s / 5)
       for (let i = 0; i < 12; i++) out.push(['r', 54 + i * 11, opts.hour24 ? 166 : 184, 9, 9, i <= lit ? (i === lit ? accent : fg) : dim])
+    }
+  } else if (face === 'weather') {
+    const step = secs ? t.s : 0
+    const soft = mixHex(bg, fg, 0.6)
+    const clockLine = `${opts.hour24 ? pad2(hh) : hh}:${pad2(t.m)}${opts.hour24 ? '' : pm ? ' PM' : ' AM'}`
+    text(out, opts.showDate ? `${WEEKDAYS[t.wd]!.toUpperCase()} ${clockLine}` : clockLine, 120, 24, 2, soft)
+    if (weather) {
+      sky(out, weather.icon, 120, 88, 54, step, bg)
+      bigTemp(out, weather.temp, 120, 134, 26, 48, 8, fg, bg)
+      text(out, weatherWords[weather.icon], 120, 190, 2, accent)
+      const hl = hiLo(weather)
+      if (hl) text(out, hl, 120, 210, 2, soft)
+    } else {
+      cloud(out, 120, 88, 60, dim)
+      text(out, '--', 120, 140, 5, dim)
+      text(out, 'NO WEATHER', 120, 190, 2, soft)
+    }
+  } else if (face === 'skyclock') {
+    const w = 30
+    const h = 54
+    const th = 8
+    const top = 62
+    const digits = (opts.hour24 ? pad2(hh) : hh < 10 ? ` ${hh}` : String(hh)) + pad2(t.m)
+    const xs = [38, 76, 134, 172]
+    if (opts.showDate) text(out, dateLine(t), 120, 38, 2, accent)
+    for (let i = 0; i < 4; i++) digit(out, digits[i]!, xs[i]!, top, w, h, th, 'round', fg, null)
+    const colonOn = !secs || t.s % 2 === 0
+    if (colonOn) for (const y of [top + 16, top + h - 18]) out.push(['e', 120, y, 4, 4, accent])
+    if (!opts.hour24) text(out, pm ? 'PM' : 'AM', 120, 124, 2, mixHex(bg, fg, 0.5))
+    out.push(['r', 60, 141, 120, 2, mixHex(bg, fg, 0.15)])
+    if (weather) {
+      sky(out, weather.icon, 80, 172, 40, secs ? t.s : 0, bg)
+      text(out, `${weather.temp}°`, 164, 152, 4, fg)
+      const hl = hiLo(weather)
+      if (hl) text(out, hl, 164, 186, 2, mixHex(bg, fg, 0.55))
+    } else {
+      cloud(out, 80, 170, 40, dim)
+      text(out, '--', 164, 156, 4, dim)
     }
   } else {
     // Peekaboo: sleepy eyes over the time, blinking now and then.
