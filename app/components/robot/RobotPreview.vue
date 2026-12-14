@@ -5,6 +5,7 @@ import type { CustomChestAnimation } from '~~/shared/chest'
 import type { ClockOptions, ClockPalette } from '~~/shared/clock'
 import type { FaceLook } from '~~/shared/face'
 import { shellColor } from '~~/shared/shell'
+import { startupTimeline } from '~~/shared/startup'
 
 const props = withDefaults(
   defineProps<{
@@ -26,9 +27,12 @@ const props = withDefaults(
     offline?: boolean
     /** Show this clock face on the screen instead of the eyes. */
     clock?: { face: string; colors: ClockPalette; options: ClockOptions; timeZone?: string } | null
+    /** Change this number to play the power-on show (shared/startup.ts) once. */
+    startup?: number
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0 },
 )
+const emit = defineEmits<{ startupDone: [] }>()
 
 // Gestures: angles for the arms (0 = resting down) and the head's turn, stepped like the servos.
 const arms = reactive({ left: 0, right: 0, head: 0 })
@@ -63,6 +67,34 @@ function play(name: string | null | undefined) {
 watch(() => props.gesture, play)
 defineExpose({ play })
 onBeforeUnmount(() => clearTimeout(gestureTimer))
+// The power-on show: the startup screen, then happy eyes, with the chest's own startup animation.
+const bootT = ref(-1)
+let bootRaf = 0
+watch(
+  () => props.startup,
+  (n) => {
+    cancelAnimationFrame(bootRaf)
+    if (!n) {
+      bootT.value = -1
+      return
+    }
+    const start = performance.now()
+    const step = (now: number) => {
+      bootT.value = now - start
+      if (bootT.value >= startupTimeline.end) {
+        bootT.value = -1
+        emit('startupDone')
+        return
+      }
+      bootRaf = requestAnimationFrame(step)
+    }
+    bootT.value = 0
+    bootRaf = requestAnimationFrame(step)
+  },
+)
+onBeforeUnmount(() => cancelAnimationFrame(bootRaf))
+const booting = computed(() => bootT.value >= 0)
+
 const scale = computed(() => props.size / 320)
 const shellC = computed(() => shellColor(props.shell))
 const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
@@ -90,7 +122,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
       <!-- body -->
       <div class="absolute top-[196px] left-1/2 h-[140px] w-[150px] -translate-x-1/2 rounded-[34px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-8px_16px_rgb(0_0_0/0.12)]">
         <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#505058] bg-[#17181c] p-[9px] shadow-inner">
-          <ChestMatrix :animation="chest" :color="chestColor" :custom="chestCustom" :mono="mono" :dot="10" />
+          <ChestMatrix :animation="booting ? 'startup' : chest" :color="booting ? null : chestColor" :custom="chestCustom" :mono="mono" :dot="10" />
         </div>
       </div>
       <!-- neck -->
@@ -101,12 +133,13 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
         :style="{ transform: `translateX(-50%) perspective(500px) rotateY(${arms.head}deg)`, transition: `transform ${moveMs}ms` }"
       >
         <div class="absolute top-1/2 left-1/2 size-[146px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full ring-4 ring-[#3a3a42]/60" :style="{ boxShadow: `0 0 24px -6px ${glowColor}66` }">
-          <ClockFace v-if="clock" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" />
+          <StartupFace v-if="booting && bootT < startupTimeline.hello" :t="bootT" :look="look" />
+          <ClockFace v-else-if="clock && !booting" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" />
           <RobotFace
             v-else
-            :expression="expression"
-            :thinking="thinking"
-            :text="text"
+            :expression="booting ? 'happy' : expression"
+            :thinking="thinking && !booting"
+            :text="booting ? null : text"
             :look="look"
             :look-around="lookAround"
             :blink-every="blinkEvery"

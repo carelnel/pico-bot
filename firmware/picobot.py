@@ -169,6 +169,7 @@ class Robot:
             self.audio.volume = cfg['voice'].get('volume', 70)
         if self.motion:
             self.motion.configure(cfg['motion'])
+        self._keep_startup(cfg.get('startup'))
         if self.mode == 'idle':
             self.idle()
         elif self.face.mode == 'clock':
@@ -181,10 +182,20 @@ class Robot:
         if self.mode == 'sleeping':
             self.display.brightness(max(5, cfg['face'].get('brightness', 80) // 4))
 
+    def _keep_startup(self, startup):
+        """The power-on show plays before there's any network, so its settings are kept on the robot."""
+        if not startup:
+            return
+        state = net.load_state()
+        if state.get('startup') != startup:
+            state['startup'] = startup
+            net.save_state(state)
+
     # --- start up -----------------------------------------------------------------------
 
-    def connect(self):
-        self.face.set('sleepy')
+    def connect(self, quiet=False):
+        # Awake eyes after the power-on show; the chest shows it's looking for Wi-Fi.
+        self.face.set('sleepy' if quiet else self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play('wifi')
         while True:
             self.wlan = net.connect_wifi(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick)
@@ -196,7 +207,7 @@ class Robot:
             for _ in range(200):
                 self.chest.tick()
                 time.sleep_ms(50)
-            self.face.set('sleepy')
+            self.face.set('sleepy' if quiet else self.cfg['face'].get('idleExpression', 'neutral'))
             self.chest.play('wifi')
 
     async def pair(self):
@@ -332,7 +343,7 @@ class Robot:
                 # have moved (a new address after a restart): ask the network where it is now.
                 self.chest.play('wifi', 4)
                 if not self.wlan.isconnected():
-                    self.connect()
+                    self.connect(quiet=True)
                     self.idle()
                 elif failures % 10 == 0:
                     me = net.identity()
@@ -506,7 +517,12 @@ class Robot:
             self.show_clock(10)
 
     async def main(self):
-        self.connect()
+        import startup
+        played = startup.play(self, self.cfg.get('startup'))
+        for m in ('startup', 'startup_data'):   # only needed once: give their memory back
+            sys.modules.pop(m, None)
+        gc.collect()
+        self.connect(quiet=not played)
         await self.pair()
         self.idle()
         if self.motion:

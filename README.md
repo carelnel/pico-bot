@@ -111,7 +111,21 @@ plain shapes (ellipses, boxes, polygons, thick lines); the portal draws that lis
 it in horizontal bands through the face's scratch buffer. The pixel font and segment table travel
 in `clock_data.py`. Robots get the time with every heartbeat and set their own RTC from it.
 
+## Power-on show
+
+Plug a robot in and, before it even looks for Wi-Fi, it plays a three-second show: a spark in the
+middle of the face, a ring of dots filling round the edge while the chest's LED ring fills with it,
+the spark splitting into two eyes that open happily (with a heart on the chest), and a short chime.
+The timings and chimes live in `shared/startup.ts`; the portal previews them (`StartupFace.vue`,
+`app/lib/chime.ts`) and writes them into `startup_data.py` for `firmware/startup.py`, which
+synthesises the chime on the robot (soft bell notes, no sound files). Switch it off or pick another
+chime (Twinkle, Hel-lo, Bubble or quiet) on the Face & chest page. Robots keep that choice in
+`robot.json`, since the show plays before there's any network.
+
 ## Changes
+
+- **0.4.0**: a power-on show on the face, chest and speaker, with a choice of chime and a preview
+  on the Face & chest page. After it, the eyes stay awake while it joins the Wi-Fi.
 
 - **0.3.1**: three more clock faces (Skeleton, a mechanical watch with brass gears ticking round;
   Chronograph with three small dials; Flip, a retro flip clock), and the Toon/Buddy face theme is

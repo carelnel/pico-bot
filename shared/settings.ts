@@ -4,6 +4,7 @@ import type { FaceLook } from './face'
 import { expressionKeys, faceTheme, faceThemeKeys } from './face'
 import { shellKeys } from './shell'
 import { clockFaceKeys, validTimeZone } from './clock'
+import { chimeKeys } from './startup'
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #93e3fb')
 
@@ -136,6 +137,13 @@ export const clockSettings = z.object({
     .refine((tz) => tz === '' || validTimeZone(tz) !== undefined, 'Not a time zone this server knows'),
 })
 
+export const startupSettings = z.object({
+  /** The little show on power-on: a spark, a ring of light, the eyes opening (shared/startup.ts). */
+  enabled: z.boolean(),
+  /** Which chime it plays with it, or 'off' for a quiet start. */
+  chime: z.enum(chimeKeys),
+})
+
 export const motionSettings = z.object({
   /** Gestures that go with each mood, when the robot has servos. */
   gestureWithMood: z.boolean(),
@@ -155,6 +163,7 @@ export const settingsSchema = z.object({
   motion: motionSettings,
   wake: wakeSettings,
   clock: clockSettings,
+  startup: startupSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -214,6 +223,7 @@ export const defaultSettings: Settings = {
     wakeOnCommand: true,
     timeZone: '',
   },
+  startup: { enabled: true, chime: 'twinkle' },
   wake: { enabled: false, engine: 'openwakeword', model: 'hey_jarvis', phrase: 'hey pico', sensitivity: 0.5, chime: true, followUp: true, maxCommandSeconds: 8 },
 }
 
