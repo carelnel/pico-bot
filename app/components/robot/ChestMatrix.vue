@@ -2,6 +2,7 @@
 // The chest's 8x8 LEDs, playing the same frames the firmware gets in chest_frames.py.
 import type { ChestAnimation, CustomChestAnimation } from '~~/shared/chest'
 import { chestAnimation, frameDuration } from '~~/shared/chest'
+import { weatherChestAnimation } from '~~/shared/weather'
 
 const props = withDefaults(
   defineProps<{
@@ -13,16 +14,31 @@ const props = withDefaults(
     custom?: CustomChestAnimation[] | null
     /** Play this exact animation instead (the chest editor's preview). */
     play?: ChestAnimation | null
+    /** "Current weather": show the temperature after the icon (the saved setting when left out). */
+    weatherTemp?: boolean | null
   }>(),
-  { animation: 'heartbeat', color: null, mono: false, dot: 18, custom: null, play: null },
+  { animation: 'heartbeat', color: null, mono: false, dot: 18, custom: null, play: null, weatherTemp: null },
 )
 const { settings } = useSettings()
+// The real weather only: with no place set the robot shows a plain cloud, and so does this.
+const { live: weather } = useWeather()
 
 const index = ref(0)
 let timer: ReturnType<typeof setTimeout> | undefined
-const anim = computed(() => props.play ?? chestAnimation(props.animation, props.custom ?? settings.value?.chest.custom ?? []))
+// "Current weather" plays today's sky and then the temperature, like the robot does.
+const anim = computed(() =>
+  props.play ??
+  (props.animation === 'weather'
+    ? weatherChestAnimation(weather.value, props.weatherTemp ?? settings.value?.chest.weatherTemp ?? true)
+    : chestAnimation(props.animation, props.custom ?? settings.value?.chest.custom ?? [])),
+)
 // A MAX7219 module only has red LEDs (the usual kind); a WS2812 panel shows each animation's colour.
-const lit = computed(() => (props.mono ? '#ff3b30' : props.color || anim.value.color))
+// Current weather takes the colour of the sky it shows (sunny yellow, rain blue), like the robot.
+const lit = computed(() => {
+  if (props.mono) return '#ff3b30'
+  if (props.animation === 'weather' && !props.play && weather.value) return settings.value?.chest.colors[weather.value.icon] || anim.value.color
+  return props.color || anim.value.color
+})
 
 function schedule() {
   clearTimeout(timer)
@@ -34,7 +50,7 @@ function schedule() {
   }, frameDuration(anim.value, index.value))
 }
 watch(
-  () => [props.animation, props.play?.frames.length],
+  () => [props.animation, props.play?.frames.length, anim.value.frames.length, anim.value.color],
   () => {
     if (index.value >= anim.value.frames.length) index.value = 0
     if (!props.play) index.value = 0

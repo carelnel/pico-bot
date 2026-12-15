@@ -303,3 +303,80 @@ describe('startup show', () => {
     expect(firmwareFiles).toContain('startup.py')
   })
 })
+
+describe('weather on the chest and the face', () => {
+  it('maps weather codes to icons, with the moon at night', async () => {
+    const { describeWeatherCode } = await import('../shared/weather')
+    expect(describeWeatherCode(0).icon).toBe('sun')
+    expect(describeWeatherCode(0, false)).toEqual({ text: 'clear night', icon: 'night' })
+    expect(describeWeatherCode(2).icon).toBe('partly')
+    expect(describeWeatherCode(2, false).icon).toBe('cloud')
+    expect(describeWeatherCode(45).icon).toBe('fog')
+    expect(describeWeatherCode(95).icon).toBe('storm')
+    expect(describeWeatherCode(1234).icon).toBe('cloud')
+  })
+
+  it('every icon is a chest animation, and "Current weather" can be picked', async () => {
+    const { weatherIcons } = await import('../shared/weather')
+    const { chestKeyPattern } = await import('../shared/chest')
+    for (const icon of weatherIcons) expect(chestAnimations.some((a) => a.key === icon), icon).toBe(true)
+    expect(chestAnimations.some((a) => a.key === 'weather')).toBe(true)
+    expect(chestKeyPattern.test('weather')).toBe(true)
+  })
+
+  it('draws the temperature on 8x8, or leaves it out when it does not fit', async () => {
+    const { tempFrame } = await import('../shared/weather')
+    expect(tempFrame(23)).toEqual(['.......#', '........', '###.###.', '..#...#.', '###..##.', '#.....#.', '###.###.', '........'])
+    expect(tempFrame(-4)![4]).toBe('##.###..')
+    expect(tempFrame(7)![0]).toBe('.......#')
+    expect(tempFrame(-12)).toBeNull()
+    expect(tempFrame(104)).toBeNull()
+  })
+
+  it('the chest plays the sky for about four seconds, then the temperature', async () => {
+    const { robotWeather, weatherChestAnimation, WEATHER_TEMP_MS } = await import('../shared/weather')
+    const w = robotWeather({ units: 'metric', current: { temperature: 23, icon: 'rain' }, days: [{ min: 14, max: 27 }] })!
+    expect(w).toMatchObject({ icon: 'rain', temp: 23, hi: 27, lo: 14, unit: 'C' })
+    expect(w.rows).toHaveLength(8)
+    const a = weatherChestAnimation(w, true)
+    const ms = a.frameMs as number[]
+    expect(a.frames).toHaveLength(ms.length)
+    expect(ms.at(-1)).toBe(WEATHER_TEMP_MS)
+    expect(ms.slice(0, -1).reduce((x, y) => x + y, 0)).toBeGreaterThanOrEqual(4000)
+    expect(a.color).toBe(chestAnimations.find((c) => c.key === 'rain')!.color)
+    expect(weatherChestAnimation(w, false).frames).toHaveLength(ms.length - 1)
+    expect(weatherChestAnimation(null, true).key).toBe('weather')
+  })
+
+  it('the weather faces draw every sky in whole pixels on the screen', async () => {
+    const { clockFaces, clockShapes } = await import('../shared/clock')
+    const { weatherIcons } = await import('../shared/weather')
+    const at = { y: 2026, mo: 12, d: 14, h: 21, m: 7, s: 42, wd: 0 }
+    for (const f of clockFaces.filter((c) => c.kind === 'weather')) {
+      for (const icon of weatherIcons) {
+        for (const temp of [-9, -4, 0, 7, 23, 99]) {
+          for (const s of [0, 1, 2, 3]) {
+            const shapes = clockShapes(f.key, { ...at, s }, { hour24: s % 2 === 0, showSeconds: true, showDate: s < 2 }, f.colors, { icon, temp, hi: temp + 5, lo: temp - 5, unit: 'C', rows: [] })
+            for (const sh of shapes) {
+              const nums = JSON.stringify(sh.slice(1, -1)).match(/-?\d+(\.\d+)?/g)!.map(Number)
+              for (const n of nums) expect(Number.isInteger(n) && n >= 0 && n <= 240, `${f.key} ${icon}: ${JSON.stringify(sh)}`).toBe(true)
+            }
+          }
+        }
+      }
+      // No weather yet: it says so instead of making one up.
+      expect(JSON.stringify(clockShapes(f.key, at, { hour24: true, showSeconds: true, showDate: true }, f.colors, null))).not.toContain(SKY_SUN)
+    }
+  })
+
+  it('the firmware gets the sky colours, the words and the chest timings', async () => {
+    const { clockDataPy, chestFramesPy } = await import('../server/utils/firmware')
+    expect(clockDataPy()).toContain('SKY = {')
+    expect(clockDataPy()).toContain('WEATHER_WORDS = {')
+    expect(chestFramesPy()).toContain('WEATHER_ICON_MS = 4000')
+    const { defaultSettings } = await import('../shared/settings')
+    expect(defaultSettings.chest.weatherTemp).toBe(true)
+  })
+})
+
+const SKY_SUN = '#ffc531'

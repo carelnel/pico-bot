@@ -3,7 +3,10 @@
 // (prints) its pairing code, checks in every couple of seconds, carries out commands and reports
 // back. For trying the portal before the hardware is built. No dependencies: plain Node 22.
 //
-//   node scripts/sim-robot.mjs [server-url] [--name "Desk Pal"] [--id pb-sim1]
+//   node scripts/sim-robot.mjs [server-url] [--name "Desk Pal"] [--id pb-sim1] [--quick]
+//
+// Like the real robot it rests when left alone: the clock or weather face after "Show it after"
+// minutes, dozing off after "sleep after" minutes (Face & chest). --quick counts those in seconds.
 //
 // Its identity is kept in ~/.pico-bot-sim-<id>.json, so it stays paired between runs.
 import { randomBytes } from 'node:crypto'
@@ -20,6 +23,7 @@ const server = (args.find((a) => /^https?:\/\//.test(a)) || process.env.PICO_BOT
 const id = flag('id', 'pb-sim0001')
 const name = flag('name', 'Simulated Pico')
 const file = join(homedir(), `.pico-bot-sim-${id}.json`)
+const unitMs = args.includes('--quick') ? 1000 : 60_000
 
 let me
 try {
@@ -33,6 +37,9 @@ const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -
 const done = []
 const events = []
 let configVersion = null
+let config = null
+let weather = null
+let lastActive = Date.now()
 const started = Date.now()
 const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a)
 
@@ -69,7 +76,35 @@ async function pair() {
   }
 }
 
+const idleExpression = () => config?.face.idleExpression ?? 'neutral'
+const idleChest = () => config?.chest.idleAnimation ?? 'heartbeat'
+function wake(source) {
+  const resting = state.mode === 'clock' || state.mode === 'sleeping'
+  if (resting && config?.clock.wakeOn?.[source] === false) return
+  lastActive = Date.now()
+  if (resting) {
+    Object.assign(state, { mode: 'idle', expression: idleExpression(), chest: idleChest() })
+    log('Awake again.')
+  }
+}
+// Resting, as the firmware does it: the resting face first, then dozing off.
+function rest() {
+  if (!config || !['idle', 'clock'].includes(state.mode)) return
+  const quiet = Date.now() - lastActive
+  const c = config.clock
+  const sleepAfter = config.face.sleepAfterMinutes
+  if (sleepAfter && quiet > sleepAfter * unitMs) {
+    const face = c.enabled && c.whileAsleep === 'clock' ? 'clock' : 'sleepy'
+    Object.assign(state, { mode: 'sleeping', expression: face, chest: 'sleeping' })
+    log(`Dozing off (${face === 'clock' ? `dimmed ${c.face} face` : 'sleepy face'}).`)
+  } else if (state.mode === 'idle' && c.enabled && quiet > c.afterMinutes * unitMs) {
+    Object.assign(state, { mode: 'clock', expression: 'clock' })
+    log(`Resting: showing the ${c.face} face${['weather', 'skyclock'].includes(c.face) ? (weather ? ` (${weather.icon}, ${weather.temp}°${weather.unit})` : ' (no weather yet)') : ''}.`)
+  }
+}
+
 function run(cmd) {
+  if (!['thinking', 'sleep', 'clock'].includes(cmd.type)) wake('command')
   switch (cmd.type) {
     case 'expression':
       state.expression = cmd.name
@@ -77,7 +112,7 @@ function run(cmd) {
       break
     case 'chest':
       state.chest = cmd.name
-      if (cmd.seconds) setTimeout(() => (state.chest = 'heartbeat'), cmd.seconds * 1000)
+      if (cmd.seconds) setTimeout(() => (state.chest = idleChest()), cmd.seconds * 1000)
       break
     case 'thinking':
       state.mode = cmd.on ? 'thinking' : 'idle'
@@ -86,8 +121,11 @@ function run(cmd) {
     case 'say':
       state.mode = 'speaking'
       state.chest = 'speaking'
-      setTimeout(() => Object.assign(state, { mode: 'idle', chest: 'heartbeat' }), 3000)
+      setTimeout(() => Object.assign(state, { mode: 'idle', chest: idleChest() }), 3000)
       log(`🔊 "${cmd.text}"${cmd.audio ? ` (voice clip ${Math.round(cmd.audio.bytes / 1024)} KB)` : ' (no voice: speech service offline)'}`)
+      break
+    case 'sleep':
+      Object.assign(state, { mode: 'sleeping', expression: config?.clock.enabled && config.clock.whileAsleep === 'clock' ? 'clock' : 'sleepy', chest: 'sleeping' })
       break
     case 'clock':
       Object.assign(state, cmd.on ? { mode: 'clock', expression: 'clock' } : { mode: 'idle', expression: 'neutral' })
@@ -114,9 +152,14 @@ async function main() {
       const a = await post('/api/device/heartbeat', { state, configVersion, done: sent, events: events.splice(0) })
       if (a.config) {
         configVersion = a.config.version
-        state.expression = a.config.face.idleExpression
-        state.chest = a.config.chest.idleAnimation
-        log(`Settings received (eyes ${a.config.face.eyeColor}, chest ${a.config.chest.idleAnimation}).`)
+        config = a.config
+        if (state.mode === 'idle') Object.assign(state, { expression: idleExpression(), chest: idleChest() })
+        log(`Settings received (eyes ${a.config.face.eyeColor}, chest ${a.config.chest.idleAnimation}, resting face ${a.config.clock.enabled ? a.config.clock.face : 'off'}).`)
+      }
+      const w = a.weather ?? null
+      if (JSON.stringify(w) !== JSON.stringify(weather)) {
+        weather = w
+        log(w ? `Weather: ${w.icon}, ${w.temp}°${w.unit}${w.hi !== null ? ` (high ${w.hi}, low ${w.lo})` : ''}.` : 'No weather from the server (set a place on Weather & calendar).')
       }
       for (const c of a.commands ?? []) run(c)
     } catch (e) {
@@ -127,8 +170,12 @@ async function main() {
         await pair()
       } else log(`Heartbeat failed: ${e.message}`)
     }
-    // Now and then, someone pats its head.
-    if (Math.random() < 0.01) events.push({ type: 'touch' })
+    // Now and then (every quarter of an hour or so), someone pats its head.
+    if (Math.random() < 0.002) {
+      events.push({ type: 'touch' })
+      wake('touch')
+    }
+    rest()
     await sleep(2000)
   }
 }

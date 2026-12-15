@@ -21,7 +21,7 @@
 #   pico-bot status                 # versions, address, services
 #   pico-bot logs [speech]          # follow the portal (or speech) log
 #   pico-bot voice <name>           # download another Piper voice, e.g. en_GB-alba-medium
-#   pico-bot sim [name]             # start a pretend robot, to try the portal without hardware
+#   pico-bot sim [name] [--quick]   # start a pretend robot, to try the portal without hardware
 #   pico-bot token                  # save a GitHub token (only while the repository is private)
 #   pico-bot uninstall              # remove Pico-Bot, keeping its data
 #
@@ -668,7 +668,10 @@ cmd_voice() {
 
 cmd_sim() {
   require_installed
-  exec "$NODE" "$APP/scripts/sim-robot.mjs" "http://127.0.0.1:$(port)" --name "${1:-Sim Bot}"
+  local name="${1:-Sim Bot}"
+  [ $# -gt 0 ] && shift
+  # Anything after the name goes to the simulator (--quick: rest timers in seconds, not minutes).
+  exec "$NODE" "$APP/scripts/sim-robot.mjs" "http://127.0.0.1:$(port)" --name "$name" "$@"
 }
 
 cmd_uninstall() {
@@ -692,7 +695,7 @@ Pico-Bot commands (run as root):
   pico-bot status                    versions, address and services
   pico-bot logs [speech]             follow the portal log (or the speech service's)
   pico-bot voice <name>              download a Piper voice, e.g. en_GB-alba-medium
-  pico-bot sim [name]                start a pretend robot to try the portal without hardware
+  pico-bot sim [name] [--quick]      start a pretend robot (--quick: rests after seconds, not minutes)
   pico-bot token [--remove]          save or replace the GitHub token used for downloads
   pico-bot uninstall                 remove Pico-Bot, keeping its data and backups
 

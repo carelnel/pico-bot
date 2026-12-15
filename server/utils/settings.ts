@@ -87,7 +87,7 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings())
       wakeOn: { touch: clock.wakeOnTouch, voice: clock.wakeOnVoice, command: clock.wakeOnCommand },
       colors: clockPalette(clockFace, clock.matchFace, look),
     },
-    chest: { brightness: chest.brightness, idleAnimation: overrides.idleAnimation ?? chest.idleAnimation, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
+    chest: { brightness: chest.brightness, idleAnimation: overrides.idleAnimation ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     voice: { volume: voice.volume, recordSeconds: voice.recordSeconds },
     motion,
     startup,

@@ -6,11 +6,12 @@ import { board as boardDef } from '../../shared/boards'
 import type { FirmwareRequest } from '../../shared/boards'
 import { chestAnimations, frameBytes } from '../../shared/chest'
 import { eyeSize, faceGeometry, faceThemes, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, poses } from '../../shared/face'
-import { FONT, SEGMENTS } from '../../shared/clock'
+import { FONT, SEGMENTS, SKY } from '../../shared/clock'
+import { WEATHER_ICON_MS, WEATHER_TEMP_MS, weatherWords } from '../../shared/weather'
 import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } from '../../shared/startup'
 import { getSettings, robotConfig } from './settings'
 
-export const FIRMWARE_VERSION = '0.4.2'
+export const FIRMWARE_VERSION = '0.5.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
 export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py']
@@ -105,6 +106,10 @@ export function chestFramesPy(): string {
     '',
     `ONCE = (${once.join(', ')}${once.length === 1 ? ',' : ''})`,
     '',
+    '# "Current weather": the icon plays this long, then the temperature shows this long.',
+    `WEATHER_ICON_MS = ${WEATHER_ICON_MS}`,
+    `WEATHER_TEMP_MS = ${WEATHER_TEMP_MS}`,
+    '',
   ].join('\n')
 }
 
@@ -148,6 +153,10 @@ export function clockDataPy(): string {
     '}',
     '',
     `SEGMENTS = ${py(SEGMENTS)}`,
+    '',
+    '# The weather faces: the icons\' own colours, and the words under the temperature.',
+    `SKY = ${py(SKY)}`,
+    `WEATHER_WORDS = ${py(weatherWords)}`,
     '',
   ].join('\n')
 }

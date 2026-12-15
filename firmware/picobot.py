@@ -327,6 +327,9 @@ class Robot:
                     self.apply_config(answer['config'])
                 if answer.get('time'):
                     self.set_time(answer['time'])
+                if 'weather' in answer:
+                    self.chest.set_weather(answer['weather'])
+                    self.face.weather = answer['weather']
                 for cmd in answer.get('commands', []):
                     await self.run(cmd)
             except net.HttpError as e:

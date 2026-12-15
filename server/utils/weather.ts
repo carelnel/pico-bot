@@ -1,39 +1,9 @@
 // Weather from Open-Meteo: free, no account or key needed.
 import { getSettings } from './settings'
+import type { RobotWeather } from '../../shared/weather'
+import { describeWeatherCode, robotWeather } from '../../shared/weather'
 
-const codes: Record<number, [string, string]> = {
-  0: ['clear sky', 'sun'],
-  1: ['mainly clear', 'sun'],
-  2: ['partly cloudy', 'cloud'],
-  3: ['overcast', 'cloud'],
-  45: ['fog', 'cloud'],
-  48: ['freezing fog', 'cloud'],
-  51: ['light drizzle', 'rain'],
-  53: ['drizzle', 'rain'],
-  55: ['heavy drizzle', 'rain'],
-  61: ['light rain', 'rain'],
-  63: ['rain', 'rain'],
-  65: ['heavy rain', 'rain'],
-  66: ['freezing rain', 'rain'],
-  67: ['heavy freezing rain', 'rain'],
-  71: ['light snow', 'snow'],
-  73: ['snow', 'snow'],
-  75: ['heavy snow', 'snow'],
-  77: ['snow grains', 'snow'],
-  80: ['rain showers', 'rain'],
-  81: ['heavy rain showers', 'rain'],
-  82: ['violent rain showers', 'rain'],
-  85: ['snow showers', 'snow'],
-  86: ['heavy snow showers', 'snow'],
-  95: ['thunderstorm', 'storm'],
-  96: ['thunderstorm with hail', 'storm'],
-  99: ['thunderstorm with heavy hail', 'storm'],
-}
-
-export function describeWeatherCode(code: number): { text: string; icon: string } {
-  const [text, icon] = codes[code] ?? ['unknown weather', 'cloud']
-  return { text, icon }
-}
+export { describeWeatherCode }
 
 export interface WeatherReport {
   place: string
@@ -77,7 +47,7 @@ export async function getWeather(): Promise<WeatherReport | null> {
       humidity: Math.round(data.current.relative_humidity_2m!),
       wind: Math.round(data.current.wind_speed_10m!),
       isDay: data.current.is_day === 1,
-      ...describeWeatherCode(data.current.weather_code!),
+      ...describeWeatherCode(data.current.weather_code!, data.current.is_day === 1),
     },
     days: data.daily.time.map((date, i) => ({
       date,
@@ -90,6 +60,25 @@ export async function getWeather(): Promise<WeatherReport | null> {
   }
   cache = { key, at: Date.now(), report }
   return report
+}
+
+let refreshing = false
+
+/**
+ * The weather robots show, without waiting: the last report (as long as the place hasn't changed),
+ * fetching a fresh one in the background when it's older than ten minutes. Null until there is one.
+ */
+export function robotWeatherNow(): RobotWeather | null {
+  const { weather } = getSettings()
+  if (!weather.enabled || weather.latitude === null || weather.longitude === null) return null
+  const key = `${weather.latitude},${weather.longitude},${weather.units}`
+  if ((!cache || cache.key !== key || Date.now() - cache.at >= 10 * 60_000) && !refreshing) {
+    refreshing = true
+    getWeather()
+      .catch(() => null)
+      .finally(() => (refreshing = false))
+  }
+  return cache && cache.key === key && Date.now() - cache.at < 3 * 60 * 60_000 ? robotWeather(cache.report) : null
 }
 
 /** One or two sentences the AI can use. */

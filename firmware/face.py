@@ -121,6 +121,7 @@ class Face:
         self.pose = D.POSES['neutral']
         self.mode = 'eyes'                  # eyes, neural, text, clock
         self._clock = None
+        self.weather = None                 # the server's latest weather, for the weather faces
         self.clock_cfg = None
         self.gaze = [0.0, 0.0]
         self.gaze_target = [0, 0]
@@ -233,7 +234,7 @@ class Face:
             self._nn_frame()
             return
         if self.mode == 'clock':
-            self._clock.tick(self.clock_cfg, time.localtime())
+            self._clock.tick(self.clock_cfg, time.localtime(), self.weather)
             return
         if self.mode != 'eyes':
             return

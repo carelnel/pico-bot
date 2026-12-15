@@ -78,16 +78,54 @@ class Chest:
         self.until = 0
         self.hold_until = None
         self.after = None
+        self.weather = None
+        self._wx = None                     # "Current weather": (frames, ms, colour key), built from self.weather
         self.play(cfg.get('idleAnimation', 'heartbeat'))
 
     def configure(self, cfg):
         self.cfg = cfg
         self.until = 0  # redraw with the new colours and brightness
+        self._wx = self._weather_frames()
         if self.key not in chest_frames.FRAMES and self.key not in cfg.get('custom', {}):
             self.play(cfg.get('idleAnimation', 'heartbeat'))
 
+    def set_weather(self, w):
+        """The server's weather ({icon, temp, rows, ...} or None), sent with every heartbeat."""
+        old = self.weather
+        if w == old:
+            return
+        self.weather = w
+        self._wx = self._weather_frames()
+        if self.key == 'weather' and (not old or not w or old.get('icon') != w.get('icon') or old.get('rows') != w.get('rows')):
+            self.index = 0
+            self.until = 0
+
+    def _weather_frames(self):
+        """The icon's animation for about WEATHER_ICON_MS, then the temperature: like weatherChestAnimation()
+        in shared/weather.ts."""
+        w = self.weather
+        if not w:
+            return None
+        icon = w.get('icon') if w.get('icon') in chest_frames.FRAMES else 'cloud'
+        src, ms = chest_frames.FRAMES[icon], chest_frames.MS[icon]
+        frames, times = [], []
+        total = i = 0
+        while total < chest_frames.WEATHER_ICON_MS or i % len(src):
+            frames.append(src[i % len(src)])
+            t = ms[i % len(ms)]
+            times.append(t)
+            total += t
+            i += 1
+        rows = w.get('rows')
+        if self.cfg.get('weatherTemp', True) and rows and len(rows) == 8:
+            frames.append(bytes(rows))
+            times.append(chest_frames.WEATHER_TEMP_MS)
+        return tuple(frames), tuple(times), icon
+
     def _frames(self, key):
         """The frames and timings of an animation: a built-in one, or one drawn in the portal."""
+        if key == 'weather' and self._wx:
+            return self._wx[0], self._wx[1]
         if key in chest_frames.FRAMES:
             return chest_frames.FRAMES[key], chest_frames.MS[key]
         drawn = self.cfg.get('custom', {}).get(key)
@@ -117,7 +155,8 @@ class Chest:
         if self.index >= len(frames):
             self.index = 0
         rows = _transform(frames[self.index], self.cfg.get('rotate', 0), self.cfg.get('mirror', False))
-        color = self.cfg.get('colors', {}).get(self.key) or chest_frames.COLORS.get(self.key)
+        ckey = self._wx[2] if self.key == 'weather' and self._wx else self.key
+        color = self.cfg.get('colors', {}).get(ckey) or chest_frames.COLORS.get(ckey)
         self.drv.show(rows, color, self.cfg.get('brightness', 40))
         # Keep to the beat: count from when this frame was due, unless it's far behind (just started).
         due = self.until if time.ticks_diff(now, self.until) < 100 else now

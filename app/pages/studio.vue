@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, Palette, Pause, Play, Power, RotateCcw, Save, Smile, Sparkles, Undo2, VolumeX } from '@lucide/vue'
+import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, CloudSun, Palette, Pause, Play, Power, RotateCcw, Save, Smile, Sparkles, Undo2, VolumeX } from '@lucide/vue'
 import { chimes, startupTimeline } from '~~/shared/startup'
 import { playChime } from '~/lib/chime'
 import { allChestAnimations } from '~~/shared/chest'
@@ -101,6 +101,14 @@ const timeZones = (() => {
     return [] as string[]
   }
 })()
+// Weather faces and the chest's "Current weather" use the portal's weather (Weather & calendar).
+const { live: liveWeather, report: weatherReport } = useWeather()
+const clockGroups = computed(() => [
+  { key: 'clocks', label: 'Clocks', faces: clockFaces.filter((c) => c.kind !== 'weather') },
+  { key: 'weather', label: 'Weather', faces: clockFaces.filter((c) => c.kind === 'weather') },
+])
+const restingIsWeather = computed(() => clockFace(clock.value?.face).kind === 'weather')
+
 const zoneNow = computed(() => {
   const tz = clock.value?.timeZone || settings.value?.serverTimeZone
   try {
@@ -204,6 +212,7 @@ const groups = [
             :shell="face.shell"
             :chest-color="colorOf(show.chest)"
             :chest-custom="chest.custom"
+            :chest-weather-temp="chest.weatherTemp"
             :mono="chest.driver === 'max7219'"
             :look-around="face.lookAround"
             :blink-every="face.blinkEverySeconds"
@@ -213,7 +222,7 @@ const groups = [
           />
           <div v-if="bootPlaying" class="flex items-center gap-2 text-sm font-bold"><span>Starting up…</span></div>
           <div v-else class="flex items-center gap-2 text-sm font-bold">
-            <span>{{ show.clock ? `${clockFace(clock?.face).label} clock` : show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }}</span>
+            <span>{{ show.clock ? (restingIsWeather ? `${clockFace(clock?.face).label} face` : `${clockFace(clock?.face).label} clock`) : show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }}</span>
             <span class="text-muted-foreground">·</span>
             <span>{{ anims.find((a) => a.key === show.chest)?.label }}</span>
           </div>
@@ -221,7 +230,7 @@ const groups = [
             <Button v-if="!reeling" variant="outline" size="sm" class="rounded-full" @click="startReel"><Clapperboard /> Play every mood</Button>
             <Button v-else size="sm" class="rounded-full" @click="stopReel"><Pause /> Stop</Button>
             <Button variant="outline" size="sm" class="rounded-full" @click="(show.thinking = !show.thinking), (show.clock = false), stopReel()"><BrainCircuit /> {{ show.thinking ? 'Stop thinking' : 'AI thinking' }}</Button>
-            <Button variant="outline" size="sm" class="rounded-full" @click="show.clock ? (show.clock = false) : showClock()"><AlarmClock /> {{ show.clock ? 'Back to the eyes' : 'Resting clock' }}</Button>
+            <Button variant="outline" size="sm" class="rounded-full" @click="show.clock ? (show.clock = false) : showClock()"><component :is="restingIsWeather ? CloudSun : AlarmClock" /> {{ show.clock ? 'Back to the eyes' : 'Resting face' }}</Button>
             <Button variant="outline" size="sm" class="rounded-full" @click="playStartup"><Power /> Power on</Button>
           </div>
         </Card>
@@ -396,22 +405,30 @@ const groups = [
           </div>
         </Card>
 
-        <!-- Clock while resting -->
+        <!-- Clock or weather while resting -->
         <Card class="gap-5 px-6">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><AlarmClock class="size-5" /></span>
               <div>
-                <h2 class="text-lg font-extrabold">Clock while resting</h2>
-                <p class="text-sm text-muted-foreground">When nobody's around for a while, the eyes make way for a clock. Touch or talk to it and they're back.</p>
+                <h2 class="text-lg font-extrabold">Clock or weather while resting</h2>
+                <p class="text-sm text-muted-foreground">When nobody's around for a while, the eyes make way for a clock or the weather outside. Touch or talk to it and they're back.</p>
               </div>
             </div>
-            <Switch v-model="clock.enabled" aria-label="Show a clock while resting" />
+            <Switch v-model="clock.enabled" aria-label="Show a clock or the weather while resting" />
           </div>
           <div :class="!clock.enabled && 'pointer-events-none opacity-50 transition-opacity'" class="space-y-6">
+            <div v-for="grp in clockGroups" :key="grp.key" class="space-y-2">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+              <p class="text-xs font-bold tracking-wider text-muted-foreground uppercase">{{ grp.label }}</p>
+              <p v-if="grp.key === 'weather'" class="text-xs text-muted-foreground">
+                <template v-if="liveWeather">Live: {{ weatherReport?.place }}, {{ liveWeather.temp }}°{{ liveWeather.unit }}</template>
+                <template v-else>A made-up day for now. <NuxtLink to="/integrations" class="font-semibold text-primary hover:underline">Set your place</NuxtLink> so robots get the real weather.</template>
+              </p>
+            </div>
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <button
-                v-for="c in clockFaces"
+                v-for="c in grp.faces"
                 :key="c.key"
                 type="button"
                 class="group relative flex flex-col items-center gap-2 rounded-2xl border bg-background/40 p-3 text-center transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg"
@@ -422,9 +439,10 @@ const groups = [
                 <div class="size-24 overflow-hidden rounded-full shadow-inner ring-4 ring-black/10 transition-transform group-hover:scale-105">
                   <ClockFace :face="c.key" :colors="clockPalette(c.key, clock.matchFace, look)" :options="clock" :time-zone="clock.timeZone" />
                 </div>
-                <span class="text-sm font-extrabold">{{ c.label }}<span v-if="c.label.toLowerCase() !== c.kind" class="font-semibold text-muted-foreground"> · {{ c.kind === 'analog' ? 'Analog' : 'Digital' }}</span></span>
+                <span class="text-sm font-extrabold">{{ c.label }}<span v-if="c.kind !== 'weather' && c.label.toLowerCase() !== c.kind" class="font-semibold text-muted-foreground"> · {{ c.kind === 'analog' ? 'Analog' : 'Digital' }}</span></span>
                 <span class="text-xs leading-snug text-muted-foreground">{{ c.blurb }}</span>
               </button>
+            </div>
             </div>
             <div class="grid gap-6 sm:grid-cols-2">
               <Field :label="`Show it after ${clock.afterMinutes} min alone`" hint="Counting from the last touch, word or command.">
@@ -462,7 +480,7 @@ const groups = [
                   v-model="clock.whileAsleep"
                   size="sm"
                   :options="[
-                    { value: 'clock', label: 'Dimmed clock' },
+                    { value: 'clock', label: restingIsWeather ? 'Dimmed weather' : 'Dimmed clock' },
                     { value: 'sleepy', label: 'Sleepy face' },
                   ]"
                 />
@@ -499,7 +517,7 @@ const groups = [
                 :class="show.chest === a.key && 'border-primary bg-primary/10 ring-2 ring-primary/30'"
                 @click="show.chest = a.key"
               >
-                <div class="rounded-lg bg-[#17181c] p-1.5"><ChestMatrix :animation="a.key" :custom="chest.custom" :dot="5" :mono="chest.driver === 'max7219'" :color="colorOf(a.key)" /></div>
+                <div class="rounded-lg bg-[#17181c] p-1.5"><ChestMatrix :animation="a.key" :custom="chest.custom" :dot="5" :mono="chest.driver === 'max7219'" :color="colorOf(a.key)" :weather-temp="chest.weatherTemp" /></div>
                 <span class="truncate text-[11px] font-bold">{{ a.label }}</span>
               </button>
             </div>
@@ -522,6 +540,18 @@ const groups = [
             <Field :label="`Brightness: ${chest.brightness}%`">
               <input v-model.number="chest.brightness" type="range" min="1" max="100" class="w-full" />
             </Field>
+            <div v-if="chest.idleAnimation === 'weather'" class="flex items-start gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:col-span-2">
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><CloudSun class="size-5" /></span>
+              <div class="flex-1 space-y-2">
+                <p class="text-sm font-bold">Current weather</p>
+                <p class="text-xs text-muted-foreground">
+                  The chest shows the sky outside right now and changes with it.
+                  <template v-if="liveWeather">Now: {{ weatherReport?.place }}, {{ liveWeather.temp }}°{{ liveWeather.unit }}.</template>
+                  <template v-else>No place set yet, so robots show a cloud. <NuxtLink to="/integrations" class="font-semibold text-primary hover:underline">Set your place</NuxtLink>.</template>
+                </p>
+                <Field label="Temperature after the icon" hint="Four seconds of sky, then the number (from -9 to 99)." inline><Switch v-model="chest.weatherTemp" @update:model-value="show.chest = 'weather'" /></Field>
+              </div>
+            </div>
             <Field label="Mounted turned" hint="If the animations show up sideways or upside down.">
               <Segmented
                 v-model="chest.rotate"
@@ -542,7 +572,7 @@ const groups = [
           <div v-if="chest.driver === 'ws2812'" class="space-y-3 border-t pt-5">
             <p class="text-sm font-semibold">Colours per animation</p>
             <div class="grid gap-2 sm:grid-cols-2">
-              <label v-for="a in anims.filter((a) => a.key !== 'off')" :key="a.key" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2" @click="show.chest = a.key">
+              <label v-for="a in anims.filter((a) => a.key !== 'off' && a.key !== 'weather')" :key="a.key" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2" @click="show.chest = a.key">
                 <input type="color" :value="colorOf(a.key)" class="size-7 cursor-pointer rounded-full border-0 bg-transparent" @input="setColor(a.key, ($event.target as HTMLInputElement).value)" />
                 <span class="flex-1 text-sm font-semibold">{{ a.label }}</span>
                 <div class="rounded bg-[#17181c] p-1"><ChestMatrix :animation="a.key" :custom="chest.custom" :dot="3" :color="colorOf(a.key)" /></div>

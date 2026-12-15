@@ -52,13 +52,15 @@ const shown = computed(() => {
     thinking,
   }
 })
-// While the robot rests it shows its clock face, and so does the picture here.
+// While the robot rests it shows its clock (or weather) face, and so does the picture here, with the
+// same weather the robot gets ("no weather" until a place is set).
+const { live: liveWeather } = useWeather()
 const clockShown = computed(() => {
   const c = settings.value?.clock
   const s = robot.value?.state ?? {}
   if (!c || preview.expression || preview.thinking || !(s.expression === 'clock' || preview.clock)) return null
   const key = (robot.value?.overrides.clockFace as string) || c.face
-  return { face: key, colors: clockPalette(key, c.matchFace, look.value), options: c, timeZone: c.timeZone }
+  return { face: key, colors: clockPalette(key, c.matchFace, look.value), options: c, timeZone: c.timeZone, weather: liveWeather.value }
 })
 let resetPreview: ReturnType<typeof setTimeout> | undefined
 function hold() {
@@ -263,7 +265,7 @@ watch(robot, (r) => {
           <div v-else class="grid gap-3 sm:grid-cols-2">
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.thinking = true), hold(), send({ type: 'thinking', on: true })"><BrainCircuit /> Show the thinking animation</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'thinking', on: false })"><RotateCcw /> Back to normal</Button>
-            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.clock = true), (preview.expression = ''), hold(), send({ type: 'clock', on: true, seconds: 15 })"><AlarmClock /> Show the clock for a bit</Button>
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.clock = true), (preview.expression = ''), hold(), send({ type: 'clock', on: true, seconds: 15 })"><AlarmClock /> Show the resting face for a bit</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'clock', on: false })"><RotateCcw /> Back to the eyes</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.gesture = 'wave'), send({ type: 'identify' })"><Wand2 /> Identify (wave and beep)</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'reboot' })"><Power /> Restart the robot</Button>
@@ -325,10 +327,11 @@ watch(robot, (r) => {
                 <option v-for="t in faceThemes" :key="t.key" :value="t.key">{{ t.label }}</option>
               </Select>
             </Field>
-            <Field label="Clock face" hint="What it shows while it rests (set up on the Face & chest page).">
+            <Field label="Resting face" hint="The clock or weather it shows while it rests (set up on the Face & chest page).">
               <Select :model-value="(robot.overrides.clockFace as string) ?? ''" @update:model-value="(v) => saveOverrides({ clockFace: v })">
                 <option value="">Shared ({{ clockFace(settings?.clock.face).label }})</option>
-                <option v-for="c in clockFaces" :key="c.key" :value="c.key">{{ c.label }}</option>
+                <optgroup label="Clocks"><option v-for="c in clockFaces.filter((c) => c.kind !== 'weather')" :key="c.key" :value="c.key">{{ c.label }}</option></optgroup>
+                <optgroup label="Weather"><option v-for="c in clockFaces.filter((c) => c.kind === 'weather')" :key="c.key" :value="c.key">{{ c.label }}</option></optgroup>
               </Select>
             </Field>
             <Field label="Body colour" hint="So its picture here matches the real one.">

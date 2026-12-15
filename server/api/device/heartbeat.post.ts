@@ -3,6 +3,7 @@ import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommand
 import { clockTime } from '../../../shared/clock'
 import { POLL_MS, robotConfig, timeZone } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
+import { robotWeatherNow } from '../../utils/weather'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
 // gets new ones (and its settings, when they changed).
@@ -18,5 +19,7 @@ export default defineEventHandler(async (event) => {
   const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
-  return { commands, pollMs: POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], ...(configVersion !== config.version ? { config } : {}) }
+  // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).
+  const weather = robotWeatherNow()
+  return { commands, pollMs: POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], weather, ...(configVersion !== config.version ? { config } : {}) }
 })
