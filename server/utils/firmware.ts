@@ -28,7 +28,9 @@ const py = (value: unknown): string => {
 export function configPy(req: FirmwareRequest): string {
   const b = boardDef(req.board)
   const defaults = robotConfig({}, getSettings())
-  const pins = { ...b.pins, ...req.pins }
+  // Only wires this board has: a form saved by an older portal may still name a pin that's gone (the
+  // head servo, taken out in 0.4.2).
+  const pins = { ...b.pins, ...Object.fromEntries(Object.entries(req.pins).filter(([k]) => k in b.pins)) }
   const lines = [
     '# Settings for this pico-bot, made by the Pico-Bot portal.',
     '# You can edit this file in Thonny; restart the board afterwards.',

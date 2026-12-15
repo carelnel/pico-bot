@@ -154,7 +154,7 @@ const guideOptions = [
             <Segmented v-model="form.matrix" :options="[{ value: 'max7219', label: 'MAX7219 (red module)' }, { value: 'ws2812', label: 'WS2812 (colour)' }, { value: 'none', label: 'None yet' }]" />
           </Field>
           <Field label="Microphone and speaker" hint="INMP441 microphone and MAX98357A amplifier, for talking." inline><Switch v-model="form.audio" /></Field>
-          <Field label="Servos" hint="Head turn and two flapping arms (SG90 / MG90S)." inline><Switch v-model="form.servos" /></Field>
+          <Field label="Servos" hint="Two flapping arms (SG90 / MG90S). The head doesn't move." inline><Switch v-model="form.servos" /></Field>
           <Field label="Touch on the head">
             <Segmented v-model="form.touch" :options="[{ value: 'none', label: 'None' }, { value: 'pad', label: 'TTP223 touch pad' }, { value: 'cst816s', label: 'Touch screen (CST816S)' }]" />
           </Field>
@@ -311,7 +311,7 @@ esptool --chip esp32s3 --baud 460800 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-*
             <li>GC9A01 1.28" round 240x240 screen (SPI)</li>
             <li>8x8 LED matrix: MAX7219 module, or a WS2812 8x8 panel for colours</li>
             <li>INMP441 I2S microphone + MAX98357A I2S amplifier + small 4–8 Ω speaker (28–40 mm)</li>
-            <li>Optional: 3× SG90 or MG90S servos, a TTP223 touch pad, a push button</li>
+            <li>Optional: 2× SG90 or MG90S servos for the arms, a TTP223 touch pad, a push button</li>
             <li>5 V 2 A USB power supply (servos and LEDs need more than a laptop port gives)</li>
           </ul>
         </div>

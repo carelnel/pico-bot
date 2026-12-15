@@ -228,14 +228,13 @@ export function starPoints(r: number): [number, number][] {
 }
 
 // --- Gestures --------------------------------------------------------------------------------
+// Only the two arms move (servos on the left and right arm). There is no head or neck servo, so no
+// gesture turns the head; the eyes still look around on the screen.
 
 export const gestures = [
   { key: 'none', label: 'None' },
   { key: 'flap', label: 'Flap arms' },
   { key: 'wave', label: 'Wave' },
-  { key: 'shake', label: 'Shake head' },
-  { key: 'look_left', label: 'Look left' },
-  { key: 'look_right', label: 'Look right' },
   { key: 'dance', label: 'Dance' },
   { key: 'cheer', label: 'Cheer' },
   { key: 'droop', label: 'Droop arms' },

@@ -21,7 +21,7 @@ const tab = ref<'face' | 'chest' | 'speak' | 'move' | 'more'>('face')
 const activity = ref<'commands' | 'conversations'>('commands')
 const sayText = ref('')
 const showText = ref('')
-const servo = reactive({ neck: 90, left: 20, right: 20 })
+const servo = reactive({ left: 20, right: 20 })
 const preview = reactive({ expression: '', chest: '', gesture: null as string | null, thinking: false, clock: false })
 const notFound = ref(false)
 
@@ -255,8 +255,8 @@ watch(robot, (r) => {
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Button v-for="g in gestures.filter((g) => g.key !== 'none')" :key="g.key" variant="outline" class="h-11 rounded-xl" @click="gesture(g.key)"><Hand class="size-4" /> {{ g.label }}</Button>
             </div>
-            <div class="grid gap-4 border-t pt-4 sm:grid-cols-3">
-              <Field v-for="(label, key) in { neck: 'Head turn', left: 'Left arm', right: 'Right arm' }" :key="key" :label="`${label}: ${servo[key]}°`">
+            <div class="grid gap-4 border-t pt-4 sm:grid-cols-2">
+              <Field v-for="(label, key) in { left: 'Left arm', right: 'Right arm' }" :key="key" :label="`${label}: ${servo[key]}°`">
                 <input v-model.number="servo[key]" type="range" min="0" max="180" class="w-full" @change="send({ type: 'servo', [key]: servo[key] } as Command, true)" />
               </Field>
             </div>
