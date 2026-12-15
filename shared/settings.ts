@@ -147,8 +147,6 @@ export const startupSettings = z.object({
 export const motionSettings = z.object({
   /** Gestures that go with each mood, when the robot has servos. */
   gestureWithMood: z.boolean(),
-  neckCenter: z.number().min(0).max(180),
-  neckRange: z.number().min(5).max(90),
   armRest: z.number().min(0).max(180),
   armUp: z.number().min(0).max(180),
 })
@@ -208,7 +206,7 @@ export const defaultSettings: Settings = {
   },
   weather: { enabled: false, place: '', latitude: null, longitude: null, units: 'metric' },
   calendar: { enabled: false, feeds: [], lookAheadDays: 7 },
-  motion: { gestureWithMood: true, neckCenter: 90, neckRange: 35, armRest: 20, armUp: 110 },
+  motion: { gestureWithMood: true, armRest: 20, armUp: 110 },
   clock: {
     enabled: true,
     face: 'peekaboo',

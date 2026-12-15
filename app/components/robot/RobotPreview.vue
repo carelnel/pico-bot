@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The whole robot as in the design mockups: round face in a soft square head, neck, body with the
-// 8x8 chest matrix, stubby arms and feet. Arms and head move for gestures, like the servos would.
+// 8x8 chest matrix, stubby arms and feet. The arms move for gestures, like the two servos would;
+// the head stays still (there is no head servo).
 import type { CustomChestAnimation } from '~~/shared/chest'
 import type { ClockOptions, ClockPalette } from '~~/shared/clock'
 import type { FaceLook } from '~~/shared/face'
@@ -34,20 +35,17 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ startupDone: [] }>()
 
-// Gestures: angles for the arms (0 = resting down) and the head's turn, stepped like the servos.
-const arms = reactive({ left: 0, right: 0, head: 0 })
+// Gestures: angles for the arms (0 = resting down), stepped like the servos.
+const arms = reactive({ left: 0, right: 0 })
 let gestureTimer: ReturnType<typeof setTimeout> | undefined
-const sequences: Record<string, [number, number, number, number][]> = {
-  // [left arm, right arm, head turn, ms]
-  flap: [[55, 55, 0, 160], [0, 0, 0, 160], [55, 55, 0, 160], [0, 0, 0, 160], [55, 55, 0, 160], [0, 0, 0, 200]],
-  wave: [[0, 110, 0, 300], [0, 80, 0, 180], [0, 110, 0, 180], [0, 80, 0, 180], [0, 110, 0, 180], [0, 0, 0, 400]],
-  shake: [[0, 0, -12, 200], [0, 0, 12, 200], [0, 0, -12, 200], [0, 0, 12, 200], [0, 0, 0, 200]],
-  look_left: [[0, 0, -16, 500]],
-  look_right: [[0, 0, 16, 500]],
-  dance: [[80, 0, -10, 250], [0, 80, 10, 250], [80, 0, -10, 250], [0, 80, 10, 250], [80, 0, -10, 250], [0, 0, 0, 300]],
-  cheer: [[130, 130, 0, 250], [100, 100, 0, 150], [130, 130, 0, 150], [100, 100, 0, 150], [130, 130, 0, 150], [0, 0, 0, 400]],
-  droop: [[-12, -12, 0, 900]],
-  center: [[0, 0, 0, 500]],
+const sequences: Record<string, [number, number, number][]> = {
+  // [left arm, right arm, ms]
+  flap: [[55, 55, 160], [0, 0, 160], [55, 55, 160], [0, 0, 160], [55, 55, 160], [0, 0, 200]],
+  wave: [[0, 110, 300], [0, 80, 180], [0, 110, 180], [0, 80, 180], [0, 110, 180], [0, 0, 400]],
+  dance: [[80, 0, 250], [0, 80, 250], [80, 0, 250], [0, 80, 250], [80, 0, 250], [0, 0, 300]],
+  cheer: [[130, 130, 250], [100, 100, 150], [130, 130, 150], [100, 100, 150], [130, 130, 150], [0, 0, 400]],
+  droop: [[-12, -12, 900]],
+  center: [[0, 0, 500]],
 }
 const moveMs = ref(200)
 function play(name: string | null | undefined) {
@@ -56,9 +54,9 @@ function play(name: string | null | undefined) {
   if (!seq) return
   let i = 0
   const next = () => {
-    const [l, r, h, ms] = seq[i]!
+    const [l, r, ms] = seq[i]!
     moveMs.value = ms
-    Object.assign(arms, { left: l, right: r, head: h })
+    Object.assign(arms, { left: l, right: r })
     i++
     if (i < seq.length) gestureTimer = setTimeout(next, ms)
   }
@@ -129,8 +127,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
       <div class="absolute top-[176px] left-1/2 h-6 w-[40px] -translate-x-1/2 rounded-md bg-(--joint)" />
       <!-- head -->
       <div
-        class="absolute top-0 left-1/2 h-[180px] w-[176px] rounded-[48px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-10px_20px_rgb(0_0_0/0.12)] ease-in-out"
-        :style="{ transform: `translateX(-50%) perspective(500px) rotateY(${arms.head}deg)`, transition: `transform ${moveMs}ms` }"
+        class="absolute top-0 left-1/2 h-[180px] w-[176px] -translate-x-1/2 rounded-[48px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-10px_20px_rgb(0_0_0/0.12)]"
       >
         <div class="absolute top-1/2 left-1/2 size-[146px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full ring-4 ring-[#3a3a42]/60" :style="{ boxShadow: `0 0 24px -6px ${glowColor}66` }">
           <StartupFace v-if="booting && bootT < startupTimeline.hello" :t="bootT" :look="look" />

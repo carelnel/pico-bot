@@ -39,7 +39,7 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'joke', title: 'Tell a joke', group: 'Fun', examples: ['Tell me a joke', 'Make me laugh'], does: 'A joke from its personality file (no AI needed).', replies: ['joke'], expression: 'wink', chest: 'happy', gesture: 'flap' },
   { key: 'coin', title: 'Flip a coin', group: 'Fun', examples: ['Flip a coin', 'Heads or tails?'], does: 'Heads or tails, fair and square.', replies: ['coin'], expression: 'surprised', chest: 'happy' },
   { key: 'dice', title: 'Roll a dice', group: 'Fun', examples: ['Roll a dice', 'Roll the die'], does: 'A number from one to six.', replies: ['dice'], expression: 'surprised', chest: 'happy' },
-  { key: 'dance', title: 'Dance', group: 'Fun', examples: ['Dance!', 'Show me your moves'], does: 'A dance with its arms and neck, and a happy chest.', replies: ['dance'], expression: 'happy', chest: 'happy', gesture: 'dance' },
+  { key: 'dance', title: 'Dance', group: 'Fun', examples: ['Dance!', 'Show me your moves'], does: 'A dance with its arms, and a happy chest.', replies: ['dance'], expression: 'happy', chest: 'happy', gesture: 'dance' },
   { key: 'hello', title: 'Say hello', group: 'Chat', examples: ['Hello', 'Good morning'], does: 'A greeting in character.', replies: ['hello'], expression: 'happy', chest: 'heartbeat', gesture: 'wave' },
   { key: 'how_are_you', title: 'How are you?', group: 'Chat', examples: ['How are you?', 'How\'s it going?'], does: 'How it\'s feeling today.', replies: ['how_are_you'], expression: 'happy', chest: 'heartbeat' },
   { key: 'who_are_you', title: 'Who are you?', group: 'Chat', examples: ['Who are you?', 'What\'s your name?'], does: 'Introduces itself.', replies: ['who_are_you'], expression: 'happy', chest: 'heartbeat', gesture: 'wave' },

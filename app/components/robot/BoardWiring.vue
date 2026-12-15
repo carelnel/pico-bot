@@ -18,7 +18,7 @@ const groups: { prefix: string; name: string; color: string }[] = [
   { prefix: 'talk_', name: 'Talk', color: '#94a3b8' },
 ]
 const groupOf = (key: string) => groups.find((g) => key.startsWith(g.prefix))!
-const servoName: Record<string, string> = { servo_neck: 'neck', servo_left: 'L arm', servo_right: 'R arm' }
+const servoName: Record<string, string> = { servo_left: 'L arm', servo_right: 'R arm' }
 
 interface Tag { text: string; color: string; clash: boolean }
 const tags = computed(() => {

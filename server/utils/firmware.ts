@@ -10,7 +10,7 @@ import { FONT, SEGMENTS } from '../../shared/clock'
 import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } from '../../shared/startup'
 import { getSettings, robotConfig } from './settings'
 
-export const FIRMWARE_VERSION = '0.4.1'
+export const FIRMWARE_VERSION = '0.4.2'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
 export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py']
@@ -27,7 +27,9 @@ const py = (value: unknown): string => {
 export function configPy(req: FirmwareRequest): string {
   const b = boardDef(req.board)
   const defaults = robotConfig({}, getSettings())
-  const pins = { ...b.pins, ...req.pins }
+  // Only wires this board has: a form saved by an older portal may still name a pin that's gone (the
+  // head servo, taken out in 0.4.2).
+  const pins = { ...b.pins, ...Object.fromEntries(Object.entries(req.pins).filter(([k]) => k in b.pins)) }
   const lines = [
     '# Settings for this pico-bot, made by the Pico-Bot portal.',
     '# You can edit this file in Thonny; restart the board afterwards.',

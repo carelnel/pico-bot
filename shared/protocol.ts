@@ -23,7 +23,6 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys) }),
   z.object({
     type: z.literal('servo'),
-    neck: z.number().min(0).max(180).optional(),
     left: z.number().min(0).max(180).optional(),
     right: z.number().min(0).max(180).optional(),
   }),
@@ -65,7 +64,7 @@ export function describeCommand(c: Command): string {
     case 'gesture':
       return `Gesture: ${c.name.replace('_', ' ')}`
     case 'servo':
-      return `Move servos (${['neck', 'left', 'right'].filter((k) => c[k as 'neck'] !== undefined).map((k) => `${k} ${c[k as 'neck']}°`).join(', ')})`
+      return `Move arms (${(['left', 'right'] as const).filter((k) => c[k] !== undefined).map((k) => `${k} ${c[k]}°`).join(', ')})`
     case 'listen':
       return 'Start listening'
     case 'thinking':

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { board, boardName, boards, firmwareRequest, pinDefs, pinName, usedPins } from '../shared/boards'
 import type { FittedParts } from '../shared/boards'
 import { chestAnimations, frameBytes } from '../shared/chest'
-import { expressionKeys } from '../shared/face'
+import { expressionKeys, gestureKeys } from '../shared/face'
+import { defaultSettings, motionSettings } from '../shared/settings'
 import { commandSchema, heartbeatSchema } from '../shared/protocol'
 
 describe('chest animations', () => {
@@ -42,6 +43,25 @@ describe('protocol', () => {
   it('rejects unknown commands', () => {
     expect(commandSchema.safeParse({ type: 'explode' }).success).toBe(false)
     expect(commandSchema.safeParse({ type: 'expression', name: 'happy' }).success).toBe(true)
+  })
+})
+
+describe('arms only, no head servo', () => {
+  it('has no wire, gesture or setting for a head or neck servo', () => {
+    for (const b of boards) expect(Object.keys(b.pins).filter((k) => k.startsWith('servo_')).sort(), b.key).toEqual(['servo_left', 'servo_right'])
+    expect(pinDefs.map((p) => p.key)).not.toContain('servo_neck')
+    for (const g of ['shake', 'look_left', 'look_right']) expect(gestureKeys).not.toContain(g)
+    expect(Object.keys(defaultSettings.motion).filter((k) => k.startsWith('neck'))).toEqual([])
+  })
+
+  it('drops the neck settings saved by an older version', () => {
+    const r = motionSettings.parse({ gestureWithMood: false, neckCenter: 90, neckRange: 35, armRest: 25, armUp: 100 })
+    expect(r).toEqual({ gestureWithMood: false, armRest: 25, armUp: 100 })
+  })
+
+  it('moves only the arms', () => {
+    expect(commandSchema.safeParse({ type: 'servo', left: 40 }).success).toBe(true)
+    expect(commandSchema.safeParse({ type: 'gesture', name: 'shake' }).success).toBe(false)
   })
 })
 
