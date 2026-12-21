@@ -148,6 +148,11 @@ chime (Twinkle, Hel-lo, Bubble or quiet) on the Face & chest page. Robots keep t
 
 ## Changes
 
+- **0.5.2**: ESP32-S3 boards no longer reset the moment the robot starts. The screen's SPI bus
+  left MISO unset, so MicroPython gave it SPI(2)'s default pin, GPIO37, which the octal PSRAM
+  uses. The screen now has no MISO pin at all. Wi-Fi power saving is switched off with the ESP32's
+  own value instead of the Pico W's.
+
 - **0.5.1**: the firmware zip from an installed server holds the real .py files again (it held
   lists of byte values, since the built server reads them as bytes; only config.py was right). CI
   now checks the zip from the built server. The ESP32-S3 setup says how to put the Octal-SPIRAM

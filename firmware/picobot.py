@@ -35,8 +35,11 @@ def _talk_button():
 class Robot:
     def __init__(self):
         self.cfg = config.DEFAULTS
+        # miso=None: the screen never answers, and an unset MISO takes the bus's default pin. On an
+        # ESP32-S3, SPI(2)'s default MISO is GPIO37, one of the octal PSRAM's pins: taking it resets
+        # the board at once.
         spi = machine.SPI(config.LCD_SPI_ID, baudrate=config.LCD_BAUD, polarity=0, phase=0,
-                          sck=machine.Pin(P['lcd_sck']), mosi=machine.Pin(P['lcd_mosi']))
+                          sck=machine.Pin(P['lcd_sck']), mosi=machine.Pin(P['lcd_mosi']), miso=None)
         self.display = GC9A01(spi, P['lcd_cs'], P['lcd_dc'], P['lcd_rst'], P.get('lcd_bl', -1), config.LCD_MADCTL)
         self.face = Face(self.display, self.cfg['face'], config.NEURAL_SIZE)
         drv = None

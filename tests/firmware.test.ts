@@ -27,4 +27,12 @@ describe('firmware zip', () => {
       expect(text, name).not.toMatch(/^\d+,\d+,\d+/)
     }
   })
+
+  it('never lets the screen bus take a default MISO pin (GPIO37 is PSRAM on an ESP32-S3)', () => {
+    const src = readFileSync(join(dir, 'picobot.py'), 'utf8')
+    // Each machine.SPI(...) call, up to the end of its last line.
+    const calls = src.split('machine.SPI(').slice(1).map((rest) => rest.slice(0, rest.search(/\)\s*\n/) + 1))
+    expect(calls.length).toBeGreaterThan(0)
+    for (const call of calls) expect(call).toMatch(/miso=None/)
+  })
 })
