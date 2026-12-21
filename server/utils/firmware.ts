@@ -12,7 +12,7 @@ import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } f
 import { getSettings, robotConfig } from './settings'
 import { assetText } from './assetText'
 
-export const FIRMWARE_VERSION = '0.5.1'
+export const FIRMWARE_VERSION = '0.5.2'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
 export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py']

@@ -3,6 +3,7 @@ import binascii
 import json
 import os
 import socket
+import sys
 import time
 
 import machine
@@ -64,7 +65,9 @@ def connect_wifi(ssid, password, hostname, tick=None, timeout_s=30):
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     try:
-        wlan.config(pm=0xA11140)  # Pico W: no power saving, so replies arrive promptly
+        # No power saving, so replies arrive promptly. 0xA11140 is the Pico W's own value; other
+        # boards (ESP32) only take their PM_NONE.
+        wlan.config(pm=0xA11140 if sys.platform == 'rp2' else wlan.PM_NONE)
     except Exception:
         pass
     if not wlan.isconnected():
