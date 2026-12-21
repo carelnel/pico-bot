@@ -260,7 +260,8 @@ const guideOptions = [
             <p class="font-bold">Put MicroPython on the FireBeetle 2</p>
             <p class="text-muted-foreground">Plug the board into your computer with a USB-C <b>data</b> cable (some cables only charge). The FireBeetle has one USB-C port for power, flashing and Thonny.</p>
             <p class="text-muted-foreground"><b>Put it in download mode:</b> hold the <b>BOOT</b> button, tap <b>RST</b>, then let go of BOOT. (A brand-new board, or one running Arduino code, may need this; once MicroPython is on it, Thonny finds it by itself.)</p>
-            <p class="text-muted-foreground">In Thonny: <b>Tools → Options → Interpreter</b>, choose <i>MicroPython (ESP32)</i>, then click <b>Install or update MicroPython (esptool)</b>. Pick the board's port, family <i>ESP32-S3</i>, variant <i>Espressif • ESP32-S3 (Octal-SPIRAM)</i>, the newest version, and press <b>Install</b>. Octal-SPIRAM is the build that switches on the board's 8 MB of PSRAM; the plain build only sees 512 KB.</p>
+            <p class="text-muted-foreground"><b>Download MicroPython first.</b> On <a href="https://micropython.org/download/ESP32_GENERIC_S3/" target="_blank" rel="noopener" class="font-semibold text-primary">micropython.org/download/ESP32_GENERIC_S3</a>, under <i>Support for Octal-SPIRAM</i>, download the newest <code class="rounded bg-muted px-1">ESP32_GENERIC_S3-SPIRAM_OCT-….bin</code>. Thonny's own list has no Octal-SPIRAM build, and the plain one only sees 512 KB of the board's 8 MB PSRAM.</p>
+            <p class="text-muted-foreground">In Thonny: <b>Tools → Options → Interpreter</b>, choose <i>MicroPython (ESP32)</i>, then click <b>Install or update MicroPython (esptool)</b>. Pick the board's port, then open the <b>≡</b> menu next to the Install button and choose <b>Select local MicroPython image…</b>. Pick the SPIRAM_OCT .bin you downloaded; when Thonny asks for the family, choose <i>ESP32-S3</i>. Press <b>Install</b>.</p>
             <p class="text-muted-foreground"><b>When it says Done, press RST.</b> The board comes back as a new port (another COM number on Windows); choose that one in Thonny.</p>
             <details class="rounded-xl bg-muted/50 px-3 py-2 text-muted-foreground">
               <summary class="cursor-pointer font-semibold text-foreground">Rather use the command line?</summary>
@@ -274,8 +275,9 @@ esptool --chip esp32s3 --baud 460800 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-*
           <div v-else class="space-y-1 text-sm">
             <p class="font-bold">Put MicroPython on the ESP32-S3</p>
             <p class="text-muted-foreground">Plug the board in with the USB port marked <b>COM</b> (or UART). If your computer doesn't see it, hold <b>BOOT</b>, tap <b>RST</b>, and let go of BOOT.</p>
-            <p class="text-muted-foreground">In Thonny: <b>Tools → Options → Interpreter</b>, choose <i>MicroPython (ESP32)</i>, then click <b>Install or update MicroPython (esptool)</b>. Choose your port, family <i>ESP32-S3</i>, variant <i>Espressif • ESP32-S3 (Octal-SPIRAM)</i>, the newest version, and press Install. The "Octal-SPIRAM" build is the one that uses the N16R8's 8 MB of PSRAM.</p>
-            <p class="text-muted-foreground">Or download it from <a href="https://micropython.org/download/ESP32_GENERIC_S3/" target="_blank" rel="noopener" class="font-semibold text-primary">micropython.org</a> (the SPIRAM_OCT file) and flash with <code class="rounded bg-muted px-1">esptool --chip esp32s3 write_flash 0 firmware.bin</code>. Press RST afterwards.</p>
+            <p class="text-muted-foreground"><b>Download MicroPython first.</b> On <a href="https://micropython.org/download/ESP32_GENERIC_S3/" target="_blank" rel="noopener" class="font-semibold text-primary">micropython.org/download/ESP32_GENERIC_S3</a>, under <i>Support for Octal-SPIRAM</i>, download the newest <code class="rounded bg-muted px-1">ESP32_GENERIC_S3-SPIRAM_OCT-….bin</code>: it's the build that uses the N16R8's 8 MB of PSRAM, and Thonny's own list doesn't have it.</p>
+            <p class="text-muted-foreground">In Thonny: <b>Tools → Options → Interpreter</b>, choose <i>MicroPython (ESP32)</i>, then click <b>Install or update MicroPython (esptool)</b>. Choose your port, then open the <b>≡</b> menu next to Install and choose <b>Select local MicroPython image…</b>. Pick the .bin; when asked for the family, choose <i>ESP32-S3</i>. Press Install, then RST.</p>
+            <p class="text-muted-foreground">Or flash it from the command line: <code class="rounded bg-muted px-1">esptool --chip esp32s3 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-….bin</code>, then press RST.</p>
           </div>
         </li>
         <li class="flex gap-4">
@@ -299,6 +301,8 @@ esptool --chip esp32s3 --baud 460800 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-*
             <p class="font-bold">Start it and pair it</p>
             <p class="text-muted-foreground">Press Thonny's <b>Stop/Restart</b> button (or unplug and plug in). The face shows sleepy eyes and the chest the Wi-Fi animation while it connects; then a 4-digit code appears. Type it in on <NuxtLink to="/robots/add" class="font-semibold text-primary">Add a robot</NuxtLink>.</p>
             <p class="text-muted-foreground">To stop the robot (to change files), press Thonny's red Stop button. From then on it starts by itself whenever it gets power, even without a computer.</p>
+            <p class="text-muted-foreground"><b>Nothing happens while Thonny is connected?</b> Thonny stops <code class="rounded bg-muted px-1">main.py</code> when it connects to the board. Type <code class="rounded bg-muted px-1">import main</code> in Thonny's Shell and press Enter to start the robot there; its log then shows in the Shell.</p>
+            <p class="text-muted-foreground"><b>Keeps restarting?</b> Press and hold <b>BOOT</b> during the first 3 seconds after it starts (not while pressing RST) and it stays put so Thonny can connect. After 3 crashes in a row it stops trying by itself. Either way, <code class="rounded bg-muted px-1">error.log</code> on the board says what went wrong.</p>
           </div>
         </li>
       </ol>

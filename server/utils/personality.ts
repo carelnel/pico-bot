@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { HOUSE_RULES_ID, parsePersonality } from '../../shared/personality'
 import type { Personality } from '../../shared/personality'
 import { dataDir } from './db'
+import { assetText } from './assetText'
 
 const customDir = () => join(dataDir(), 'personalities')
 const validId = (id: string) => /^[a-z0-9][a-z0-9_-]{0,39}$/.test(id) || id === HOUSE_RULES_ID
@@ -18,8 +19,8 @@ async function builtIns(): Promise<Map<string, string>> {
   const map = new Map<string, string>()
   for (const key of await storage.getKeys()) {
     if (!key.endsWith('.md')) continue
-    const content = await storage.getItem<string>(key)
-    if (content !== null) map.set(key.replace(/\.md$/, ''), typeof content === 'string' ? content : String(content))
+    const content = assetText(await storage.getItem(key))
+    if (content !== null) map.set(key.replace(/\.md$/, ''), content)
   }
   builtInCache = map
   return map

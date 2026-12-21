@@ -148,6 +148,16 @@ chime (Twinkle, Hel-lo, Bubble or quiet) on the Face & chest page. Robots keep t
 
 ## Changes
 
+- **0.5.1**: the firmware zip from an installed server holds the real .py files again (it held
+  lists of byte values, since the built server reads them as bytes; only config.py was right). CI
+  now checks the zip from the built server. The ESP32-S3 setup says how to put the Octal-SPIRAM
+  build on with Thonny (download the SPIRAM_OCT .bin, then "Select local MicroPython image…"), and
+  that `import main` in Thonny's Shell starts the robot while Thonny is connected. Safer start on
+  the robot: it no longer restarts itself over and over after a crash (which on an ESP32-S3 also
+  drops the USB connection and locks Thonny out). It waits 3 s first (hold BOOT to stay in the
+  REPL), gives up after 3 crashes in a row, writes each crash to `error.log`, and never restarts
+  the board when started by hand with `import main`.
+
 - **0.5.0**: weather on the robot. "Current weather" for the chest (animated sky, then the
   temperature), two weather faces for while it rests (Weather; Time & weather), new chest skies
   (clear night, partly cloudy, fog), the moon at night, and a simulator that rests like a robot.

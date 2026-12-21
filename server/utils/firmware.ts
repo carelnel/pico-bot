@@ -10,8 +10,9 @@ import { FONT, SEGMENTS, SKY } from '../../shared/clock'
 import { WEATHER_ICON_MS, WEATHER_TEMP_MS, weatherWords } from '../../shared/weather'
 import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } from '../../shared/startup'
 import { getSettings, robotConfig } from './settings'
+import { assetText } from './assetText'
 
-export const FIRMWARE_VERSION = '0.5.0'
+export const FIRMWARE_VERSION = '0.5.1'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
 export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py']
@@ -184,9 +185,9 @@ export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: stri
   const storage = useStorage('assets:firmware')
   const files: { name: string; content: string }[] = []
   for (const name of firmwareFiles) {
-    const content = await storage.getItem<string>(name)
+    const content = assetText(await storage.getItem(name))
     if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
-    files.push({ name, content: typeof content === 'string' ? content : String(content) })
+    files.push({ name, content })
   }
   files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() }, { name: 'startup_data.py', content: startupDataPy() })
   return files
