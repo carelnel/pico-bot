@@ -531,6 +531,7 @@ class Robot:
         if self.motion:
             self.motion.gesture('center')
         asyncio.create_task(self.animate())
+        asyncio.create_task(_settled())
         asyncio.create_task(self.watch_inputs())
         if self.wake:
             asyncio.create_task(self.wake.run())
@@ -538,13 +539,24 @@ class Robot:
 
 
 def run():
+    """Starts the robot. Errors go up to main.py, which logs them and decides whether to restart."""
     robot = Robot()
     try:
         asyncio.run(robot.main())
-    except KeyboardInterrupt:
-        print('Stopped (Ctrl+C). Type "import main" or press reset to start again.')
-    except Exception as e:
-        sys.print_exception(e)
-        robot.face.show_text('OOPS')
-        time.sleep(10)
-        machine.reset()
+    except Exception:
+        try:
+            robot.face.show_text('OOPS')
+        except Exception:
+            pass
+        raise
+
+
+async def _settled():
+    # Up and running for a while: whatever happens next isn't a crash at start, so main.py's
+    # count of crashes in a row starts over.
+    await asyncio.sleep(60)
+    try:
+        import os
+        os.remove('boot_fails')
+    except OSError:
+        pass
