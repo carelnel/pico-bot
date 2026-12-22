@@ -320,6 +320,24 @@ export const quirkSettings = z.object({
   bedtimeAt: hhmm,
 })
 
+/** A command of your own: what you say, what it answers, how it looks, and a web address it can call. */
+export const ownCommandSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]{1,16}$/),
+  phrases: z.array(z.string().trim().min(3).max(80)).min(1).max(6),
+  reply: z.string().trim().max(300),
+  expression: z.string().max(20),
+  chest: z.string().regex(chestKeyPattern),
+  gesture: z.string().max(20),
+  /** Called when you say it: a smart-home hook, a script. Empty for none. */
+  url: z.string().trim().max(500).refine((u) => !u || /^https?:\/\/\S+$/.test(u), 'An address starts with http:// or https://'),
+  method: z.enum(['GET', 'POST']),
+  body: z.string().max(2000),
+  /** Said when the address can't be reached. */
+  failed: z.string().trim().max(200),
+})
+export type OwnCommand = z.infer<typeof ownCommandSchema>
+export const ownSettings = z.object({ commands: z.array(ownCommandSchema).max(40) })
+
 export const settingsSchema = z.object({
   face: faceSettings,
   chest: chestSettings,
@@ -335,6 +353,7 @@ export const settingsSchema = z.object({
   day: daySettings,
   quirks: quirkSettings,
   music: musicSettings,
+  own: ownSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -449,6 +468,7 @@ export const defaultSettings: Settings = {
     caldavUser: '',
     caldavPassword: '',
   },
+  own: { commands: [] },
   quirks: {
     enabled: true,
     liveliness: 50,

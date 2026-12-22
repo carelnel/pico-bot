@@ -1,13 +1,42 @@
 <script setup lang="ts">
-import { AlarmClock, Bot, Music, Search, CalendarDays, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
+import { AlarmClock, Bot, Link2, Music, Plus, Trash2, Wand2, Search, CalendarDays, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
 import type { VoiceCommand } from '~~/shared/commands'
 import { commandGroups, voiceCommands } from '~~/shared/commands'
 import { wakePresets } from '~~/shared/wake'
+import { allChestAnimations } from '~~/shared/chest'
+import { expressions, gestures } from '~~/shared/face'
+import type { OwnCommand } from '~~/shared/settings'
 import type { Personality } from '~~/shared/personality'
 
 interface Samples { personality: Personality; replies: Record<string, { lines: string[]; fromPico: boolean }> }
 
-const { settings } = useSettings()
+const { settings, save } = useSettings()
+
+// Commands of your own
+const own = ref<OwnCommand[]>([])
+const ownSaved = ref('[]')
+watch(settings, (s) => {
+  if (!s || ownSaved.value !== '[]') return
+  own.value = JSON.parse(JSON.stringify(s.own.commands))
+  ownSaved.value = JSON.stringify(own.value)
+}, { immediate: true })
+const ownChanged = computed(() => JSON.stringify(own.value) !== ownSaved.value)
+const phrasesOf = (c: OwnCommand) => c.phrases.join(', ')
+function setPhrases(c: OwnCommand, text: string) {
+  c.phrases = text.split(/[,\n]/).map((p) => p.trim()).filter(Boolean).slice(0, 6)
+}
+function addOwn() {
+  own.value.push({ id: Math.random().toString(36).slice(2, 10), phrases: [], reply: '', expression: 'happy', chest: 'check', gesture: 'none', url: '', method: 'GET', body: '', failed: '' })
+}
+async function saveOwn() {
+  const ready = own.value.filter((c) => c.phrases.length)
+  if (ready.some((c) => c.phrases.some((p) => p.length < 3))) return useToast().show('A phrase needs at least three letters.')
+  if (await save('own', { commands: ready })) {
+    own.value = ready
+    ownSaved.value = JSON.stringify(ready)
+  }
+}
+const drawings = computed(() => allChestAnimations(settings.value?.chest.custom ?? []).filter((a) => a.key !== 'startup'))
 const personalities = ref<Personality[]>([])
 const who = ref('')
 const samples = ref<Samples | null>(null)
@@ -135,6 +164,67 @@ function example(text: string) {
         </div>
       </section>
     </div>
+
+    <section id="your-own" class="mt-10 scroll-mt-6 print:hidden">
+      <h2 class="mb-1 flex items-center gap-2 text-lg font-extrabold">
+        <span class="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary"><Wand2 class="size-4" /></span>
+        Your own
+      </h2>
+      <p class="mb-3 max-w-3xl text-sm text-muted-foreground">
+        Teach it a phrase: what it answers, the face and chest drawing that go with it, and, if you like, a web address it calls when you say it
+        (a smart-home hook, a script on another machine). Yours win over the built-in ones, so you can replace any of those too.
+      </p>
+      <div class="grid gap-3 lg:grid-cols-2">
+        <Card v-for="(c, i) in own" :key="c.id" class="gap-3 px-4 py-4">
+          <div class="flex items-start gap-2">
+            <Field label="When you say" hint="One phrase, or a few with commas between them." class="flex-1" :for="`own-p-${c.id}`">
+              <Input :id="`own-p-${c.id}`" :model-value="phrasesOf(c)" placeholder="movie time, start the movie" @change="setPhrases(c, ($event.target as HTMLInputElement).value)" />
+            </Field>
+            <Button variant="ghost" size="icon" class="mt-6" aria-label="Remove this command" @click="own.splice(i, 1)"><Trash2 /></Button>
+          </div>
+          <Field label="It answers" :for="`own-r-${c.id}`">
+            <Input :id="`own-r-${c.id}`" v-model="c.reply" maxlength="300" placeholder="Lights down. Enjoy the film!" />
+          </Field>
+          <div class="grid grid-cols-3 gap-2">
+            <Field label="Face" :for="`own-e-${c.id}`">
+              <Select :id="`own-e-${c.id}`" v-model="c.expression"><option v-for="e in expressions" :key="e.key" :value="e.key">{{ e.label }}</option></Select>
+            </Field>
+            <Field label="Chest" :for="`own-c-${c.id}`">
+              <Select :id="`own-c-${c.id}`" v-model="c.chest"><option v-for="a in drawings" :key="a.key" :value="a.key">{{ a.label }}</option></Select>
+            </Field>
+            <Field label="Arms" :for="`own-g-${c.id}`">
+              <Select :id="`own-g-${c.id}`" v-model="c.gesture"><option value="none">Still</option><option v-for="g in gestures" :key="g.key" :value="g.key">{{ g.label }}</option></Select>
+            </Field>
+          </div>
+          <details class="rounded-xl border px-3 py-2 text-sm" :open="!!c.url">
+            <summary class="cursor-pointer font-semibold"><Link2 class="mr-1 inline size-4" /> Also call a web address</summary>
+            <div class="mt-3 space-y-3">
+              <div class="flex gap-2">
+                <Select v-model="c.method" class="w-24" aria-label="How to call it"><option value="GET">GET</option><option value="POST">POST</option></Select>
+                <Input v-model="c.url" placeholder="http://homeassistant.local:8123/api/webhook/movie-time" aria-label="Web address" />
+              </div>
+              <Field v-if="c.method === 'POST'" label="What to send" hint="Plain text or JSON. Leave empty to send nothing." :for="`own-b-${c.id}`">
+                <Textarea :id="`own-b-${c.id}`" v-model="c.body" rows="2" placeholder="{&quot;scene&quot;: &quot;movie&quot;}" />
+              </Field>
+              <Field label="If that fails, it says" :for="`own-f-${c.id}`">
+                <Input :id="`own-f-${c.id}`" v-model="c.failed" placeholder="That didn't work. I couldn't reach it." />
+              </Field>
+              <p class="text-xs text-muted-foreground">
+                The server calls it, not the robot, and waits up to six seconds. Put <code>{result}</code> in the answer to have it read out what came back
+                (the first line of text, or the <code>message</code>, <code>text</code>, <code>state</code> or <code>value</code> of a JSON answer).
+              </p>
+            </div>
+          </details>
+        </Card>
+        <button type="button" class="flex min-h-32 items-center justify-center gap-2 rounded-3xl border border-dashed text-sm font-bold text-muted-foreground transition hover:border-primary hover:text-primary" @click="addOwn">
+          <Plus class="size-4" /> Add a command of your own
+        </button>
+      </div>
+      <div v-if="ownChanged" class="mt-3 flex items-center gap-3">
+        <Button size="lg" class="rounded-xl" @click="saveOwn">Save your commands</Button>
+        <p class="text-sm text-muted-foreground">Then try one in the box at the top of this page.</p>
+      </div>
+    </section>
 
     <p class="mt-8 text-sm text-muted-foreground print:hidden">
       Want different words? Every line comes from the personality's file, under “Replies”. Change them on the <NuxtLink to="/personality" class="font-semibold text-primary">Personality</NuxtLink> page.

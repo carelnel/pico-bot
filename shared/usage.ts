@@ -22,6 +22,15 @@ export const expressionWhen: Record<string, string> = {
 }
 
 export const chestWhen: Record<string, string> = {
+  tree: 'Through December, now and then, and all day on Christmas Eve and Christmas Day.',
+  gift: 'On Christmas Day and on a birthday it knows about.',
+  pumpkin: 'In the last week of October, and all day on Halloween.',
+  ghost: 'A doodle in the last week of October.',
+  firework: 'On New Year\'s Eve and New Year\'s Day, and when you win a game.',
+  flower: 'A doodle on a sunny day, and on Valentine\'s Day.',
+  umbrella: 'When you ask whether you need an umbrella, and you do.',
+  rocket: 'While it updates itself, and at the end of a countdown.',
+  star: 'A full score in the quiz, and a doodle now and then.',
   heartbeat: 'Its resting chest by day, and for hellos and kind words.',
   listening: 'While it listens to you.',
   speaking: 'While it talks.',

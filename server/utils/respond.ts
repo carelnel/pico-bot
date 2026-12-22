@@ -1,5 +1,6 @@
 // What the robot says back to someone: a built-in voice command when the words are one (fast, no AI),
 // otherwise the AI, in character. Both robots and the portal's "Talk to it" box come through here.
+import { matchOwn, runOwn } from './own'
 import type { CommandMatch } from '../../shared/commands'
 import { allReplyKeys, faceNames, matchCommand, normalizeHeard, numberIn as numberOf, nextDate, numberWords, samePersonality, splitItems, spokenDuration, spokenTime, voiceCommands } from '../../shared/commands'
 import { allChestAnimations } from '../../shared/chest'
@@ -447,17 +448,18 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       return { ...look, expression: key, chest: key === 'love' ? 'love' : key === 'sad' ? 'sad' : look.chest, say: await say('face_show', { face: label }), then: [[0, { type: 'expression', name: key, seconds: 6 }]] }
     }
     case 'show_chest': {
+      const robot = robotId ? safeRobot(robotId) : null
       const all = allChestAnimations(settings.chest.custom).filter((a) => !['off', 'startup'].includes(a.key))
       if (match.target === 'all') {
-        const tour = ['heartbeat', 'happy', 'love', 'sparkle', 'music', 'sun', 'rain', 'storm', 'snow', 'timer', 'calendar', 'cup', 'cake', 'check'].filter((k) => all.some((a) => a.key === k))
+        const tour = ['heartbeat', 'happy', 'love', 'sparkle', 'music', 'sun', 'rain', 'storm', 'snow', 'timer', 'calendar', 'cup', 'cake', 'check', 'star', 'rocket', 'flower'].filter((k) => all.some((a) => a.key === k))
         const mine = all.filter((a) => a.key.startsWith('custom')).map((a) => a.key)
-        return { ...look, say: await say('chest_tour'), then: [...tour, ...mine].slice(0, 18).map((name, i): Later => [i * 2.6, { type: 'chest', name, seconds: 3.5 } as Command]) }
+        return { ...look, say: await say('chest_tour'), then: [...tour, ...mine].slice(0, 18).map((name, i): Later => [i * 2.6, robot ? drawing(robot, name, 3.5) : { type: 'chest', name, seconds: 3.5 } as Command]) }
       }
       const said = (match.target ?? '').replace(/s$/, '')
-      const words: Record<string, string> = { heart: 'heartbeat', smile: 'happy', smiley: 'happy', 'smiley face': 'happy', star: 'sparkle', sparkle: 'sparkle', note: 'music', song: 'music', tick: 'check', 'check mark': 'check', moon: 'night', 'the moon': 'night', lightning: 'storm', thunder: 'storm', clock: 'timer', hourglass: 'timer', bell: 'alarm', coffee: 'cup', tea: 'cup', 'cup of tea': 'cup', water: 'drop', 'water drop': 'drop', raindrop: 'drop', target: 'focus', radar: 'scan', 'sad face': 'sad', cloud: 'cloud', 'the weather': 'weather', 'wi-fi': 'wifi', 'wi fi': 'wifi', birthday: 'cake', 'birthday cake': 'cake' }
+      const words: Record<string, string> = { heart: 'heartbeat', smile: 'happy', smiley: 'happy', 'smiley face': 'happy', sparkle: 'sparkle', note: 'music', song: 'music', tick: 'check', 'check mark': 'check', moon: 'night', 'the moon': 'night', lightning: 'storm', thunder: 'storm', clock: 'timer', hourglass: 'timer', bell: 'alarm', coffee: 'cup', tea: 'cup', 'cup of tea': 'cup', water: 'drop', 'water drop': 'drop', raindrop: 'drop', target: 'focus', radar: 'scan', 'sad face': 'sad', cloud: 'cloud', 'the weather': 'weather', 'wi-fi': 'wifi', 'wi fi': 'wifi', birthday: 'cake', 'birthday cake': 'cake', 'christmas tree': 'tree', present: 'gift', 'jack o lantern': 'pumpkin', firework: 'firework', rose: 'flower', brolly: 'umbrella', spaceship: 'rocket' }
       const hit = all.find((a) => a.key === said || a.label.toLowerCase() === said || a.label.toLowerCase() === match.target) ?? all.find((a) => a.key === words[said] || a.key === words[match.target ?? '']) ?? all.find((a) => a.label.toLowerCase().includes(said) && said.length >= 3)
       if (!hit) return { ...look, expression: 'confused', chest: 'off', say: await say('chest_unknown') }
-      return { ...look, chest: hit.key, say: await say('chest_show', { what: hit.label.toLowerCase() }), then: [[0, { type: 'chest', name: hit.key, seconds: 12 } as Command]] }
+      return { ...look, chest: hit.key, say: await say('chest_show', { what: hit.label.toLowerCase() }), then: [[0, robot ? drawing(robot, hit.key, 12) : { type: 'chest', name: hit.key, seconds: 12 } as Command]] }
     }
     case 'count': {
       const n = match.numbers?.[0] ?? 10
@@ -792,6 +794,13 @@ export async function respond(robotId: string | null, heard: string): Promise<Ro
   const names = (await listPersonalities()).map((x) => x.name)
   // Talking to it shows you noticed: whatever was ringing stops.
   if (robotId) acknowledge(robotId)
+  // A command of your own comes first, so you can replace a built-in one.
+  const own = activeGame(robotId) ? null : matchOwn(heard)
+  if (own) {
+    const r = await runOwn(own)
+    const spoken = speechify(r.say, { gestures: gestureKeys, maxSentences: 6 })
+    return { heard, say: spoken.text, expression: r.expression, chest: r.chest, gesture: r.gesture, source: 'command', command: 'own', personality: p.id }
+  }
   let match = matchCommand(heard, settings.ai.robotName, names, wallNow())
   // In the middle of a game, a number, a letter or a guess is an answer, not something new.
   const game = activeGame(robotId)
@@ -934,6 +943,8 @@ export async function previewReply(text: string, personalityId?: string) {
   const settings = getSettings()
   const p = await getPersonality(personalityId || settings.ai.personality)
   const all = await listPersonalities()
+  const own = matchOwn(text)
+  if (own) return { command: 'own', title: `Your own: “${own.phrases[0]}”`, heard: text, say: (await runOwn(own, true)).say, personality: p.name }
   const match = matchCommand(text, settings.ai.robotName, all.map((x) => x.name), wallNow())
   if (!match) return { command: null, heard: text, say: null, note: 'Not a built-in command, so the AI answers this one, in character.' }
   const def = voiceCommands.find((c) => c.key === match.key)!
