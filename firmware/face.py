@@ -211,6 +211,29 @@ class Face:
             self._big_text(line, y, scale, self.fg if last else rgb565(mix(self.fg_hex, '#000000', 0.35)))
             y += 8 * scale + 12
 
+    def show_qr(self, size, rows, caption=''):
+        """A QR code in the middle of the face (dark on white), with a few words under it."""
+        self.mode = 'text'
+        self.text_lines = ()
+        self.d.fill(self.bg)
+        scale = max(1, 150 // (size + 4))
+        side = (size + 4) * scale
+        x0 = (240 - side) // 2
+        y0 = (240 - side) // 2 - (10 if caption else 0)
+        self.d.fill_rect(x0, y0, side, side, 0xFFFF)
+        per = (size + 7) // 8
+        for y in range(size):
+            run = 0
+            for x in range(size + 1):
+                dark = x < size and rows[y * per + (x >> 3)] & (0x80 >> (x & 7))
+                if dark:
+                    run += 1
+                elif run:
+                    self.d.fill_rect(x0 + (x - run + 2) * scale, y0 + (y + 2) * scale, run * scale, scale, 0)
+                    run = 0
+        if caption:
+            self._big_text(caption[:14], y0 + side + 6, 1 if len(caption) > 12 else 2, self.fg)
+
     def _big_text(self, text, y, scale, color):
         mono = bytearray(len(text) * 8)
         small = framebuf.FrameBuffer(mono, len(text) * 8, 8, framebuf.MONO_HLSB)

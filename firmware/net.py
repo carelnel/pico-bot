@@ -15,6 +15,7 @@ except ImportError:
     import uasyncio as asyncio
 
 STATE_FILE = 'robot.json'
+SETTINGS_FILE = 'settings.json'
 
 
 # --- who am I -------------------------------------------------------------------------------
@@ -31,6 +32,37 @@ def save_state(state):
     with open(STATE_FILE + '.new', 'w') as f:
         json.dump(state, f)
     os.rename(STATE_FILE + '.new', STATE_FILE)
+
+
+def load_settings(defaults):
+    """The settings the portal last sent, kept on the robot so that it looks right (a turned chest,
+    its brightness, its face) from the moment it is plugged in, before there is any network."""
+    try:
+        with open(SETTINGS_FILE) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return defaults
+    if not isinstance(saved, dict):
+        return defaults
+    cfg = dict(defaults)
+    for key, value in saved.items():
+        # A section this firmware knows keeps any setting a newer server didn't send.
+        if isinstance(value, dict) and isinstance(cfg.get(key), dict):
+            merged = dict(cfg[key])
+            merged.update(value)
+            cfg[key] = merged
+        else:
+            cfg[key] = value
+    return cfg
+
+
+def save_settings(cfg):
+    try:
+        with open(SETTINGS_FILE + '.new', 'w') as f:
+            json.dump(cfg, f)
+        os.rename(SETTINGS_FILE + '.new', SETTINGS_FILE)
+    except OSError as e:
+        print('could not keep the settings:', e)
 
 
 def identity():
@@ -56,6 +88,44 @@ def forget_pairing():
 
 
 # --- Wi-Fi ----------------------------------------------------------------------------------
+
+def known_networks(first_ssid, first_password):
+    """The network it was built with, then every one it was given since (portal or setup page)."""
+    nets = [n for n in load_state().get('networks', []) if n.get('ssid')]
+    if first_ssid and not any(n['ssid'] == first_ssid for n in nets):
+        nets.append({'ssid': first_ssid, 'password': first_password})
+    return nets
+
+
+def join_known(first_ssid, first_password, hostname, tick=None):
+    """Joins the strongest network it knows that is in range. None when there is none (or none let it in)."""
+    nets = known_networks(first_ssid, first_password)
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    if wlan.isconnected():
+        return wlan
+    try:
+        seen = [row[0].decode() for row in sorted(wlan.scan(), key=lambda r: -r[3])]
+    except Exception:
+        seen = None
+    order = [n for name in (seen or []) for n in nets if n['ssid'] == name]
+    if seen is None or not order:
+        # The scan failed, or the network hides its name: try them all, briefly.
+        order = nets
+    tried = []
+    for n in order:
+        if n['ssid'] in tried:
+            continue
+        tried.append(n['ssid'])
+        joined = connect_wifi(n['ssid'], n.get('password', ''), hostname, tick, 20)
+        if joined:
+            return joined
+        try:
+            wlan.disconnect()
+        except Exception:
+            pass
+    return None
+
 
 def connect_wifi(ssid, password, hostname, tick=None, timeout_s=30):
     try:

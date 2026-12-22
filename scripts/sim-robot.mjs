@@ -38,7 +38,7 @@ try {
   writeFileSync(file, JSON.stringify(me))
 }
 
-const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -52, uptime: 0, freeMemory: 142000, ip: '10.0.0.99', firmware }
+const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -52, uptime: 0, freeMemory: 142000, ip: '10.0.0.99', firmware, ssid: 'HomeWiFi', networks: ['HomeWiFi'], music: false }
 const done = []
 const events = []
 let configVersion = null
@@ -165,6 +165,38 @@ function run(cmd) {
       return
     case 'reboot':
       log('Restarting (pretend).')
+      break
+    case 'wifi':
+      if (cmd.forget) state.networks = state.networks.filter((n) => n !== cmd.forget)
+      if (cmd.ssid && !state.networks.includes(cmd.ssid)) state.networks.push(cmd.ssid)
+      log(`Wi-Fi networks it remembers: ${state.networks.join(', ')}`)
+      break
+    case 'selftest':
+      log('Self-test: faces, chest, beep, arms.')
+      break
+    case 'update': {
+      // Fetch every file, as the firmware does, to prove the server serves them.
+      let bytes = 0
+      for (const f of cmd.files) {
+        const r = await fetch(`${server}/api/device/firmware/${f}`)
+        if (!r.ok) {
+          done.push({ id: cmd.id, ok: false, error: `${f}: HTTP ${r.status}` })
+          return
+        }
+        bytes += (await r.arrayBuffer()).byteLength
+      }
+      log(`Updated to ${cmd.version}: ${cmd.files.length} files, ${Math.round(bytes / 1024)} KB.`)
+      if (firmware !== 'sim') state.firmware = cmd.version
+      break
+    }
+    case 'music':
+      state.music = true
+      state.chest = 'music'
+      log(`♪ Playing ${cmd.title ?? cmd.path}`)
+      break
+    case 'music_stop':
+      state.music = false
+      log('♪ Music stopped.')
       break
   }
   log(`✓ ${cmd.type} ${JSON.stringify({ ...cmd, id: undefined, type: undefined, audio: undefined })}`)

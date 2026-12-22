@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { boardName } from '~~/shared/boards'
-import { AlarmClock, ArrowLeft, BellOff, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2 } from '@lucide/vue'
+import { AlarmClock, ArrowLeft, BellOff, Download, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2 } from '@lucide/vue'
 import { effectPresets } from '~~/shared/effects'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
@@ -18,7 +18,7 @@ onMounted(async () => (personalities.value = (await api<{ id: string; name: stri
 const robot = ref<RobotSummary | null>(null)
 const history = ref<CommandRecord[]>([])
 const chats = ref<ConversationRecord[]>([])
-const tab = ref<'face' | 'chest' | 'speak' | 'move' | 'more'>('face')
+const tab = ref<'face' | 'chest' | 'speak' | 'move' | 'more' | 'wifi'>('face')
 const activity = ref<'commands' | 'conversations'>('commands')
 const sayText = ref('')
 const showText = ref('')
@@ -108,6 +108,33 @@ function hold() {
   resetPreview = setTimeout(() => Object.assign(preview, { expression: '', chest: '', thinking: false, clock: false }), 4500)
 }
 
+// Wi-Fi networks it remembers, updating over Wi-Fi, and the self-test (firmware 0.8 and later).
+const serverFirmware = ref('')
+onMounted(async () => (serverFirmware.value = (await api<{ version: string }>('/api/firmware/meta'))?.version ?? ''))
+const canManage = computed(() => {
+  const [major = 0, minor = 0] = (robot.value?.firmware ?? '0').split('.').map(Number)
+  return robot.value?.firmware === 'sim' || major > 0 || minor >= 8
+})
+const newNet = reactive({ ssid: '', password: '' })
+async function addNetwork() {
+  if (!newNet.ssid.trim()) return
+  if (await send({ type: 'wifi', ssid: newNet.ssid.trim(), password: newNet.password })) {
+    useToast().good(`Sent. It will remember “${newNet.ssid.trim()}” for the next place you plug it in.`)
+    Object.assign(newNet, { ssid: '', password: '' })
+  }
+}
+const updating = ref(false)
+async function updateOverWifi() {
+  if (!confirm('The robot fetches its new program from this server and restarts. It takes about a minute: leave it plugged in. Go ahead?')) return
+  updating.value = true
+  const done = await api<CommandRecord>(`/api/robots/${id.value}/update`, { method: 'POST' })
+  updating.value = false
+  if (done) {
+    history.value = [done, ...history.value]
+    useToast().good('Updating. Its face shows the progress, then it restarts.')
+  }
+}
+
 async function send(command: Command, quiet = false) {
   const done = await api<CommandRecord>(`/api/robots/${id.value}/commands`, { method: 'POST', body: command })
   if (done) {
@@ -169,6 +196,7 @@ const tabs = [
   { value: 'speak' as const, label: 'Speak' },
   { value: 'move' as const, label: 'Move' },
   { value: 'more' as const, label: 'More' },
+  { value: 'wifi' as const, label: 'Wi-Fi & update' },
 ]
 const statusTone: Record<string, string> = { done: 'bg-good/15 text-good', failed: 'bg-destructive/15 text-destructive', queued: 'bg-warn/20', sent: 'bg-primary/15 text-primary', expired: 'bg-muted text-muted-foreground' }
 const caps = computed(() => robot.value?.capabilities ?? {})
@@ -323,6 +351,46 @@ watch(robot, (r) => {
                 <input v-model.number="servo[key]" type="range" min="0" max="180" class="w-full" @change="send({ type: 'servo', [key]: servo[key] } as Command, true)" />
               </Field>
             </div>
+          </div>
+
+          <div v-else-if="tab === 'wifi'" class="space-y-5">
+            <p v-if="!canManage" class="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+              This robot runs firmware {{ robot.firmware ?? 'from before 0.8' }}. Copy the 0.8 files over once with Thonny (Build &amp; flash); from then on it can remember more Wi-Fi networks, set its Wi-Fi up from your phone and update itself from here.
+            </p>
+            <div>
+              <p class="text-sm font-bold"><Wifi class="mr-1 inline size-4 text-primary" />Wi-Fi networks</p>
+              <p class="mt-1 text-xs text-muted-foreground">
+                On now: <strong class="text-foreground">{{ robot.state.ssid ?? 'not known' }}</strong>. It joins the strongest network it remembers, so add the one at the office before you take it there.
+              </p>
+              <ul v-if="robot.state.networks?.length" class="mt-3 space-y-1.5">
+                <li v-for="n in robot.state.networks" :key="n" class="flex items-center justify-between gap-2 rounded-xl border bg-background/40 px-3 py-2 text-sm">
+                  <span class="truncate font-semibold">{{ n }} <Badge v-if="n === robot.state.ssid" tone="good" class="ml-1 text-[10px]">on now</Badge></span>
+                  <Button v-if="n !== robot.state.ssid" variant="ghost" size="sm" :disabled="!canManage" @click="send({ type: 'wifi', forget: n })"><Trash2 /> Forget</Button>
+                </li>
+              </ul>
+              <form class="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]" @submit.prevent="addNetwork">
+                <Input v-model="newNet.ssid" maxlength="32" placeholder="Network name" aria-label="Network name" autocomplete="off" />
+                <Input v-model="newNet.password" type="password" maxlength="64" placeholder="Password" aria-label="Wi-Fi password" autocomplete="new-password" />
+                <Button type="submit" variant="secondary" :disabled="!canManage || !newNet.ssid.trim()"><Plus /> Remember</Button>
+              </form>
+            </div>
+            <div class="rounded-2xl bg-muted/50 p-4 text-sm">
+              <p class="font-bold">Somewhere new, and you didn't add its Wi-Fi first?</p>
+              <ol class="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
+                <li>Plug the robot in. After about a minute without a network it knows, its face shows a QR code and it opens its own Wi-Fi, called <strong class="text-foreground">Pico-Bot-Setup</strong>.</li>
+                <li>Join that with your phone (scan the code, or pick it in your Wi-Fi list). A page opens by itself; if not, go to <strong class="text-foreground">192.168.4.1</strong>.</li>
+                <li>Pick the Wi-Fi there, type its password, and save. The robot joins it and remembers it.</li>
+              </ol>
+              <p class="mt-2 text-xs text-muted-foreground">Away from this server it keeps its face, its clock and its settings; talking and everything else comes back when it can reach the server again. The same page can point it at a server at another address.</p>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <Button variant="outline" class="h-12 justify-start rounded-xl" :disabled="!canManage || updating || !robot.online" @click="updateOverWifi">
+                <LoaderCircle v-if="updating" class="animate-spin" /><Download v-else />
+                {{ serverFirmware && robot.firmware === serverFirmware ? `Fetch ${serverFirmware} again` : `Update to ${serverFirmware || 'the latest'} over Wi-Fi` }}
+              </Button>
+              <Button variant="outline" class="h-12 justify-start rounded-xl" :disabled="!canManage" @click="send({ type: 'selftest' })"><Stethoscope /> Run a self-test</Button>
+            </div>
+            <p class="text-xs text-muted-foreground">The update replaces the robot's program but keeps its own settings file (pins and Wi-Fi). The self-test shows a few faces, lights the whole chest, beeps and moves both arms.</p>
           </div>
 
           <div v-else class="grid gap-3 sm:grid-cols-2">

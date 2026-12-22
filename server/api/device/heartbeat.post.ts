@@ -26,5 +26,7 @@ export default defineEventHandler(async (event) => {
   const t = clockTime(timeZone())
   // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).
   const weather = robotWeatherNow()
-  return { commands, pollMs: POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], weather, ...(configVersion !== config.version ? { config } : {}) }
+  // How far its wall clock is from UTC, in minutes: kept on the robot for when it can't reach this server.
+  const utcOffset = Math.round((Date.UTC(t.y, t.mo - 1, t.d, t.h, t.m, t.s) - Date.now()) / 60_000)
+  return { commands, pollMs: POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], utcOffset, weather, ...(configVersion !== config.version ? { config } : {}) }
 })

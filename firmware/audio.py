@@ -21,7 +21,7 @@ def _to16(src: ptr32, dst: ptr16, n: int, shift: int):
 
 
 @micropython.viper
-def _scale(buf: ptr16, n: int, vol: int):
+def scale(buf: ptr16, n: int, vol: int):
     # vol 0..256
     for i in range(n):
         v = int(buf[i])
@@ -41,9 +41,13 @@ class Audio:
         return I2S(0, sck=Pin(self.p['mic_sck']), ws=Pin(self.p['mic_ws']), sd=Pin(self.p['mic_sd']),
                    mode=I2S.RX, bits=32, format=I2S.MONO, rate=RATE, ibuf=CHUNK * buffer_chunks)
 
-    def _amp(self):
+    def amp(self, buffer_chunks=8):
+        # Music asks for a bigger buffer, so a slow face redraw between slices doesn't make it stutter.
         return I2S(1, sck=Pin(self.p['amp_bclk']), ws=Pin(self.p['amp_lrc']), sd=Pin(self.p['amp_din']),
-                   mode=I2S.TX, bits=16, format=I2S.MONO, rate=RATE, ibuf=CHUNK * 8)
+                   mode=I2S.TX, bits=16, format=I2S.MONO, rate=RATE, ibuf=CHUNK * buffer_chunks)
+
+    def _amp(self):
+        return self.amp()
 
     def record_to(self, sock, seconds, keep_going=None, tick=None):
         """Records `seconds` of sound and writes it to `sock` as 16-bit samples. If keep_going()
@@ -93,7 +97,7 @@ class Audio:
                     got += n
                 got -= got % 2
                 if got:
-                    _scale(buf, got // 2, vol)
+                    scale(buf, got // 2, vol)
                     amp.write(mv[:got])
                 left -= want
                 if tick:
