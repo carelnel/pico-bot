@@ -209,3 +209,32 @@ copy that, roger, sensors show, on it, steady as she goes, commander, all system
 
 ### monday
 - Monday, Commander. New mission. Let's launch.
+
+### insult
+- Hostile transmission received, Commander. Logging it.
+- That's a breach of crew morale regulations, {owner}.
+
+### forgive
+- Apology received. Diplomatic relations restored.
+- Acknowledged, Commander. Shields down.
+
+### sulking
+- Commander. Crew morale remains low.
+- Still awaiting a formal apology, {owner}.
+
+### goodbye
+- Safe travels, Commander. I have the bridge.
+- Away mission acknowledged. I'll hold position.
+
+### face_parade
+- Running a full display diagnostic, Commander. All faces, in sequence.
+
+### count
+- Count initiated: {what}.
+- Counting {what}, Commander. Eyes on the panel.
+
+### breathe
+- Life support drill, Commander. In as the square expands, out as it contracts.
+
+### list_done
+- {what}: complete. All objectives on your {list} achieved, Commander. Outstanding.

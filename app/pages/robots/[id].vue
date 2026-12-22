@@ -49,6 +49,8 @@ async function focus(action: 'start' | 'stop') {
 const askText = ref('')
 const asking = ref(false)
 const asked = ref<{ heard: string; say: string; silent?: boolean } | null>(null)
+const tricks = ['Show me all your faces', 'Draw a heart', 'Count down from ten', 'Breathe with me', 'Tell me a joke', 'Flip a coin', 'How was my day?', 'When is sunset?']
+const trick = (t: string) => ask(t)
 async function ask(text = askText.value) {
   text = text.trim()
   if (!text || asking.value) return
@@ -292,7 +294,10 @@ watch(robot, (r) => {
                 <p class="mt-1 font-semibold">{{ asked.say }}</p>
                 <p v-if="asked.silent" class="mt-1 text-xs text-muted-foreground">It is muted, so it showed this on its chest.</p>
               </div>
-              <p class="mt-1.5 text-xs text-muted-foreground">Handy until the microphone is fitted: it answers exactly as if it had heard you.</p>
+              <div class="mt-2 flex flex-wrap gap-1.5" aria-label="Party tricks">
+                <Button v-for="t in tricks" :key="t" variant="outline" size="sm" class="rounded-full" :disabled="asking" @click="trick(t)">{{ t }}</Button>
+              </div>
+              <p class="mt-1.5 text-xs text-muted-foreground">Handy until the microphone is fitted: it answers exactly as if it had heard you. The buttons are a few party tricks to try.</p>
             </div>
             <p class="border-t pt-4 text-sm font-bold">Make it say something</p>
             <form class="flex gap-2" @submit.prevent="say">

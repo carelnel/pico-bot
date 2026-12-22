@@ -8,6 +8,7 @@ const samples: Record<string, { text: string; scroll: string; chest: string; exp
   reminder: { text: 'A reminder: water the plants.', scroll: 'Water the plants', chest: 'notification', expression: 'happy' },
   calendar: { text: 'Stand-up starts in ten minutes.', scroll: 'Stand-up 10 min', chest: 'calendar', expression: 'surprised' },
   briefing: { text: 'Good morning. Here is your day: sunny, and nothing in the calendar.', scroll: 'Good morning', chest: 'calendar', expression: 'happy' },
+  message: { text: 'The washing machine is done.', scroll: 'Washing done', chest: 'notification', expression: 'surprised' },
   weather: { text: 'Heads up, it looks like rain within the hour.', scroll: 'Rain soon', chest: 'rain', expression: 'surprised' },
   wellbeing: { text: 'You\'ve been at it a while. Time for a stretch?', scroll: 'Break?', chest: 'cup', expression: 'happy' },
   chime: { text: 'It\'s three o\'clock.', scroll: '3:00', chest: 'notification', expression: 'happy' },

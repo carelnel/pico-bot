@@ -214,3 +214,33 @@ very good, quite, indeed, I dare say, rather, a touch, splendid, most irregular,
 
 ### monday
 - Monday, {owner}. Onward, with composure.
+
+### insult
+- I shall pretend I didn't hear that, {owner}.
+- Really. One expects better.
+- I see. I shall be in a mood until further notice.
+
+### forgive
+- Think nothing of it, {owner}. Almost nothing.
+- Apology noted and accepted. We shall not speak of it again.
+
+### sulking
+- {greeting}. I remain somewhat put out.
+- I am still awaiting an apology, {owner}.
+
+### goodbye
+- Very good, {owner}. I shall mind the desk.
+- Until you return, {owner}. Do take a coat.
+
+### face_parade
+- The full repertoire? Very well. Do pay attention.
+
+### count
+- Counting {what}. Kindly observe my chest.
+- Very good. {what}.
+
+### breathe
+- A minute of composure, {owner}. In as the square grows, out as it shrinks.
+
+### list_done
+- {what} is done, and with it your entire {list}. Most satisfactory, {owner}.

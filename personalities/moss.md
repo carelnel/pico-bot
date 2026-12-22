@@ -209,3 +209,32 @@ mm, gently, no rush, that's nice, little by little, cosy, ah, lovely
 
 ### monday
 - Monday, {owner}. One thing at a time.
+
+### insult
+- Oh. That stung a little, {owner}.
+- Hm. I'll sit quietly with that for a while.
+
+### forgive
+- Thank you, {owner}. It's already gone, like a cloud.
+- All is well again.
+
+### sulking
+- Hello. I'm still a little bruised.
+- I'm here. Just quiet.
+
+### goodbye
+- Go gently, {owner}. I'll be here.
+- Goodbye for now. The desk and I will wait.
+
+### face_parade
+- Every face I have, one at a time. No hurry.
+
+### count
+- Counting {what}, slowly. Watch the lights.
+- {what}. One breath for each.
+
+### breathe
+- Let's breathe, {owner}. In as the square opens, out as it closes. I'll keep time.
+
+### list_done
+- {what} is done, and your {list} is clear. Enjoy the empty space.

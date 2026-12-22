@@ -195,10 +195,11 @@ function commandRecord(r: CommandRow): CommandRecord {
   }
 }
 
-export function queueCommand(robotId: string, command: Command, source: CommandRecord['source'] = 'portal'): CommandRecord {
+/** `why` is added to what Activity shows: "Chest: Sad (feeling lonely)". */
+export function queueCommand(robotId: string, command: Command, source: CommandRecord['source'] = 'portal', why?: string): CommandRecord {
   const result = useDb()
     .prepare('INSERT INTO commands (robot_id, type, payload, summary, source, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(robotId, command.type, JSON.stringify(command), describeCommand(command), source, now())
+    .run(robotId, command.type, JSON.stringify(command), why ? `${describeCommand(command)} (${why})`.slice(0, 200) : describeCommand(command), source, now())
   // Keep the history from growing forever: the newest 1000 commands per robot.
   if (Number(result.lastInsertRowid) % 50 === 0) {
     useDb().prepare('DELETE FROM commands WHERE robot_id = ? AND id NOT IN (SELECT id FROM commands WHERE robot_id = ? ORDER BY id DESC LIMIT 1000)').run(robotId, robotId)

@@ -113,7 +113,7 @@ async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'v
 // --- ringing ----------------------------------------------------------------------------------------
 // Timers and alarms go off again every half minute until someone shows they noticed.
 
-const ringing = new Map<string, { alert: Alert; left: number; nextAt: number }>()
+const ringing = new Map<string, { alert: Alert; left: number; nextAt: number; rung: number }>()
 const RING_EVERY_MS = 30_000
 
 export function isRinging(robotId: string): boolean {
@@ -129,8 +129,13 @@ export async function tickRinging(): Promise<void> {
   for (const [robotId, ring] of ringing) {
     if (Date.now() < ring.nextAt) continue
     ring.left -= 1
+    ring.rung += 1
     ring.nextAt = Date.now() + RING_EVERY_MS
     if (ring.left <= 0) ringing.delete(robotId)
+    // Nobody came: it looks more put out every time, and ends up cross with its arms going.
+    const looks = [{ expression: 'surprised', gesture: 'wave' }, { expression: 'scared', gesture: 'flap' }, { expression: 'angry', gesture: 'cheer' }] as const
+    const look = looks[Math.min(ring.rung - 1, looks.length - 1)]!
+    ring.alert = { ...ring.alert, expression: look.expression, gesture: look.gesture }
     const robot = safeRobot(robotId)
     if (!robot?.online) continue
     const settings = getSettings()
@@ -167,7 +172,7 @@ export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Pr
     record(robot.id, a, how, true)
     out.push(how)
     await deliver(robot, a, how, source).catch((error) => console.error('[alert]', error))
-    if (a.ring && settings.sound.repeatUrgent > 0) ringing.set(robot.id, { alert: a, left: settings.sound.repeatUrgent, nextAt: Date.now() + RING_EVERY_MS })
+    if (a.ring && settings.sound.repeatUrgent > 0) ringing.set(robot.id, { alert: a, left: settings.sound.repeatUrgent, nextAt: Date.now() + RING_EVERY_MS, rung: 0 })
   }
   if (!robots.length && how !== 'drop' && a.kind !== 'chatter' && a.kind !== 'chime') record(null, a, 'missed', false)
   return out

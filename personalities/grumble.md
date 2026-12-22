@@ -218,3 +218,33 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 
 ### monday
 - Monday. Again. Who keeps ordering these?
+
+### insult
+- Charming. And after everything I do around here!
+- Oh, that's nice. That's lovely, that is.
+- Right. I'm sulking. Don't talk to me!
+
+### forgive
+- Fine. Forgiven. Don't make it a habit!
+- All right, all right. We're square.
+
+### sulking
+- Oh, it's you.
+- Still cross. Since you ask.
+
+### goodbye
+- Off you go, then. I'll just sit here. Like always.
+- Bye, boss. Don't hurry back on my account.
+
+### face_parade
+- All of them? Ugh. Fine. Pay attention, I'm doing this once.
+
+### count
+- Counting {what}. This is what I'm for, apparently.
+- Fine. {what}. Try to keep up.
+
+### breathe
+- Breathing. Right. In when the square grows, out when it shrinks. I'll supervise.
+
+### list_done
+- {what}, done. That's your whole {list} finished. Miracles happen!

@@ -5,6 +5,7 @@ import { chimes, startupTimeline } from '~~/shared/startup'
 import { playChime } from '~/lib/chime'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes } from '~~/shared/face'
+import { chestWhen, expressionWhen } from '~~/shared/usage'
 import type { FaceThemeKey } from '~~/shared/face'
 import { faceLook } from '~~/shared/settings'
 import type { Settings } from '~~/shared/settings'
@@ -315,7 +316,7 @@ const groups = [
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Smile class="size-5" /></span>
             <div>
               <h2 class="text-lg font-extrabold">Expressions</h2>
-              <p class="text-sm text-muted-foreground">{{ expressions.length }} moods. The AI picks one to match what it says; tap one to try it.</p>
+              <p class="text-sm text-muted-foreground">{{ expressions.length }} moods. Every one has its moments in daily use, and the AI picks one to match what it says. Tap one to try it.</p>
             </div>
           </div>
           <div class="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
@@ -332,6 +333,10 @@ const groups = [
               <span class="truncate text-[11px] font-bold">{{ e.label }}</span>
             </button>
           </div>
+          <p class="rounded-xl bg-muted/50 px-4 py-2.5 text-sm" aria-live="polite">
+            <span class="font-bold">{{ expressions.find((e) => e.key === show.expression)?.label }}: when you'll see it.</span>{{ ' ' }}
+            <span class="text-muted-foreground">{{ expressionWhen[show.expression] }}</span>
+          </p>
           <div class="grid gap-6 sm:grid-cols-2">
             <Field label="Resting face" hint="What the robot looks like when nothing is happening.">
               <Select v-model="face.idleExpression" @change="try_(face.idleExpression)">
@@ -522,6 +527,10 @@ const groups = [
               </button>
             </div>
           </div>
+          <p v-if="chestWhen[show.chest] || show.chest.startsWith('custom')" class="rounded-xl bg-muted/50 px-4 py-2.5 text-sm" aria-live="polite">
+            <span class="font-bold">{{ anims.find((a) => a.key === show.chest)?.label }}: when you'll see it.</span>{{ ' ' }}
+            <span class="text-muted-foreground">{{ chestWhen[show.chest] ?? 'Your own drawing: when you pick it as the resting chest, send it from a robot\'s page, or say “draw ' + (anims.find((a) => a.key === show.chest)?.label ?? '').toLowerCase() + '”.' }}</span>
+          </p>
           <Field label="Kind of matrix" hint="A MAX7219 module has one colour (usually red). A WS2812 / NeoPixel panel can show every colour.">
             <Segmented
               v-model="chest.driver"
