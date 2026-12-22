@@ -43,12 +43,27 @@ talks back (Piper), and gives you a web portal to play with and configure every 
   turns up somewhere in daily use (the Face & chest page says where).
 - **Handy answers.** Quick sums, a stopwatch, how many days until Christmas or your birthday,
   sunrise and sunset, and "how was my day?".
+- **Music.** "Play some jazz", "play my road trip playlist", "next song", "what's playing?".
+  With Spotify Premium it is a voice remote for your speakers, phone or computer; radio stations
+  and your own music files play on the robot's own little speaker. Alarms can wake you with
+  music, and it bobs along while something plays.
+- **Games and stories.** A quiz that keeps score, riddles, guess the number, and short stories.
+- **More handy answers.** Unit conversions, the time in another city, the phase of the moon,
+  whether you need an umbrella, how to spell a word, "choose between pizza and pasta", friends'
+  birthdays, a water count, and a countdown to a day you pin.
+- **Your own commands.** Teach it a phrase: what it answers, the face and drawing that go with
+  it, and a web address to call (a smart-home hook, a script).
+- **Goes where you go.** It remembers its settings and every Wi-Fi network you give it. Somewhere
+  new, it opens a hotspot called `Pico-Bot-Setup` and shows a QR code: join with your phone and
+  type the Wi-Fi password there. No keyboard, no cable. Away from its server it still tells the
+  time. It updates itself over Wi-Fi.
 - **Other systems.** Home Assistant, a script or a doorbell can make it say or show something
   with one web request (`POST /api/notify`, examples on the Connections page).
 
-More than 80 things to say are answered at once without the AI; the portal's **Things to say** page
+A hundred things to say are answered at once without the AI; the portal's **Things to say** page
 is the printable list. Robots on firmware 0.5 get nearly all of it without re-flashing; 0.6 adds
-the fidgets, words scrolling on the chest and the timer countdown.
+the fidgets, words scrolling on the chest and the timer countdown; 0.8 adds settings kept on the
+robot, Wi-Fi setup from a phone, updates over Wi-Fi and music on its own speaker.
 
 ## Install the server (Proxmox LXC, Debian or Ubuntu)
 
@@ -119,7 +134,7 @@ The BOOT button is the talk button.
 - **My robots**: every robot with online state, last active, last online, and a page each
   to change its face, chest, make it speak or move, and see its command and conversation history.
 - **Face & chest**: five face themes (Classic from the design, Soft, Sparkle, Scanner, Pixel), 16 expressions, eye, background and cheek colours, blinking, glancing, the "neural
-  network" thinking animation, 27 chest animations (including **Current weather**, the live sky
+  network" thinking animation, 40 chest animations (including **Current weather**, the live sky
   and then the temperature), and an editor to draw your own chest
   animations dot by dot (robots get them with their settings, no re-flashing). A live robot
   preview plays every mood, in the body colour you printed it in. **Clock or weather while resting**: after
@@ -127,12 +142,14 @@ The BOOT button is the talk button.
   turning gears, Chronograph, Minimal and Orbit analog; Digital, Flip, Arcade and Peekaboo digital), with 12/24-hour time, seconds, date, time zone,
   a dimmed clock while it dozes, and a choice of what brings the eyes back (touch, talking to it,
   the portal).
+- **Remote**: one screen for your phone: type to it, make it say something, run words across
+  its chest, change its face. The portal can be added to a phone's home screen.
 - **Today**: running timers, reminders and alarms, the next days of your calendar, the shopping
   and to-do lists, what it remembers, and what it told you by itself. A box at the top takes
   anything you would say to it, typed.
 - **Sound & alerts**: mute, the four sound modes, volume and both brightness sliders in one
   place (also one tap away from every page), a table of what it tells you about with a Try button
-  for each, night mode, and how alerts look and sound.
+  for each, night mode, how alerts look and sound, and the tune in front of alarms and timers.
 - **Quirks & habits**: liveliness and chattiness, a switch for each quirk, the hourly chime,
   break and water reminders, bedtime and your birthday, with buttons to see each one.
 - **Voice**: Whisper model and language, Piper voice and accent, with try-it buttons; the robot
@@ -148,7 +165,9 @@ The BOOT button is the talk button.
 - **Things to say**: a printable cheat sheet of the built-in commands, grouped (everyday,
   reminders and timers, your day, lists and notes, sound and light, focus, the robot, fun).
   They're answered instantly without the AI, in the current personality's words, with a
-  "try a phrase" box.
+  "try a phrase" box. Underneath: commands of your own.
+- **Music**: connect Spotify, pick the speaker, add radio stations, see what is in the music
+  folder, and choose what alarms play.
 - **Wake word**: robots stream their mic to the server (TCP 8097), where openWakeWord listens for
   a ready-made word ("Hey Jarvis", "Alexa", "Hey Mycroft", "Hey Rhasspy") or one you trained, or
   Whisper listens for any phrase you type ("Hey Pico"). No recordings of your voice are needed.
@@ -156,7 +175,9 @@ The BOOT button is the talk button.
   feeds, so the robot can answer "what's on today?". The weather also drives the chest's Current
   weather and the weather faces. Here too: the morning briefing, meeting and rain alerts, and
   where new events go (the robot's own calendar, served at `/api/calendar/feed.ics`, or CalDAV).
-- **System**: versions, service health, and update commands.
+- **System**: versions, a check-up of everything with a link to where each thing is fixed,
+  backup and restore, an optional portal password, clearing history, a few numbers for fun,
+  what's new, and the update commands.
 
 Light, dark and five accent colours; works on a phone.
 
@@ -214,7 +235,61 @@ synthesises the chime on the robot (soft bell notes, no sound files). Switch it 
 chime (Twinkle, Hel-lo, Bubble or quiet) on the Face & chest page. Robots keep that choice in
 `robot.json`, since the show plays before there's any network.
 
+## Settings on the robot, Wi-Fi setup and updates
+
+Since 0.8 the robot writes the settings the portal sends it to `settings.json` on its own flash
+and reads them back before anything else at power-on, so the chest is the right way up and the
+face has your colours before Wi-Fi is there. `robot.json` holds what is the robot's own: its id,
+the Wi-Fi networks it has been given, the server's address and your time zone's offset.
+
+**Wi-Fi without a keyboard.** At power-on it scans and joins the strongest network it knows. If
+there is none (after two tries, or straight away when it was built without one), `firmware/setup.py`
+opens an open hotspot, `Pico-Bot-Setup`, and the face shows a QR code that joins it. A phone that
+joins gets a page (at `192.168.4.1`, opened by the phone's own "sign in to network" prompt) listing
+the networks in range; pick one, type the password, and the robot saves it and restarts its
+connection. Every 90 seconds it also looks again for a network it already knows. Networks can be
+added and forgotten from the robot's page (**Wi-Fi & update**) too, before you take it somewhere.
+The same page can change the server address, for a move to another server.
+
+**Offline.** Paired but unable to reach the server, it carries on by itself: the resting clock
+keeps time (from an internet time server and the saved offset), and it tries the server again
+every ten seconds.
+
+**Updates over Wi-Fi.** `POST /api/robots/<id>/update` queues an `update` command; the robot
+downloads each program file from `/api/device/firmware/<name>` to a temporary name, swaps them all
+in only when every one arrived, and restarts. `config.py` (pins, the first Wi-Fi) is never
+touched. Going from 0.7 or earlier to 0.8 needs the files copied once with Thonny.
+
+## Music
+
+- **Spotify** (`server/utils/music.ts`): the portal signs in with your own Spotify app's Client ID
+  (Authorization Code with PKCE, no secret). Spotify's rules for personal apps apply: the account
+  needs Premium, and the robot is a *remote*: the music plays on a Spotify device (a speaker,
+  phone or computer with Spotify open), not through the robot. Search, playlists by name, liked
+  songs, pause, skip, volume and "what's playing" work by voice.
+- **Radio and your own files** play on the robot's speaker: the server turns the stream or file
+  into 16 kHz mono sound with `ffmpeg` and the robot plays it as it arrives. It is a small
+  speaker on a slow Wi-Fi chip: fine for a radio in the background, not hi-fi. Files go in the
+  `music` folder of the data folder (or any folder you name); a folder inside it is a playlist.
+- **Alarms with music**: pick a playlist, station or folder on the Music page and alarms start
+  it instead of ringing (they ring after all if the music can't start).
+- Apple Music, YouTube Music and Amazon Music have no way for a home server to control or
+  stream them, so they are not supported.
+
 ## Changes
+
+- **0.8.0**: fifty things. The robot keeps its settings on board (right way up from power-on),
+  sets up Wi-Fi from a phone through its own hotspot, remembers several networks, works offline,
+  updates itself over Wi-Fi and has a self-test. Music: Spotify as a voice remote, radio and your
+  own files on its speaker, alarms with music, a Music page. New things to say: conversions, the
+  time anywhere, the moon, umbrella and what to wear, spelling, choosing, friends' birthdays, a
+  water count, a pinned countdown, snooze for as long as you say, a quiz, riddles, guess the
+  number and stories. A sunrise before an alarm, six alarm tunes, a fuller good night. Commands
+  of your own, which can call a web address. Nine new chest drawings and decorations for the
+  time of year. A phone remote, a home-screen icon, backup and restore, an optional password
+  (`pico-bot password-reset` if you lose it), a check-up, search in a robot's activity, clearing
+  history, and what's new after an update. **Robots need the files copied once more with Thonny**
+  for the on-board parts; everything else works on older firmware.
 
 - **0.7.0**: every face, chest drawing and arm movement now has a job in daily use (the angry
   face, drooping arms and several drawings never appeared before). Feelings: rude words make it
