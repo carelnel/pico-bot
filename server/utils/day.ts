@@ -15,6 +15,7 @@ import { pendingReminders, toWallClock } from './reminders'
 import { listRobots, queueCommand } from './robots'
 import { getSettings, timeZone } from './settings'
 import { getWeather } from './weather'
+import { birthdaysToday, pinnedCountdown } from './people'
 
 const wallNow = () => zonedDate(timeZone())
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -103,6 +104,11 @@ export async function briefingText(robotId: string | null, p?: Personality): Pro
   const reminders = day.briefingReminders ? pendingReminders({ robotId }).filter((r) => r.kind !== 'timer' && toWallClock(new Date(r.dueAt)).getTime() <= end.getTime()) : []
   parts.push(await line(who, events.length || reminders.length || weather ? 'briefing_intro' : 'briefing_quiet', vars))
   if (weather) parts.push(weather.text)
+  // Birthdays it was told about, and the countdown that is pinned.
+  const born = birthdaysToday()
+  if (born.length) parts.push(`It's ${listWords(born.map((b) => `${b.name}'s`))} birthday today.`)
+  const pinned = pinnedCountdown()
+  if (pinned) parts.push(pinned.days === 0 ? `Today is the day: ${pinned.label}!` : `${pinned.days === 1 ? 'One day' : `${numberWords(pinned.days)} days`} to go until ${pinned.label}.`)
   if (events.length) parts.push(`In your calendar: ${agendaWords(events)}.`)
   else if (day.briefingCalendar && (weather || reminders.length)) parts.push('Nothing in the calendar.')
   if (reminders.length) parts.push(`And ${reminders.length === 1 ? 'one reminder' : `${numberWords(reminders.length)} reminders`}: ${listWords(reminders.slice(0, 4).map((r) => `${r.text || 'an alarm'} at ${spokenTime(toWallClock(new Date(r.dueAt)))}`))}.`)
@@ -159,6 +165,18 @@ export async function tickMeetings(): Promise<void> {
 }
 
 const counted = new Set<string>()
+
+/** Someone's birthday: said once, mid-morning, unless the morning briefing already did. */
+export async function tickBirthdays(): Promise<void> {
+  const hour = wallNow().getHours()
+  if (hour < 9 || hour >= 20) return
+  const born = birthdaysToday()
+  if (!born.length || doneToday('briefing') || !firstToday('birthdays')) return
+  for (const robot of listRobots('paired')) {
+    const p = await personalityFor(robot.id)
+    for (const b of born) await alert({ kind: 'reminder', text: speechify(await line(p, 'birthday_today', { ...baseVars(p, robot.id), what: b.name })).text, scroll: `${b.name}'s birthday`, expression: 'excited', chest: 'cake', gesture: 'cheer', robotId: robot.id })
+  }
+}
 
 /** Rain on the way, or a very hot or cold day. */
 export async function tickWeather(): Promise<void> {

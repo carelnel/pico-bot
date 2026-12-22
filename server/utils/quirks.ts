@@ -1,6 +1,8 @@
 // The little things a robot does by itself: fidgets, moods, greetings, celebrations, nudges. All of
 // it is decided here on the server and sent as ordinary commands, so the robot needs nothing special
 // and every quirk can be turned down or off in the portal (Quirks & habits).
+import { framesToHex, numberFrame } from '../../shared/marquee'
+import { pinnedCountdown } from './people'
 import { nowPlaying } from './music'
 import { numberWords, spokenTime } from '../../shared/commands'
 import { zonedDate } from '../../shared/clock'
@@ -164,6 +166,9 @@ function fidgets(robot: RobotSummary, settings: Settings, mood: Mood): Fidget[] 
   // Nothing to do: after a couple of quiet hours it sighs, looks bored and lets its arms hang.
   const quietHours = robot.lastActive ? (Date.now() - Date.parse(robot.lastActive)) / 3600_000 : 0
   if (quietHours >= 2 && mood.key !== 'sleepy') list.push({ weight: 4, quirk: 'lonely', commands: [face('bored', 5), ...(servos ? [{ type: 'gesture', name: 'droop' } as Command] : [])] }, { weight: 2, quirk: 'lonely', commands: [face('sad', 3), chest('sad', 4)] })
+  // The pinned countdown: the days to go, now and then.
+  const pinned = pinnedCountdown()
+  if (pinned && pinned.days <= 99 && modernFirmware(robot)) list.push({ weight: 2, quirk: 'doodles', why: `${pinned.days} days to ${pinned.label}`.slice(0, 80), commands: [{ type: 'matrix', frames: framesToHex([numberFrame(pinned.days)]), ms: 1000, loops: 0, seconds: 6, label: `${pinned.days} days to ${pinned.label}`.slice(0, 60) }, face(pinned.days <= 3 ? 'excited' : 'happy', 3)] })
   // Music on: it bobs along.
   if (nowPlaying(robot.id)) list.push({ weight: 9, quirk: 'fidgets', why: 'dancing to the music', commands: [chest('music', 6), face('happy', 4), ...(servos ? [{ type: 'gesture', name: 'dance' } as Command] : [])] }, { weight: 4, quirk: 'fidgets', why: 'dancing to the music', commands: [face('excited', 3), chest('music', 6)] })
   // A job well done: a tick when the to-do list has just been cleared.
