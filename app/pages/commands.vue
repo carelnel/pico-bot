@@ -193,7 +193,7 @@ function example(text: string) {
               <Select :id="`own-c-${c.id}`" v-model="c.chest"><option v-for="a in drawings" :key="a.key" :value="a.key">{{ a.label }}</option></Select>
             </Field>
             <Field label="Arms" :for="`own-g-${c.id}`">
-              <Select :id="`own-g-${c.id}`" v-model="c.gesture"><option value="none">Still</option><option v-for="g in gestures" :key="g.key" :value="g.key">{{ g.label }}</option></Select>
+              <Select :id="`own-g-${c.id}`" v-model="c.gesture"><option v-for="g in gestures" :key="g.key" :value="g.key">{{ g.key === 'none' ? 'Still' : g.label }}</option></Select>
             </Field>
           </div>
           <details class="rounded-xl border px-3 py-2 text-sm" :open="!!c.url">

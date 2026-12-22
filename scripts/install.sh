@@ -22,6 +22,7 @@
 #   pico-bot logs [speech]          # follow the portal (or speech) log
 #   pico-bot voice <name>           # download another Piper voice, e.g. en_GB-alba-medium
 #   pico-bot sim [name] [--quick]   # start a pretend robot, to try the portal without hardware
+#   pico-bot password-reset         # forget the portal's password (if you set one and lost it)
 #   pico-bot token                  # save a GitHub token (only while the repository is private)
 #   pico-bot uninstall              # remove Pico-Bot, keeping its data
 #
@@ -696,6 +697,7 @@ Pico-Bot commands (run as root):
   pico-bot logs [speech]             follow the portal log (or the speech service's)
   pico-bot voice <name>              download a Piper voice, e.g. en_GB-alba-medium
   pico-bot sim [name] [--quick]      start a pretend robot (--quick: rests after seconds, not minutes)
+  pico-bot password-reset            forget the portal's password
   pico-bot token [--remove]          save or replace the GitHub token used for downloads
   pico-bot uninstall                 remove Pico-Bot, keeping its data and backups
 
@@ -721,6 +723,11 @@ case "${1:-}" in
   token) shift && cmd_token "$@" ;;
   voice) shift && cmd_voice "$@" ;;
   sim) shift && cmd_sim "$@" ;;
+  password-reset)
+    # The portal looks for this file and, when it is there, forgets its password.
+    touch "$DATA_DIR/reset-password" && chown "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR/reset-password"
+    echo "Done: the portal's password is gone. Open the portal and set a new one under System."
+    ;;
   logs)
     if [ "${2:-}" = speech ]; then exec journalctl -u pico-bot-speech -f -n 50; fi
     exec journalctl -u pico-bot -f -n 50

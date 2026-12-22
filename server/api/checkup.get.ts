@@ -1,0 +1,66 @@
+import { FIRMWARE_VERSION } from '../utils/firmware'
+import { hasFfmpeg, spotifyConnected } from '../utils/music'
+import { passwordSet } from '../utils/auth'
+import { listRobots } from '../utils/robots'
+import { speechStatus } from '../utils/speech'
+import { getWeather } from '../utils/weather'
+
+interface Check { key: string; label: string; state: 'good' | 'warn' | 'bad' | 'off'; detail: string; to?: string; setup?: boolean }
+
+// One look at whether everything is working, with a link to where each thing is fixed. The home
+// page uses the `setup` ones as its "finish setting up" list.
+export default defineEventHandler(async (): Promise<{ checks: Check[]; version: string }> => {
+  const settings = getSettings()
+  const checks: Check[] = []
+  const robots = listRobots('paired')
+  const online = robots.filter((r) => r.online)
+  checks.push(!robots.length
+    ? { key: 'robot', label: 'A robot', state: 'bad', detail: 'None paired yet.', to: '/robots/add', setup: true }
+    : { key: 'robot', label: robots.length === 1 ? robots[0]!.name : `${robots.length} robots`, state: online.length ? 'good' : 'warn', detail: online.length ? `${online.length === robots.length ? 'Online' : `${online.length} of ${robots.length} online`}.` : 'Paired, but not online right now.', to: '/', setup: true })
+  const old = robots.filter((r) => r.firmware && /^\d/.test(r.firmware) && r.firmware !== FIRMWARE_VERSION)
+  if (robots.length) {
+    checks.push(old.length
+      ? { key: 'firmware', label: 'Robot software', state: 'warn', detail: `${old.map((r) => `${r.name} runs ${r.firmware}`).join(', ')}; the newest is ${FIRMWARE_VERSION}.`, to: `/robots/${old[0]!.id}` }
+      : { key: 'firmware', label: 'Robot software', state: 'good', detail: `Up to date (${FIRMWARE_VERSION}).` })
+  }
+
+  const speech = await speechStatus()
+  const detail = (speech.detail ?? {}) as { voicesInstalled?: string[]; wakeWord?: boolean }
+  checks.push(speech.ok
+    ? { key: 'speech', label: 'Speech service', state: 'good', detail: 'Running.' }
+    : { key: 'speech', label: 'Speech service', state: 'bad', detail: 'Not answering, so the robot can\'t talk or listen. On the server: pico-bot status.', to: '/about' })
+  if (speech.ok) {
+    const voices = detail.voicesInstalled ?? []
+    checks.push(voices.length
+      ? { key: 'voice', label: 'A voice', state: 'good', detail: `${voices.length} installed.`, to: '/voice', setup: true }
+      : { key: 'voice', label: 'A voice', state: 'bad', detail: 'No voice is installed yet.', to: '/voice', setup: true })
+  }
+
+  const ai = settings.ai
+  const key = ai.provider === 'anthropic' ? ai.anthropicKey : ai.provider === 'openai' ? ai.openaiKey : ''
+  checks.push(ai.provider === 'none'
+    ? { key: 'ai', label: 'Brain (AI)', state: 'off', detail: 'Switched off: it answers the built-in commands only.', to: '/ai', setup: true }
+    : key
+      ? { key: 'ai', label: 'Brain (AI)', state: 'good', detail: `${ai.provider === 'anthropic' ? 'Claude' : 'OpenAI'}, with a key.`, to: '/ai', setup: true }
+      : { key: 'ai', label: 'Brain (AI)', state: 'bad', detail: 'No key yet, so it can only answer the built-in commands.', to: '/ai', setup: true })
+
+  if (!settings.weather.enabled || settings.weather.latitude === null) {
+    checks.push({ key: 'weather', label: 'Weather', state: 'off', detail: 'No place chosen yet.', to: '/integrations', setup: true })
+  } else {
+    const report = await getWeather().catch(() => null)
+    checks.push(report
+      ? { key: 'weather', label: 'Weather', state: 'good', detail: `Working for ${settings.weather.place}.`, to: '/integrations', setup: true }
+      : { key: 'weather', label: 'Weather', state: 'warn', detail: 'The forecast isn\'t arriving. Is the server online?', to: '/integrations', setup: true })
+  }
+
+  checks.push(settings.wake.enabled
+    ? { key: 'wake', label: 'Wake word', state: detail.wakeWord === false && settings.wake.engine !== 'whisper' ? 'warn' : 'good', detail: detail.wakeWord === false && settings.wake.engine !== 'whisper' ? 'Switched on, but the listener isn\'t loaded on the server.' : 'Switched on.', to: '/wake', setup: true }
+    : { key: 'wake', label: 'Wake word', state: 'off', detail: 'Off: you press the talk button (or hold its head) to speak.', to: '/wake', setup: true })
+
+  const music = settings.music
+  const connected = spotifyConnected()
+  checks.push({ key: 'ffmpeg', label: 'Music on its own speaker', state: hasFfmpeg() ? 'good' : 'warn', detail: hasFfmpeg() ? `ffmpeg is installed; ${music.stations.length} radio station${music.stations.length === 1 ? '' : 's'}.` : 'Needs ffmpeg on the server: apt install ffmpeg (the installer adds it on the next update).', to: '/music' })
+  checks.push({ key: 'spotify', label: 'Spotify', state: connected ? 'good' : 'off', detail: connected ? 'Connected.' : 'Not connected.', to: '/music', setup: true })
+  checks.push({ key: 'password', label: 'Portal password', state: passwordSet() ? 'good' : 'off', detail: passwordSet() ? 'Set.' : 'None: anyone on your network can open the portal. Fine at home.', to: '/about' })
+  return { checks, version: useRuntimeConfig().public.version as string }
+})
