@@ -274,3 +274,10 @@ very good, quite, indeed, I dare say, rather, a touch, splendid, most irregular,
 
 ### countdown_pin
 - {count} until {what}. I shall keep the figure on display.
+
+### presence_back
+- Ah, {owner}. Welcome back. I trust all went well.
+- Good to see you return, {owner}.
+
+### presence_missed
+- Welcome back, {owner}. In your absence, {what}.

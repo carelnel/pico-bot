@@ -22,6 +22,6 @@ export default defineEventHandler(() => {
     ownEvents: allLocalEvents().length,
     notifications: recentNotifications(30),
     weather: robotWeatherNow(),
-    robots: listRobots('paired').map((r) => ({ id: r.id, name: r.name, online: r.online, firmware: r.firmware, ringing: isRinging(r.id), focus: focusFor(r.id), ...quirkStatus(r) })),
+    robots: listRobots('paired').map((r) => ({ id: r.id, name: r.name, online: r.online, firmware: r.firmware, ringing: isRinging(r.id), focus: focusFor(r.id), present: r.state.present ?? null, ...quirkStatus(r) })),
   }
 })

@@ -268,3 +268,10 @@ copy that, roger, sensors show, on it, steady as she goes, commander, all system
 
 ### countdown_pin
 - T minus {count} to {what}. Countdown pinned to my chest display.
+
+### presence_back
+- Life sign detected. Welcome back to the bridge, Commander.
+- Commander on deck. Sensors have you.
+
+### presence_missed
+- Welcome back, Commander. Log entry while you were away: {what}.

@@ -1,9 +1,9 @@
 import { heartbeatSchema } from '../../../shared/protocol'
 import { focusFor, wakeLightFor } from '../../utils/day'
-import { onBackOnline, onRobotEvent, restingLook } from '../../utils/quirks'
+import { onBackOnline, onPresence, onRobotEvent, restingLook } from '../../utils/quirks'
 import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
 import { clockTime } from '../../../shared/clock'
-import { POLL_MS, robotConfig, timeZone } from '../../utils/settings'
+import { POLL_MS, getSettings, robotConfig, timeZone, updateSection } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
 import { onMusicEnd, onMusicTouch } from '../../utils/music'
 import { robotWeatherNow } from '../../utils/weather'
@@ -22,9 +22,18 @@ export default defineEventHandler(async (event) => {
   for (const e of events ?? []) {
     if (e.type === 'music_end') onMusicEnd(robot.id)
     else if (e.type === 'touch') onMusicTouch(robot.id)
+    else if (e.type === 'presence') void onPresence(robot, e.detail === '1').catch((error) => console.error('[presence]', error))
+    else if (e.type === 'volume') {
+      // The knob on the robot: its volume and mute become the settings, so the portal and the voice agree.
+      const [level, muted] = (e.detail ?? '').split(',').map(Number)
+      const now = getSettings()
+      if (Number.isFinite(level) && level !== now.voice.volume) updateSection('voice', { volume: Math.max(0, Math.min(100, Math.round(level!))) })
+      if ((muted === 1) !== now.sound.muted) updateSection('sound', { muted: muted === 1 })
+    }
   }
   if (!robot.online) onBackOnline(robot)
-  touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.length))
+  // Someone walking away is not the robot being used.
+  touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
   const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot), bright: wakeLightFor(robot.id) })
   const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].

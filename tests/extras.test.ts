@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { chestAnimations } from '../shared/chest'
 import { matchCommand, numberIn } from '../shared/commands'
 import { cityZones, moonOn, quiz, riddles, seasonal, stories, tryConvert } from '../shared/extras'
-import { commandSchema } from '../shared/protocol'
+import { boards, firmwareRequest, usedPins } from '../shared/boards'
+import { commandSchema, heartbeatSchema } from '../shared/protocol'
 import { alarmTuneKeys, defaultSettings, ownCommandSchema, settingsSchema } from '../shared/settings'
 import { releases } from '../shared/whatsnew'
 
@@ -106,6 +107,31 @@ describe('settings and commands added in 0.8', () => {
     expect(commandSchema.safeParse({ type: 'music', path: 'http://elsewhere.example/x.mp3' }).success).toBe(false)
     expect(commandSchema.safeParse({ type: 'update', files: ['picobot.py'], version: '0.8.0' }).success).toBe(true)
     expect(commandSchema.safeParse({ type: 'selftest' }).success).toBe(true)
+  })
+
+  it('knows the presence sensor and the knob', () => {
+    expect(m('Can you see me?')?.key).toBe('presence')
+    expect(m('Is anyone there?')?.key).toBe('presence')
+    expect(m('See you later')?.key).not.toBe('presence')
+    expect(commandSchema.safeParse({ type: 'parts', presence_pin: 1, enc_clk: 6, enc_dt: 47, enc_sw: 2 }).success).toBe(true)
+    expect(commandSchema.safeParse({ type: 'parts', presence_pin: 99 }).success).toBe(false)
+    expect(heartbeatSchema.safeParse({ state: { present: false }, events: [{ type: 'volume', detail: '55,0' }, { type: 'presence', detail: '1' }] }).success).toBe(true)
+    // A build form saved before 0.9 has neither part: both default to "not fitted".
+    const old = firmwareRequest.parse({ board: 'firebeetle2_s3', robotName: 'Pico', wifiSsid: '', wifiPassword: '', serverUrl: 'http://10.0.0.5:8095', matrix: 'max7219', audio: true, servos: false, touch: 'none', pins: {} })
+    expect([old.presence, old.knob]).toEqual([false, false])
+  })
+
+  it('gives the new parts pins of their own on every board', () => {
+    for (const b of boards) {
+      const mine = ['presence_pin', 'enc_clk', 'enc_dt', 'enc_sw'].map((k) => b.pins[k])
+      expect(mine.every((n) => typeof n === 'number' && n >= 0), b.key).toBe(true)
+      // Clear of the screen, chest, microphone, speaker and each other. (On the FireBeetle the sensor
+      // sits where a touch pad would go: the Build page warns when both are ticked.)
+      const core = Object.entries(b.pins).filter(([k]) => /^(lcd_|mx_|mic_|amp_)/.test(k)).map(([, n]) => n)
+      expect(mine.filter((n) => core.includes(n!)), b.key).toEqual([])
+      expect(new Set(mine).size, b.key).toBe(4)
+      expect(usedPins({ matrix: 'max7219', audio: true, servos: false, touch: 'none', presence: true, knob: true }).filter((p) => /presence|enc_/.test(p.key)).length).toBe(4)
+    }
   })
 
   it('says what is new in the version it is', () => {

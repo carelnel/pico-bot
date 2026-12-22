@@ -28,7 +28,7 @@ import { agendaWords, briefingText, eventsOn, firstToday, focusFor, nextEvent, n
 import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSoundMode, soundNow } from './notify'
 import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
-import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling } from './quirks'
+import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling, presenceOf } from './quirks'
 import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock } from './reminders'
 import { getRobot, queueCommand, robotOverrides, saveConversation, updateRobot } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
@@ -758,6 +758,12 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     case 'mood': {
       const mood = robotId ? moodFor(getRobot(robotId)) : null
       return { ...look, expression: mood?.expression ?? 'happy', say: await say('mood', { mood: mood ? `${mood.label}, because ${mood.why}` : 'content' }) }
+    }
+    case 'presence': {
+      const robot = robotId ? safeRobot(robotId) : null
+      const there = robot ? presenceOf(robot) : null
+      if (!there) return { ...look, expression: 'confused', chest: 'off', say: await say('presence_none') }
+      return { ...look, expression: there.present ? 'happy' : 'confused', say: await say(there.present ? 'presence_yes' : 'presence_no') }
     }
     case 'days_together':
       return { ...look, say: await say('days_together', { days: daysWords(robotId ? daysTogether(getRobot(robotId)) : 0) }) }

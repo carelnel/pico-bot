@@ -16,6 +16,8 @@ const form = reactive<FirmwareRequest>({
   audio: true,
   servos: false,
   touch: 'none',
+  presence: false,
+  knob: false,
   pins: {},
 })
 onMounted(async () => {
@@ -158,6 +160,9 @@ const guideOptions = [
           <Field label="Touch on the head">
             <Segmented v-model="form.touch" :options="[{ value: 'none', label: 'None' }, { value: 'pad', label: 'TTP223 touch pad' }, { value: 'cst816s', label: 'Touch screen (CST816S)' }]" />
           </Field>
+          <Field label="Presence sensor" hint="Ai-Thinker RD-04 radar (or any sensor with an OUT pin that goes high): it dozes off when nobody is there and wakes when you walk in. VIN to 3V3, GND to GND, OUT to the pin below." inline><Switch v-model="form.presence" /></Field>
+          <Field label="Volume knob" hint="KY-040 rotary encoder: turn for volume, push to mute, hold to talk. Its + goes to 3V3 (not 5 V), GND to GND." inline><Switch v-model="form.knob" /></Field>
+          <p v-if="form.presence || form.knob" class="text-xs text-muted-foreground">Already have a robot running? You don't need this download: update it over Wi-Fi, then set these pins on its own page under <i>Wi-Fi &amp; update</i>.</p>
         </Card>
 
         <!-- 4. Wiring -->

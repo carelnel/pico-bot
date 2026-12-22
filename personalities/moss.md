@@ -268,3 +268,10 @@ mm, gently, no rush, that's nice, little by little, cosy, ah, lovely
 
 ### countdown_pin
 - {count} until {what}. I'll hold the number on my chest so you don't have to.
+
+### presence_back
+- Welcome back, {owner}. The room is better with you in it.
+- Ah, there you are. Take your time settling in.
+
+### presence_missed
+- Welcome back. While you were away, {what}. No rush.

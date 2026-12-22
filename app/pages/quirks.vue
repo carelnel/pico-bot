@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Cake, Clock, Coffee, Droplets, Heart, LoaderCircle, MoonStar, PartyPopper, Play, Sparkles } from '@lucide/vue'
+import { Cake, Clock, Coffee, Droplets, Heart, LoaderCircle, MoonStar, PartyPopper, Play, Radar, Sparkles } from '@lucide/vue'
 import { quirkList } from '~~/shared/settings'
 import type { Settings } from '~~/shared/settings'
 import { clone } from '~/lib/utils'
@@ -11,6 +11,12 @@ usePoll(refresh, 6000)
 const quirks = ref<Settings['quirks'] | null>(null)
 watch(settings, (s) => s && !quirks.value && (quirks.value = clone(s.quirks)), { immediate: true })
 const changed = computed(() => settings.value && quirks.value && JSON.stringify(settings.value.quirks) !== JSON.stringify(quirks.value))
+
+// What a presence sensor changes (only robots that have one).
+const presence = ref<Settings['presence'] | null>(null)
+watch(settings, (s) => s && !presence.value && (presence.value = clone(s.presence)), { immediate: true })
+const presenceChanged = computed(() => settings.value && presence.value && JSON.stringify(settings.value.presence) !== JSON.stringify(presence.value))
+const sensing = computed(() => today.value?.robots.filter((r) => r.present !== null && r.present !== undefined) ?? [])
 
 // The same sum the server does (fidgetGap in server/utils/quirks.ts): how long between fidgets.
 function every(liveliness: number): string {
@@ -205,6 +211,35 @@ const demos = [
             </Select>
           </div>
         </Field>
+      </Card>
+
+      <Card class="gap-5 px-6 xl:col-span-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="flex items-center gap-2 text-lg font-extrabold"><Radar class="size-5 text-primary" /> When somebody is there</h2>
+            <p class="text-sm text-muted-foreground">For robots with a presence sensor: it knows whether anyone is nearby, even when you sit still.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <Badge v-for="r in sensing" :key="r.id" :tone="r.present ? 'good' : 'neutral'">{{ r.name }}: {{ r.present ? 'someone is there' : 'nobody there' }}</Badge>
+            <Badge v-if="!sensing.length" tone="neutral">No robot has a sensor yet</Badge>
+          </div>
+        </div>
+        <template v-if="presence">
+          <Field label="Use the presence sensor" inline><Switch v-model="presence.enabled" aria-label="Use the presence sensor" /></Field>
+          <div v-if="presence.enabled" class="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+            <Field :label="presence.awayMinutes ? `Dozes off after ${presence.awayMinutes} minute${presence.awayMinutes === 1 ? '' : 's'} alone` : 'Stays awake when alone'" hint="Sleepy eyes, a dimmed screen and Zzz on its chest. While somebody is there it stays awake.">
+              <input v-model.number="presence.awayMinutes" type="range" min="0" max="60" step="1" class="w-full" aria-label="Minutes alone before it dozes off" />
+            </Field>
+            <Field label="Wakes up when someone walks in" hint="Eyes open, a moment of surprise." inline><Switch v-model="presence.wake" aria-label="Wakes up when someone walks in" /></Field>
+            <Field label="Says hello when you come back" hint="“Oh! Hello. I see you.” The first time each day you get the full good morning." inline><Switch v-model="presence.greet" aria-label="Says hello when you come back" /></Field>
+            <Field v-if="presence.greet" :label="`Only after ${presence.greetAfterMinutes} minutes away`" hint="Shorter trips get a smile and no words.">
+              <input v-model.number="presence.greetAfterMinutes" type="range" min="5" max="240" step="5" class="w-full" aria-label="Minutes away before it says hello" />
+            </Field>
+            <Field label="Tells you what you missed" hint="Reminders and timers that went off while the room was empty, said again when you are back." inline><Switch v-model="presence.missed" aria-label="Tells you what you missed" /></Field>
+            <Field label="Saves its fidgets and small talk for company" hint="Nothing by itself while nobody is there. Reminders and alarms still sound." inline><Switch v-model="presence.quietWhenAway" aria-label="Quiet when nobody is there" /></Field>
+          </div>
+          <div v-if="presenceChanged"><Button class="rounded-xl" @click="save('presence', presence!)">Save</Button></div>
+        </template>
       </Card>
     </div>
   </div>

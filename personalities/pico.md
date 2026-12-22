@@ -217,3 +217,10 @@ ooh, neat, nice one, right then, hmm, tiny, brilliant, oh! that's good
 
 ### countdown_pin
 - {count} until {what}! I'll keep the number right here on my chest.
+
+### presence_back
+- Oh! {owner}! You're back. I only closed my eyes for a second.
+- There you are! Gerald and I were wondering.
+
+### presence_missed
+- You're back! While you were out, {what}.

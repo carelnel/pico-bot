@@ -132,6 +132,8 @@ class Face:
         self.frame = 0
         self._drawn = [None, None, None]    # what the eyes, mouth and extras last showed
         self.text_lines = None
+        self.overlay_until = None   # the volume ring is up until then
+        self._vol = None
         self.configure(cfg)
         self.d.fill(self.bg)
 
@@ -211,6 +213,54 @@ class Face:
             self._big_text(line, y, scale, self.fg if last else rgb565(mix(self.fg_hex, '#000000', 0.35)))
             y += 8 * scale + 12
 
+    def show_volume(self, level, muted=False, ms=1800):
+        """The volume over whatever the face was showing: a ring of dots and the number, for a moment.
+        Called again while it is up (the knob keeps turning), only what changed is redrawn."""
+        now = time.ticks_ms()
+        if not self.overlay_until:
+            self.d.fill(self.bg)
+            self._vol = None
+        self.overlay_until = time.ticks_add(now, ms)
+        dots = 28
+        lit = 0 if muted else (level * dots + 50) // 100
+        was_lit, was_text = self._vol or (-1, None)
+        dim = rgb565(mix(self.bg_hex, self.fg_hex, 0.22))
+        for i in range(dots):
+            on = i < lit
+            if self._vol is not None and on == (i < was_lit):
+                continue
+            a = math.radians(135 + i * 10)
+            self._dot(120 + int(98 * math.cos(a)), 120 + int(98 * math.sin(a)), self.fg if on else dim)
+        text = 'MUTE' if muted else str(level)
+        if text != was_text:
+            if self._vol is None or muted != (was_text == 'MUTE'):
+                self.d.fill_rect(60, 56, 120, 20, self.bg)
+                self._big_text('SOUND OFF' if muted else 'VOLUME', 60, 1 if muted else 2, self.accent if muted else dim)
+            if was_text is None or len(text) != len(was_text):
+                self.d.fill_rect(36, 92, 168, 56, self.bg)
+            self._big_text(text, 96, 5 if muted else 6, self.accent if muted else self.fg)
+        self._vol = (lit, text)
+
+    def _dot(self, x, y, color):
+        fb = framebuf.FrameBuffer(self.buf, 12, 12, framebuf.RGB565)
+        fb.fill(self.bg)
+        try:
+            fb.ellipse(6, 6, 5, 5, color, True)
+        except AttributeError:
+            fb.fill_rect(1, 1, 10, 10, color)
+        self.d.blit(self.buf, x - 6, y - 6, 12, 12)
+
+    def _end_overlay(self):
+        """The volume ring goes away and what was there comes back."""
+        self.overlay_until = None
+        self._vol = None
+        self.d.fill(self.bg)
+        if self.mode == 'clock' and self._clock:
+            self._clock.drawn = None
+        elif self.mode == 'text' and self.text_lines:
+            self.show_text(*self.text_lines)
+        self._drawn = [None, None, None]
+
     def show_qr(self, size, rows, caption=''):
         """A QR code in the middle of the face (dark on white), with a few words under it."""
         self.mode = 'text'
@@ -253,6 +303,10 @@ class Face:
     def tick(self):
         """Called many times a second: advances blinking, glancing and the neural network."""
         now = time.ticks_ms()
+        if self.overlay_until:
+            if time.ticks_diff(now, self.overlay_until) < 0:
+                return
+            self._end_overlay()
         self.frame += 1
         if self.mode == 'neural':
             self._nn_frame()

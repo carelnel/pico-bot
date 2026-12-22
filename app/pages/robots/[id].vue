@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { boardName } from '~~/shared/boards'
-import { AlarmClock, ArrowLeft, BellOff, Download, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search } from '@lucide/vue'
+import { boardName, boards } from '~~/shared/boards'
+import { AlarmClock, ArrowLeft, BellOff, Download, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
 import { effectPresets } from '~~/shared/effects'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
@@ -127,6 +127,29 @@ const canManage = computed(() => {
   const [major = 0, minor = 0] = (robot.value?.firmware ?? '0').split('.').map(Number)
   return robot.value?.firmware === 'sim' || major > 0 || minor >= 8
 })
+// A presence sensor and a volume knob, added after the robot was built: it is told the pins and restarts.
+const canFit = computed(() => {
+  const [major = 0, minor = 0] = (robot.value?.firmware ?? '0').split('.').map(Number)
+  return robot.value?.firmware === 'sim' || major > 0 || minor >= 9
+})
+const fit = reactive({ presence: false, knob: false, presence_pin: 1, enc_clk: 6, enc_dt: 47, enc_sw: 2, enc_reverse: false })
+const fitReady = ref(false)
+watch(robot, (r) => {
+  if (!r || fitReady.value) return
+  fitReady.value = true
+  const pins = boards.find((b) => b.key === r.board)?.pins
+  if (pins) Object.assign(fit, { presence_pin: pins.presence_pin ?? 1, enc_clk: pins.enc_clk ?? 6, enc_dt: pins.enc_dt ?? 47, enc_sw: pins.enc_sw ?? 2 })
+  fit.presence = Boolean(r.capabilities.presence)
+  fit.knob = Boolean(r.capabilities.knob)
+}, { immediate: true })
+const fitting = ref(false)
+async function saveParts() {
+  if (!confirm(`${robot.value?.name} restarts to use the new pins. Go ahead?`)) return
+  fitting.value = true
+  const r = await api(`/api/robots/${id.value}/parts`, { method: 'POST', body: { presence_pin: fit.presence ? fit.presence_pin : -1, enc_clk: fit.knob ? fit.enc_clk : -1, enc_dt: fit.knob ? fit.enc_dt : -1, enc_sw: fit.knob ? fit.enc_sw : -1, enc_reverse: fit.enc_reverse } })
+  fitting.value = false
+  if (r) useToast().good('Sent. It restarts and is back in half a minute.')
+}
 const newNet = reactive({ ssid: '', password: '' })
 async function addNetwork() {
   if (!newNet.ssid.trim()) return
@@ -281,6 +304,8 @@ watch(robot, (r) => {
             <Badge :tone="caps.audio ? 'good' : 'neutral'">{{ caps.audio ? 'Mic + speaker' : 'No audio' }}</Badge>
             <Badge :tone="caps.servos ? 'good' : 'neutral'">{{ caps.servos ? 'Servos' : 'No servos' }}</Badge>
             <Badge :tone="caps.touch && caps.touch !== 'none' ? 'good' : 'neutral'">{{ caps.touch && caps.touch !== 'none' ? 'Touch' : 'No touch' }}</Badge>
+            <Badge v-if="caps.presence" :tone="robot.state.present ? 'good' : 'neutral'">{{ robot.state.present ? 'Someone is there' : 'Nobody there' }}</Badge>
+            <Badge v-if="caps.knob" tone="good">Volume knob</Badge>
             <Badge v-if="caps.matrix" tone="brand">{{ caps.matrix === 'ws2812' ? 'Colour matrix' : caps.matrix === 'none' ? 'No matrix' : 'MAX7219 matrix' }}</Badge>
           </div>
         </Card>
@@ -403,6 +428,28 @@ watch(robot, (r) => {
               <Button variant="outline" class="h-12 justify-start rounded-xl" :disabled="!canManage" @click="send({ type: 'selftest' })"><Stethoscope /> Run a self-test</Button>
             </div>
             <p class="text-xs text-muted-foreground">The update replaces the robot's program but keeps its own settings file (pins and Wi-Fi). The self-test shows a few faces, lights the whole chest, beeps and moves both arms.</p>
+
+            <div class="rounded-2xl border px-4 py-4">
+              <p class="flex items-center gap-2 font-bold"><Radar class="size-4 text-primary" /> Presence sensor and volume knob</p>
+              <p class="mt-1 text-sm text-muted-foreground">Fitted one after the robot was built? Say which pins it is on and the robot restarts to use it. No cable, no new files.</p>
+              <p v-if="!canFit" class="mt-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Update the robot to 0.9 first, with the button above.</p>
+              <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                <div class="space-y-2">
+                  <Field label="Presence sensor (RD-04)" hint="VIN to 3V3, GND to GND, OUT to this pin." inline><Switch v-model="fit.presence" aria-label="Presence sensor fitted" /></Field>
+                  <Field v-if="fit.presence" label="OUT pin" for="fit-presence"><Input id="fit-presence" v-model.number="fit.presence_pin" type="number" min="0" max="48" class="w-24" /></Field>
+                </div>
+                <div class="space-y-2">
+                  <Field label="Volume knob (KY-040)" hint="+ to 3V3 (not 5 V), GND to GND." inline><Switch v-model="fit.knob" aria-label="Volume knob fitted" /></Field>
+                  <div v-if="fit.knob" class="flex flex-wrap gap-2">
+                    <Field label="CLK" for="fit-clk"><Input id="fit-clk" v-model.number="fit.enc_clk" type="number" min="0" max="48" class="w-20" /></Field>
+                    <Field label="DT" for="fit-dt"><Input id="fit-dt" v-model.number="fit.enc_dt" type="number" min="0" max="48" class="w-20" /></Field>
+                    <Field label="SW" for="fit-sw"><Input id="fit-sw" v-model.number="fit.enc_sw" type="number" min="-1" max="48" class="w-20" /></Field>
+                  </div>
+                  <Field v-if="fit.knob" label="Turning it the wrong way round?" hint="Swaps louder and quieter." inline><Switch v-model="fit.enc_reverse" aria-label="Reverse the knob" /></Field>
+                </div>
+              </div>
+              <Button class="mt-3 rounded-xl" variant="secondary" :disabled="!canFit || fitting || !robot.online" @click="saveParts"><LoaderCircle v-if="fitting" class="animate-spin" /> Save and restart the robot</Button>
+            </div>
           </div>
 
           <div v-else class="grid gap-3 sm:grid-cols-2">

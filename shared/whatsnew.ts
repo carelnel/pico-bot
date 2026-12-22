@@ -5,6 +5,16 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.9.0',
+    title: 'It notices you, and has a volume knob',
+    note: 'Update the robot over Wi-Fi from its page, then tell it there which pins the new parts are on.',
+    items: [
+      { what: 'A presence sensor (Ai-Thinker RD-04): it nods off when nobody is around, wakes and says hello when you walk in, and tells you what went off while you were out.', to: '/quirks' },
+      { what: 'A rotary knob (KY-040): turn for volume with a ring on its face, push to mute, hold to talk.' },
+      { what: 'Both can be added to a robot that is already running: no cable, no re-flashing.' },
+    ],
+  },
+  {
     version: '0.8.0',
     title: 'Music, Wi-Fi from your phone, and 50 other things',
     note: 'The robot needs its files copied over once more with Thonny. After that it updates itself from its own page.',

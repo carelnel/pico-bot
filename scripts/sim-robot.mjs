@@ -3,11 +3,13 @@
 // (prints) its pairing code, checks in every couple of seconds, carries out commands and reports
 // back. For trying the portal before the hardware is built. No dependencies: plain Node 22.
 //
-//   node scripts/sim-robot.mjs [server-url] [--name "Desk Pal"] [--id pb-sim1] [--quick] [--firmware 0.5.2]
+//   node scripts/sim-robot.mjs [server-url] [--name "Desk Pal"] [--id pb-sim1] [--quick] [--firmware 0.5.2] [--presence] [--knob]
 //
 // While it runs, press Enter (or type "tap") to pat its head, "hold" for a long press and "button"
 // for the talk button: that is how you stop a ringing timer or get a hello out of it.
 // --firmware pretends to be an older robot, to see what the portal does for one.
+// --presence fits a presence sensor: type "leave" and "arrive" to empty the room and walk back in.
+// --knob fits a volume knob: "+" and "-" turn it, "mute" pushes it.
 //
 // Like the real robot it rests when left alone: the clock or weather face after "Show it after"
 // minutes, dozing off after "sleep after" minutes (Face & chest). --quick counts those in seconds.
@@ -45,6 +47,13 @@ let configVersion = null
 let config = null
 let weather = null
 let lastActive = Date.now()
+// A presence sensor and a volume knob, when asked for.
+const hasPresence = args.includes('--presence')
+const hasKnob = args.includes('--knob')
+if (hasPresence) state.present = true
+let presentSince = Date.now()
+let awaySleep = false
+const knob = { volume: null, muted: false }
 const started = Date.now()
 const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a)
 
@@ -68,7 +77,7 @@ async function pair() {
   let shown
   for (;;) {
     try {
-      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad' } })
+      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob } })
       if (a.status === 'paired') return log(`Paired as "${a.name}".`)
       if (a.code !== shown) {
         shown = a.code
@@ -98,7 +107,14 @@ function rest() {
   const quiet = Date.now() - lastActive
   const c = config.clock
   const sleepAfter = config.face.sleepAfterMinutes
-  if (sleepAfter && quiet > sleepAfter * unitMs) {
+  const pres = config.presence ?? {}
+  const watching = hasPresence && pres.enabled !== false
+  if (watching && !state.present && pres.awayMinutes && Date.now() - presentSince > pres.awayMinutes * unitMs) {
+    Object.assign(state, { mode: 'sleeping', expression: c.enabled && c.whileAsleep === 'clock' ? 'clock' : 'sleepy', chest: 'sleeping' })
+    awaySleep = true
+    log('Nobody has been here for a while: dozing off.')
+  } else if (sleepAfter && quiet > sleepAfter * unitMs && !(watching && state.present)) {
+    awaySleep = watching
     const face = c.enabled && c.whileAsleep === 'clock' ? 'clock' : 'sleepy'
     Object.assign(state, { mode: 'sleeping', expression: face, chest: 'sleeping' })
     log(`Dozing off (${face === 'clock' ? `dimmed ${c.face} face` : 'sleepy face'}).`)
@@ -171,6 +187,9 @@ async function run(cmd) {
       if (cmd.ssid && !state.networks.includes(cmd.ssid)) state.networks.push(cmd.ssid)
       log(`Wi-Fi networks it remembers: ${state.networks.join(', ')}`)
       break
+    case 'parts':
+      log(`New pins: presence ${cmd.presence_pin}, knob ${cmd.enc_clk}/${cmd.enc_dt}/${cmd.enc_sw}. Restarting (pretend).`)
+      break
     case 'selftest':
       log('Self-test: faces, chest, beep, arms.')
       break
@@ -206,6 +225,30 @@ async function run(cmd) {
 // Enter pats its head.
 process.stdin.on('data', (chunk) => {
   const word = String(chunk).trim().toLowerCase()
+  if (hasPresence && ['leave', 'arrive'].includes(word)) {
+    const present = word === 'arrive'
+    if (present === state.present) return
+    state.present = present
+    presentSince = Date.now()
+    events.push({ type: 'presence', detail: present ? '1' : '0' })
+    log(present ? 'Someone walked in.' : 'The room is empty.')
+    if (present && state.mode === 'sleeping' && awaySleep && config?.presence?.wake !== false) {
+      awaySleep = false
+      lastActive = Date.now()
+      Object.assign(state, { mode: 'idle', expression: 'surprised', chest: 'happy' })
+      log('Oh! Awake again.')
+    }
+    return
+  }
+  if (hasKnob && ['+', '-', 'mute'].includes(word)) {
+    if (knob.volume === null) Object.assign(knob, { volume: config?.voice.level ?? 70, muted: Boolean(config?.voice.muted) })
+    if (word === 'mute') knob.muted = !knob.muted
+    else knob.volume = Math.max(0, Math.min(100, knob.volume + (word === '+' ? 5 : -5)))
+    if (word === '+') knob.muted = false
+    events.push({ type: 'volume', detail: `${knob.volume},${knob.muted ? 1 : 0}` })
+    log(knob.muted ? 'Face shows: SOUND OFF.' : `Face shows the volume ring at ${knob.volume}%.`)
+    return
+  }
   const type = word === 'hold' ? 'hold' : word === 'button' ? 'button' : 'touch'
   events.push({ type })
   wake('touch')
@@ -224,6 +267,7 @@ async function main() {
       if (a.config) {
         configVersion = a.config.version
         config = a.config
+        Object.assign(knob, { volume: a.config.voice.level ?? knob.volume, muted: Boolean(a.config.voice.muted) })
         if (state.mode === 'idle') Object.assign(state, { expression: idleExpression(), chest: idleChest() })
         log(`Settings received (eyes ${a.config.face.eyeColor}, chest ${a.config.chest.idleAnimation}, resting face ${a.config.clock.enabled ? a.config.clock.face : 'off'}).`)
       }
