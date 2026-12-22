@@ -216,8 +216,9 @@ class Face:
         self.mode = 'text'
         self.text_lines = ()
         self.d.fill(self.bg)
-        scale = max(1, 150 // (size + 4))
-        side = (size + 4) * scale
+        # Three dots of white all round, so a phone's camera finds it on the dark face.
+        scale = max(1, 160 // (size + 6))
+        side = (size + 6) * scale
         x0 = (240 - side) // 2
         y0 = (240 - side) // 2 - (10 if caption else 0)
         self.d.fill_rect(x0, y0, side, side, 0xFFFF)
@@ -229,7 +230,7 @@ class Face:
                 if dark:
                     run += 1
                 elif run:
-                    self.d.fill_rect(x0 + (x - run + 2) * scale, y0 + (y + 2) * scale, run * scale, scale, 0)
+                    self.d.fill_rect(x0 + (x - run + 3) * scale, y0 + (y + 3) * scale, run * scale, scale, 0)
                     run = 0
         if caption:
             self._big_text(caption[:14], y0 + side + 6, 1 if len(caption) > 12 else 2, self.fg)

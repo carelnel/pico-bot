@@ -138,7 +138,7 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', 'What\'s on today?', '
           <Button v-for="e in expressions" :key="e.key" variant="outline" size="sm" class="rounded-xl px-1 text-xs" @click="send({ type: 'expression', name: e.key, seconds: 8 }, e.label)"><span class="text-base leading-none">{{ e.emoji }}</span> {{ e.label }}</Button>
         </div>
         <p class="pt-1 font-extrabold">Chest</p>
-        <div class="grid grid-cols-4 gap-1.5">
+        <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
           <Button v-for="a in drawings" :key="a.key" variant="outline" size="sm" class="truncate rounded-xl px-1 text-xs" @click="send({ type: 'chest', name: a.key, seconds: 12 }, a.label)">{{ a.label }}</Button>
         </div>
         <template v-if="gestures.length">
