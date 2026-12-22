@@ -1,5 +1,6 @@
 import { commandSchema } from '../../../../shared/protocol'
-import { getRobot, queueCommand, robotOverrides } from '../../../utils/robots'
+import { voiceFor } from '../../../utils/character'
+import { getRobot, queueCommand } from '../../../utils/robots'
 import { setCommandAudio, speechForRobot } from '../../../utils/speech'
 
 export default defineEventHandler(async (event) => {
@@ -11,9 +12,8 @@ export default defineEventHandler(async (event) => {
   // A "say" gets its voice made first, so the robot never picks it up before the sound is ready.
   let clip: Awaited<ReturnType<typeof speechForRobot>> | null = null
   if (command.data.type === 'say') {
-    const overrides = robotOverrides(id)
-    // Without the speech service the robot still shows the words on its face.
-    clip = await speechForRobot(command.data.text, { voice: overrides.ttsVoice, speaker: overrides.speaker }).catch(() => null)
+    // Its own voice and effects. Muted, or without the speech service, the robot still shows the look.
+    clip = getSettings().sound.muted ? null : await speechForRobot(command.data.text, await voiceFor(id)).catch(() => null)
   }
   const record = queueCommand(id, command.data, 'portal')
   if (clip) setCommandAudio(record.id, clip)

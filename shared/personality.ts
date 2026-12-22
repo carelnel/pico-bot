@@ -17,6 +17,8 @@ export interface Personality {
   voice?: string
   /** Piper speed (length scale): below 1 talks faster, above 1 slower. */
   speed?: number
+  /** A voice effect preset that suits it ("cute", "tincan"; see shared/effects.ts). */
+  effects?: string
   /** Every section except Replies, as Markdown, for the AI's instructions. */
   prompt: string
   /** Fixed lines for the built-in commands, several per command (one is picked at random). */
@@ -77,6 +79,7 @@ export function parsePersonality(id: string, source: string, builtIn = false): P
     owner: meta.owner || 'friend',
     voice: meta.voice || undefined,
     speed: Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : undefined,
+    effects: meta.effects || undefined,
     prompt: promptParts.join('\n\n'),
     replies,
     builtIn,

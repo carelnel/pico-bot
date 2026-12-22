@@ -5,6 +5,7 @@ import { expressionKeys, faceTheme, faceThemeKeys } from './face'
 import { shellKeys } from './shell'
 import { clockFaceKeys, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
+import { effectsSchema, defaultEffects, effectPresetKeys } from './effects'
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #93e3fb')
 
@@ -62,6 +63,8 @@ export const voiceSettings = z.object({
   speed: z.number().min(0.5).max(2),
   volume: z.number().min(0).max(100),
   recordSeconds: z.number().min(2).max(10),
+  /** Robot effects on top of the Piper voice: pitch, metallic ring, chirps (shared/effects.ts). */
+  effects: effectsSchema,
 })
 
 export const aiSettings = z.object({
@@ -153,6 +156,131 @@ export const motionSettings = z.object({
   armUp: z.number().min(0).max(180),
 })
 
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time like 07:30')
+
+/** How the robot gets your attention when it has something to say that you didn't ask for. */
+export const soundModes = [
+  { key: 'normal', label: 'Normal', blurb: 'A chime, then it says it out loud.' },
+  { key: 'soft', label: 'Soft', blurb: 'Speaks quietly. Small things are only shown.' },
+  { key: 'visual', label: 'Visual only', blurb: 'No sound at all: its face and chest tell you.' },
+  { key: 'dnd', label: 'Do not disturb', blurb: 'Holds everything except your own timers and alarms, which only show.' },
+] as const
+export type SoundMode = (typeof soundModes)[number]['key']
+export const soundModeKeys = soundModes.map((m) => m.key) as [SoundMode, ...SoundMode[]]
+
+/** The kinds of things it can tell you about by itself. Urgent ones are the ones you asked for by a set time. */
+export const alertKinds = [
+  { key: 'timer', label: 'Timers', priority: 'urgent', blurb: 'A timer you set runs out.' },
+  { key: 'alarm', label: 'Alarms', priority: 'urgent', blurb: 'An alarm you set goes off.' },
+  { key: 'reminder', label: 'Reminders', priority: 'normal', blurb: '"Remind me to…" comes due.' },
+  { key: 'calendar', label: 'Calendar', priority: 'normal', blurb: 'A meeting is about to start.' },
+  { key: 'briefing', label: 'Morning briefing', priority: 'normal', blurb: 'The day ahead: weather, calendar, reminders.' },
+  { key: 'weather', label: 'Weather', priority: 'low', blurb: 'Rain on the way, a hot or a freezing day.' },
+  { key: 'wellbeing', label: 'Breaks and water', priority: 'low', blurb: 'Time to stretch or have a drink.' },
+  { key: 'chime', label: 'Hourly chime', priority: 'low', blurb: 'A little something on the hour.' },
+  { key: 'chatter', label: 'Chatter', priority: 'low', blurb: 'Greetings, musings and other things it says unasked.' },
+] as const
+export type AlertKind = (typeof alertKinds)[number]['key']
+export type AlertPriority = 'urgent' | 'normal' | 'low'
+export const alertKindKeys = alertKinds.map((k) => k.key) as [AlertKind, ...AlertKind[]]
+/** For one kind: follow the mode ("auto"), or always this. */
+export const deliveryChoices = ['auto', 'speak', 'soft', 'visual', 'off'] as const
+export type DeliveryChoice = (typeof deliveryChoices)[number]
+export type Delivery = 'speak' | 'soft' | 'visual' | 'hold' | 'drop'
+
+export const soundSettings = z.object({
+  mode: z.enum(soundModeKeys),
+  /** Not a sound out of it, not even answers: they show on its face and in the portal. */
+  muted: z.boolean(),
+  /** When set (an ISO time), the mode goes back to normal then: "do not disturb for an hour". */
+  modeUntil: z.string().max(40),
+  /** How loud "soft" is, as a share of the normal volume. */
+  softVolume: z.number().min(10).max(100),
+  /** The little sound before it speaks unasked. */
+  alertChime: z.enum(['ding', 'soft', 'off']),
+  /** Visual alerts scroll their words across the chest. */
+  scrollText: z.boolean(),
+  /** Timers and alarms go off again every half minute until you tap it, talk to it or press Stop. */
+  repeatUrgent: z.number().int().min(0).max(5),
+  /** When do-not-disturb ends, tell what was held back. */
+  catchUp: z.boolean(),
+  kinds: z.record(z.string(), z.enum(deliveryChoices)),
+  /** Night mode: a quieter mode and a dimmer screen between two times, every day. */
+  quietEnabled: z.boolean(),
+  quietFrom: hhmm,
+  quietTo: hhmm,
+  quietMode: z.enum(['soft', 'visual', 'dnd']),
+  quietDim: z.boolean(),
+  /** Screen and chest brightness at night, as a share of the usual. */
+  quietBrightness: z.number().min(5).max(100),
+})
+
+/** Reminders, timers and the day ahead. */
+export const daySettings = z.object({
+  /** Say when a calendar event is about to start, this many minutes ahead. */
+  meetingAlerts: z.boolean(),
+  meetingLeadMinutes: z.number().int().min(0).max(60),
+  /** The day ahead, once a day: with the first hello of the morning, or at a set time. */
+  briefing: z.enum(['off', 'hello', 'time']),
+  briefingTime: hhmm,
+  briefingWeather: z.boolean(),
+  briefingCalendar: z.boolean(),
+  briefingReminders: z.boolean(),
+  /** A heads-up when rain is on the way or the day will be very hot or cold. */
+  rainAlerts: z.boolean(),
+  temperatureAlerts: z.boolean(),
+  /** The minutes left on a running timer, on the chest. */
+  timerOnChest: z.boolean(),
+  snoozeMinutes: z.number().int().min(1).max(60),
+  focusMinutes: z.number().int().min(5).max(120),
+  breakMinutes: z.number().int().min(1).max(60),
+  /** Where "add it to my calendar" puts things: the robot's own calendar, or a CalDAV calendar. */
+  newEvents: z.enum(['local', 'caldav']),
+  /** A CalDAV calendar collection (Nextcloud, iCloud, Fastmail): events are written there. */
+  caldavUrl: z.string().max(400),
+  caldavUser: z.string().max(120),
+  caldavPassword: z.string().max(200),
+})
+
+/** The little things it does by itself. Every one can be turned down or off. */
+export const quirkList = [
+  { key: 'fidgets', label: 'Fidgets', emoji: '👀', blurb: 'Glances about, winks, daydreams and gets curious while it sits there.' },
+  { key: 'doodles', label: 'Chest doodles', emoji: '✨', blurb: 'Now and then a sparkle or a little animation on its chest.' },
+  { key: 'greetings', label: 'Greetings', emoji: '👋', blurb: 'Perks up at the first hello of the day and when you come back after a long while.' },
+  { key: 'timeMoods', label: 'Time-of-day moods', emoji: '🥱', blurb: 'Yawns late at night, is slow before nine, lively mid-morning.' },
+  { key: 'weatherMoods', label: 'Weather moods', emoji: '🌦️', blurb: 'Enjoys the rain, wilts in the heat, shivers when it\'s freezing.' },
+  { key: 'celebrations', label: 'Celebrations', emoji: '🎉', blurb: 'Fridays, your birthday, its own birthday, New Year and a few more.' },
+  { key: 'musings', label: 'Musings', emoji: '💭', blurb: 'Says a small thought out loud once in a while (follows Chattiness).' },
+  { key: 'petting', label: 'Likes a pat', emoji: '🤗', blurb: 'Taps on its head make it happy. Too many make it dizzy.' },
+  { key: 'lonely', label: 'Misses you', emoji: '🥺', blurb: 'Gets a bit bored and glum when nobody has said anything for hours.' },
+  { key: 'peek', label: 'Peekaboo', emoji: '🫣', blurb: 'While the clock is up, its eyes peek out from behind it for a moment.' },
+] as const
+export type QuirkKey = (typeof quirkList)[number]['key']
+
+export const quirkSettings = z.object({
+  enabled: z.boolean(),
+  /** 0 (a statue) to 100 (can't sit still): how often it does something by itself. */
+  liveliness: z.number().min(0).max(100),
+  /** 0 (never speaks unasked) to 100 (a chatterbox): how often a quirk comes with words. */
+  chattiness: z.number().min(0).max(100),
+  on: z.record(z.string(), z.boolean()),
+  /** On the hour: nothing, a look at the clock, or saying the time. */
+  hourly: z.enum(['off', 'visual', 'spoken']),
+  /** "MM-DD", or '' for not telling. */
+  ownerBirthday: z.string().regex(/^(|(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]))$/, 'A date like 03-14'),
+  /** Nudges while you work. */
+  breaks: z.boolean(),
+  breakEveryMinutes: z.number().int().min(15).max(180),
+  water: z.boolean(),
+  waterEveryMinutes: z.number().int().min(15).max(240),
+  workFrom: hhmm,
+  workTo: hhmm,
+  workWeekdaysOnly: z.boolean(),
+  /** Says good night and goes to sleep at this time. */
+  bedtime: z.boolean(),
+  bedtimeAt: hhmm,
+})
+
 export const settingsSchema = z.object({
   face: faceSettings,
   chest: chestSettings,
@@ -164,6 +292,9 @@ export const settingsSchema = z.object({
   wake: wakeSettings,
   clock: clockSettings,
   startup: startupSettings,
+  sound: soundSettings,
+  day: daySettings,
+  quirks: quirkSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -191,10 +322,10 @@ export const defaultSettings: Settings = {
     sleepAfterMinutes: 30,
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
-  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5 },
+  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, effects: defaultEffects },
   ai: {
     provider: 'anthropic',
-    anthropicModel: 'claude-opus-5-5',
+    anthropicModel: 'claude-opus-5-6',
     openaiModel: 'gpt-5-mini',
     anthropicKey: '',
     openaiKey: '',
@@ -224,6 +355,59 @@ export const defaultSettings: Settings = {
     timeZone: '',
   },
   startup: { enabled: true, chime: 'twinkle' },
+  sound: {
+    mode: 'normal',
+    muted: false,
+    modeUntil: '',
+    softVolume: 40,
+    alertChime: 'ding',
+    scrollText: true,
+    repeatUrgent: 2,
+    catchUp: true,
+    kinds: {},
+    quietEnabled: false,
+    quietFrom: '22:00',
+    quietTo: '07:00',
+    quietMode: 'visual',
+    quietDim: true,
+    quietBrightness: 25,
+  },
+  day: {
+    meetingAlerts: true,
+    meetingLeadMinutes: 10,
+    briefing: 'hello',
+    briefingTime: '07:30',
+    briefingWeather: true,
+    briefingCalendar: true,
+    briefingReminders: true,
+    rainAlerts: true,
+    temperatureAlerts: false,
+    timerOnChest: true,
+    snoozeMinutes: 10,
+    focusMinutes: 25,
+    breakMinutes: 5,
+    newEvents: 'local',
+    caldavUrl: '',
+    caldavUser: '',
+    caldavPassword: '',
+  },
+  quirks: {
+    enabled: true,
+    liveliness: 50,
+    chattiness: 30,
+    on: {},
+    hourly: 'off',
+    ownerBirthday: '',
+    breaks: false,
+    breakEveryMinutes: 50,
+    water: false,
+    waterEveryMinutes: 90,
+    workFrom: '09:00',
+    workTo: '17:30',
+    workWeekdaysOnly: true,
+    bedtime: false,
+    bedtimeAt: '22:30',
+  },
   wake: { enabled: false, engine: 'openwakeword', model: 'hey_jarvis', phrase: 'hey pico', sensitivity: 0.5, chime: true, followUp: true, maxCommandSeconds: 8 },
 }
 
@@ -242,11 +426,13 @@ export const robotOverrides = z.object({
   persona: z.string().max(4000).optional(),
   /** This robot's own personality (personalities/*.md), instead of the shared one. */
   personality: z.string().max(40).optional(),
+  /** This robot's own voice effect preset (shared/effects.ts). */
+  voiceEffects: z.enum(effectPresetKeys).optional(),
 })
 export type RobotOverrides = z.infer<typeof robotOverrides>
 
 /** The keys a person may type but the API never sends back. */
-export const secretFields: Record<string, string[]> = { ai: ['anthropicKey', 'openaiKey'] }
+export const secretFields: Record<string, string[]> = { ai: ['anthropicKey', 'openaiKey'], day: ['caldavPassword'] }
 
 /**
  * The colours and theme a robot's face is drawn with: the shared face settings, with this robot's own
@@ -263,4 +449,49 @@ export function faceLook(face: Settings['face'] | null | undefined, overrides: R
     accentColor: own?.accentColor ?? f.accentColor,
     neuralColor: f.neuralColor,
   }
+}
+
+/** A quirk is on unless it was switched off. */
+export function quirkOn(quirks: Settings['quirks'], key: QuirkKey): boolean {
+  return quirks.enabled && quirks.on[key] !== false
+}
+
+/** Minutes since midnight for "07:30". */
+export function minutesOf(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (h ?? 0) * 60 + (m ?? 0)
+}
+
+/** Whether a wall-clock time falls in a from-to span, which may run past midnight (22:00 to 07:00). */
+export function inSpan(now: { getHours(): number; getMinutes(): number }, from: string, to: string): boolean {
+  const t = now.getHours() * 60 + now.getMinutes()
+  const a = minutesOf(from)
+  const b = minutesOf(to)
+  if (a === b) return false
+  return a < b ? t >= a && t < b : t >= a || t < b
+}
+
+/**
+ * How one kind of alert reaches you right now: said out loud, said softly, only shown, held until
+ * do-not-disturb ends, or dropped. `night` is whether night mode's hours are running.
+ */
+export function deliveryFor(sound: Settings['sound'], kind: AlertKind, night = false): Delivery {
+  const priority: AlertPriority = alertKinds.find((k) => k.key === kind)?.priority ?? 'normal'
+  const choice = (sound.kinds[kind] ?? 'auto') as DeliveryChoice
+  if (choice === 'off') return 'drop'
+  const order: SoundMode[] = ['normal', 'soft', 'visual', 'dnd']
+  // The quieter of the chosen mode and night mode.
+  const mode = night && sound.quietEnabled && order.indexOf(sound.quietMode) > order.indexOf(sound.mode) ? sound.quietMode : sound.mode
+  let out: Delivery
+  if (mode === 'dnd') out = priority === 'urgent' ? 'visual' : priority === 'normal' ? 'hold' : 'drop'
+  else if (mode === 'visual') out = 'visual'
+  else if (mode === 'soft') out = priority === 'low' ? 'visual' : 'soft'
+  else out = 'speak'
+  // A kind set by hand can make it quieter than the mode, never louder than do-not-disturb allows.
+  if (choice !== 'auto' && out !== 'hold' && out !== 'drop') {
+    const loudness: Delivery[] = ['visual', 'soft', 'speak']
+    if (mode === 'normal' || loudness.indexOf(choice) < loudness.indexOf(out)) out = choice
+  }
+  if (sound.muted && (out === 'speak' || out === 'soft')) out = 'visual'
+  return out
 }
