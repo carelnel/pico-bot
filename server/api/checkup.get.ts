@@ -4,6 +4,8 @@ import { passwordSet } from '../utils/auth'
 import { listRobots } from '../utils/robots'
 import { speechStatus } from '../utils/speech'
 import { getWeather } from '../utils/weather'
+import { listReports, signalWords } from '../utils/diagnostics'
+import { compareVersions, knownRelease, updateState } from '../utils/updates'
 
 interface Check { key: string; label: string; state: 'good' | 'warn' | 'bad' | 'off'; detail: string; to?: string; setup?: boolean }
 
@@ -17,12 +19,24 @@ export default defineEventHandler(async (): Promise<{ checks: Check[]; version: 
   checks.push(!robots.length
     ? { key: 'robot', label: 'A robot', state: 'bad', detail: 'None paired yet.', to: '/robots/add', setup: true }
     : { key: 'robot', label: robots.length === 1 ? robots[0]!.name : `${robots.length} robots`, state: online.length ? 'good' : 'warn', detail: online.length ? `${online.length === robots.length ? 'Online' : `${online.length} of ${robots.length} online`}.` : 'Paired, but not online right now.', to: '/', setup: true })
-  const old = robots.filter((r) => r.firmware && /^\d/.test(r.firmware) && r.firmware !== FIRMWARE_VERSION)
+  const old = robots.filter((r) => updateState(r) === 'wifi' || updateState(r) === 'cable')
   if (robots.length) {
     checks.push(old.length
       ? { key: 'firmware', label: 'Robot software', state: 'warn', detail: `${old.map((r) => `${r.name} runs ${r.firmware}`).join(', ')}; the newest is ${FIRMWARE_VERSION}.`, to: `/robots/${old[0]!.id}` }
       : { key: 'firmware', label: 'Robot software', state: 'good', detail: `Up to date (${FIRMWARE_VERSION}).` })
   }
+
+  for (const r of online) {
+    const signal = signalWords(r.state.rssi)
+    if (signal.state === 'bad') checks.push({ key: `wifi-${r.id}`, label: `${r.name}'s Wi-Fi`, state: 'warn', detail: `Weak signal (${r.state.rssi} dBm): speech may stutter. Move it or the router closer.`, to: '/diagnostics' })
+  }
+  const troubles = listReports(50).filter((r) => r.level !== 'info' && Date.now() - Date.parse(r.createdAt) < 86400_000)
+  checks.push(troubles.length
+    ? { key: 'problems', label: 'Problems', state: troubles.some((r) => r.level === 'crash' || r.level === 'error') ? 'bad' : 'warn', detail: `${troubles.length} in the last day. The newest: ${troubles[0]!.title}`, to: '/diagnostics' }
+    : { key: 'problems', label: 'Problems', state: 'good', detail: 'None in the last day.', to: '/diagnostics' })
+  const release = knownRelease()
+  const version = useRuntimeConfig().public.version as string
+  if (release && compareVersions(release.version, version) > 0) checks.push({ key: 'server', label: 'Server version', state: 'warn', detail: `${release.version} is out; this is ${version}.`, to: '/about' })
 
   const speech = await speechStatus()
   const detail = (speech.detail ?? {}) as { voicesInstalled?: string[]; wakeWord?: boolean }

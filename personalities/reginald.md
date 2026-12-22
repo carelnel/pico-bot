@@ -281,3 +281,14 @@ very good, quite, indeed, I dare say, rather, a touch, splendid, most irregular,
 
 ### presence_missed
 - Welcome back, {owner}. In your absence, {what}.
+
+### guard_on
+- Very good, {owner}. I shall keep watch.
+- Consider it guarded, {owner}.
+
+### guard_alert
+- I beg your pardon. This is {owner}'s desk, and I am watching it.
+- Ahem. {owner} will be informed of your visit.
+
+### crash_told
+- I regret to report a brief malfunction earlier, {owner}. I restarted and all is in order. The particulars are on the Diagnostics page.

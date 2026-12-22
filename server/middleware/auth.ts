@@ -18,7 +18,7 @@ export default defineEventHandler((event) => {
   if (path.startsWith('/api/device/') || path === '/api/health' || path.startsWith('/api/auth')) return
   if (signedIn(event)) return
   // Other systems and calendar apps can't sign in: they send the key from the System page instead.
-  if (path === '/api/notify' || path === '/api/calendar/feed.ics') {
+  if (path === '/api/notify' || path === '/api/presence' || path === '/api/calendar/feed.ics') {
     const key = (getQuery(event).key as string | undefined) ?? getHeader(event, 'x-pico-key') ?? (getHeader(event, 'authorization') ?? '').replace(/^Bearer /i, '')
     if (key && key === notifyKey()) return
   }

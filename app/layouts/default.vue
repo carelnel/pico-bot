@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, Gamepad2, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX, Music } from '@lucide/vue'
+import { ChartColumn, Stethoscope, AudioLines, Gamepad2, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX, Music } from '@lucide/vue'
 import { accents, useTheme } from '~/composables/useTheme'
 import { soundModes } from '~~/shared/settings'
 
@@ -16,6 +16,7 @@ const groups = [
       { to: '/today', label: 'Today', icon: CalendarCheck },
       { to: '/sound', label: 'Sound & alerts', icon: BellRing },
       { to: '/remote', label: 'Remote', icon: Gamepad2 },
+      { to: '/stats', label: 'Stats', icon: ChartColumn },
     ],
   },
   {
@@ -47,6 +48,7 @@ const groups = [
     items: [
       { to: '/robots/add', label: 'Add a robot', icon: Plus },
       { to: '/firmware', label: 'Build & flash', icon: Cpu },
+      { to: '/diagnostics', label: 'Diagnostics', icon: Stethoscope },
       { to: '/about', label: 'System', icon: Info },
     ],
   },
@@ -54,6 +56,15 @@ const groups = [
 const nav = groups.flatMap((g) => g.items)
 const mobileNav = nav.filter((n) => ['/', '/today', '/remote', '/sound', '/studio'].includes(n.to))
 const isActive = (to: string) => (to === '/' ? route.path === '/' || route.path.startsWith('/robots/') && route.path !== '/robots/add' : route.path.startsWith(to))
+
+// A count on Diagnostics when something went wrong since you last looked, and a dot on System when a newer server is out.
+const unseen = ref(0)
+const { updates, refresh: refreshUpdates } = useUpdates()
+const serverBehind = computed(() => Boolean(updates.value?.release))
+usePoll(async () => {
+  unseen.value = route.path === '/diagnostics' ? 0 : (await $fetch<{ unseen: number }>('/api/diagnostics/unseen').catch(() => null))?.unseen ?? unseen.value
+  refreshUpdates()
+}, 20_000)
 
 // Mute, sound mode, volume and brightness: one tap away from every page.
 const { today, refresh } = useToday()
@@ -107,6 +118,8 @@ const modes = [
             >
               <component :is="item.icon" class="size-[18px]" />
               {{ item.label }}
+              <span v-if="item.to === '/diagnostics' && unseen" class="ml-auto rounded-full bg-destructive px-1.5 text-[11px] font-bold text-white" :title="`${unseen} new problem${unseen === 1 ? '' : 's'}`">{{ unseen }}</span>
+              <span v-else-if="item.to === '/about' && serverBehind" class="ml-auto size-2 rounded-full bg-primary" title="A newer version of the server is out" />
             </NuxtLink>
           </div>
         </div>

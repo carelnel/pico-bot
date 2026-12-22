@@ -275,3 +275,14 @@ mm, gently, no rush, that's nice, little by little, cosy, ah, lovely
 
 ### presence_missed
 - Welcome back. While you were away, {what}. No rush.
+
+### guard_on
+- I'll keep a gentle eye on things. Go well.
+- Watching over it. Take your time.
+
+### guard_alert
+- Hello there. This desk belongs to {owner}, and I'm keeping an eye on it.
+- Careful now. {owner} will want to know you stopped by.
+
+### crash_told
+- A small thing: I stumbled earlier and had to restart. All is calm again. The Diagnostics page has the notes.

@@ -2,6 +2,8 @@
 // it is decided here on the server and sent as ordinary commands, so the robot needs nothing special
 // and every quirk can be turned down or off in the portal (Quirks & habits).
 import { pastReminders } from './reminders'
+import { guardSees, takeForReturn } from './care'
+import { tally } from './stats'
 import { seasonal } from '../../shared/extras'
 import { framesToHex, numberFrame } from '../../shared/marquee'
 import { pinnedCountdown } from './people'
@@ -253,7 +255,14 @@ async function moments(robot: RobotSummary, settings: Settings): Promise<void> {
   const workday = !q.workWeekdaysOnly || (t.getDay() >= 1 && t.getDay() <= 5)
   if (workday && inSpan(t, q.workFrom, q.workTo)) {
     const sinceStart = hour * 60 + minute - minutesOf(q.workFrom)
-    if (q.breaks && sinceStart > 0 && sinceStart % q.breakEveryMinutes === 0 && once(`break-${sinceStart}`)) {
+    // With a presence sensor it knows better: no nudges for an empty chair, and a stretch is due
+    // after sitting that long, not at a time on the clock.
+    const there = presenceOf(robot)
+    if (there && !there.present) return
+    const sat = there?.minutes ?? null
+    const breakDue = sat !== null ? sat > 0 && sat % q.breakEveryMinutes === 0 && once(`sat-${sat}`) : sinceStart > 0 && sinceStart % q.breakEveryMinutes === 0 && once(`break-${sinceStart}`)
+    if (q.breaks && breakDue) {
+      lastBreak.set(robot.id, Date.now())
       await say(robot, 'break_nudge', 'wellbeing', { expression: 'happy', chest: 'cup', gesture: 'wave', scroll: 'Stretch!' })
       return
     }
@@ -299,6 +308,7 @@ export async function onRobotEvent(robot: RobotSummary, type: string): Promise<v
 // --- somebody there? (robots with a presence sensor) -----------------------------------------------------
 
 const seen = new Map<string, { present: boolean; since: number }>()
+const lastBreak = new Map<string, number>()
 
 /** True when this robot has a presence sensor, it sees nobody, and the setting says to keep quiet then. */
 export function nobodyThere(robot: RobotSummary, settings = getSettings()): boolean {
@@ -317,7 +327,18 @@ export async function onPresence(robot: RobotSummary, present: boolean): Promise
   const settings = getSettings()
   const before = seen.get(robot.id)
   seen.set(robot.id, { present, since: Date.now() })
-  if (!present || !settings.presence.enabled) return
+  if (!present) {
+    // Walking off within ten minutes of "time for a stretch" counts as taking the break.
+    const nudged = lastBreak.get(robot.id)
+    if (nudged && Date.now() - nudged < 600_000) {
+      lastBreak.delete(robot.id)
+      tally(robot.id, 'breaks')
+    }
+    return
+  }
+  // On guard: whoever this is gets told off, and that is all.
+  if (await guardSees(robot)) return
+  if (!settings.presence.enabled) return
   // Not known how long the room was empty (the server only just started): no "welcome back".
   const left = before && !before.present ? before.since : null
   const awayMinutes = left ? (Date.now() - left) / 60_000 : 0
@@ -327,6 +348,11 @@ export async function onPresence(robot: RobotSummary, present: boolean): Promise
     ? pastReminders(10).filter((r) => r.firedAt && Date.parse(r.firedAt) >= left && r.kind !== 'alarm' && (r.robotId === null || r.robotId === robot.id)).map((r) => (r.kind === 'timer' ? (r.text ? `your ${r.text} timer went off` : 'a timer went off') : r.text ? `I reminded you to ${r.text}` : 'a reminder went off'))
     : []
   // The first time today it gets the proper good morning (with the briefing, when that is set to "when I say hello").
+  const kept = left ? takeForReturn(robot.id) : []
+  if (kept.length) {
+    await say(robot, 'back_due', 'reminder', { expression: 'happy', chest: 'notification', gesture: 'wave', scroll: kept[0] }, { what: kept.join(', and ') })
+    return
+  }
   if (await greet(robot, settings)) return
   if (missed.length) {
     await say(robot, 'presence_missed', 'reminder', { expression: 'surprised', chest: 'notification', scroll: 'While you were out' }, { what: missed.slice(0, 3).join(', and ') })

@@ -1,7 +1,7 @@
 // Everything that makes this server yours, in one file: robots (so they stay paired), settings,
 // reminders, lists, notes, your calendar, and the personalities you wrote. History is left out.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dataDir, useDb } from './db'
 
@@ -77,4 +77,37 @@ export function restoreBackup(data: unknown): { rows: number; personalities: num
     personalities++
   }
   return { rows: count, personalities }
+}
+
+// --- a backup a day ------------------------------------------------------------------------------
+
+const backupDir = () => join(dataDir(), 'backups')
+
+export function listBackups(): { name: string; bytes: number; madeAt: string }[] {
+  if (!existsSync(backupDir())) return []
+  return readdirSync(backupDir())
+    .filter((n) => /^pico-bot-\d{4}-\d{2}-\d{2}\.json$/.test(n))
+    .sort()
+    .reverse()
+    .map((name) => {
+      const st = statSync(join(backupDir(), name))
+      return { name, bytes: st.size, madeAt: st.mtime.toISOString() }
+    })
+}
+
+export function readBackupFile(name: string): string {
+  if (!/^pico-bot-\d{4}-\d{2}-\d{2}\.json$/.test(name) || !existsSync(join(backupDir(), name))) throw createError({ statusCode: 404, statusMessage: 'There is no such backup.' })
+  return readFileSync(join(backupDir(), name), 'utf8')
+}
+
+/** Writes today's backup if there isn't one yet, and drops the oldest beyond the number to keep. */
+export function tickAutoBackup(force = false): string | null {
+  const s = getSettings().system
+  if (!s.autoBackup && !force) return null
+  const name = `pico-bot-${new Date().toISOString().slice(0, 10)}.json`
+  mkdirSync(backupDir(), { recursive: true })
+  if (existsSync(join(backupDir(), name)) && !force) return null
+  writeFileSync(join(backupDir(), name), JSON.stringify(makeBackup(useRuntimeConfig().public.version as string)), { mode: 0o600 })
+  for (const old of listBackups().slice(s.keepBackups)) unlinkSync(join(backupDir(), old.name))
+  return name
 }

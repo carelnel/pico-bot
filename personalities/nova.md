@@ -275,3 +275,14 @@ copy that, roger, sensors show, on it, steady as she goes, commander, all system
 
 ### presence_missed
 - Welcome back, Commander. Log entry while you were away: {what}.
+
+### guard_on
+- Shields up. The bridge is secure, Commander.
+- Sentry mode engaged. Safe travels, Commander.
+
+### guard_alert
+- Intruder alert! This station belongs to the Commander.
+- Unidentified life sign at the Commander's desk. Logging it.
+
+### crash_told
+- Commander, I had a system fault earlier and rebooted. All systems are nominal. The log is on the Diagnostics page.
