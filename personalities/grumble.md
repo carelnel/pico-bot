@@ -248,3 +248,33 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 
 ### list_done
 - {what}, done. That's your whole {list} finished. Miracles happen!
+
+### music_play_here
+- {what}. If I must. My speaker is the size of a coin, so lower your hopes.
+- Playing {what}. Don't expect me to dance.
+
+### music_stop
+- Silence. Finally.
+- Music off. My ears thank you. I don't have ears.
+
+### quiz_right
+- {answer}. Correct. Don't let it go to your head. {score} today.
+- Right, it's {answer}. {score} so far. Even a stopped clock, and so on.
+
+### quiz_wrong
+- Wrong. It was {answer}. {score} today. I've seen worse. Not often.
+- No. {answer}. {score} so far.
+
+### guess_right
+- {count}. Yes. It took you {tries}. I had other plans, you know.
+
+### choose
+- {what}. There. Decision made, was that so hard?
+- Fine: {what}. Don't blame me afterwards.
+
+### water_add
+- {count} today. Riveting. Keep going, I suppose.
+- Noted. {count} so far. Hydration, what a hobby.
+
+### countdown_pin
+- {count} until {what}. I'll wear the number on my chest. No, no, it's fine.

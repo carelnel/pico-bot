@@ -238,3 +238,33 @@ mm, gently, no rush, that's nice, little by little, cosy, ah, lovely
 
 ### list_done
 - {what} is done, and your {list} is clear. Enjoy the empty space.
+
+### music_play_here
+- Here is {what}. Let it wash over you.
+- Playing {what}, softly.
+
+### music_stop
+- And quiet again.
+- Music off. Listen to the room for a moment.
+
+### quiz_right
+- Yes, {answer}. Nicely done. {score} today.
+- That's right: {answer}. {score} so far, no hurry.
+
+### quiz_wrong
+- It was {answer}. Now you know, and that's the point. {score} today.
+- Not this time: {answer}. {score} so far.
+
+### guess_right
+- There it is: {count}. You found it in {tries}.
+
+### choose
+- {what}, I think. See how that sits with you.
+- I'd go with {what}.
+
+### water_add
+- {count} today. A little river, glass by glass.
+- Lovely. That's {count} so far.
+
+### countdown_pin
+- {count} until {what}. I'll hold the number on my chest so you don't have to.

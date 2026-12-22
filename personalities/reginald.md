@@ -244,3 +244,33 @@ very good, quite, indeed, I dare say, rather, a touch, splendid, most irregular,
 
 ### list_done
 - {what} is done, and with it your entire {list}. Most satisfactory, {owner}.
+
+### music_play_here
+- Certainly. {what}, at a civilised volume.
+- I shall put on {what}, {owner}.
+
+### music_stop
+- The music is off, {owner}.
+- Silence restored.
+
+### quiz_right
+- Quite right, {owner}: {answer}. That makes {score} today.
+- Correct. {answer}. {score} so far, most creditable.
+
+### quiz_wrong
+- I'm afraid it was {answer}. {score} today. One can't know everything.
+- Not on this occasion: {answer}. {score} so far.
+
+### guess_right
+- Precisely: {count}. Found in {tries}. Well played, {owner}.
+
+### choose
+- If I may: {what}.
+- I would suggest {what}, {owner}.
+
+### water_add
+- Very good. That is {count} today.
+- {count} today, {owner}. Duly noted.
+
+### countdown_pin
+- {count} until {what}. I shall keep the figure on display.

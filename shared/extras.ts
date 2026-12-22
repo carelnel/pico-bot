@@ -54,7 +54,7 @@ export interface Conversion { value: number; from: string; result: number; to: s
 export function tryConvert(heard: string, numberOf: (s: string) => number | null): Conversion | null {
   const t = heard.toLowerCase().replace(/[?!]/g, '').replace(/\s+/g, ' ').trim()
   let amount: string | undefined, from: string | undefined, to: string | undefined
-  let m = new RegExp(`^how many (${unitWords}) (?:are |is )?(?:there )?(?:in|to|make|are in|is in) (.+?) (${unitWords})$`).exec(t)
+  let m = new RegExp(`^how many (${unitWords}) (?:are |is )?(?:there )?(?:in|to|make|are in|is in|is|are) (.+?) (${unitWords})$`).exec(t)
   if (m) [, to, amount, from] = m
   if (!m) {
     m = new RegExp(`^(?:convert |what'?s |what is |how much is |how many is |how far is |how heavy is |how long is |how hot is |how fast is )?(.+?) ?(${unitWords}) (?:in|to|into|as) (${unitWords})$`).exec(t)
@@ -195,3 +195,15 @@ export const stories: { title: string; text: string }[] = [
   { title: 'The Lighthouse Cat', text: 'A grey cat lived in a lighthouse and believed she owned the sea. Every night she sat beside the lamp and watched the ships go by. One foggy night the lamp went out. The cat yowled so loudly from the top of the tower that the keeper woke, climbed the stairs and lit it again. A ship slid safely past the rocks. The cat washed a paw and went back to owning the sea.' },
   { title: 'The Desk Robot\'s Day Off', text: 'A desk robot once took a day off. He did not tell the time. He did not set a single timer. He looked out of the window, watched a pigeon, and thought about clouds. By lunchtime he rather missed being asked things. By evening he had prepared three jokes and the weather. When his person came home and said hello, he said it back before they had even finished.' },
 ]
+
+/** Decorations for the time of year: what to doodle now and then, and whether today is the day itself. */
+export function seasonal(now: Date): { drawings: string[]; label: string; today: boolean } | null {
+  const m = now.getMonth() + 1
+  const d = now.getDate()
+  if (m === 12 && d === 31) return { drawings: ['firework', 'sparkle'], label: 'New Year\'s Eve', today: true }
+  if (m === 1 && d === 1) return { drawings: ['firework', 'sparkle'], label: 'New Year\'s Day', today: true }
+  if (m === 12 && d <= 26) return { drawings: d === 25 ? ['tree', 'gift', 'star'] : ['tree', 'star', 'tree'], label: d === 25 ? 'Christmas Day' : d === 24 ? 'Christmas Eve' : 'December', today: d === 24 || d === 25 }
+  if (m === 10 && d >= 25) return { drawings: ['pumpkin', 'ghost'], label: d === 31 ? 'Halloween' : 'nearly Halloween', today: d === 31 }
+  if (m === 2 && d === 14) return { drawings: ['love', 'flower'], label: 'Valentine\'s Day', today: true }
+  return null
+}

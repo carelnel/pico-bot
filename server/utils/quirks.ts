@@ -1,6 +1,7 @@
 // The little things a robot does by itself: fidgets, moods, greetings, celebrations, nudges. All of
 // it is decided here on the server and sent as ordinary commands, so the robot needs nothing special
 // and every quirk can be turned down or off in the portal (Quirks & habits).
+import { seasonal } from '../../shared/extras'
 import { framesToHex, numberFrame } from '../../shared/marquee'
 import { pinnedCountdown } from './people'
 import { nowPlaying } from './music'
@@ -52,18 +53,6 @@ export function specialDay(settings: Settings, robot?: Pick<RobotSummary, 'first
     const days = daysTogether(robot)
     if (days > 0 && (days === 7 || days === 30 || days === 100 || days % 365 === 0)) return { key: 'birthday_robot', label: `${days} days on your desk` }
   }
-  return null
-}
-
-/** Decorations for the time of year: what to doodle now and then, and whether today is the day itself. */
-export function seasonal(now = wallNow()): { drawings: string[]; label: string; today: boolean } | null {
-  const m = now.getMonth() + 1
-  const d = now.getDate()
-  if (m === 12 && d === 31) return { drawings: ['firework', 'sparkle'], label: 'New Year\'s Eve', today: true }
-  if (m === 1 && d === 1) return { drawings: ['firework', 'sparkle'], label: 'New Year\'s Day', today: true }
-  if (m === 12 && d <= 26) return { drawings: d === 25 ? ['tree', 'gift', 'star'] : ['tree', 'star', 'tree'], label: d === 25 ? 'Christmas Day' : d === 24 ? 'Christmas Eve' : 'December', today: d === 24 || d === 25 }
-  if (m === 10 && d >= 25) return { drawings: ['pumpkin', 'ghost'], label: d === 31 ? 'Halloween' : 'nearly Halloween', today: d === 31 }
-  if (m === 2 && d === 14) return { drawings: ['love', 'flower'], label: 'Valentine\'s Day', today: true }
   return null
 }
 
@@ -182,7 +171,7 @@ function fidgets(robot: RobotSummary, settings: Settings, mood: Mood): Fidget[] 
   const pinned = pinnedCountdown()
   if (pinned && pinned.days <= 99 && modernFirmware(robot)) list.push({ weight: 2, quirk: 'doodles', why: `${pinned.days} days to ${pinned.label}`.slice(0, 80), commands: [{ type: 'matrix', frames: framesToHex([numberFrame(pinned.days)]), ms: 1000, loops: 0, seconds: 6, label: `${pinned.days} days to ${pinned.label}`.slice(0, 60) }, face(pinned.days <= 3 ? 'excited' : 'happy', 3)] })
   // The time of year: a tree in December, a pumpkin at the end of October.
-  const season = quirkOn(settings.quirks, 'celebrations') && modernFirmware(robot) ? seasonal() : null
+  const season = quirkOn(settings.quirks, 'celebrations') && modernFirmware(robot) ? seasonal(wallNow()) : null
   if (season) for (const name of season.drawings) list.push({ weight: season.today ? 4 : 2, quirk: 'celebrations', why: season.label, commands: [drawing(robot, name, 8), face(name === 'ghost' ? 'scared' : 'happy', 3)] })
   if (modernFirmware(robot)) list.push({ weight: 1, quirk: 'doodles', commands: [drawing(robot, 'star', 5)] }, { weight: sky?.icon === 'sun' ? 2 : 0, quirk: 'doodles', commands: [drawing(robot, 'flower', 6), face('happy', 3)] })
   // Music on: it bobs along.
@@ -321,7 +310,7 @@ export function restingLook(robot: RobotSummary): { idleExpression?: string; idl
       else if (hour < 9 && settings.weather.enabled && robotWeatherNow()) look.idleAnimation = 'weather'
       else if (mood.key === 'festive') look.idleAnimation = 'cake'
       // The day itself: the decoration stays up.
-      const season = quirkOn(q, 'celebrations') && firmware08(robot) ? seasonal() : null
+      const season = quirkOn(q, 'celebrations') && firmware08(robot) ? seasonal(wallNow()) : null
       if (season?.today && hour >= 6 && hour < 22) look.idleAnimation = season.drawings[0]
     }
     if (quirkOn(q, 'dressUp') && specialDay(settings, robot)) look.faceTheme = 'anime'

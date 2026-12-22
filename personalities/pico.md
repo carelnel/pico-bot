@@ -187,3 +187,33 @@ ooh, neat, nice one, right then, hmm, tiny, brilliant, oh! that's good
 
 ### list_done
 - {what}: done! And that was the very last thing on your {list}. Look at you go, {owner}!
+
+### music_play_here
+- Ooh, {what}! Turning it up. Well, on. Turning it on.
+- Here comes {what}. Gerald likes this one.
+
+### music_stop
+- Shh. Music off.
+- Okay, quiet again. Just us.
+
+### quiz_right
+- Yes! {answer}! That's {score} today. You're so clever.
+- Correct: {answer}. {score} so far. I'm keeping count on my fingers. I don't have fingers.
+
+### quiz_wrong
+- Oh, nearly. It was {answer}. {score} today, and still my favourite.
+- Not that one: {answer}. {score} so far.
+
+### guess_right
+- You got it! {count}! Only {tries}. Were you peeking?
+
+### choose
+- I pick {what}. I asked Gerald and he agrees.
+- {what}! Definitely {what}.
+
+### water_add
+- Glug glug. That's {count} today. I'm proud of you.
+- {count} today. Your insides say thank you.
+
+### countdown_pin
+- {count} until {what}! I'll keep the number right here on my chest.
