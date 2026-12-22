@@ -1,5 +1,6 @@
 // The server's clock: once a second it checks for reminders, alarms and timers that have come due,
 // and every quarter minute for everything slower (meetings, the weather, quirks, focus sessions).
+import { alarmMusic } from './music'
 import { spokenDuration, spokenTime } from '../../shared/commands'
 import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor } from './character'
@@ -27,8 +28,14 @@ export async function fire(r: Reminder): Promise<void> {
       const text = speechify(await line(p, r.text ? 'timer_named_done' : 'timer_done', vars)).text || 'Your timer is done!'
       await alert({ kind: 'timer', text, scroll: r.text ? `${r.text} done` : 'Timer done', expression: 'surprised', chest: 'timer', gesture: 'flap', robotId, ring: true })
     } else if (r.kind === 'alarm') {
+      const wakeWithMusic = Boolean(getSettings().music.alarm)
       const text = speechify(await line(p, 'alarm_due', vars)).text
-      await alert({ kind: 'alarm', text: r.text ? `${text} ${r.text.replace(/^./, (c) => c.toUpperCase())}.` : text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: true })
+      await alert({ kind: 'alarm', text: r.text ? `${text} ${r.text.replace(/^./, (c) => c.toUpperCase())}.` : text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: !wakeWithMusic })
+      // Music instead of ringing: it starts once the robot has said its piece, and plays until someone stops it.
+      if (wakeWithMusic) setTimeout(() => {
+          // No music after all (no player on, the station is down): ring the ordinary way, so the alarm still wakes someone.
+          void alarmMusic(robotId).catch(() => alert({ kind: 'alarm', text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: true }))
+        }, 9000)
     } else {
       const text = speechify(await line(p, 'reminder_due', vars)).text
       await alert({ kind: 'reminder', text, scroll: r.text || 'Reminder', expression: 'happy', chest: 'notification', gesture: 'wave', robotId })

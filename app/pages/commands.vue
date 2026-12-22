@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlarmClock, Bot, Search, CalendarDays, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
+import { AlarmClock, Bot, Music, Search, CalendarDays, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
 import type { VoiceCommand } from '~~/shared/commands'
 import { commandGroups, voiceCommands } from '~~/shared/commands'
 import { wakePresets } from '~~/shared/wake'
@@ -29,7 +29,7 @@ const groups = computed(() => {
   }
   return commandGroups.map((g) => [g, voiceCommands.filter((c) => c.group === g && fits(c))] as [string, VoiceCommand[]]).filter(([, list]) => list.length)
 })
-const icons: Record<string, unknown> = { Everyday: CalendarDays, 'Reminders & timers': AlarmClock, 'Your day': Sunrise, 'Lists & notes': ListChecks, 'Sound & light': Volume2, Focus: Target, 'The robot': Bot, Fun: PartyPopper, Chat: MessageCircle }
+const icons: Record<string, unknown> = { Everyday: CalendarDays, 'Reminders & timers': AlarmClock, 'Your day': Sunrise, 'Lists & notes': ListChecks, 'Sound & light': Volume2, Music: Music, Focus: Target, 'The robot': Bot, Fun: PartyPopper, Chat: MessageCircle }
 const sampleFor = (c: VoiceCommand) => samples.value?.replies[c.replies[0]!]?.lines[0]
 
 const wakeWord = computed(() => {

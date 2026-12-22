@@ -9,7 +9,7 @@ import { defaultReplies } from './replies'
 import type { SpokenWhen } from './when'
 import { parseWhen } from './when'
 
-export const commandGroups = ['Everyday', 'Reminders & timers', 'Your day', 'Lists & notes', 'Sound & light', 'Focus', 'The robot', 'Fun', 'Chat'] as const
+export const commandGroups = ['Everyday', 'Reminders & timers', 'Your day', 'Lists & notes', 'Sound & light', 'Music', 'Focus', 'The robot', 'Fun', 'Chat'] as const
 
 export interface VoiceCommand {
   key: string
@@ -106,6 +106,12 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'breathe', title: 'Breathe with me', group: 'Focus', examples: ['Breathe with me', 'Help me calm down'], does: 'A minute of slow breathing: in while the square on its chest grows, out while it shrinks.', replies: ['breathe'], expression: 'sleepy', chest: 'off' },
   { key: 'stopwatch_start', title: 'Start a stopwatch', group: 'Reminders & timers', examples: ['Start the stopwatch', 'Time me'], does: 'Starts counting up. Ask "how long has it been?" or stop it to hear the time.', replies: ['stopwatch_start'], expression: 'excited', chest: 'timer' },
   { key: 'stopwatch_stop', title: 'Stop the stopwatch', group: 'Reminders & timers', examples: ['Stop the stopwatch', 'How long has it been?'], does: 'Says how long it ran.', replies: ['stopwatch_stop', 'stopwatch_check', 'stopwatch_none'], expression: 'happy', chest: 'check' },
+  { key: 'music_play', title: 'Play music', group: 'Music', examples: ['Play music', 'Play my liked songs', 'Play Groove Salad', 'Play Dire Straits'], does: 'Spotify on your own speakers (liked songs, your playlists, anything it can find), or a radio station or your own files on the robot itself.', replies: ['music_play', 'music_play_here', 'music_error'], expression: 'happy', chest: 'music', gesture: 'dance' },
+  { key: 'music_stop', title: 'Stop the music', group: 'Music', examples: ['Stop the music', 'Pause', 'Music off'], does: 'Pauses Spotify or stops the robot\'s own speaker. A tap on its head does the same.', replies: ['music_stop', 'music_none'], expression: 'neutral', chest: 'mute' },
+  { key: 'music_resume', title: 'Carry on', group: 'Music', examples: ['Resume', 'Carry on playing', 'Unpause'], does: 'Picks the music up where it stopped.', replies: ['music_resume', 'music_error'], expression: 'happy', chest: 'music' },
+  { key: 'music_next', title: 'Next song', group: 'Music', examples: ['Next song', 'Skip this one', 'Previous song'], does: 'The next song (or the one before), or the next radio station.', replies: ['music_next', 'music_none', 'music_error'], expression: 'happy', chest: 'music' },
+  { key: 'music_what', title: 'What\'s playing?', group: 'Music', examples: ['What\'s playing?', 'What song is this?'], does: 'Says the song and who it is by, and scrolls it across its chest.', replies: ['music_what', 'music_none'], expression: 'thinking', chest: 'music' },
+  { key: 'music_volume', title: 'Music louder or softer', group: 'Music', examples: ['Turn the music up', 'Turn the music down'], does: 'Changes Spotify\'s volume, or the robot\'s own when it is the one playing.', replies: ['music_volume', 'music_none'], expression: 'happy', chest: 'music' },
   { key: 'sun', title: 'Sunrise and sunset', group: 'Your day', examples: ['When is sunset?', 'What time does the sun come up?', 'How long is the day today?'], does: 'Works it out from the place you set for the weather; no internet needed.', replies: ['sunrise', 'sunset', 'daylight', 'sun_unknown', 'sun_none'], expression: 'happy', chest: 'sun' },
   { key: 'days_until', title: 'How long until…', group: 'Your day', examples: ['How many days until Christmas?', 'How long until Friday?', 'How many days until the 3rd of March?'], does: 'Counts the days to a date, a weekday, a holiday or your birthday, and shows the number on its chest.', replies: ['days_until', 'days_until_today', 'days_until_unknown', 'birthday_unknown'], expression: 'thinking', chest: 'calendar' },
   { key: 'sum', title: 'Quick sums', group: 'Everyday', examples: ['What\'s 12 times 9?', 'What is 15 percent of 80?', 'What\'s 144 divided by 12?'], does: 'Plus, minus, times, divided by, percent and square roots, worked out on the spot.', replies: ['sum', 'sum_unknown'], expression: 'thinking', chest: 'scan' },
@@ -139,6 +145,8 @@ export const replyPlaceholders: Record<string, string> = {
   owner: 'the owner\'s name (or the personality\'s word for them, like "boss")',
   greeting: 'good morning, good afternoon or good evening',
   time: 'the time, in words',
+  where: 'the speaker the music plays on',
+  reason: 'why something could not be done, as a sentence',
   day: 'today or tomorrow',
   until: 'a time something ends, in words',
   date: 'the day and date, in words',
@@ -646,6 +654,20 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
     const n = numberIn(m[1]!)
     if (n !== null && n >= 1 && n <= 99) return { key: 'count', target: 'down', numbers: [n] }
   }
+
+  // Music: "play Dire Straits", "put on some jazz", "next song", "what's playing?"
+  if (/^(stop|pause|turn off|switch off|kill|end|cut)( the| this| that)? (music|song|radio|tune|playing|playback|spotify)$|^(music|radio|spotify) (off|stop)$|^(pause|stop playing|pause it|pause that)$/.test(t)) return { key: 'music_stop' }
+  if (/^(resume|unpause|continue|carry on|keep)( the| playing| with)*( music| song| playing)?$|^(play|music) (again|on)$|^resume$/.test(t) && /resume|unpause|music|song|playing|again/.test(t)) return { key: 'music_resume' }
+  m = /^(?:(next)|skip|(previous|last|go back(?: a| one)?|back(?: a| one)?))(?: (?:the|this|that|one|a))?(?: (?:song|track|tune|one|station))?$/.exec(t) ?? /^(?:play|put on) (?:the )?(?:(next)|(previous|last)) (?:song|track|one|station)$/.exec(t) ?? /^(?:i (?:don'?t|do not) like this (?:song|one)|change the (?:song|station)|another (?:song|station)|something else)()()$/.exec(t)
+  if (m && !/^(last|back|next)$/.test(t)) return { key: 'music_next', target: m[2] ? 'back' : 'next' }
+  if (/^(what'?s|what is|which song is|what song is|what music is|who'?s|who is|who sings|who plays)( this| that| it)?( song| tune| track| music)?( playing| on| this| called)?( now| right now)?$/.test(t) && /playing|song|tune|track|sings|music|on$/.test(t)) return { key: 'music_what' }
+  m = /^(?:turn|make|put) (?:the |that |this )?(?:music|song|radio|spotify) (up|down|louder|quieter|softer|lower|higher)$/.exec(t) ?? /^(?:music|song|radio) (up|down|louder|quieter|softer)$/.exec(t) ?? /^turn (up|down) the (?:music|song|radio)$/.exec(t)
+  if (m) return { key: 'music_volume', target: /up|louder|higher/.test(m[1]!) ? 'up' : 'down' }
+  m = /^(?:can you |could you |will you )?(?:play|put on|start playing|shuffle|i want to (?:hear|listen to)|i'?d like to (?:hear|listen to)|let'?s (?:hear|listen to)|listen to)(?: me| us)?(?: (.+?))?(?: on (?:spotify|the speakers?|my speakers?))?(?: for me| please)?$/.exec(t)
+  if (m && !/^(a |me a |us a )?(little )?(song|tune)$|game|quiz|trivia|rock paper|guess|riddle|hide and seek|dead|with me|simon|twenty questions|i spy|chest|a joke|a trick|a story/.test(m[1] ?? '')) {
+    return { key: 'music_play', text: (m[1] ?? '').replace(/^(some |a bit of |a little |the song |the album |the artist |the band |the station |the playlist |songs by |music by |something by |anything by )/, '').trim() }
+  }
+  if (/^(music|music please|some music|radio|the radio|some tunes)$/.test(t)) return { key: 'music_play', text: /radio/.test(t) ? 'radio' : '' }
 
   // "When is sunset?", "what time does the sun come up tomorrow?", "how long is the day?"
   m = /^(?:when(?:'s| is| does| will| did)?|what time(?:'s| is| does| will| did)?|how long (?:until|till|to)) (?:the )?(?:(sunrise|sun ?up|dawn|first light)|(sunset|sun ?down|dusk|nightfall)|sun (?:(rise|come up|get up)|(set|go down|goes down)))( today| tonight| tomorrow| this morning| this evening)?$/.exec(t)

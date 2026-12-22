@@ -168,7 +168,7 @@ download_release() {
 
 install_packages() {
   local missing=() pkg
-  local wanted=(curl ca-certificates xz-utils tar)
+  local wanted=(curl ca-certificates xz-utils tar ffmpeg)  # ffmpeg: radio and your own music on the robot
   [ "${PICO_BOT_NO_SPEECH:-0}" = 1 ] || wanted+=(python3 python3-venv python3-pip)
   for pkg in "${wanted[@]}"; do
     dpkg -s "$pkg" > /dev/null 2>&1 || missing+=("$pkg")

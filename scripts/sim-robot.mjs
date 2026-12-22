@@ -115,7 +115,7 @@ function drawFrame(hex) {
   return rows.join('\n')
 }
 
-function run(cmd) {
+async function run(cmd) {
   // "Ambient" commands are the robot's own fidgets: they don't count as company, so a resting robot
   // keeps resting (it only peeks out for a moment).
   const ambient = Boolean(cmd.ambient)
@@ -232,7 +232,7 @@ async function main() {
         weather = w
         log(w ? `Weather: ${w.icon}, ${w.temp}°${w.unit}${w.hi !== null ? ` (high ${w.hi}, low ${w.lo})` : ''}.` : 'No weather from the server (set a place on Weather & calendar).')
       }
-      for (const c of a.commands ?? []) run(c)
+      for (const c of a.commands ?? []) await run(c)
     } catch (e) {
       if (e.status === 401) {
         log('The server forgot me: pairing again.')

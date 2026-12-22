@@ -6,6 +6,7 @@ import { allChestAnimations } from '../../shared/chest'
 import type { Command } from '../../shared/protocol'
 import { zonedDate } from '../../shared/clock'
 import { sunTimes } from '../../shared/sun'
+import { holdingCommands, MusicError, nowPlaying, playMusic, resumeMusic, skipMusic, spotifyVolume, stopMusic, whatsPlaying } from './music'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
 import { expressions, gestureKeys } from '../../shared/face'
 import { framesToHex, marqueeFrames, numberFrame } from '../../shared/marquee'
@@ -90,6 +91,13 @@ interface Ctx {
 }
 
 const wallNow = () => zonedDate(timeZone())
+const safeRobot = (id: string) => {
+  try {
+    return getRobot(id)
+  } catch {
+    return null
+  }
+}
 const countOf = (n: number, one: string, many = `${one}s`) => (n === 1 ? `one ${one}` : `${numberWords(n)} ${many}`)
 const percentWords = (n: number) => numberWords(Math.round(n))
 
@@ -461,6 +469,50 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const seconds = Math.max(1, Math.round((Date.now() - since) / 1000))
       return { ...look, chest: checking ? 'timer' : look.chest, say: await say(checking ? 'stopwatch_check' : 'stopwatch_stop', { duration: spokenDuration(seconds) }) }
     }
+    // --- music ---
+    case 'music_play': {
+      if (dry || !robotId) return { ...look, say: await say('music_play', { what: match.text || 'your liked songs', where: 'the kitchen speaker' }) }
+      try {
+        const { result: p, commands } = await holdingCommands(() => playMusic(robotId, match.text ?? ''))
+        return { ...look, gesture: 'dance', say: await say(p.where === 'me' ? 'music_play_here' : 'music_play', { what: p.title, where: p.where }), then: commands.map((c) => [0.3, c]) }
+      } catch (error) {
+        if (!(error instanceof MusicError)) console.error('[music]', error)
+        return { ...look, expression: 'confused', chest: 'off', gesture: 'none', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong with the music.' }) }
+      }
+    }
+    case 'music_stop':
+      return (dry || !robotId || (await stopMusic(robotId).catch(() => false))) ? { ...look, say: await say('music_stop') } : { ...look, chest: 'off', say: await say('music_none') }
+    case 'music_resume':
+    case 'music_next': {
+      if (dry || !robotId) return { ...look, say: await say(match.key, { what: 'Sultans of Swing by Dire Straits' }) }
+      try {
+        const { result: p, commands } = await holdingCommands(() => (match.key === 'music_resume' ? resumeMusic(robotId) : skipMusic(robotId, match.target === 'back')))
+        return p ? { ...look, say: await say(match.key, { what: p.title }), then: commands.map((c) => [0.3, c]) } : { ...look, chest: 'off', say: await say('music_none') }
+      } catch (error) {
+        return { ...look, expression: 'confused', chest: 'off', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong with the music.' }) }
+      }
+    }
+    case 'music_what': {
+      const p = dry || !robotId ? { title: 'Sultans of Swing by Dire Straits' } : await whatsPlaying(robotId).catch(() => null)
+      if (!p) return { ...look, chest: 'off', say: await say('music_none') }
+      const robot = robotId ? safeRobot(robotId) : null
+      return { ...look, say: await say('music_what', { what: p.title }), then: robot && modernFirmware(robot) ? [[0, { type: 'matrix', frames: framesToHex(marqueeFrames(p.title).slice(0, 400)), ms: 75, loops: 1, label: `Now playing: ${p.title}`.slice(0, 60) }]] : undefined }
+    }
+    case 'music_volume': {
+      const step = match.target === 'up' ? 15 : -15
+      const to = dry ? 60 : await spotifyVolume(step).catch(() => null)
+      if (to !== null) return { ...look, say: await say('music_volume', { count: String(to) }) }
+      if (robotId && nowPlaying(robotId)) {
+        const volume = Math.max(10, Math.min(100, settings.voice.volume + step))
+        updateSection('voice', { volume })
+        return { ...look, say: await say('music_volume', { count: String(volume) }) }
+      }
+      return { ...look, chest: 'off', say: await say('music_none') }
+    }
+    case 'stop':
+      // "Stop" also stops the music, when there is some.
+      if (!dry && robotId && (nowPlaying(robotId) || safeRobot(robotId)?.state.music) && (await stopMusic(robotId).catch(() => false))) return { ...look, say: await say('music_stop') }
+      return { ...look, say: await say('stop') }
     case 'sun': {
       const { latitude, longitude } = settings.weather
       if (latitude === null || longitude === null) return { ...look, expression: 'confused', chest: 'off', say: await say('sun_unknown') }
@@ -646,6 +698,8 @@ export async function didntCatch(robotId: string | null): Promise<RobotReply> {
 
 /** Example values for every placeholder, for the cheat sheet. */
 const sampleVars: Vars = {
+  where: 'the kitchen speaker',
+  reason: 'No Spotify player is on.',
   day: 'today',
   until: 'seven in the evening',
   weather: 'It\'s twenty-two degrees and partly cloudy.',

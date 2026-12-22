@@ -216,6 +216,24 @@ export const soundSettings = z.object({
   quietBrightness: z.number().min(5).max(100),
 })
 
+/** Music: Spotify on your own speakers, and radio or your own files on the robot's little speaker. */
+export const musicSettings = z.object({
+  /** The Client ID of the app you made at developer.spotify.com (it is not a secret). */
+  spotifyClientId: z.string().max(64),
+  /** The Spotify device to play on, by name. Empty: whichever is active, else the first one found. */
+  spotifyDevice: z.string().max(80),
+  /** Internet radio stations the robot can play itself. */
+  stations: z.array(z.object({ name: z.string().min(1).max(40), url: z.string().url().max(300) })).max(30),
+  /** A folder of your own music on the server. Empty: the "music" folder in the server's data folder. */
+  folder: z.string().max(300),
+  /** What plain "play music" starts. auto: Spotify when connected, else your folder, else the radio. */
+  source: z.enum(['auto', 'spotify', 'folder', 'radio']),
+  /** What an alarm starts once it has said good morning: nothing, "liked", "folder", "radio:<name>" or "playlist:<name>". */
+  alarm: z.string().max(100),
+  /** How loud Spotify starts for an alarm (0: leave it as it is). */
+  alarmVolume: z.number().min(0).max(100),
+})
+
 /** Reminders, timers and the day ahead. */
 export const daySettings = z.object({
   /** Say when a calendar event is about to start, this many minutes ahead. */
@@ -299,6 +317,7 @@ export const settingsSchema = z.object({
   sound: soundSettings,
   day: daySettings,
   quirks: quirkSettings,
+  music: musicSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -375,6 +394,21 @@ export const defaultSettings: Settings = {
     quietMode: 'visual',
     quietDim: true,
     quietBrightness: 25,
+  },
+  music: {
+    spotifyClientId: '',
+    spotifyDevice: '',
+    stations: [
+      { name: 'Groove Salad', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
+      { name: 'Lush', url: 'https://ice1.somafm.com/lush-128-mp3' },
+      { name: 'Secret Agent', url: 'https://ice1.somafm.com/secretagent-128-mp3' },
+      { name: 'Indie Pop Rocks', url: 'https://ice1.somafm.com/indiepop-128-mp3' },
+      { name: 'Drone Zone', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
+    ],
+    folder: '',
+    source: 'auto',
+    alarm: '',
+    alarmVolume: 0,
   },
   day: {
     meetingAlerts: true,

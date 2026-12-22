@@ -5,6 +5,7 @@ import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommand
 import { clockTime } from '../../../shared/clock'
 import { POLL_MS, robotConfig, timeZone } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
+import { onMusicEnd, onMusicTouch } from '../../utils/music'
 import { robotWeatherNow } from '../../utils/weather'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
@@ -18,6 +19,10 @@ export default defineEventHandler(async (event) => {
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
   // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
   for (const e of events ?? []) void onRobotEvent(robot, e.type).catch((error) => console.error('[robot event]', error))
+  for (const e of events ?? []) {
+    if (e.type === 'music_end') onMusicEnd(robot.id)
+    else if (e.type === 'touch') onMusicTouch(robot.id)
+  }
   if (!robot.online) onBackOnline(robot)
   touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.length))
   const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot) })

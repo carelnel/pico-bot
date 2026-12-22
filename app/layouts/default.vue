@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX } from '@lucide/vue'
+import { AudioLines, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX, Music } from '@lucide/vue'
 import { accents, useTheme } from '~/composables/useTheme'
 import { soundModes } from '~~/shared/settings'
 
@@ -36,7 +36,10 @@ const groups = [
   },
   {
     label: 'Connections',
-    items: [{ to: '/integrations', label: 'Weather & calendar', icon: CloudSun }],
+    items: [
+      { to: '/integrations', label: 'Weather & calendar', icon: CloudSun },
+      { to: '/music', label: 'Music', icon: Music },
+    ],
   },
   {
     label: 'Setup',
