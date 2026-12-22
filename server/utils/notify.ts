@@ -104,7 +104,7 @@ async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'v
   const command = queueCommand(robot.id, { type: 'say', text: a.text.slice(0, 1000), expression, chest, gesture: a.gesture }, source)
   try {
     const voice = await voiceFor(robot.id)
-    setCommandAudio(command.id, await speechForRobot(a.text, voice, 16000, { gain: how === 'soft' ? sound.softVolume / 100 : 1, chime: how === 'soft' && sound.alertChime === 'ding' ? 'soft' : sound.alertChime }))
+    setCommandAudio(command.id, await speechForRobot(a.text, voice, 16000, { gain: how === 'soft' ? sound.softVolume / 100 : 1, chime: how === 'soft' && sound.alertChime === 'ding' ? 'soft' : sound.alertChime, tune: a.kind === 'alarm' || a.kind === 'timer' ? sound.alarmTune : undefined }))
   } catch {
     // No speech service: the robot still shows the look.
   }

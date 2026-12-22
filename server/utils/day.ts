@@ -166,6 +166,47 @@ export async function tickMeetings(): Promise<void> {
 
 const counted = new Set<string>()
 
+const sunrise = new Map<string, { from: number; until: number; step: number }>()
+/** How bright the robot should be right now because an alarm is near (percent), or nothing. */
+export function wakeLightFor(robotId: string): number | undefined {
+  const s = sunrise.get(robotId)
+  if (!s) return undefined
+  if (Date.now() > s.until + 90_000) {
+    sunrise.delete(robotId)
+    return undefined
+  }
+  // Five steps from dim to full, so the robot's settings change five times, not every second.
+  const progress = Math.min(1, (Date.now() - s.from) / Math.max(1, s.until - s.from))
+  return 20 + Math.round(progress * 4) * 20
+}
+
+/** A slow sunrise before an alarm: a sun on the chest, sleepy eyes that open, the screen brightening. */
+export function tickWakeLight(): void {
+  const { day } = getSettings()
+  if (!day.wakeLight) return
+  for (const robot of listRobots('paired')) {
+    if (!robot.online) continue
+    const alarm = pendingReminders({ robotId: robot.id, kind: 'alarm' })[0]
+    if (!alarm) continue
+    const due = Date.parse(alarm.dueAt)
+    const left = due - Date.now()
+    if (left <= 20_000 || left > day.wakeLightMinutes * 60_000) continue
+    const s = sunrise.get(robot.id)
+    if (s && s.until === due) {
+      // Half way there its eyes open.
+      if (s.step === 0 && Date.now() - s.from > (s.until - s.from) / 2) {
+        s.step = 1
+        queueCommand(robot.id, { type: 'expression', name: 'neutral', seconds: Math.ceil(left / 1000) }, 'system', 'sunrise before the alarm')
+      }
+      continue
+    }
+    sunrise.set(robot.id, { from: Date.now(), until: due, step: 0 })
+    queueCommand(robot.id, { type: 'clock', on: false }, 'system', 'sunrise before the alarm')
+    queueCommand(robot.id, { type: 'expression', name: 'sleepy', seconds: Math.ceil(left / 2000) }, 'system', 'sunrise before the alarm')
+    queueCommand(robot.id, { type: 'chest', name: 'sun', seconds: Math.min(600, Math.ceil(left / 1000)) }, 'system', 'sunrise before the alarm')
+  }
+}
+
 /** Someone's birthday: said once, mid-morning, unless the morning briefing already did. */
 export async function tickBirthdays(): Promise<void> {
   const hour = wallNow().getHours()

@@ -168,6 +168,18 @@ export const soundModes = [
 export type SoundMode = (typeof soundModes)[number]['key']
 export const soundModeKeys = soundModes.map((m) => m.key) as [SoundMode, ...SoundMode[]]
 
+/** Tunes for alarms and timers, made on the server (no sound files). */
+export const alarmTunes = [
+  { key: 'none', label: 'None: just its voice' },
+  { key: 'beeps', label: 'Beeps: the classic alarm clock' },
+  { key: 'rise', label: 'Rise: a gentle climb' },
+  { key: 'bells', label: 'Bells: three soft chimes' },
+  { key: 'cuckoo', label: 'Cuckoo' },
+  { key: 'fanfare', label: 'Fanfare: ta-da!' },
+] as const
+export type AlarmTune = (typeof alarmTunes)[number]['key']
+export const alarmTuneKeys = alarmTunes.map((t) => t.key) as [AlarmTune, ...AlarmTune[]]
+
 /** The kinds of things it can tell you about by itself. Urgent ones are the ones you asked for by a set time. */
 export const alertKinds = [
   { key: 'timer', label: 'Timers', priority: 'urgent', blurb: 'A timer you set runs out.' },
@@ -199,6 +211,8 @@ export const soundSettings = z.object({
   softVolume: z.number().min(10).max(100),
   /** The little sound before it speaks unasked. */
   alertChime: z.enum(['ding', 'soft', 'off']),
+  /** The tune in front of an alarm or a timer going off. */
+  alarmTune: z.enum(alarmTuneKeys),
   /** Visual alerts scroll their words across the chest. */
   scrollText: z.boolean(),
   /** Timers and alarms go off again every half minute until you tap it, talk to it or press Stop. */
@@ -251,6 +265,9 @@ export const daySettings = z.object({
   /** The minutes left on a running timer, on the chest. */
   timerOnChest: z.boolean(),
   snoozeMinutes: z.number().int().min(1).max(60),
+  /** A slow sunrise on its face and chest in the minutes before an alarm. */
+  wakeLight: z.boolean(),
+  wakeLightMinutes: z.number().int().min(2).max(30),
   focusMinutes: z.number().int().min(5).max(120),
   breakMinutes: z.number().int().min(1).max(60),
   /** Where "add it to my calendar" puts things: the robot's own calendar, or a CalDAV calendar. */
@@ -384,6 +401,7 @@ export const defaultSettings: Settings = {
     modeUntil: '',
     softVolume: 40,
     alertChime: 'ding',
+    alarmTune: 'beeps',
     scrollText: true,
     repeatUrgent: 2,
     catchUp: true,
@@ -422,6 +440,8 @@ export const defaultSettings: Settings = {
     temperatureAlerts: false,
     timerOnChest: true,
     snoozeMinutes: 10,
+    wakeLight: false,
+    wakeLightMinutes: 10,
     focusMinutes: 25,
     breakMinutes: 5,
     newEvents: 'local',

@@ -282,6 +282,10 @@ const fmt = (e: Event) =>
         <Field v-if="plans.meetingAlerts" :label="plans.meetingLeadMinutes ? `${plans.meetingLeadMinutes} minutes before` : 'As it starts'">
           <input v-model.number="plans.meetingLeadMinutes" type="range" min="0" max="30" step="1" class="w-full" aria-label="Minutes before a meeting" />
         </Field>
+        <Field label="Sunrise before an alarm" hint="In the minutes before an alarm its face and chest slowly brighten, with a sun on its chest, so the alarm is less of a shock." inline><Switch v-model="plans.wakeLight" aria-label="Sunrise before an alarm" /></Field>
+        <Field v-if="plans.wakeLight" :label="`Starts ${plans.wakeLightMinutes} minutes before`">
+          <input v-model.number="plans.wakeLightMinutes" type="range" min="2" max="30" step="1" class="w-full" aria-label="Minutes of sunrise" />
+        </Field>
         <Field label="Warn me when rain is on the way" hint="Its chest shows rain and it says so, once, before the first shower of the day." inline><Switch v-model="plans.rainAlerts" aria-label="Rain alerts" /></Field>
         <Field label="Tell me about very hot or freezing days" inline><Switch v-model="plans.temperatureAlerts" aria-label="Temperature alerts" /></Field>
         <div class="grid grid-cols-2 gap-4">

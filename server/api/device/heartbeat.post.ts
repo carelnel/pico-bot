@@ -1,5 +1,5 @@
 import { heartbeatSchema } from '../../../shared/protocol'
-import { focusFor } from '../../utils/day'
+import { focusFor, wakeLightFor } from '../../utils/day'
 import { onBackOnline, onRobotEvent, restingLook } from '../../utils/quirks'
 import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
 import { clockTime } from '../../../shared/clock'
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   }
   if (!robot.online) onBackOnline(robot)
   touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.length))
-  const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot) })
+  const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot), bright: wakeLightFor(robot.id) })
   const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())

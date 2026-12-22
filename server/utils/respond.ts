@@ -383,6 +383,13 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
         const first = eventsOn((await upcomingEvents().catch(() => ({ events: [] }))).events, 1).find((e) => !e.allDay)
         if (first) text += ` Tomorrow starts with ${first.title} at ${spokenTime(toWallClock(new Date(first.start)))}.`
       }
+      // The rest of the good-night routine: the alarm that is set, and tomorrow's weather in a few words.
+      if (/night|bed/i.test(heard)) {
+        const alarm = pendingReminders({ robotId, kind: 'alarm' }).find((a) => Date.parse(a.dueAt) - Date.now() < 18 * 3600_000)
+        text += alarm ? ` Your alarm is set for ${spokenTime(toWallClock(new Date(alarm.dueAt)))}.` : ''
+        const tomorrow = settings.weather.enabled ? await getWeather().then((w) => w?.days[1]).catch(() => null) : null
+        if (tomorrow) text += ` Tomorrow: ${tomorrow.text.toLowerCase()}, up to ${numberWords(tomorrow.max)} degrees.`
+      }
       return { ...look, say: text, after: 'sleep' }
     }
     case 'repeat':
