@@ -2,9 +2,23 @@
 import { clone } from '~/lib/utils'
 import { CalendarDays, CalendarPlus, CloudSun, Copy, Droplets, LoaderCircle, MapPin, Plus, RefreshCw, Search, Send, Sunrise, Trash2, Webhook, Wind } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
+import { hookEvents } from '~~/shared/settings'
 import { weatherEmoji } from '~~/shared/weather'
 
 const { settings, save } = useSettings()
+// Telling another system what happens here.
+const hooks = ref<Settings['hooks'] | null>(null)
+watch(settings, (v) => v && !hooks.value && (hooks.value = clone(v.hooks)), { immediate: true })
+const hooksChanged = computed(() => settings.value && hooks.value && JSON.stringify(settings.value.hooks) !== JSON.stringify(hooks.value))
+const testingHook = ref(false)
+const hookResult = ref<{ ok: boolean; status: string } | null>(null)
+async function testHook() {
+  if (!hooks.value) return
+  testingHook.value = true
+  if (hooksChanged.value) await save('hooks', hooks.value, true)
+  hookResult.value = (await api<{ ok: boolean; status: string }>('/api/hooks/test', { method: 'POST' })) ?? null
+  testingHook.value = false
+}
 const weather = ref<Settings['weather'] | null>(null)
 const calendar = ref<Settings['calendar'] | null>(null)
 const plans = ref<Settings['day'] | null>(null)
@@ -366,6 +380,30 @@ const fmt = (e: Event) =>
           Like this portal, the address has no password: keep it on your home network.
         </p>
         <div class="flex justify-end"><Button variant="secondary" :disabled="sendingNote" @click="tryNotify"><LoaderCircle v-if="sendingNote" class="animate-spin" /><Send v-else /> Send a test message</Button></div>
+      </Card>
+      <Card v-if="hooks" class="gap-5 px-6 lg:col-span-2">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="flex items-center gap-2 text-lg font-extrabold"><Webhook class="size-5 text-primary" /> Tell another system</h2>
+            <p class="text-sm text-muted-foreground">The other direction: when something happens here, the server posts it to an address of yours. Switch the lights on when you sit down, get a phone message when somebody is at your desk.</p>
+          </div>
+          <Switch v-model="hooks.enabled" />
+        </div>
+        <Field label="Address" hint="Anything that takes a JSON POST: a Home Assistant webhook (http://homeassistant.local:8123/api/webhook/pico-bot), Node-RED, ntfy.">
+          <Input v-model="hooks.url" placeholder="http://homeassistant.local:8123/api/webhook/pico-bot" maxlength="400" />
+        </Field>
+        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <label v-for="e in hookEvents" :key="e.key" class="flex items-start gap-2 rounded-2xl bg-background/40 px-3 py-2.5 text-sm">
+            <input type="checkbox" class="mt-1" :checked="hooks.events.includes(e.key)" @change="hooks.events = hooks.events.includes(e.key) ? hooks.events.filter((k) => k !== e.key) : [...hooks.events, e.key]">
+            <span><span class="block font-bold">{{ e.label }}</span><span class="text-xs text-muted-foreground">{{ e.blurb }}</span></span>
+          </label>
+        </div>
+        <p class="text-xs text-muted-foreground">Each one arrives as <code>{ "event": "arrived", "robot": "Pico", "at": "…" }</code>, with a few more fields depending on the event. Whether somebody is there right now can also be asked for: <code>GET /api/presence</code>.</p>
+        <div class="flex flex-wrap items-center justify-end gap-3">
+          <span v-if="hookResult" class="text-sm" :class="hookResult.ok ? 'text-good' : 'text-destructive'">{{ hookResult.ok ? 'It arrived' : 'It did not arrive' }} ({{ hookResult.status }})</span>
+          <Button variant="secondary" :disabled="!hooks.url || testingHook" @click="testHook"><LoaderCircle v-if="testingHook" class="animate-spin" /><Send v-else /> Send a test</Button>
+          <Button :disabled="!hooksChanged" @click="save('hooks', hooks!)">Save</Button>
+        </div>
       </Card>
     </div>
   </div>

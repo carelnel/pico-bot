@@ -120,6 +120,49 @@ const migrations = [
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );`,
+  // 0.10: how the robot is doing (a sample every few minutes), what went wrong (on the robot or
+  // here), and a count per day of everything worth a chart.
+  `CREATE TABLE health (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    robot_id TEXT NOT NULL REFERENCES robots(id) ON DELETE CASCADE,
+    at TEXT NOT NULL,
+    memory INTEGER,
+    rssi INTEGER,
+    storage INTEGER,
+    temp REAL,
+    lag INTEGER,
+    late INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX health_robot ON health(robot_id, id DESC);
+  CREATE TABLE reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    robot_id TEXT REFERENCES robots(id) ON DELETE CASCADE,
+    source TEXT NOT NULL DEFAULT 'robot',
+    level TEXT NOT NULL DEFAULT 'info',
+    title TEXT NOT NULL,
+    detail TEXT,
+    seen INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX reports_at ON reports(id DESC);
+  CREATE TABLE tallies (
+    day TEXT NOT NULL,
+    robot_id TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    value REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, robot_id, metric)
+  );
+  ALTER TABLE conversations ADD COLUMN kind TEXT;
+  INSERT INTO tallies (day, robot_id, metric, value)
+    SELECT substr(created_at, 1, 10), robot_id, 'talks', COUNT(*) FROM conversations GROUP BY 1, 2;
+  INSERT INTO tallies (day, robot_id, metric, value)
+    SELECT substr(created_at, 1, 10), robot_id, 'words', SUM(length(reply) - length(replace(reply, ' ', '')) + 1) FROM conversations GROUP BY 1, 2;
+  INSERT INTO tallies (day, robot_id, metric, value)
+    SELECT substr(created_at, 1, 10), robot_id, 'ms', SUM(ms) FROM conversations GROUP BY 1, 2;
+  INSERT INTO tallies (day, robot_id, metric, value)
+    SELECT substr(created_at, 1, 10), robot_id, 'hour:' || substr(created_at, 12, 2), COUNT(*) FROM conversations GROUP BY 1, 2, 3;
+  INSERT INTO tallies (day, robot_id, metric, value)
+    SELECT substr(created_at, 1, 10), robot_id, 'pats', COUNT(*) FROM events WHERE type = 'touch' GROUP BY 1, 2;`,
 ]
 
 export function useDb(): DatabaseSync {

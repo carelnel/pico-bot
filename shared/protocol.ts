@@ -61,6 +61,10 @@ export const commandSchema = z.discriminatedUnion('type', [
   /** Play a stream of sound from the server (a path under /api/device/) until it ends or is stopped. */
   z.object({ type: z.literal('music'), path: z.string().regex(/^\/api\/device\/music\/[\w./?=&%-]+$/).max(300), title: z.string().max(80).optional() }),
   z.object({ type: z.literal('music_stop') }),
+  /** Diagnostics (0.10): list the files on the robot, send one of them, or delete one of its logs. */
+  z.object({ type: z.literal('files') }),
+  z.object({ type: z.literal('read'), name: z.string().regex(/^[\w.-]{1,40}$/) }),
+  z.object({ type: z.literal('remove'), name: z.string().regex(/^error(\.old)?\.log$/) }),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -85,6 +89,9 @@ export const commandLabels: Record<CommandType, string> = {
   update: 'Update',
   music: 'Music',
   music_stop: 'Music',
+  files: 'Diagnostics',
+  read: 'Diagnostics',
+  remove: 'Diagnostics',
 }
 
 export function describeCommand(c: Command): string {
@@ -127,6 +134,12 @@ export function describeCommand(c: Command): string {
       return c.title ? `Play ${c.title}` : 'Play music'
     case 'music_stop':
       return 'Stop the music'
+    case 'files':
+      return 'List its files'
+    case 'read':
+      return `Read ${c.name}`
+    case 'remove':
+      return `Delete ${c.name}`
   }
 }
 
@@ -160,7 +173,23 @@ export const robotStateSchema = z.object({
   music: z.boolean().nullish(),
   /** With a presence sensor: whether somebody is there. */
   present: z.boolean().nullish(),
+  /** Diagnostics (0.10): storage and memory in bytes, the chip's temperature, why it last restarted,
+   *  and the longest its input loop was held up since the last heartbeat (ms). */
+  storageFree: z.number().nullish(),
+  storageTotal: z.number().nullish(),
+  memoryTotal: z.number().nullish(),
+  temp: z.number().nullish(),
+  resetCause: z.string().max(12).nullish(),
+  lag: z.number().nullish(),
 })
+
+/** What a robot sends outside the heartbeat: a crash it wrote down, its file list, a file, update progress. */
+export const deviceReportSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('crash'), text: z.string().max(4000) }),
+  z.object({ kind: z.literal('files'), free: z.number().nullish(), total: z.number().nullish(), files: z.array(z.tuple([z.string().max(60), z.number()])).max(80) }),
+  z.object({ kind: z.literal('file'), name: z.string().max(60), size: z.number(), text: z.string().max(9000), cut: z.boolean().optional() }),
+  z.object({ kind: z.literal('progress'), step: z.number().int().min(0).max(100), total: z.number().int().min(1).max(100) }),
+])
 export type RobotState = z.infer<typeof robotStateSchema>
 
 export const heartbeatSchema = z.object({

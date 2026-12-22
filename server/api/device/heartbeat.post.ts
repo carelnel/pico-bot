@@ -7,6 +7,9 @@ import { POLL_MS, getSettings, robotConfig, timeZone, updateSection } from '../.
 import { commandAudio } from '../../utils/speech'
 import { onMusicEnd, onMusicTouch } from '../../utils/music'
 import { robotWeatherNow } from '../../utils/weather'
+import { checkUpdate, onHealth, report, setUpdate, updateOf } from '../../utils/diagnostics'
+import { countHeartbeat, tally } from '../../utils/stats'
+import { onEventHook } from '../../utils/hooks'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
 // gets new ones (and its settings, when they changed).
@@ -15,11 +18,30 @@ export default defineEventHandler(async (event) => {
   const body = heartbeatSchema.safeParse((await readBody(event)) ?? {})
   if (!body.success) throw createError({ statusCode: 400, statusMessage: `That heartbeat isn't valid: ${body.error.issues[0]?.message}` })
   const { state, done, events, configVersion } = body.data
-  for (const d of done ?? []) finishCommand(robot.id, d.id, d.ok, d.error ?? undefined)
+  for (const d of done ?? []) {
+    finishCommand(robot.id, d.id, d.ok, d.error ?? undefined)
+    // An update that didn't work says why; one that did is confirmed when the new version reports in.
+    const u = updateOf(robot.id)
+    if (u && u.commandId === d.id) {
+      if (!d.ok) {
+        setUpdate(robot.id, { ...u, state: 'failed', error: d.error ?? 'The robot could not fetch the files.', finishedAt: new Date().toISOString() })
+        report('error', `${robot.name}'s update to ${u.version} failed`, d.error ?? null, robot.id)
+      } else setUpdate(robot.id, { ...u, state: 'restarting', step: u.total })
+    }
+  }
+  onHealth(robot, state, POLL_MS)
+  countHeartbeat(robot.id, state)
+  checkUpdate(robot, state?.firmware)
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
   // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
   for (const e of events ?? []) void onRobotEvent(robot, e.type).catch((error) => console.error('[robot event]', error))
   for (const e of events ?? []) {
+    if (e.type === 'touch') tally(robot.id, 'pats')
+    else if (e.type === 'volume') tally(robot.id, 'knob')
+    else if (e.type === 'presence' && e.detail === '1') tally(robot.id, 'arrivals')
+    // Something the robot thought worth writing down: Wi-Fi lost and found, a sound that would not play.
+    else if (e.type === 'log') report('warn', `${robot.name}: ${(e.detail ?? '').split('|')[0]}`, (e.detail ?? '').split('|').slice(1).join('|') || null, robot.id)
+    onEventHook(robot, e.type, e.detail ?? undefined)
     if (e.type === 'music_end') onMusicEnd(robot.id)
     else if (e.type === 'touch') onMusicTouch(robot.id)
     else if (e.type === 'presence') void onPresence(robot, e.detail === '1').catch((error) => console.error('[presence]', error))

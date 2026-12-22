@@ -354,6 +354,44 @@ export const presenceSettings = z.object({
   missed: z.boolean(),
 })
 
+/** Looking after itself: updates, backups, and what it tells you about. */
+export const systemSettings = z.object({
+  /** Robots fetch a newer version by themselves, at night, when nobody is using them. */
+  autoUpdate: z.boolean(),
+  updateHour: z.number().int().min(0).max(23),
+  /** A backup file a day in the data folder; the newest few are kept. */
+  autoBackup: z.boolean(),
+  keepBackups: z.number().int().min(1).max(60),
+  /** Looks once a day whether a newer server version is out. */
+  checkReleases: z.boolean(),
+  /** On Monday morning: how last week went, in a sentence or two. */
+  weeklyRecap: z.boolean(),
+  /** A little cheer when a badge is earned. */
+  cheerBadges: z.boolean(),
+  /** The robot says so when it had to restart after a crash. */
+  tellProblems: z.boolean(),
+})
+
+/** The things another system can be told about, as they happen. */
+export const hookEvents = [
+  { key: 'arrived', label: 'Someone arrives', blurb: 'The presence sensor sees somebody.' },
+  { key: 'left', label: 'The room goes empty', blurb: 'The presence sensor sees nobody any more.' },
+  { key: 'talk', label: 'A conversation', blurb: 'What was heard and what it answered.' },
+  { key: 'alert', label: 'Timers, alarms and reminders', blurb: 'Anything it tells you about by itself.' },
+  { key: 'touch', label: 'A pat on the head', blurb: 'Its touch pad or talk button.' },
+  { key: 'online', label: 'Online and offline', blurb: 'A robot comes back or stops answering.' },
+  { key: 'problem', label: 'Problems', blurb: 'A crash, a failed update, weak Wi-Fi.' },
+  { key: 'guard', label: 'Guard mode', blurb: 'Somebody was at the desk while it stood guard.' },
+] as const
+export type HookEvent = (typeof hookEvents)[number]['key']
+
+export const hookSettings = z.object({
+  enabled: z.boolean(),
+  /** Where to send them: an http(s) address that takes a JSON POST (a Home Assistant webhook, Node-RED, ntfy). */
+  url: z.string().max(400),
+  events: z.array(z.string().max(20)).max(20),
+})
+
 export const settingsSchema = z.object({
   face: faceSettings,
   chest: chestSettings,
@@ -371,6 +409,8 @@ export const settingsSchema = z.object({
   music: musicSettings,
   own: ownSettings,
   presence: presenceSettings,
+  system: systemSettings,
+  hooks: hookSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -487,6 +527,8 @@ export const defaultSettings: Settings = {
   },
   own: { commands: [] },
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
+  system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
+  hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
   quirks: {
     enabled: true,
     liveliness: 50,

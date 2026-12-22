@@ -285,3 +285,14 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 
 ### presence_missed
 - You're back. While you were off gallivanting, {what}.
+
+### guard_on
+- Fine. I'll guard it. Not like I had plans.
+- On guard. Try not to be long.
+
+### guard_alert
+- Oi. Not your desk. Move along.
+- I see you. So will {owner}, when I tell on you.
+
+### crash_told
+- I crashed earlier. Yes, me. I restarted and I'd rather not talk about it. Diagnostics has the details.

@@ -12,6 +12,7 @@ except ImportError:
     import uasyncio as asyncio
 
 import config
+import diag
 import net
 from chest import Chest, Max7219, NeoMatrix
 from face import Face
@@ -36,6 +37,10 @@ class Robot:
     def __init__(self):
         # What the portal last sent is kept on the robot: it looks right before there is any network.
         self.cfg = net.load_settings(config.DEFAULTS)
+        # A config.py from an older version knows fewer sections: the newer ones start empty.
+        for section in ('face', 'chest', 'voice', 'motion', 'wake'):
+            if section not in self.cfg:
+                self.cfg[section] = {}
         # miso=None: the screen never answers, and an unset MISO takes the bus's default pin. On an
         # ESP32-S3, SPI(2)'s default MISO is GPIO37, one of the octal PSRAM's pins: taking it resets
         # the board at once.
@@ -86,6 +91,8 @@ class Robot:
         self.knob_news = None       # the volume and mute the server hasn't heard about yet
         self.knob_at = None         # when the knob was last used: for a moment its volume wins over the server's
         self.away_sleep = False     # asleep because nobody is there (and not for another reason)
+        self.lag = 0                # the longest the input loop was held up since the last heartbeat (ms)
+        self.reset_cause = diag.reset_cause()
         self.mode = 'idle'
         self.done = []
         self.events = []
@@ -102,13 +109,30 @@ class Robot:
         self.offline = False                # the server can't be reached: carry on alone
         self.music = None                   # the task playing music, while there is some
         self.music_stop = False
-        self.version = net.load_state().get('firmware') or config.FIRMWARE_VERSION
+        try:
+            # The version travels with the program files; config.py only knows what it was built with.
+            from version import VERSION
+            self.version = VERSION
+        except ImportError:
+            self.version = net.load_state().get('firmware') or config.FIRMWARE_VERSION
         self.wake = None
         if self.audio:
             from wake import WakeStream
             self.wake = WakeStream(self)
 
     # --- small helpers ------------------------------------------------------------------
+
+    def note(self, what, detail=''):
+        """Something worth knowing later (the Diagnostics page lists it): sent with the next heartbeat."""
+        print('note:', what, detail)
+        if len(self.events) < 20:
+            self.events.append({'type': 'log', 'detail': ('%s|%s' % (what, detail))[:190]})
+
+    async def send_report(self, body):
+        try:
+            await self.server.request('POST', '/api/device/report', body)
+        except Exception as e:
+            print('report failed:', e)
 
     def tick(self):
         """Advances every animation by one step. Also called from inside long blocking jobs."""
@@ -362,9 +386,14 @@ class Robot:
 
     async def watch_inputs(self):
         held = False
+        last = time.ticks_ms()
         while True:
             await asyncio.sleep_ms(60)
             now = time.ticks_ms()
+            late = time.ticks_diff(now, last) - 60
+            if late > self.lag and not self.busy:
+                self.lag = late
+            last = now
             if self.revert_at and time.ticks_diff(now, self.revert_at) > 0:
                 self.revert_at = None
                 if self.mode == 'idle':
@@ -427,14 +456,21 @@ class Robot:
 
     async def heartbeat(self):
         failures = 0
+        crash = diag.new_crash()
+        if crash:
+            # It crashed before this start: main.py wrote down why, and the server gets to see it.
+            await self.send_report({'kind': 'crash', 'text': crash})
         while True:
+            free, total = diag.storage()
             body = {
                 'state': {'expression': self.face.expression if self.face.mode == 'eyes' else self.face.mode,
                           'chest': self.chest.key, 'mode': self.mode, 'uptime': time.ticks_ms() // 1000,
                           'freeMemory': gc.mem_free(), 'rssi': self.wlan.status('rssi') if self.wlan else None,
                           'ip': self.wlan.ifconfig()[0] if self.wlan else None, 'firmware': self.version,
                           'ssid': self._ssid(), 'networks': [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)][:8],
-                          'music': bool(self.music), 'present': self.presence.present if self.presence else None},
+                          'music': bool(self.music), 'present': self.presence.present if self.presence else None,
+                          'storageFree': free, 'storageTotal': total, 'memoryTotal': gc.mem_free() + gc.mem_alloc(),
+                          'temp': diag.temperature(), 'resetCause': self.reset_cause, 'lag': self.lag},
                 'configVersion': self.config_version,
                 'done': self.done[:],
                 'events': self.events[:],
@@ -449,6 +485,9 @@ class Robot:
                 self.events = self.events[len(body['events']) - (1 if news else 0):]
                 if news and self.knob_news == news:
                     self.knob_news = None
+                self.lag = 0
+                if failures >= 5:
+                    self.note('Back in touch with the server', 'after %d missed check-ins' % failures)
                 failures = 0
                 self.offline = False
                 poll = answer.get('pollMs', 2000)
@@ -482,6 +521,7 @@ class Robot:
                 if not self.wlan.isconnected():
                     self.connect(quiet=True)
                     self.idle()
+                    self.note('Wi-Fi dropped and was joined again')
                 elif failures % 10 == 0:
                     me = net.identity()
                     found = net.discover(me['id'], config.ROBOT_NAME, config.BOARD)
@@ -588,6 +628,18 @@ class Robot:
                     self.music = asyncio.create_task(self.play_music(cmd.get('path', '')))
             elif kind == 'music_stop':
                 await self.stop_music()
+            elif kind == 'files':
+                free, total = diag.storage()
+                await self.send_report({'kind': 'files', 'free': free, 'total': total, 'files': diag.files()})
+            elif kind == 'read':
+                await self.send_report(diag.read(cmd.get('name', '')))
+            elif kind == 'remove':
+                name = cmd.get('name', '')
+                if name not in ('error.log', 'error.old.log'):
+                    raise OSError('only its logs can be deleted')
+                import os
+                os.remove(name)
+                self._keep('logSent', 0)
             elif kind == 'update':
                 await self.update(cmd)
                 self.done.append({'id': cmd['id'], 'ok': True})
@@ -723,6 +775,8 @@ class Robot:
                 finally:
                     s.close()
                 self.face.show_text('UPDATE', '%d%%' % ((i + 1) * 100 // len(names)))
+                if i % 3 == 2:
+                    await self.send_report({'kind': 'progress', 'step': i + 1, 'total': len(names)})
                 self.chest.tick()
                 gc.collect()
             for name in names:
@@ -871,6 +925,7 @@ class Robot:
             answer = json.loads(raw)
         except Exception as e:
             print('conversation failed:', e)
+            self.note('A conversation failed', str(e))
             self.busy = False
             self.idle()
             self.express('sad', 3)

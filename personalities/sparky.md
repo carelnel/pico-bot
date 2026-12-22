@@ -278,3 +278,14 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 
 ### presence_missed
 - You're back! Guess what happened while you were out: {what}!
+
+### guard_on
+- GUARD MODE! Nobody gets past me! Nobody!
+- I'm on it! Eyes wide open!
+
+### guard_alert
+- HEY! HEY! That's {owner}'s desk! I see you!
+- Intruder! Intruder! I'm telling {owner} everything!
+
+### crash_told
+- Oops, I crashed earlier! But I'm back! I restarted all by myself. It's on the Diagnostics page.

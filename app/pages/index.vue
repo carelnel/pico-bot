@@ -82,6 +82,11 @@ async function send(r: RobotSummary, q: (typeof quick)[number]) {
 const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting' }
 const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
 
+// Robots that are behind on firmware (or in the middle of catching up) get a card at the top.
+const { updates, refresh: refreshUpdates } = useUpdates()
+usePoll(refreshUpdates, 10_000)
+const behind = computed(() => updates.value?.robots.filter((r) => r.state === 'wifi' || r.state === 'cable' || (r.progress && r.progress.state !== 'done')) ?? [])
+
 // What's new, shown once per version in this browser.
 const appVersion = useRuntimeConfig().public.version as string
 const seenVersion = ref(appVersion)
@@ -111,6 +116,7 @@ function dismissSetup() {
 <template>
   <div>
     <!-- After an update: what is new, once -->
+    <div v-if="behind.length" class="mb-6 space-y-3"><RobotUpdateCard v-for="b in behind" :key="b.id" :robot-id="b.id" /></div>
     <Card v-if="fresh" class="mb-6 gap-3 border-primary/40 px-5 py-5 sm:px-6">
       <div class="flex items-start justify-between gap-3">
         <div>

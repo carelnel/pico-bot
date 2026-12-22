@@ -224,3 +224,14 @@ ooh, neat, nice one, right then, hmm, tiny, brilliant, oh! that's good
 
 ### presence_missed
 - You're back! While you were out, {what}.
+
+### guard_on
+- On guard! Gerald and I have got this.
+- I'll watch it like a hawk. A very small hawk.
+
+### guard_alert
+- Hey! That's {owner}'s desk! I can see you, you know.
+- Stop right there! I'm telling {owner}.
+
+### crash_told
+- I had a tiny crash earlier. I'm fine now, I restarted. It's all written down on the Diagnostics page.

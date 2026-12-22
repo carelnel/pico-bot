@@ -10,6 +10,13 @@ import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
 import { takeDue, toWallClock } from './reminders'
 import { listRobots } from './robots'
+import { zonedDate } from '../../shared/clock'
+import { tickAutoBackup } from './backup'
+import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './care'
+import { problem } from './diagnostics'
+import { timeZone } from './settings'
+import { tally } from './stats'
+import { checkRelease, tickAutoUpdate } from './updates'
 
 let timer: ReturnType<typeof setInterval> | undefined
 let ticks = 0
@@ -22,6 +29,7 @@ export async function fire(r: Reminder): Promise<void> {
   const late = Date.now() - Date.parse(r.dueAt)
   if (late > 12 * 3600_000) return
   for (const robotId of robots) {
+    tally(robotId, `${r.kind}s`)
     const p = await personalityFor(robotId)
     const vars = { ...baseVars(p, robotId), what: r.text, time: spokenTime(toWallClock(new Date(r.dueAt))), duration: spokenDuration(r.seconds ?? 0) }
     if (r.kind === 'timer') {
@@ -48,7 +56,7 @@ async function tick(): Promise<void> {
   busy = true
   ticks += 1
   try {
-    for (const r of takeDue()) await fire(r).catch((error) => console.error('[reminder]', error))
+    for (const r of takeDue()) await fire(r).catch((error) => problem('reminder', error))
     await tickRinging()
     if (ticks % 5 === 0) {
       await tickSound()
@@ -58,13 +66,24 @@ async function tick(): Promise<void> {
       tickCountdown()
     }
     if (ticks % 15 === 0) {
+      tickOnline()
+      tickLamp()
+      await tickCrashTold()
       await tickMeetings()
       await tickBriefing()
       await tickQuirks()
     }
     if (ticks % 600 === 30) await tickWeather()
+    if (ticks % 300 === 45) {
+      const wall = zonedDate(timeZone())
+      tickAutoUpdate()
+      tickAutoBackup()
+      await tickBadges()
+      await tickRecap(wall.getHours(), wall.getDay())
+      void checkRelease().catch(() => null)
+    }
   } catch (error) {
-    console.error('[scheduler]', error)
+    problem('scheduler', error)
   } finally {
     busy = false
   }

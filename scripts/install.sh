@@ -55,6 +55,10 @@ KEEP_BACKUPS="${PICO_BOT_KEEP_BACKUPS:-5}"
 START_WAIT="${PICO_BOT_START_WAIT:-60}"
 UNIT=/etc/systemd/system/pico-bot.service
 SPEECH_UNIT=/etc/systemd/system/pico-bot-speech.service
+# "Update the server now" in the portal: the portal leaves a note in its data folder, and this
+# pair of units (run as root) sees it and runs "pico-bot update".
+UPDATE_PATH_UNIT=/etc/systemd/system/pico-bot-update.path
+UPDATE_UNIT=/etc/systemd/system/pico-bot-update.service
 CLI=/usr/local/bin/pico-bot
 SHORTCUT=/usr/local/bin/update
 SHORTCUT_MARK="pico-bot-update-shortcut"
@@ -281,6 +285,7 @@ Wants=network-online.target
 Type=simple
 User=$SERVICE_USER
 EnvironmentFile=$ENV_FILE
+Environment=PICO_BOT_SELF_UPDATE=1
 WorkingDirectory=$APP
 ExecStart=$NODE --disable-warning=ExperimentalWarning $APP/server/index.mjs
 Restart=on-failure
@@ -295,6 +300,30 @@ ReadWritePaths=$DATA_DIR
 
 [Install]
 WantedBy=multi-user.target
+UNITFILE
+
+  cat > "$UPDATE_PATH_UNIT" << UNITFILE
+[Unit]
+Description=Pico-Bot: an update asked for from the portal
+
+[Path]
+PathExists=$DATA_DIR/update-requested
+Unit=pico-bot-update.service
+
+[Install]
+WantedBy=multi-user.target
+UNITFILE
+  cat > "$UPDATE_UNIT" << UNITFILE
+[Unit]
+Description=Pico-Bot update (asked for from the portal)
+
+[Service]
+Type=oneshot
+# The note is removed first, so a failed update isn't tried again and again.
+ExecStartPre=/bin/rm -f $DATA_DIR/update-requested
+ExecStart=$CLI update
+StandardOutput=append:$DATA_DIR/update.log
+StandardError=append:$DATA_DIR/update.log
 UNITFILE
 
   if [ "${PICO_BOT_NO_SPEECH:-0}" = 1 ] || [ ! -x "$VENV/bin/python" ]; then
@@ -433,6 +462,8 @@ start_services() {
   fi
   systemctl enable pico-bot > /dev/null 2>&1 || true
   systemctl restart pico-bot
+  rm -f "$DATA_DIR/update-requested"
+  systemctl enable --now pico-bot-update.path > /dev/null 2>&1 || true
 }
 
 stop_services() { systemctl stop pico-bot pico-bot-speech 2> /dev/null || true; }
@@ -677,7 +708,8 @@ cmd_sim() {
 
 cmd_uninstall() {
   need_root "pico-bot uninstall"
-  systemctl disable --now pico-bot pico-bot-speech 2> /dev/null || true
+  systemctl disable --now pico-bot pico-bot-speech pico-bot-update.path 2> /dev/null || true
+  rm -f "$UPDATE_PATH_UNIT" "$UPDATE_UNIT"
   rm -f "$UNIT" "$SPEECH_UNIT" "$TOKEN_FILE"
   systemctl daemon-reload 2> /dev/null || true
   rm -rf "$PREFIX"

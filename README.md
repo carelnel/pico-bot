@@ -263,7 +263,8 @@ every ten seconds.
 **Updates over Wi-Fi.** `POST /api/robots/<id>/update` queues an `update` command; the robot
 downloads each program file from `/api/device/firmware/<name>` to a temporary name, swaps them all
 in only when every one arrived, and restarts. `config.py` (pins, the first Wi-Fi) is never
-touched. Going from 0.7 or earlier to 0.8 needs the files copied once with Thonny.
+touched. A robot on 0.7 or earlier cannot fetch anything yet, so it needs its files copied once
+with Thonny; see **Keeping up to date** below.
 
 ## Music
 
@@ -307,7 +308,95 @@ empty room) is on the **Quirks & habits** page. "Can you see me?" asks it direct
 without hardware: `pico-bot sim "Desk Pal" --quick --presence --knob`, then type `leave`,
 `arrive`, `+`, `-` or `mute` in its terminal.
 
+## Keeping up to date
+
+There are two things with a version: the server (this portal) and each robot's program. The
+portal always carries the robot program that matches it, so the order is server first, robots
+after.
+
+**The server.** `update` on the server (as root) installs the newest release. Once a day the
+portal asks GitHub whether there is a newer one (nothing about you is sent; switch it off on the
+**System** page) and shows a dot on System when there is. Servers installed with 0.10 or later
+also get an **Update the server** button there: the portal drops a file in its data folder, and a
+small systemd unit (`pico-bot-update.path`) runs `pico-bot update` when it appears. Older installs
+get that button after running `update` once from the shell, because that refreshes the units.
+
+**A robot on 0.8 or later.** Its page and the home page show a card when it is behind: one
+button, a progress bar while it fetches the files, and "done" when it is back on the new version.
+A robot that has not come back after four minutes is reported as failed, with what to try.
+**Robots update themselves** (System page) does the same at an hour you pick, at night, only when
+nobody is at the desk and nothing is playing. You can also say "update yourself" or "which
+version are you?".
+
+**A robot on 0.7 or earlier** (0.5.2 included). Updating over Wi-Fi arrived in 0.8, so it needs a
+cable one last time. Its card says so and walks through it: download the program files
+(`/api/firmware/program`, a zip with everything except `config.py`), open Thonny, stop the robot,
+upload the files over the old ones, restart. Your `config.py` with its pins and Wi-Fi stays as it
+is, and the robot stays paired. The program fills in what an old `config.py` does not have and
+reads its version from `version.py`, so the portal sees the new version straight away. After
+that it is the button above.
+
+## Diagnostics
+
+The robot now tells the server how it is: with every heartbeat its Wi-Fi signal, free memory,
+free storage, chip temperature, why it last started and the longest its main loop was held up.
+The server keeps a sample every five minutes for two weeks and draws them on the **Diagnostics**
+page.
+
+- **Crash reports.** `main.py` already wrote crashes to `error.log` on the robot. At its next
+  start the robot sends the new part of that file (`POST /api/device/report`), and the portal
+  lists it under **What went wrong**, with a badge in the menu until you have looked.
+- **Notes.** Things that are not crashes but worth knowing (lost the server, rejoined Wi-Fi, a
+  conversation that failed, an update that did not finish) travel as `log` events.
+- **The server's own view.** Restarts it noticed, weak Wi-Fi, low memory or storage, a robot
+  that went away and came back, and its own background errors go in the same list. The same
+  problem is listed once per ten minutes at most; the list keeps the newest 400.
+- **Files on the robot.** The page can ask the robot for its file list and read a text file
+  (`error.log`, `robot.json`, `settings.json`, `config.py`, the program). Passwords and the
+  pairing secret are blanked out on the robot, before anything is sent. `error.log` can be
+  emptied from there; nothing else can be deleted.
+- **Support file.** One download with versions, the check-up, recent problems, health samples and
+  settings with keys and passwords removed, for attaching to a bug report.
+
+"Are you okay?" or "run a check-up" makes it say the short version. The **System** page's
+check-up has rows for weak Wi-Fi and recent problems.
+
+## Stats
+
+The **Stats** page counts, per day and on your server only: conversations, words it said, how fast
+it answered, what you asked for (which built-in command, or the AI), the hour of the week you
+talk, time at the desk (with a presence sensor), time switched on and awake, timers, alarms,
+reminders, pats, music and suggested breaks you took. Charts are for a week, a month, three months
+or a year, each with a table view, and **Spreadsheet** downloads the daily counts as CSV
+(`/api/stats/export`). There are sixteen badges and a streak; the robot does a little dance when
+one is earned and gives a one-sentence recap on Monday morning (both can be switched off on the
+System page). "How much have we talked?" asks it directly. Conversations from before 0.10 are
+counted from the history the server already had.
+
+## Guard mode, the lamp and other systems
+
+- **"Guard my desk."** With a presence sensor: while you are away it notes every time someone
+  comes near, sounds an alert, and tells you how many visits there were when you say "I'm back".
+- **"Remind me to ... when I'm back."** Kept until the sensor next sees you arrive.
+- **"Lamp on" / "lamp off".** Face and chest at full white, for finding something on the desk.
+- **Stretch and water reminders** wait for you to be at the desk, and count as taken when you
+  get up soon after.
+- **Tell another system** (Connections page): a web address that gets a small JSON `POST` when
+  you arrive or leave, on alerts, guard sightings, problems or conversations. Made for Home
+  Assistant or Node-RED webhooks. `GET /api/presence` answers whether someone is at the desk.
+- **A backup every day** in the data folder (`backups/`, the newest seven by default), listed on
+  the System page next to the manual one.
+
+The simulator can pretend the awkward parts: type `crash`, `weak`, `strong` or `note` in its
+terminal.
+
 ## Changes
+
+- **0.10.0**: diagnostics (health over time, crash reports sent in by the robot, a look at its
+  files), stats with charts and badges, an update card with progress and a walk-through for
+  robots too old to update over Wi-Fi, automatic robot updates, a notice and a button for server
+  updates, guard mode, reminders for when you are back, a lamp, webhooks and daily backups.
+  Robots on 0.8 or 0.9 fetch it over Wi-Fi; older ones need the cable once.
 
 - **0.9.0**: a presence sensor (it dozes off alone, wakes and greets you, tells you what you
   missed) and a volume knob (ring on the face, push to mute, hold to talk). Both can be added to

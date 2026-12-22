@@ -40,7 +40,10 @@ try {
   writeFileSync(file, JSON.stringify(me))
 }
 
-const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -52, uptime: 0, freeMemory: 142000, ip: '10.0.0.99', firmware, ssid: 'HomeWiFi', networks: ['HomeWiFi'], music: false }
+const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -52, uptime: 0, freeMemory: 142000, ip: '10.0.0.99', firmware, ssid: 'HomeWiFi', networks: ['HomeWiFi'], music: false, storageFree: 1_480_000, storageTotal: 2_097_152, memoryTotal: 8_200_000, temp: 41, resetCause: 'power', lag: 0 }
+// Older firmware reports less.
+if (/^0\.[0-9]\./.test(firmware)) for (const k of ['storageFree', 'storageTotal', 'memoryTotal', 'temp', 'resetCause', 'lag']) delete state[k]
+const simFiles = { 'main.py': '# starts the robot\n', 'picobot.py': '# the robot\n'.repeat(900), 'config.py': "ROBOT_NAME = 'Sim'\nWIFI_PASSWORD = '(hidden)'\n", 'robot.json': '{"paired": true, "secret": "(hidden)", "networks": [{"ssid": "HomeWiFi", "password": "(hidden)"}]}', 'settings.json': '{"face": {}}', 'error.log': '' }
 const done = []
 const events = []
 let configVersion = null
@@ -54,7 +57,7 @@ if (hasPresence) state.present = true
 let presentSince = Date.now()
 let awaySleep = false
 const knob = { volume: null, muted: false }
-const started = Date.now()
+let started = Date.now()
 const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a)
 
 async function post(path, body) {
@@ -196,7 +199,9 @@ async function run(cmd) {
     case 'update': {
       // Fetch every file, as the firmware does, to prove the server serves them.
       let bytes = 0
-      for (const f of cmd.files) {
+      for (const [i, f] of cmd.files.entries()) {
+        if (i % 3 === 2) await post('/api/device/report', { kind: 'progress', step: i + 1, total: cmd.files.length }).catch(() => {})
+        await sleep(unitMs === 1000 ? 150 : 400)
         const r = await fetch(`${server}/api/device/firmware/${f}`)
         if (!r.ok) {
           done.push({ id: cmd.id, ok: false, error: `${f}: HTTP ${r.status}` })
@@ -205,9 +210,32 @@ async function run(cmd) {
         bytes += (await r.arrayBuffer()).byteLength
       }
       log(`Updated to ${cmd.version}: ${cmd.files.length} files, ${Math.round(bytes / 1024)} KB.`)
+      // The real one restarts here: it is gone for a moment and comes back counting from zero.
+      done.push({ id: cmd.id, ok: true })
+      await post('/api/device/heartbeat', { done: done.splice(0) }).catch(() => {})
+      await sleep(4000)
       if (firmware !== 'sim') state.firmware = cmd.version
-      break
+      // The new version reports more about itself.
+      Object.assign(state, { resetCause: 'soft', storageFree: 1_480_000, storageTotal: 2_097_152, memoryTotal: 8_200_000, temp: 41, lag: 0 })
+      started = Date.now()
+      return
     }
+    case 'files':
+      await post('/api/device/report', { kind: 'files', free: state.storageFree, total: state.storageTotal, files: Object.entries(simFiles).map(([n, t]) => [n, t.length]) })
+      log('Sent the list of my files.')
+      break
+    case 'read':
+      if (!(cmd.name in simFiles)) {
+        done.push({ id: cmd.id, ok: false, error: 'no such file' })
+        return
+      }
+      await post('/api/device/report', { kind: 'file', name: cmd.name, size: simFiles[cmd.name].length, text: simFiles[cmd.name].slice(-6000), cut: simFiles[cmd.name].length > 6000 })
+      log(`Sent ${cmd.name}.`)
+      break
+    case 'remove':
+      delete simFiles[cmd.name]
+      log(`Deleted ${cmd.name}.`)
+      break
     case 'music':
       state.music = true
       state.chest = 'music'
@@ -249,6 +277,24 @@ process.stdin.on('data', (chunk) => {
     log(knob.muted ? 'Face shows: SOUND OFF.' : `Face shows the volume ring at ${knob.volume}%.`)
     return
   }
+  // Diagnostics, by hand: a crash report, a restart, a weak signal, a note.
+  if (word === 'crash') {
+    const text = `--- 412 s after start\nTraceback (most recent call last):\n  File "main.py", line 96, in start\n  File "picobot.py", line 934, in run\n  File "face.py", line 211, in tick\nMemoryError: memory allocation failed, allocating 28800 bytes\n`
+    simFiles['error.log'] += text
+    post('/api/device/report', { kind: 'crash', text }).then(() => log('Reported a crash and restarted.')).catch(() => {})
+    Object.assign(state, { resetCause: 'soft' })
+    started = Date.now()
+    return
+  }
+  if (word === 'weak' || word === 'strong') {
+    state.rssi = word === 'weak' ? -86 : -52
+    log(`Wi-Fi signal is now ${state.rssi} dBm.`)
+    return
+  }
+  if (word === 'note') {
+    events.push({ type: 'log', detail: 'Wi-Fi dropped and was joined again|' })
+    return
+  }
   const type = word === 'hold' ? 'hold' : word === 'button' ? 'button' : 'touch'
   events.push({ type })
   wake('touch')
@@ -261,6 +307,7 @@ async function main() {
   await pair()
   for (;;) {
     state.uptime = Math.round((Date.now() - started) / 1000)
+    if ('temp' in state) Object.assign(state, { temp: 40 + Math.round(Math.sin(Date.now() / 600_000) * 30) / 10, freeMemory: 142000 - Math.round(Math.random() * 9000), rssi: state.rssi + Math.round(Math.random() * 2 - 1), lag: 40 + Math.round(Math.random() * 120) })
     try {
       const sent = done.splice(0)
       const a = await post('/api/device/heartbeat', { state, configVersion, done: sent, events: events.splice(0) })

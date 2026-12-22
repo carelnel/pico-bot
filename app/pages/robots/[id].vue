@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { boardName, boards } from '~~/shared/boards'
-import { AlarmClock, ArrowLeft, BellOff, Download, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
+import { AlarmClock, ArrowLeft, BellOff, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
 import { effectPresets } from '~~/shared/effects'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
@@ -158,17 +158,6 @@ async function addNetwork() {
     Object.assign(newNet, { ssid: '', password: '' })
   }
 }
-const updating = ref(false)
-async function updateOverWifi() {
-  if (!confirm('The robot fetches its new program from this server and restarts. It takes about a minute: leave it plugged in. Go ahead?')) return
-  updating.value = true
-  const done = await api<CommandRecord>(`/api/robots/${id.value}/update`, { method: 'POST' })
-  updating.value = false
-  if (done) {
-    history.value = [done, ...history.value]
-    useToast().good('Updating. Its face shows the progress, then it restarts.')
-  }
-}
 
 async function send(command: Command, quiet = false) {
   const done = await api<CommandRecord>(`/api/robots/${id.value}/commands`, { method: 'POST', body: command })
@@ -251,6 +240,7 @@ watch(robot, (r) => {
   </div>
   <div v-else-if="robot">
     <NuxtLink to="/" class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> My robots</NuxtLink>
+    <RobotUpdateCard v-if="tab !== 'wifi'" :robot-id="robot.id" class="mb-5" />
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
       <!-- Live robot -->
@@ -391,9 +381,7 @@ watch(robot, (r) => {
           </div>
 
           <div v-else-if="tab === 'wifi'" class="space-y-5">
-            <p v-if="!canManage" class="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-              This robot runs firmware {{ robot.firmware ?? 'from before 0.8' }}. Copy the 0.8 files over once with Thonny (Build &amp; flash); from then on it can remember more Wi-Fi networks, set its Wi-Fi up from your phone and update itself from here.
-            </p>
+            <RobotUpdateCard :robot-id="robot.id" always />
             <div>
               <p class="text-sm font-bold"><Wifi class="mr-1 inline size-4 text-primary" />Wi-Fi networks</p>
               <p class="mt-1 text-xs text-muted-foreground">
@@ -421,13 +409,9 @@ watch(robot, (r) => {
               <p class="mt-2 text-xs text-muted-foreground">Away from this server it keeps its face, its clock and its settings; talking and everything else comes back when it can reach the server again. The same page can point it at a server at another address.</p>
             </div>
             <div class="grid gap-3 sm:grid-cols-2">
-              <Button variant="outline" class="h-12 justify-start rounded-xl" :disabled="!canManage || updating || !robot.online" @click="updateOverWifi">
-                <LoaderCircle v-if="updating" class="animate-spin" /><Download v-else />
-                {{ serverFirmware && robot.firmware === serverFirmware ? `Fetch ${serverFirmware} again` : `Update to ${serverFirmware || 'the latest'} over Wi-Fi` }}
-              </Button>
               <Button variant="outline" class="h-12 justify-start rounded-xl" :disabled="!canManage" @click="send({ type: 'selftest' })"><Stethoscope /> Run a self-test</Button>
             </div>
-            <p class="text-xs text-muted-foreground">The update replaces the robot's program but keeps its own settings file (pins and Wi-Fi). The self-test shows a few faces, lights the whole chest, beeps and moves both arms.</p>
+            <p class="text-xs text-muted-foreground">The self-test shows a few faces, lights the whole chest, beeps and moves both arms. For memory, signal and its files, see <NuxtLink to="/diagnostics" class="font-semibold text-primary">Diagnostics</NuxtLink>.</p>
 
             <div class="rounded-2xl border px-4 py-4">
               <p class="flex items-center gap-2 font-bold"><Radar class="size-4 text-primary" /> Presence sensor and volume knob</p>

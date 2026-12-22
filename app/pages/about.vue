@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BarChart3, CircleAlert, CircleCheck, CircleMinus, CircleX, Download, Eraser, ExternalLink, Gift, KeyRound, RefreshCw, Server, Stethoscope, TerminalSquare, Upload } from '@lucide/vue'
+import { LoaderCircle, Sparkles, BarChart3, CircleAlert, CircleCheck, CircleMinus, CircleX, Download, Eraser, ExternalLink, Gift, KeyRound, RefreshCw, Server, Stethoscope, TerminalSquare, Upload } from '@lucide/vue'
 import { releases } from '~~/shared/whatsnew'
 
 const version = useRuntimeConfig().public.version
@@ -26,6 +26,46 @@ async function checkUp() {
 onMounted(checkUp)
 const stateIcon = { good: CircleCheck, warn: CircleAlert, bad: CircleX, off: CircleMinus }
 const stateTone = { good: 'text-good', warn: 'text-warn', bad: 'text-destructive', off: 'text-muted-foreground' }
+
+// Looking after itself: updates, backups, what it tells you about.
+const { settings, save } = useSettings()
+const { updates, refresh: refreshUpdates } = useUpdates()
+onMounted(refreshUpdates)
+async function setSystem(patch: Record<string, unknown>) {
+  await save('system', patch, true)
+  refreshUpdates()
+}
+const looking = ref(false)
+const looked = ref('')
+async function lookForRelease() {
+  looking.value = true
+  const r = await api<{ version: string }>('/api/system/release', { method: 'POST' })
+  await refreshUpdates()
+  looking.value = false
+  if (r) looked.value = updates.value?.release ? '' : `You have the newest version (${version}).`
+}
+const serverUpdate = ref<{ asked: boolean; log: string } | null>(null)
+const updatingServer = ref(false)
+async function updateServer() {
+  if (!confirm('The server downloads the newest version, backs up your data and restarts. The portal is away for a minute or two. Go ahead?')) return
+  if (!(await api('/api/system/update', { method: 'POST' }))) return
+  updatingServer.value = true
+  // The page keeps asking until the server is back with another version.
+  const timer = setInterval(async () => {
+    serverUpdate.value = (await $fetch<{ asked: boolean; log: string }>('/api/system/update').catch(() => null)) ?? serverUpdate.value
+    const h = await $fetch<{ version: string }>('/api/health').catch(() => null)
+    if (h && h.version !== version) { clearInterval(timer); location.reload() }
+  }, 4000)
+  setTimeout(() => { clearInterval(timer); updatingServer.value = false }, 10 * 60_000)
+}
+interface BackupFile { name: string; bytes: number; madeAt: string }
+const backups = ref<BackupFile[]>([])
+const loadBackups = async () => (backups.value = (await $fetch<BackupFile[]>('/api/backup/list').catch(() => null)) ?? [])
+onMounted(loadBackups)
+async function backupNow() {
+  if (await api('/api/backup/now', { method: 'POST' })) { useToast().good('Backed up.'); loadBackups() }
+}
+const hoursOfDay = Array.from({ length: 24 }, (_, h) => h)
 
 // Backup
 const restoring = ref(false)
@@ -119,8 +159,53 @@ async function clearHistory(what: 'conversations' | 'all') {
         </div>
         <p class="text-xs text-muted-foreground">Robots find this server on UDP port 41234 and talk to it over HTTP on the portal's port.</p>
       </Card>
+      <Card v-if="settings" class="gap-4 px-6 lg:col-span-2">
+        <h2 class="flex items-center gap-2 text-lg font-extrabold"><Sparkles class="size-5 text-primary" /> Staying up to date</h2>
+        <div class="grid gap-5 lg:grid-cols-2">
+          <div class="space-y-3">
+            <p class="text-sm font-bold">This server</p>
+            <div v-if="updates?.release" class="rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3">
+              <p class="font-bold">Version {{ updates.release.version }} is out</p>
+              <p class="text-sm text-muted-foreground">You have {{ version }}. <a :href="updates.release.url" target="_blank" rel="noopener" class="font-semibold text-primary">What changed</a></p>
+              <div v-if="updatingServer" class="mt-3">
+                <p class="flex items-center gap-2 text-sm font-semibold"><LoaderCircle class="size-4 animate-spin" /> Updating. This page reloads when the server is back.</p>
+                <pre v-if="serverUpdate?.log" class="mt-2 max-h-40 overflow-auto rounded-lg bg-[#0d1117] p-2 font-mono text-[11px] whitespace-pre-wrap text-[#c9d1d9]">{{ serverUpdate.log.split('\n').slice(-12).join('\n') }}</pre>
+              </div>
+              <Button v-else-if="updates.canSelfUpdate" class="mt-3" size="sm" @click="updateServer"><Download /> Update the server now</Button>
+              <p v-else class="mt-2 text-sm text-muted-foreground">On the server, as root, run <code class="rounded bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#7ee787]">pico-bot update</code>. From that version on, this becomes a button here.</p>
+            </div>
+            <p v-else class="flex items-center gap-2 rounded-2xl bg-background/40 px-4 py-3 text-sm"><CircleCheck class="size-5 text-good" /> {{ looked || `Version ${version}. No newer one is known.` }}</p>
+            <div class="flex flex-wrap items-center gap-3">
+              <Button variant="outline" size="sm" :disabled="looking" @click="lookForRelease"><RefreshCw :class="looking ? 'animate-spin' : ''" /> Look for a newer version</Button>
+              <label class="flex items-center gap-2 text-sm"><Switch :model-value="settings.system.checkReleases" @update:model-value="(v: boolean) => setSystem({ checkReleases: v })" /> Look once a day</label>
+            </div>
+            <p class="text-xs text-muted-foreground">Looking asks GitHub for the newest release; nothing about you is sent.</p>
+          </div>
+          <div class="space-y-3">
+            <p class="text-sm font-bold">Your robots</p>
+            <div v-for="r in updates?.robots ?? []" :key="r.id" class="flex items-center gap-2 rounded-2xl bg-background/40 px-4 py-2.5 text-sm">
+              <component :is="r.state === 'current' || r.state === 'sim' ? CircleCheck : CircleAlert" class="size-5" :class="r.state === 'current' || r.state === 'sim' ? 'text-good' : 'text-warn'" />
+              <span class="flex-1"><b>{{ r.name }}</b> runs {{ r.firmware ?? 'an unknown version' }}{{ r.state === 'wifi' ? `; ${updates!.firmware} is ready` : r.state === 'cable' ? `; ${updates!.firmware} needs a cable once` : '' }}</span>
+              <NuxtLink v-if="r.state === 'wifi' || r.state === 'cable'" :to="`/robots/${r.id}`" class="font-semibold text-primary">Update</NuxtLink>
+            </div>
+            <p v-if="!updates?.robots.length" class="text-sm text-muted-foreground">No robots paired yet.</p>
+            <div class="flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3">
+              <Switch :model-value="settings.system.autoUpdate" @update:model-value="(v: boolean) => setSystem({ autoUpdate: v })" />
+              <div class="min-w-0 flex-1"><p class="text-sm font-bold">Robots update themselves</p><p class="text-xs text-muted-foreground">At night, when a newer version is on this server and nobody is using the robot.</p></div>
+              <Select :model-value="settings.system.updateHour" class="w-28" :disabled="!settings.system.autoUpdate" @update:model-value="(v: unknown) => setSystem({ updateHour: Number(v) })"><option v-for="h in hoursOfDay" :key="h" :value="h">{{ String(h).padStart(2, '0') }}:00</option></Select>
+            </div>
+          </div>
+        </div>
+        <div class="grid gap-3 border-t pt-4 sm:grid-cols-3">
+          <label v-for="[key, label, hint] in [['weeklyRecap', 'Weekly recap', 'On Monday morning: last week in a sentence.'], ['cheerBadges', 'Cheer for badges', 'A little dance when a badge is earned.'], ['tellProblems', 'Own up to crashes', 'It says so once, when it had to restart after a crash.']] as const" :key="key" class="flex items-start gap-3 rounded-2xl bg-background/40 px-4 py-3">
+            <Switch :model-value="settings.system[key]" @update:model-value="(v: boolean) => setSystem({ [key]: v })" />
+            <span><span class="block text-sm font-bold">{{ label }}</span><span class="text-xs text-muted-foreground">{{ hint }}</span></span>
+          </label>
+        </div>
+      </Card>
+
       <Card class="gap-4 px-6">
-        <h2 class="flex items-center gap-2 text-lg font-extrabold"><RefreshCw class="size-5 text-primary" /> Updating</h2>
+        <h2 class="flex items-center gap-2 text-lg font-extrabold"><RefreshCw class="size-5 text-primary" /> On the server itself</h2>
         <p class="text-sm text-muted-foreground">On the server (your Proxmox container), as root:</p>
         <div class="space-y-2">
           <div v-for="[cmd, what] in commands" :key="cmd" class="rounded-xl bg-[#0d1117] px-4 py-2.5">
@@ -156,6 +241,19 @@ async function clearHistory(what: 'conversations' | 'all') {
           <Button variant="outline" class="rounded-xl" :disabled="restoring" @click="picker?.click()"><Upload /> Restore from a file</Button>
           <input ref="picker" type="file" accept="application/json,.json" class="hidden" @change="restore" />
         </div>
+        <div v-if="settings" class="rounded-2xl border px-4 py-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <Switch :model-value="settings.system.autoBackup" @update:model-value="(v: boolean) => setSystem({ autoBackup: v })" />
+            <div class="min-w-0 flex-1"><p class="text-sm font-bold">A backup every day</p><p class="text-xs text-muted-foreground">Kept on the server, in its data folder under <code class="font-mono">backups</code>. The newest {{ settings.system.keepBackups }} stay.</p></div>
+            <Button variant="ghost" size="sm" @click="backupNow">Back up now</Button>
+          </div>
+          <ul v-if="backups.length" class="mt-3 max-h-40 space-y-1 overflow-auto text-sm">
+            <li v-for="b in backups" :key="b.name" class="flex items-center justify-between gap-2 rounded-lg bg-background/40 px-3 py-1.5">
+              <span>{{ new Date(b.madeAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) }} <span class="text-xs text-muted-foreground">{{ Math.round(b.bytes / 1024) }} KB</span></span>
+              <a :href="`/api/backup/file?name=${b.name}`" download class="font-semibold text-primary">Download</a>
+            </li>
+          </ul>
+        </div>
         <h3 class="flex items-center gap-2 pt-2 font-extrabold"><Eraser class="size-4 text-primary" /> History</h3>
         <p class="text-sm text-muted-foreground">Conversations are kept so you can look back, and so the AI remembers what you were just talking about.</p>
         <div class="flex flex-wrap gap-2">
@@ -186,7 +284,7 @@ async function clearHistory(what: 'conversations' | 'all') {
       </Card>
 
       <Card class="gap-4 px-6">
-        <h2 class="flex items-center gap-2 text-lg font-extrabold"><BarChart3 class="size-5 text-primary" /> In numbers</h2>
+        <h2 class="flex items-center gap-2 text-lg font-extrabold"><BarChart3 class="size-5 text-primary" /> In numbers <NuxtLink to="/stats" class="ml-auto text-sm font-semibold text-primary">Charts and badges</NuxtLink></h2>
         <p v-if="!stats" class="text-sm text-muted-foreground">Counting…</p>
         <template v-else>
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">

@@ -32,6 +32,11 @@ import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, se
 import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock } from './reminders'
 import { getRobot, queueCommand, robotOverrides, saveConversation, updateRobot } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
+import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
+import { listReports, problem, signalWords } from './diagnostics'
+import { FIRMWARE_VERSION } from './firmware'
+import { charts } from './stats'
+import { startUpdate, updateState } from './updates'
 import { setCommandAudio, speechForRobot } from './speech'
 
 export interface RobotReply {
@@ -765,6 +770,71 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (!there) return { ...look, expression: 'confused', chest: 'off', say: await say('presence_none') }
       return { ...look, expression: there.present ? 'happy' : 'confused', say: await say(there.present ? 'presence_yes' : 'presence_no') }
     }
+    case 'guard_start': {
+      const robot = robotId ? safeRobot(robotId) : null
+      if (!robot || !presenceOf(robot)) return { ...look, expression: 'confused', chest: 'off', say: await say('presence_none') }
+      if (!dry) startGuard(robot.id)
+      return { ...look, say: await say('guard_on') }
+    }
+    case 'guard_stop': {
+      const g = robotId ? (dry ? null : stopGuard(robotId)) : null
+      if (!g) return { ...look, expression: 'confused', say: await say('guard_none') }
+      // Anything kept for your return is due now too: the guard saw you first, so the usual welcome didn't happen.
+      const kept = robotId ? takeForReturn(robotId) : []
+      const also = kept.length ? ` Also, you asked me to remind you: ${kept.join(', and ')}.` : ''
+      if (!g.count) return { ...look, say: (await say('guard_clear')) + also }
+      return { ...look, expression: 'surprised', chest: 'warning', say: (await say('guard_report', { count: g.count === 1 ? 'once' : g.count === 2 ? 'twice' : `${g.count} times`, time: spokenTime(toWallClock(g.last!)) })) + also }
+    }
+    case 'remind_back': {
+      const robot = robotId ? safeRobot(robotId) : null
+      if (!robot || !presenceOf(robot)) return { ...look, expression: 'confused', chest: 'off', say: await say('presence_none') }
+      const what = (match.text ?? '').replace(/\bmy\b/g, 'your')
+      if (!dry) keepForReturn(what, robot.id)
+      return { ...look, say: await say('back_kept', { what }) }
+    }
+    case 'lamp_on':
+    case 'lamp_off':
+      if (robotId && !dry) setTimeout(() => lamp(robotId, match.key === 'lamp_on'), 2500)
+      return { ...look, say: await say(match.key) }
+    case 'stats': {
+      const c = charts(1, robotId ?? undefined)
+      const d = c.days[0]!
+      if (!d.talks) return { ...look, say: await say('stats_none') }
+      const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+      const bits = [`We've talked ${n(d.talks, 'time')} today`]
+      const desk = Math.round((d.present_s ?? 0) / 60)
+      if (desk >= 5) bits.push(`you've been at your desk for ${desk >= 90 ? `about ${n(Math.round(desk / 60), 'hour')}` : n(desk, 'minute')}`)
+      if (c.totals.streak >= 2) bits.push(`that's ${n(c.totals.streak, 'day')} in a row`)
+      return { ...look, say: await say('stats_today', { summary: `${bits.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` }) }
+    }
+    case 'health': {
+      const robot = robotId ? safeRobot(robotId) : null
+      const s = robot?.state ?? {}
+      const signal = signalWords(s.rssi)
+      const up = s.uptime ?? 0
+      const mins = Math.max(1, Math.round(up / 60))
+      const upWords = up >= 2 * 86400 ? `${Math.round(up / 86400)} days` : up >= 2 * 3600 ? `${Math.round(up / 3600)} hours` : mins === 1 ? 'a minute' : `${mins} minutes`
+      const summary = `My Wi-Fi is ${signal.label}, and I've been running for ${upWords}.`
+      const lowMemory = typeof s.freeMemory === 'number' && s.freeMemory < 60_000
+      const recent = robot ? listReports(20, robot.id).filter((r) => r.level !== 'info' && Date.now() - Date.parse(r.createdAt) < 86400_000) : []
+      const reason = signal.state === 'bad' ? 'my Wi-Fi signal is weak, so I may be slow to answer.' : lowMemory ? 'I\'m running low on memory. A restart would help.' : recent.length ? `I had ${recent.length === 1 ? 'a problem' : `${recent.length} problems`} in the last day. The Diagnostics page has the details.` : ''
+      return reason ? { ...look, expression: 'confused', chest: 'warning', say: await say('health_bad', { reason, summary }) } : { ...look, expression: 'happy', chest: 'check', say: await say('health_good', { summary }) }
+    }
+    case 'version':
+    case 'update_self': {
+      const robot = robotId ? safeRobot(robotId) : null
+      // "0.10.0" is said "0 point 10".
+      const spoken = (v: string) => v.replace(/\.0$/, '').split('.').join(' point ')
+      const what = spoken(robot?.firmware && /^\d/.test(robot.firmware) ? robot.firmware : FIRMWARE_VERSION)
+      const answer = spoken(FIRMWARE_VERSION)
+      const state = robot ? updateState(robot) : 'current'
+      if (state === 'cable') return { ...look, expression: 'sad', chest: 'warning', say: await say('version_cable', { what, answer }) }
+      if (state !== 'wifi') return { ...look, expression: 'happy', say: await say('version_current', { what }) }
+      if (match.key === 'version') return { ...look, say: await say('version_behind', { what, answer }) }
+      // After the words: the update takes the robot's whole attention.
+      if (robot && !dry) setTimeout(() => { try { startUpdate(getRobot(robot.id)) } catch (error) { problem('update', error) } }, 7000)
+      return { ...look, say: await say('update_start', { answer }) }
+    }
     case 'days_together':
       return { ...look, say: await say('days_together', { days: daysWords(robotId ? daysTogether(getRobot(robotId)) : 0) }) }
     default:
@@ -808,6 +878,8 @@ export async function respond(robotId: string | null, heard: string): Promise<Ro
     return { heard, say: spoken.text, expression: r.expression, chest: r.chest, gesture: r.gesture, source: 'command', command: 'own', personality: p.id }
   }
   let match = matchCommand(heard, settings.ai.robotName, names, wallNow())
+  // "I'm back" to a robot on guard ends the watch (and gets the report), whatever else it could mean.
+  if (robotId && guarding(robotId) && /^(i'?m|i am) (back|here|home)( now)?$/.test(normalizeHeard(heard, settings.ai.robotName))) match = { key: 'guard_stop' }
   // In the middle of a game, a number, a letter or a guess is an answer, not something new.
   const game = activeGame(robotId)
   if (game) {
@@ -937,7 +1009,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
   // "Mute" is still answered out loud, and so is "unmute".
   const silent = wasMuted && getSettings().sound.muted
   const audio = silent ? null : await speechForRobot(reply.say, await voiceFor(robotId), playRate).catch(() => null)
-  if (heard) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started)
+  if (heard) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
   if (silent && reply.say && modernFirmware(getRobot(robotId))) {
     queueCommand(robotId, { type: 'matrix', frames: framesToHex(marqueeFrames(reply.say)), ms: 75, loops: 1, label: `"${reply.say.slice(0, 40)}"` }, 'system')
   }
@@ -981,6 +1053,6 @@ export async function tellRobot(robotId: string, text: string) {
   if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
   else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
   else if (reply.after === 'weather' && modernFirmware(robot)) queueCommand(robotId, { type: 'clock', on: true, seconds: 12, face: 'weather' }, 'system')
-  saveConversation(robotId, text, reply.say, reply.expression, Date.now() - started)
+  saveConversation(robotId, text, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
   return { ...reply, ms: Date.now() - started, silent }
 }

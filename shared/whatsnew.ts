@@ -5,6 +5,18 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.10.0',
+    title: 'Diagnostics, stats and updates that explain themselves',
+    note: 'Robots on 0.8 or 0.9 fetch this over Wi-Fi from their page. An older robot needs a cable one last time: its page walks you through it.',
+    items: [
+      { what: 'Diagnostics: Wi-Fi signal, memory, storage and temperature over time, crash reports sent in by the robot, and a look at the files on it.', to: '/diagnostics' },
+      { what: 'Stats: conversations per day, when in the week you talk, what you ask for, time at your desk, and badges to earn.', to: '/stats' },
+      { what: 'Updates: a card with one button and a progress bar, robots that update themselves at night if you like, and a notice when a newer server is out.', to: '/about' },
+      { what: 'New things to say: "guard my desk", "remind me to … when I\'m back", "lamp on", "how much have we talked?", "run a check-up", "update yourself".', to: '/commands' },
+      { what: 'It can tell another system when you arrive, leave or get an alert (Home Assistant, Node-RED), and makes a backup every day.', to: '/integrations' },
+    ],
+  },
+  {
     version: '0.9.0',
     title: 'It notices you, and has a volume knob',
     note: 'Update the robot over Wi-Fi from its page, then tell it there which pins the new parts are on.',

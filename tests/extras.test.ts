@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { chestAnimations } from '../shared/chest'
-import { matchCommand, numberIn } from '../shared/commands'
+import { matchCommand, numberIn, voiceCommands } from '../shared/commands'
 import { cityZones, moonOn, quiz, riddles, seasonal, stories, tryConvert } from '../shared/extras'
 import { boards, firmwareRequest, usedPins } from '../shared/boards'
-import { commandSchema, heartbeatSchema } from '../shared/protocol'
-import { alarmTuneKeys, defaultSettings, ownCommandSchema, settingsSchema } from '../shared/settings'
+import { commandSchema, deviceReportSchema, heartbeatSchema } from '../shared/protocol'
+import { badgeList, earned } from '../shared/badges'
+import { alarmTuneKeys, defaultSettings, hookEvents, ownCommandSchema, settingsSchema } from '../shared/settings'
 import { releases } from '../shared/whatsnew'
 
 const m = (text: string) => matchCommand(text, 'Pico', ['Pico', 'Grumble'], new Date(2026, 11, 22, 10, 0))
@@ -132,6 +133,57 @@ describe('settings and commands added in 0.8', () => {
       expect(new Set(mine).size, b.key).toBe(4)
       expect(usedPins({ matrix: 'max7219', audio: true, servos: false, touch: 'none', presence: true, knob: true }).filter((p) => /presence|enc_/.test(p.key)).length).toBe(4)
     }
+  })
+
+  it('understands the 0.10 commands', () => {
+    expect(m('Guard my desk')?.key).toBe('guard_start')
+    expect(m('Stand down')?.key).toBe('guard_stop')
+    expect(m('Lamp on')?.key).toBe('lamp_on')
+    expect(m('Turn the lamp off')?.key).toBe('lamp_off')
+    expect(m('How much have we talked today?')?.key).toBe('stats')
+    expect(m('Run a check-up')?.key).toBe('health')
+    expect(m('How is your Wi-Fi?')?.key).toBe('health')
+    expect(m('Are you up to date?')?.key).toBe('version')
+    expect(m('Update yourself')?.key).toBe('update_self')
+    const back = m('Remind me to call the bank when I\'m back')
+    expect([back?.key, back?.text]).toEqual(['remind_back', 'call the bank'])
+    expect(m('When I get back, remind me to water the plants')).toMatchObject({ key: 'remind_back', text: 'water the plants' })
+    // Ordinary reminders, timers and lights are left alone.
+    expect(m('Remind me to call the bank at three')?.key).toBe('remind_set')
+    expect(m('How are you?')?.key).toBe('how_are_you')
+    expect(m('Brighter')?.key).toBe('brighter')
+    // Every example on the cheat sheet reaches its own command.
+    for (const key of ['guard_start', 'guard_stop', 'remind_back', 'lamp_on', 'lamp_off', 'stats', 'health', 'version', 'update_self']) {
+      for (const example of voiceCommands.find((c) => c.key === key)!.examples) expect(m(example)?.key, example).toBe(key)
+    }
+  })
+
+  it('carries the diagnostics a 0.10 robot sends', () => {
+    expect(heartbeatSchema.safeParse({ state: { storageFree: 1_400_000, storageTotal: 2_000_000, memoryTotal: 8_000_000, temp: 41.5, resetCause: 'watchdog', lag: 180 }, events: [{ type: 'log', detail: 'Wi-Fi dropped and was joined again|' }] }).success).toBe(true)
+    expect(deviceReportSchema.safeParse({ kind: 'crash', text: 'Traceback...' }).success).toBe(true)
+    expect(deviceReportSchema.safeParse({ kind: 'files', free: 1, total: 2, files: [['main.py', 3000]] }).success).toBe(true)
+    expect(deviceReportSchema.safeParse({ kind: 'progress', step: 3, total: 21 }).success).toBe(true)
+    expect(deviceReportSchema.safeParse({ kind: 'shell', text: 'rm -rf' }).success).toBe(false)
+    // Only its own logs can be deleted, and a file name can't climb out of its folder.
+    expect(commandSchema.safeParse({ type: 'remove', name: 'error.log' }).success).toBe(true)
+    expect(commandSchema.safeParse({ type: 'remove', name: 'main.py' }).success).toBe(false)
+    expect(commandSchema.safeParse({ type: 'read', name: '../secret' }).success).toBe(false)
+  })
+
+  it('gives every badge a goal that can be reached, and earns the first one at the first conversation', () => {
+    const none = { sum: {}, streak: 0, longest: 0, days: 0, best: { day: '', talks: 0 }, night: 0, early: 0 }
+    expect(badgeList.filter((b) => earned(b, none))).toEqual([])
+    expect(new Set(badgeList.map((b) => b.key)).size).toBe(badgeList.length)
+    for (const b of badgeList) expect(b.goal, b.key).toBeGreaterThan(0)
+    expect(badgeList.filter((b) => earned(b, { ...none, sum: { talks: 1 } })).map((b) => b.key)).toEqual(['first_words'])
+  })
+
+  it('has valid defaults for the 0.10 settings, and names every webhook event once', () => {
+    expect(settingsSchema.shape.system.safeParse(defaultSettings.system).success).toBe(true)
+    expect(settingsSchema.shape.hooks.safeParse(defaultSettings.hooks).success).toBe(true)
+    const keys = hookEvents.map((e) => e.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const k of defaultSettings.hooks.events) expect(keys).toContain(k)
   })
 
   it('says what is new in the version it is', () => {

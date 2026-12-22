@@ -2,6 +2,7 @@
 // to start, a passing thought. How each one reaches you depends on the sound mode (Sound & alerts in
 // the portal): said out loud, said softly, only shown on its face and chest, held until do not
 // disturb ends, or dropped.
+import { fireHook } from './hooks'
 import { chestAnimation, chestAnimations, frameBytes, frameDuration } from '../../shared/chest'
 import { zonedDate } from '../../shared/clock'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
@@ -179,6 +180,7 @@ function safeRobot(id: string): RobotSummary | undefined {
 
 /** Tells one robot, or every paired robot, something: in the way the sound mode says. */
 export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Promise<Delivery[]> {
+  void fireHook('alert', null, { kind: a.kind, text: a.text, robotId: a.robotId ?? null })
   const settings = getSettings()
   const how = deliveryFor(settings.sound, a.kind, isNight(settings))
   const robots = a.robotId ? [safeRobot(a.robotId)].filter((r): r is RobotSummary => Boolean(r)) : listRobots('paired')

@@ -13,10 +13,10 @@ import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } f
 import { getSettings, robotConfig } from './settings'
 import { assetText } from './assetText'
 
-export const FIRMWARE_VERSION = '0.9.0'
+export const FIRMWARE_VERSION = '0.10.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'
@@ -203,8 +203,13 @@ export function setupDataPy(): string {
   return ['# Made by the Pico-Bot portal: the QR code for joining the setup hotspot. Rows from the top, leftmost dot = highest bit.', `QR_SIZE = ${size}`, `QR_ROWS = bytes([${bytes.join(', ')}])`, ''].join('\n')
 }
 
+/** Which version the program files are. Kept apart from config.py, which a cable update leaves alone. */
+export function versionPy(): string {
+  return `# Made by the Pico-Bot portal: the version of the program files on this robot.\nVERSION = ${JSON.stringify(FIRMWARE_VERSION)}\n`
+}
+
 /** Files that are the same for every robot, made here rather than read from the firmware folder. */
-const madeFiles: Record<string, () => string> = { 'chest_frames.py': chestFramesPy, 'face_data.py': faceDataPy, 'clock_data.py': clockDataPy, 'startup_data.py': startupDataPy, 'setup_data.py': setupDataPy }
+const madeFiles: Record<string, () => string> = { 'chest_frames.py': chestFramesPy, 'face_data.py': faceDataPy, 'clock_data.py': clockDataPy, 'startup_data.py': startupDataPy, 'setup_data.py': setupDataPy, 'version.py': versionPy }
 
 /** Everything a robot can fetch for itself when it updates over Wi-Fi: all but config.py (its pins and Wi-Fi). */
 export const programFiles = [...firmwareFiles, ...Object.keys(madeFiles)]
@@ -223,7 +228,18 @@ export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: stri
     if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
     files.push({ name, content })
   }
-  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() }, { name: 'startup_data.py', content: startupDataPy() }, { name: 'setup_data.py', content: setupDataPy() })
+  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() }, { name: 'startup_data.py', content: startupDataPy() }, { name: 'setup_data.py', content: setupDataPy() }, { name: 'version.py', content: versionPy() })
+  return files
+}
+
+/** The program without config.py: for a robot that is already set up and only needs the new version, by cable. */
+export async function programBundle(): Promise<{ name: string; content: string }[]> {
+  const files: { name: string; content: string }[] = []
+  for (const name of programFiles) {
+    const content = await programFile(name)
+    if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
+    files.push({ name, content })
+  }
   return files
 }
 
