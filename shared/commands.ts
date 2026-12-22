@@ -5,10 +5,16 @@
 // Matching is deliberately strict: the whole sentence has to be the command ("what time is it"),
 // so "what time is it in Tokyo" still goes to the AI, which can answer it properly.
 
+import { defaultReplies } from './replies'
+import type { SpokenWhen } from './when'
+import { parseWhen } from './when'
+
+export const commandGroups = ['Everyday', 'Reminders & timers', 'Your day', 'Lists & notes', 'Sound & light', 'Focus', 'The robot', 'Fun', 'Chat'] as const
+
 export interface VoiceCommand {
   key: string
   title: string
-  group: 'Everyday' | 'Timers' | 'The robot' | 'Fun' | 'Chat'
+  group: (typeof commandGroups)[number]
   /** Things to say. The first is shown big on the cheat sheet. */
   examples: string[]
   /** What happens, in a sentence. */
@@ -26,9 +32,9 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'time', title: 'The time', group: 'Everyday', examples: ['What time is it?', 'What\'s the time?'], does: 'Says the time the way people do ("twenty past three"), then shows the clock face for a few seconds.', replies: ['time'], expression: 'neutral', chest: 'speaking' },
   { key: 'date', title: 'The date', group: 'Everyday', examples: ['What\'s the date?', 'What day is it?'], does: 'Says the day and date.', replies: ['date'], expression: 'neutral', chest: 'speaking' },
   { key: 'weather', title: 'The weather', group: 'Everyday', examples: ['What\'s the weather like?', 'Is it going to rain?', 'How cold is it?'], does: 'Now and later today, and shows a weather icon on the chest.', replies: ['weather', 'weather_off'], expression: 'happy', chest: 'sun', needs: 'A place set on the Weather & calendar page' },
-  { key: 'timer_set', title: 'Start a timer', group: 'Timers', examples: ['Set a timer for 5 minutes', 'Ten minute timer', 'Timer for an hour and a half'], does: 'Counts down on the server and calls out when it ends. One timer per robot; a new one replaces the old.', replies: ['timer_set', 'timer_done'], expression: 'happy', chest: 'notification' },
-  { key: 'timer_left', title: 'Time left', group: 'Timers', examples: ['How long is left?', 'How much time is left on the timer?'], does: 'Says how long the timer has to go.', replies: ['timer_left', 'timer_none'], expression: 'neutral', chest: 'speaking' },
-  { key: 'timer_cancel', title: 'Cancel the timer', group: 'Timers', examples: ['Cancel the timer', 'Stop the timer'], does: 'Stops the countdown.', replies: ['timer_cancel', 'timer_none'], expression: 'neutral', chest: 'speaking' },
+  { key: 'timer_set', title: 'Start a timer', group: 'Reminders & timers', examples: ['Set a timer for 5 minutes', 'Set a pasta timer for ten minutes', 'Timer for an hour and a half'], does: 'Counts down on the server and calls out when it ends, with the minutes left on its chest. Name it ("a pasta timer for ten minutes") to run several at once.', replies: ['timer_set', 'timer_done'], expression: 'happy', chest: 'notification' },
+  { key: 'timer_left', title: 'Time left', group: 'Reminders & timers', examples: ['How long is left?', 'How much time is left on the timer?'], does: 'Says how long the timer has to go.', replies: ['timer_left', 'timer_none'], expression: 'neutral', chest: 'speaking' },
+  { key: 'timer_cancel', title: 'Cancel the timer', group: 'Reminders & timers', examples: ['Cancel the timer', 'Cancel the pasta timer', 'Cancel all timers'], does: 'Stops the countdown.', replies: ['timer_cancel', 'timer_none'], expression: 'neutral', chest: 'speaking' },
   { key: 'volume_up', title: 'Louder', group: 'The robot', examples: ['Louder', 'Volume up', 'Speak up'], does: 'Turns the speaker up a notch (for every robot).', replies: ['volume_up'], expression: 'happy', chest: 'speaking', needs: 'A speaker' },
   { key: 'volume_down', title: 'Quieter', group: 'The robot', examples: ['Quieter', 'Volume down', 'Too loud'], does: 'Turns the speaker down a notch (for every robot).', replies: ['volume_down'], expression: 'neutral', chest: 'speaking', needs: 'A speaker' },
   { key: 'sleep', title: 'Go to sleep', group: 'The robot', examples: ['Go to sleep', 'Good night'], does: 'Sleepy face, dimmed screen, sleeping chest. The wake word or a tap wakes it.', replies: ['sleep'], expression: 'sleepy', chest: 'sleeping' },
@@ -46,6 +52,51 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'thanks', title: 'Thank you', group: 'Chat', examples: ['Thanks', 'Thank you'], does: 'A short "you\'re welcome", in character.', replies: ['thanks'], expression: 'happy', chest: 'heartbeat' },
   { key: 'praise', title: 'Good robot', group: 'Chat', examples: ['Good robot', 'Well done', 'You\'re the best'], does: 'It takes the compliment.', replies: ['praise'], expression: 'love', chest: 'happy', gesture: 'flap' },
   { key: 'love', title: 'I love you', group: 'Chat', examples: ['I love you'], does: 'Heart eyes, heart chest.', replies: ['love'], expression: 'love', chest: 'heartbeat' },
+  { key: 'weather_tomorrow', title: 'Tomorrow\'s weather', group: 'Everyday', examples: ['What\'s the weather tomorrow?', 'Will it rain tomorrow?'], does: 'Tomorrow\'s forecast, with its icon on the chest.', replies: ['weather_tomorrow', 'weather_off'], expression: 'happy', chest: 'sun', needs: 'A place set on the Weather & calendar page' },
+  { key: 'weather_week', title: 'The forecast', group: 'Everyday', examples: ['What\'s the forecast?', 'Weather this week'], does: 'The next three days in a sentence each.', replies: ['weather_week', 'weather_off'], expression: 'happy', chest: 'partly', needs: 'A place set on the Weather & calendar page' },
+  { key: 'timer_list', title: 'Which timers are running', group: 'Reminders & timers', examples: ['What timers are running?', 'List my timers'], does: 'Names every running timer and how long each has left.', replies: ['timer_list', 'timer_none'], expression: 'neutral', chest: 'timer' },
+  { key: 'remind_set', title: 'Remind me', group: 'Reminders & timers', examples: ['Remind me to call mum at three', 'Remind me in 20 minutes to check the oven', 'Remind me every weekday at 8 to take my pills'], does: 'Keeps it on the server and tells you when the time comes: out loud, softly or only on its face, depending on the sound mode.', replies: ['remind_set', 'remind_when', 'reminder_due'], expression: 'happy', chest: 'check' },
+  { key: 'remind_list', title: 'My reminders', group: 'Reminders & timers', examples: ['What are my reminders?', 'Do I have any reminders?'], does: 'Reads out what is waiting.', replies: ['remind_list', 'remind_none'], expression: 'neutral', chest: 'speaking' },
+  { key: 'remind_cancel', title: 'Cancel a reminder', group: 'Reminders & timers', examples: ['Cancel the reminder about the oven', 'Cancel all my reminders'], does: 'Takes one off, or all of them.', replies: ['remind_cancel', 'remind_cancel_none'], expression: 'neutral', chest: 'check' },
+  { key: 'alarm_set', title: 'Set an alarm', group: 'Reminders & timers', examples: ['Set an alarm for 7 am', 'Wake me up at half past six', 'Alarm every weekday at 6 45'], does: 'Goes off at that time, and again every half minute until you tap it or say stop.', replies: ['alarm_set', 'alarm_due'], expression: 'happy', chest: 'alarm' },
+  { key: 'alarm_list', title: 'My alarms', group: 'Reminders & timers', examples: ['What alarms do I have?', 'Is my alarm set?'], does: 'Says which alarms are set.', replies: ['alarm_list', 'alarm_none'], expression: 'neutral', chest: 'alarm' },
+  { key: 'alarm_cancel', title: 'Cancel the alarm', group: 'Reminders & timers', examples: ['Cancel my alarm', 'Turn off the alarm'], does: 'Cancels the next alarm ("all my alarms" for every one).', replies: ['alarm_cancel', 'alarm_none'], expression: 'neutral', chest: 'check' },
+  { key: 'snooze', title: 'Snooze', group: 'Reminders & timers', examples: ['Snooze', 'Remind me later', 'Five more minutes'], does: 'Brings back the reminder or alarm that just went off, a little later.', replies: ['snooze', 'snooze_none'], expression: 'sleepy', chest: 'timer' },
+  { key: 'agenda_today', title: 'What\'s on today', group: 'Your day', examples: ['What\'s on today?', 'What does my day look like?', 'Any meetings today?'], does: 'Reads today\'s calendar, in order.', replies: ['agenda', 'agenda_none'], expression: 'neutral', chest: 'calendar', needs: 'A calendar link, or events in the robot\'s own calendar' },
+  { key: 'agenda_tomorrow', title: 'What\'s on tomorrow', group: 'Your day', examples: ['What\'s on tomorrow?', 'What do I have tomorrow?'], does: 'Tomorrow\'s calendar.', replies: ['agenda', 'agenda_none'], expression: 'neutral', chest: 'calendar', needs: 'A calendar link, or events in the robot\'s own calendar' },
+  { key: 'next_event', title: 'What\'s next', group: 'Your day', examples: ['What\'s next?', 'When is my next meeting?'], does: 'The next thing in your calendar and when it starts.', replies: ['next_event', 'next_none'], expression: 'neutral', chest: 'calendar', needs: 'A calendar link, or events in the robot\'s own calendar' },
+  { key: 'briefing', title: 'The day ahead', group: 'Your day', examples: ['Brief me', 'What\'s the plan today?', 'Give me the rundown'], does: 'The weather, today\'s calendar and today\'s reminders in one go. It can also say this by itself each morning.', replies: ['briefing_intro', 'briefing_quiet'], expression: 'happy', chest: 'calendar' },
+  { key: 'event_add', title: 'Add to the calendar', group: 'Your day', examples: ['Add lunch with Sam to my calendar tomorrow at one', 'Schedule a dentist appointment on Friday at 10', 'Put the school play in the calendar on Thursday at six'], does: 'Saves it in the robot\'s own calendar (which your phone can subscribe to), or straight into a CalDAV calendar.', replies: ['event_add', 'event_when'], expression: 'happy', chest: 'calendar' },
+  { key: 'missed', title: 'What did I miss?', group: 'Your day', examples: ['What did I miss?', 'Catch me up'], does: 'Reads out what it held back while do not disturb was on or it was muted.', replies: ['missed', 'missed_none'], expression: 'neutral', chest: 'notification' },
+  { key: 'list_add', title: 'Add to a list', group: 'Lists & notes', examples: ['Add milk to the shopping list', 'Put "renew passport" on my to-do list', 'I need to buy batteries'], does: 'Two lists: shopping and to-do. Both are on the Today page of the portal.', replies: ['list_add'], expression: 'happy', chest: 'check' },
+  { key: 'list_read', title: 'Read a list', group: 'Lists & notes', examples: ['What\'s on the shopping list?', 'Read my to-do list'], does: 'Reads out what is on it.', replies: ['list_read', 'list_empty'], expression: 'neutral', chest: 'speaking' },
+  { key: 'list_remove', title: 'Take something off', group: 'Lists & notes', examples: ['Take milk off the shopping list', 'Cross off renew passport'], does: 'Removes it from the list.', replies: ['list_remove', 'list_remove_none'], expression: 'neutral', chest: 'check' },
+  { key: 'list_clear', title: 'Clear a list', group: 'Lists & notes', examples: ['Clear the shopping list'], does: 'Empties the list.', replies: ['list_clear'], expression: 'neutral', chest: 'check' },
+  { key: 'remember', title: 'Remember this', group: 'Lists & notes', examples: ['Remember that the spare key is under the blue pot', 'Make a note: the plumber comes on Tuesday'], does: 'Keeps it, and the AI knows it from then on ("where\'s the spare key?").', replies: ['remember'], expression: 'thinking', chest: 'check' },
+  { key: 'recall', title: 'What do you remember?', group: 'Lists & notes', examples: ['What do you remember?', 'What are my notes?'], does: 'Reads back everything you asked it to remember.', replies: ['recall', 'recall_none'], expression: 'thinking', chest: 'speaking' },
+  { key: 'forget', title: 'Forget that', group: 'Lists & notes', examples: ['Forget that', 'Forget about the plumber', 'Forget everything I told you'], does: 'Drops the last thing, the ones that match, or all of it.', replies: ['forget', 'forget_none'], expression: 'neutral', chest: 'check' },
+  { key: 'mute', title: 'Mute', group: 'Sound & light', examples: ['Mute', 'Mute yourself', 'Sound off'], does: 'Not a sound until you unmute it. Answers and alerts still show on its face and chest.', replies: ['mute'], expression: 'neutral', chest: 'mute' },
+  { key: 'unmute', title: 'Unmute', group: 'Sound & light', examples: ['Unmute', 'Sound on', 'You can talk again'], does: 'Its voice comes back.', replies: ['unmute'], expression: 'happy', chest: 'speaking' },
+  { key: 'mode_soft', title: 'Soft mode', group: 'Sound & light', examples: ['Quiet mode', 'Keep it down', 'Use your inside voice'], does: 'Reminders and alerts are said quietly; small things are only shown.', replies: ['mode_soft'], expression: 'shy', chest: 'speaking' },
+  { key: 'mode_visual', title: 'Visual only', group: 'Sound & light', examples: ['Silent mode', 'Visual only', 'Show me, don\'t tell me'], does: 'Alerts never make a sound: its face and chest show them, and the words scroll across the chest.', replies: ['mode_visual'], expression: 'wink', chest: 'mute' },
+  { key: 'mode_dnd', title: 'Do not disturb', group: 'Sound & light', examples: ['Do not disturb', 'Do not disturb for an hour', 'Leave me alone for 30 minutes'], does: 'Holds everything back except your own timers and alarms (which only show). Ask "what did I miss?" afterwards.', replies: ['mode_dnd', 'mode_dnd_for'], expression: 'neutral', chest: 'mute' },
+  { key: 'mode_normal', title: 'Back to normal', group: 'Sound & light', examples: ['Normal mode', 'You can disturb me again', 'Back to normal'], does: 'Alerts are spoken again, and it tells you what it held back.', replies: ['mode_normal'], expression: 'happy', chest: 'speaking' },
+  { key: 'mode_status', title: 'Which mode?', group: 'Sound & light', examples: ['What mode are you in?', 'Are you muted?'], does: 'Says whether it is talking normally, keeping quiet, only showing things or on do not disturb.', replies: ['mode_status'], expression: 'neutral', chest: 'speaking' },
+  { key: 'volume_set', title: 'Set the volume', group: 'Sound & light', examples: ['Volume 50 percent', 'Set the volume to 80'], does: 'Sets the speaker volume (for every robot).', replies: ['volume_set'], expression: 'neutral', chest: 'speaking', needs: 'A speaker' },
+  { key: 'brighter', title: 'Brighter', group: 'Sound & light', examples: ['Brighter', 'Too dark', 'Turn the brightness up'], does: 'Screen and chest a notch brighter.', replies: ['brighter'], expression: 'surprised', chest: 'sparkle' },
+  { key: 'dimmer', title: 'Dimmer', group: 'Sound & light', examples: ['Dimmer', 'Too bright', 'Dim the screen'], does: 'Screen and chest a notch dimmer.', replies: ['dimmer'], expression: 'sleepy', chest: 'night' },
+  { key: 'brightness_set', title: 'Set the brightness', group: 'Sound & light', examples: ['Brightness 40 percent'], does: 'Sets the screen brightness; the chest follows.', replies: ['brightness_set'], expression: 'neutral', chest: 'sparkle' },
+  { key: 'focus_start', title: 'Focus session', group: 'Focus', examples: ['Start a focus session', 'Focus for 45 minutes', 'Pomodoro'], does: 'Do not disturb for the session, a target on its chest, then it tells you to take a break and when the break is over.', replies: ['focus_start', 'focus_done', 'break_done'], expression: 'thinking', chest: 'focus' },
+  { key: 'focus_stop', title: 'Stop focusing', group: 'Focus', examples: ['Stop the focus session', 'End focus'], does: 'Ends the session early.', replies: ['focus_stop', 'focus_none'], expression: 'neutral', chest: 'check' },
+  { key: 'fact', title: 'Tell me a fact', group: 'Fun', examples: ['Tell me a fact', 'Teach me something'], does: 'A small fact from its personality file.', replies: ['fact'], expression: 'excited', chest: 'sparkle' },
+  { key: 'compliment', title: 'Say something nice', group: 'Fun', examples: ['Compliment me', 'Say something nice'], does: 'A compliment, in character.', replies: ['compliment'], expression: 'love', chest: 'love' },
+  { key: 'pep', title: 'Pep talk', group: 'Fun', examples: ['Motivate me', 'I need a pep talk'], does: 'A few words to get you going.', replies: ['pep'], expression: 'excited', chest: 'happy', gesture: 'cheer' },
+  { key: 'eightball', title: 'Magic eight ball', group: 'Fun', examples: ['Magic eight ball, will it work?', 'Ask the eight ball'], does: 'Shakes itself dizzy and gives a yes, a no or a maybe.', replies: ['eightball'], expression: 'dizzy', chest: 'thinking' },
+  { key: 'rps', title: 'Rock paper scissors', group: 'Fun', examples: ['Rock paper scissors', 'Rock!', 'Scissors'], does: 'Say yours; it picks its own at the same moment. Honest.', replies: ['rps_ask', 'rps_win', 'rps_lose', 'rps_draw'], expression: 'excited', chest: 'happy' },
+  { key: 'pick_number', title: 'Pick a number', group: 'Fun', examples: ['Pick a number between 1 and 10', 'Random number from 1 to 100'], does: 'A fair random number.', replies: ['pick_number'], expression: 'thinking', chest: 'sparkle' },
+  { key: 'sing', title: 'Sing', group: 'Fun', examples: ['Sing a song', 'Sing for me'], does: 'It tries. Music on the chest and a little dance.', replies: ['sing'], expression: 'happy', chest: 'music', gesture: 'dance' },
+  { key: 'mood', title: 'What mood are you in?', group: 'Chat', examples: ['What mood are you in?', 'How do you feel?'], does: 'Its mood right now, which depends on the time, the weather and how much company it has had.', replies: ['mood'], expression: 'happy', chest: 'heartbeat' },
+  { key: 'days_together', title: 'How long have you been here?', group: 'Chat', examples: ['How old are you?', 'How long have we known each other?'], does: 'Counts the days since it was paired.', replies: ['days_together'], expression: 'love', chest: 'heartbeat' },
 ]
 
 /** Lines the robot says that aren't answers to a command. Personalities can word these too. */
@@ -65,7 +116,9 @@ export const replyTitles: Record<string, string> = {
 }
 
 /** Every reply key a personality file can have, in cheat-sheet order. */
-export const replyKeys = [...new Set([...voiceCommands.flatMap((c) => c.replies), ...situationReplies.map((s) => s.key)])]
+export const allReplyKeys = [...new Set([...voiceCommands.flatMap((c) => c.replies), ...situationReplies.map((s) => s.key), ...Object.keys(defaultReplies)])]
+/** The ones every built-in personality words itself; the rest fall back to plain lines (shared/replies.ts). */
+export const replyKeys = allReplyKeys.filter((k) => !(k in defaultReplies))
 
 /** Placeholders a reply line can use. */
 export const replyPlaceholders: Record<string, string> = {
@@ -82,6 +135,20 @@ export const replyPlaceholders: Record<string, string> = {
   persona: 'the personality being switched to',
   personas: 'all personality names',
   commands: 'a few example commands',
+  what: 'the thing to be reminded of, added or removed',
+  when: 'the time, in words ("at half past three", "tomorrow at nine")',
+  items: 'a spoken list of reminders, list items or notes',
+  count: 'how many there are, in words ("two reminders")',
+  list: 'which list ("shopping list")',
+  events: 'calendar events, in a sentence',
+  event: 'one calendar event and its time',
+  missed: 'what was held back',
+  percent: 'a volume or brightness, in words',
+  temp: 'a temperature, in words',
+  mine: 'what the robot played at rock paper scissors',
+  mood: 'its mood right now ("cheerful", "a bit sleepy")',
+  mode: 'how it is set to make sound ("talking normally", "muted")',
+  days: 'how long it has been paired ("twelve days")',
 }
 
 // --- numbers and times in words -----------------------------------------------------------------
@@ -231,9 +298,18 @@ export function normalizeHeard(text: string, robotName = '', otherNames: string[
 
 export interface CommandMatch {
   key: string
-  /** For timer_set: seconds. For switch: the personality asked for (may be unknown, or "next"). */
+  /** For timers, do not disturb and focus: seconds. */
   seconds?: number
+  /** For switch: the personality asked for (may be unknown, or "next"). For cancelling: "all", "next" or words to match. */
   target?: string
+  /** A reminder's words, a timer's name, a list item, a note, an event's title. */
+  text?: string
+  /** For reminders, alarms and events: the time that was said (wall clock). */
+  when?: SpokenWhen
+  /** Which list: "shopping" or "todo". */
+  list?: string
+  /** A volume, a brightness, or the two ends of "a number between 1 and 10". */
+  numbers?: number[]
 }
 
 const rules: [string, RegExp][] = [
@@ -241,7 +317,6 @@ const rules: [string, RegExp][] = [
   ['date', /^(what'?s the date|what is the date|what'?s today'?s date|what is today'?s date|what'?s the date today|what day is it|what day is it today|what day is today|what'?s today|which day is it|today'?s date|tell me the date)$/],
   ['weather', /^((what'?s|what is|how'?s|how is) the weather( like)?( today| outside| now| out there)?|weather|the weather|weather report|(is it|will it|is it going to|it's going to) (rain|be cold|be hot|be sunny|be warm|snow)( today| later)?|how (hot|cold|warm) is it( outside| today)?|what'?s it like outside|(do i need|should i take|will i need) an umbrella( today)?)$/],
   ['timer_left', /^(how (long|much time)('?s| is)? (left|remaining|to go)( on the timer)?|how'?s the timer( doing)?|time left|how long to go|check the timer|timer status|how long until the timer( goes off)?)$/],
-  ['timer_cancel', /^(cancel|stop|delete|clear|kill|turn off|end|remove) (the |my |that )?timer$/],
   ['volume_up', /^(louder|a bit louder|volume up|turn (it |the volume |yourself )?up|turn up (the |your )?volume|speak up|increase (the |your )?volume|(i )?can'?t hear you)( a bit)?$/],
   ['volume_down', /^(quieter|a bit quieter|softer|volume down|turn (it |the volume |yourself )?down|turn down (the |your )?volume|lower (the |your )?volume|decrease (the |your )?volume|not so loud|too loud|you'?re too loud)( a bit)?$/],
   ['sleep', /^(go to sleep|sleep|go to bed|good ?night|night night|nighty night|nap time|take a nap|time for bed|bed ?time|time to sleep)$/],
@@ -258,25 +333,175 @@ const rules: [string, RegExp][] = [
   ['thanks', /^(thank you|thanks|cheers|ta|thank you (very|so) much|thanks a lot|thanks a bunch|much appreciated|thank you kindly)$/],
   ['love', /^(i love you|love you|i like you|i love you too)$/],
   ['praise', /^(good (robot|boy|girl|job|bot|work)|well done|nice (one|work)|you'?re (the best|awesome|amazing|great|clever|smart|brilliant|so cute|cute)|clever (robot|boy|girl|bot)|you rock|great job)$/],
+  ['weather_tomorrow', /^((what'?s|what is|how'?s|how is) (the weather|it)( going to be| gonna be| like| looking)* tomorrow|what'?s tomorrow'?s (weather|forecast)|tomorrow'?s (weather|forecast)|weather (for )?tomorrow|(will it|is it going to|is it gonna) (rain|be cold|be hot|be sunny|be warm|snow) tomorrow|(do i need|will i need) an umbrella tomorrow)$/],
+  ['weather_week', /^((what'?s|what is|give me|tell me) the (weather )?forecast( for (the|this|the next) (week|weekend|few days))?|(the )?forecast|weather forecast|(what'?s|what is|how'?s) the weather (like )?(this week|for the week|for the next few days|at the weekend|this weekend)|weather this week)$/],
+  ['timer_list', /^(what timers (are|do i have)( running| going| set)?|list (my |the )?timers|which timers are (running|on)|any timers( running)?)$/],
+  ['remind_list', /^(what are my reminders|what reminders do i have|(do i have|have i got|are there) any reminders|list (my |the )?reminders|read (me )?(my |the )?reminders|my reminders|reminders|what do i (have|need) to remember( today)?|what have i got to do)$/],
+  ['alarm_list', /^(what alarms do i have|what alarms are set|(do i have|have i got) (an alarm|any alarms)( set)?|is (my|the|an) alarm set|list (my |the )?alarms|when is my alarm)$/],
+  ['snooze', /^(snooze|snooze (it|that)|(remind|tell|ask) me (again )?(later|in a bit|in a while)|not now|later|(five|ten|a few) more minutes|in a minute)$/],
+  ['agenda_today', /^(what'?s on( for)? today|what'?s on|what (do|have) i (have|got)( on| planned| scheduled)?( for)? today|what'?s (on )?(my|the) (calendar|schedule|agenda|diary)( (for )?today| look like)?|(what does|how does|how'?s|what'?s) my day (look|looking)( like)?|what'?s my day like|(my|the) (schedule|agenda|calendar)( for today)?|(do i have |have i got |are there )?any (meetings|appointments|events)( on)?( today)?|what'?s happening today|am i busy today)$/],
+  ['agenda_tomorrow', /^(what'?s on( for)? tomorrow|what (do|have) i (have|got)( on| planned| scheduled)?( for)? tomorrow|what'?s (on )?(my|the) (calendar|schedule|agenda|diary) (for )?tomorrow|(what does|how does|how'?s|what'?s) tomorrow (look|looking)( like)?|(do i have |have i got |are there )?any (meetings|appointments|events)( on)? tomorrow|what'?s happening tomorrow|am i busy tomorrow)$/],
+  ['next_event', /^(what'?s next|what'?s (my|the) next (meeting|appointment|event|thing)|when'?s (my|the) next (meeting|appointment|event)|when is (my|the) next (meeting|appointment|event)|what'?s coming up|what do i have next|next (meeting|appointment|event))$/],
+  ['briefing', /^(brief me|(my |the |daily |morning )?briefing|give me (the|my|a) (rundown|briefing|summary|update)|what'?s the plan( for)?( today)?|how'?s my day looking|what'?s (the|my) day ahead( look like)?|the day ahead|run me through (my|the) day|start my day)$/],
+  ['missed', /^(what did i miss|did i miss anything|catch me up|what'?s new|any(thing)? (news|messages|notifications|alerts)( for me)?|what did you want to (tell|say to) me|what were you going to say)$/],
+  ['recall', /^(what do you remember|what did i (tell|ask) you to remember|what are my notes|read (me )?my notes|my notes|what have i told you|what do you know about me)$/],
+  ['mute', /^(mute|mute yourself|go mute|go silent|sound off|(turn|switch) (the |your )?sound off|no (more )?(talking|sound|noise)|don'?t (talk|speak|make a sound)|stay (quiet|silent)|zip it|be silent)$/],
+  ['unmute', /^(unmute|unmute yourself|sound on|(turn|switch) (the |your )?sound( back)? on|you can (talk|speak)( again| now)?|(talk|speak) again|talk to me( again)?|use your voice( again)?|you may speak)$/],
+  ['mode_soft', /^((quiet|soft|whisper|hush) mode|keep it down|(speak|talk) (softly|quietly|more quietly|more softly)|use your inside voice|inside voice|whisper|be (a bit |a little )?quieter|(go|be) soft)$/],
+  ['mode_visual', /^((silent|visual|visual only|no sound|show) mode|visual only|silent notifications|visual notifications( only)?|notifications (silent|on silent|visual|visual only)|show (me )?don'?t tell( me)?|only show me( things)?|no sound just show( me)?|just show me)$/],
+  ['mode_status', /^(what mode are you in|which mode are you in|what'?s your (sound )?mode|are you (muted|on mute|on silent|on do not disturb|in (quiet|soft|silent|visual|normal) mode)|is (the |your )?sound (on|off))$/],
+  ['mode_normal', /^((normal|loud|talking|chatty) mode|back to normal|go back to normal|be normal( again)?|(speak|talk) normally( again)?|(use your )?normal voice|you can disturb me( again| now)?|(stop|end|cancel|turn off|switch off) do not disturb|do not disturb off|i'?m (free|available|done)( now)?|i'?m back|(turn|switch) notifications( back)? on|(stop|end) (quiet|soft|silent|visual) mode)$/],
+  ['brighter', /^(brighter|a bit brighter|too dark|it'?s too dark|(turn|put) (the |your )?(brightness|screen|light|lights) up|(turn|put) up (the |your )?(brightness|screen|light|lights)|(increase|raise) (the |your )?brightness|brightness up|more light|light up|i can'?t see you)$/],
+  ['dimmer', /^(dimmer|darker|a bit (dimmer|darker)|too bright|it'?s too bright|you'?re too bright|dim( (the |your )?(screen|light|lights|face))?|dim yourself|(turn|put) (the |your )?(brightness|screen|light|lights) down|(turn|put) down (the |your )?(brightness|screen|light|lights)|(decrease|lower|reduce) (the |your )?brightness|brightness down|less light)$/],
+  ['focus_stop', /^((stop|end|cancel|quit|finish) (the |my |this )?(focus|pomodoro|focus time|focusing)( session| mode| timer)?|i'?m done (focusing|working|concentrating)|(stop|end) focusing|focus (off|over))$/],
+  ['fact', /^((tell|give) me (a|an|another|some|one more) ((fun|random|interesting|cool|weird) )?(fact|thing|trivia)|(a |another )?(fun |random )?fact|teach me something( new)?|tell me something( interesting| i don'?t know| new| cool)?|did you know|surprise me)$/],
+  ['compliment', /^(compliment me|pay me a compliment|give me a compliment|say something nice( about me| to me)?|tell me something nice|i need a compliment|be nice to me|am i (doing ok(ay)?|doing well|a good person))$/],
+  ['pep', /^(motivate me|(give me |i need )(a |some )?(pep talk|motivation|encouragement)|pep talk|encourage me|cheer me on|inspire me|i can'?t do (this|it)|i'?m (so )?(stuck|stressed|overwhelmed)|i don'?t feel like working|tell me i can do (it|this))$/],
+  ['sing', /^(sing|sing( me| us)?( a| another)?( little)? (song|tune)|sing for me|sing something|can you sing|beep (me )?a (song|tune)|(play|hum)( me)? a (song|tune)|la la la)$/],
+  ['mood', /^(what mood are you in|what'?s your mood|how'?s your mood|how do you feel|how are you feeling|are you (happy|sad|bored|lonely|tired|sleepy)|what are you feeling)$/],
+  ['days_together', /^(how old are you|how long have (we known each other|you been (here|on my desk|with me|alive))|when (were you born|is your birthday|'?s your birthday)|how many days have (we|you) been (together|here)|how long have we been (friends|together))$/],
 ]
 
-/**
- * Which built-in command a sentence is, if any. `personalityNames` lets "switch to Reginald" work
- * with personalities the person wrote themselves.
- */
-export function matchCommand(heard: string, robotName = '', personalityNames: string[] = []): CommandMatch | null {
-  const t = normalizeHeard(heard, robotName, personalityNames)
-  if (!t || t.split(' ').length > 12) return null
-  // "Switch to Pico" when the robot is called Pico: keep the name at the end for this one.
-  const full = normalizeHeard(heard, robotName, personalityNames, false)
+const listOf = (said: string | undefined): string => (/to ?do|task|chore|jobs?/.test(said ?? '') ? 'todo' : 'shopping')
+const numberIn = (said: string): number | null => {
+  const t = said.replace(/ ?(percent|per cent|%)$/, '').trim()
+  if (/^\d+$/.test(t)) return Number(t)
+  if (t === 'a hundred' || t === 'one hundred' || t === 'hundred' || t === 'max' || t === 'full') return 100
+  if (t === 'half') return 50
+  return parseNumber(t)
+}
+/** "milk, eggs and bread" as three things. */
+export const splitItems = (said: string): string[] =>
+  said
+    .replace(/^(some|a|an|the) /, '')
+    .split(/,| and (?=\w)/)
+    .map((x) => x.trim().replace(/^(some|a|an|the) /, ''))
+    .filter(Boolean)
 
-  // Timers first: "set a timer for five minutes", "five minute timer", "remind me in ten minutes".
-  const timer = /^(?:set |start |make |put on |give me )?(?:a |an |the )?(?:timer (?:for|of|on) (.+)|(.+?) timer|countdown (?:for|of) (.+))$/.exec(t) ?? /^(?:remind me|wake me|tell me|let me know) in (.+)$/.exec(t)
+/** The kinds of sentence that carry their own details (a time, a name, a number). Checked before the fixed phrases. */
+function matchStructured(t: string, full: string, now: Date, personalityNames: string[]): CommandMatch | null {
+  let m: RegExpExecArray | null
+
+  // Reminders: "remind me to call mum at three", "remind me in ten minutes" (that one is a timer).
+  m = /^(?:remind me|set (?:me )?a reminder|add a reminder|make a reminder|create a reminder|reminder|don'?t let me forget|do not let me forget|make sure i remember|i need (?:a reminder|reminding))(?: (.+))?$/.exec(t)
+  if (m && !/^(?:again )?(?:later|in a bit|in a while)$/.test(m[1] ?? '')) {
+    const said = (m[1] ?? '').replace(/^(?:to |that |about |for )/, '')
+    const when = said ? parseWhen(said, now) : null
+    const text = (when ? when.rest : said).replace(/^(?:to |that |about |for |i (?:have|need) to )/, '').trim()
+    if (when && !text && !when.repeat && when.at.getTime() - now.getTime() <= 24 * 3600_000 && /\bin\b/.test(said)) return { key: 'timer_set', seconds: Math.round((when.at.getTime() - now.getTime()) / 1000) }
+    return { key: 'remind_set', text, when: when ?? undefined }
+  }
+  m = /^(?:cancel|delete|remove|clear|forget|stop|drop|scrap) (all |every |each )?(?:of )?(?:my |the |that |those |this )?(?:next |last )?reminders?(?: (?:about|to|for|that says?|called) (.+))?$/.exec(t)
+  if (m) return { key: 'remind_cancel', target: m[1] || /reminders$/.test(t) ? 'all' : m[2] ?? 'next' }
+
+  // Alarms: "set an alarm for seven", "wake me up at half past six".
+  m = /^(?:set |make |put on |add |create )?(?:an? |the |my )?alarm (?:for |at |on |every |each |tomorrow|today|tonight|in )(.*)$/.exec(t) ?? /^wake me(?: up)? (.+)$/.exec(t)
+  if (m) {
+    const said = /^wake me/.test(t) ? m[1]! : t.replace(/^(?:set |make |put on |add |create )?(?:an? |the |my )?alarm (?:for )?/, '')
+    const when = parseWhen(/^(?:at|in|on|every|each|tomorrow|today|tonight|this|next)\b/.test(said) ? said : `at ${said}`, now)
+    if (when) return { key: 'alarm_set', when, text: when.rest.replace(/^(?:called|named|labell?ed|for|to) /, '') }
+  }
+  m = /^(?:cancel|delete|remove|clear|stop|turn off|switch off|kill) (all |every )?(?:of )?(?:my |the |that )?(?:next )?alarms?$/.exec(t)
+  if (m) return { key: 'alarm_cancel', target: m[1] || /alarms$/.test(t) ? 'all' : 'next' }
+
+  // Timers: "set a timer for five minutes", "a pasta timer for ten minutes", "ten minute timer for the eggs".
+  m = /^(?:cancel|stop|delete|clear|kill|turn off|end|remove) (all |every )?(?:of )?(?:the |my |that )?(?:(.+?) )?timers?$/.exec(t)
+  if (m) return { key: 'timer_cancel', target: m[1] || /timers$/.test(t) ? 'all' : m[2] ?? 'next' }
+  const timer =
+    /^(?:set |start |make |put on |give me |i need )?(?:a |an |the |another )?(?:(?!\d)([a-z' ]+?) )?(?:timer|countdown) (?:for|of|on) (.+)$/.exec(t) ??
+    /^(?:set |start |make |put on |give me |i need )?(?:a |an |the |another )?()(.+?) (?:timer|countdown)$/.exec(t)
   if (timer) {
-    const what = (timer[1] ?? timer[2] ?? timer[3] ?? '').replace(/\b(\w+)-(minute|second|hour)\b/g, '$1 $2').replace(/\b(minute|second|hour)\b(?!s)/g, '$1')
+    let what = timer[2] ?? ''
+    let label = (timer[1] ?? '').trim()
+    // "ten minutes for the pasta", "ten minutes called pasta"
+    const named = / (?:for|called|named|labelled) (?:the |my )?([a-z' ]+)$/.exec(what)
+    if (named && parseDuration(named[1]!) === null) {
+      label = named[1]!.trim()
+      what = what.slice(0, named.index)
+    }
+    what = what.replace(/\b(\w+)-(minute|second|hour)\b/g, '$1 $2')
     const seconds = parseDuration(what)
+    if (label && (parseDuration(label) !== null || /^(new|quick|short|long|little|another|second)$/.test(label))) label = ''
+    if (seconds && seconds <= 24 * 3600) return { key: 'timer_set', seconds, text: label || undefined }
+  }
+  m = /^(?:wake me|tell me|let me know|ping me|nudge me) in (.+)$/.exec(t)
+  if (m) {
+    const seconds = parseDuration(m[1]!)
     if (seconds && seconds <= 24 * 3600) return { key: 'timer_set', seconds }
   }
+  m = /^(?:how (?:long|much time)(?:'?s| is)? (?:left|remaining|to go)|how'?s|check)(?: (?:on|for))? (?:the |my )?(?:(.+?) )?timer(?: doing| going)?$|^(?:how (?:long|much time)(?:'?s| is)? (?:left|remaining|to go)|time left|how long to go|timer status|how long until the timer(?: goes off)?|how much longer)$/.exec(t)
+  if (m) return { key: 'timer_left', text: m[1] }
+
+  // Calendar: "add lunch with Sam to my calendar tomorrow at one", "schedule a meeting on Friday at ten".
+  m = /^(?:add|put|schedule|book|create|make|pencil in) (.+?) (?:to|in|on|into) (?:my |the )?(?:calendar|diary|schedule|agenda)(?: (.+))?$/.exec(t) ?? /^(?:schedule|book|pencil in)(?: me)? (.+)$/.exec(t) ?? /^(?:add|create|make|new) (?:a |an )?(?:calendar )?(?:event|appointment|meeting) (.+)$/.exec(t)
+  if (m) {
+    const said = `${m[1]} ${m[2] ?? ''}`.trim()
+    const when = parseWhen(said, now)
+    const text = (when ? when.rest : said).replace(/^(?:a |an |the |called |named |for )+/, '').replace(/ (?:called|named)$/, '').trim()
+    return { key: 'event_add', text, when: when ?? undefined }
+  }
+
+  // Lists.
+  m = /^(?:add|put|stick|pop|write) (.+?) (?:to|on|onto|in|into) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:i need to (?:buy|get)|we need(?: to buy| to get)?|we'?re out of|i'?m out of|buy|get) ()(.+)$/.exec(t)
+  if (m) {
+    const first = /^(?:add|put|stick|pop|write)/.test(t)
+    const text = first ? m[1]! : m[2]!
+    if (first || text.split(' ').length <= 6) return { key: 'list_add', text, list: first ? listOf(m[2]) : 'shopping' }
+  }
+  m = /^(?:add|put) (.+?) (?:to|on) (?:my |the )?to ?dos?$/.exec(t) ?? /^(?:add (?:a )?(?:task|to ?do)|new task|i need to do|i (?:have|need) to)(?::)? (.+)$/.exec(t)
+  if (m && m[1]!.split(' ').length <= 10 && !/\b(leave|go|sleep|pee|sneeze)\b/.test(m[1]!)) return { key: 'list_add', text: m[1]!, list: 'todo' }
+  m = /^(?:what'?s|what is|what do i have|what have i got|read(?: me| out)?|tell me what'?s|show me|check) (?:on |in )?(?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:my |the )?((?:shopping|grocery|to ?do|todo|task) )list$/.exec(t) ?? /^what do (?:i|we) need(?: to buy| to get| from the shops?)?()$/.exec(t) ?? /^what(?:'?s| is) (?:on )?my (to ?dos?)$/.exec(t)
+  if (m) return { key: 'list_read', list: listOf(m[1]) }
+  m = /^(?:clear|empty|wipe|delete|reset) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t)
+  if (m) return { key: 'list_clear', list: listOf(m[1]) }
+  m = /^(?:remove|take|cross|tick|scratch|delete|strike) (?:off )?(.+?) (?:from|off|off of) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:cross off|tick off|check off|i(?:'ve| have)? (?:bought|got|done|finished)) (.+)()$/.exec(t)
+  if (m && m[1]!.split(' ').length <= 8) return { key: 'list_remove', text: m[1]!.replace(/^(?:the |some )/, ''), list: m[2] ? listOf(m[2]) : undefined }
+
+  // Things to remember.
+  m = /^(?:remember|note|make a note|take a note|write down|keep in mind|don'?t forget)(?: that| this|:)? (.+)$/.exec(t)
+  if (m && !/^(?:to remind|me)\b/.test(m[1]!)) return { key: 'remember', text: m[1]! }
+  m = /^forget (everything|all of it|it all|all that|everything i (?:told|said to) you|all (?:my|your) notes)$/.exec(t)
+  if (m) return { key: 'forget', target: 'all' }
+  m = /^forget (?:about )?(that|it|the last one|what i (?:just )?said|.+)$/.exec(t)
+  if (m && t !== 'forget it') return { key: 'forget', target: /^(that|it|the last one|what i (just )?said)$/.test(m[1]!) ? '' : m[1]! }
+
+  // Do not disturb, with or without a length.
+  m = /^(?:do not disturb|don'?t disturb me|d n d|dnd|leave me alone|i'?m busy|i'?m in a meeting|i need (?:some )?(?:quiet|peace)|(?:be|stay) quiet|shush|hush|quiet)(?: (?:for|until) (.+))?$/.exec(t)
+  if (m && (m[1] || !/^(be quiet|shush|hush|quiet|stay quiet)$/.test(t))) {
+    const seconds = m[1] ? parseDuration(m[1]) : null
+    if (!m[1] || seconds) return { key: 'mode_dnd', seconds: seconds ?? undefined }
+  }
+
+  // Focus: "focus for 45 minutes", "start a pomodoro".
+  m = /^(?:start |begin |do |let'?s do |let'?s start |i need |time for )?(?:a |an |some |my )?(?:focus|pomodoro|deep work|concentration)(?: session| mode| time| timer| block)?(?: (?:for|of) (.+))?$/.exec(t) ?? /^(?:let'?s focus|i need to (?:focus|concentrate)|help me (?:focus|concentrate)|focus)(?: (?:for|of) (.+))?$/.exec(t)
+  if (m) {
+    const seconds = m[1] ? parseDuration(m[1]) : null
+    if (!m[1] || seconds) return { key: 'focus_start', seconds: seconds ?? undefined }
+  }
+
+  // Numbers: volume, brightness, a random pick.
+  m = /^(?:set |turn |put |change )?(?:the |your )?volume (?:to |at |up to |down to )?(.+)$/.exec(t)
+  if (m) {
+    const n = numberIn(m[1]!)
+    if (n !== null && n >= 0 && n <= 100) return { key: 'volume_set', numbers: [n] }
+  }
+  m = /^(?:set |turn |put |change )?(?:the |your )?(?:screen )?brightness (?:to |at |up to |down to )?(.+)$/.exec(t)
+  if (m) {
+    const n = numberIn(m[1]!)
+    if (n !== null && n >= 0 && n <= 100) return { key: 'brightness_set', numbers: [n] }
+  }
+  m = /^(?:pick|choose|give me|think of|say|generate) (?:a |any )?(?:random )?number(?: (?:between|from) (.+?) (?:and|to) (.+))?$|^(?:a )?random number(?: (?:between|from) (.+?) (?:and|to) (.+))?$/.exec(t)
+  if (m) {
+    const lo = numberIn(m[1] ?? m[3] ?? '1') ?? 1
+    const hi = numberIn(m[2] ?? m[4] ?? '10') ?? 10
+    return { key: 'pick_number', numbers: [Math.min(lo, hi), Math.max(lo, hi)] }
+  }
+
+  // Games.
+  m = /^(?:(?:ask|shake|consult) the )?(?:magic )?(?:eight|8) ?ball(?: (.+))?$/.exec(t)
+  if (m) return { key: 'eightball', text: m[1] }
+  m = /^(?:(?:let'?s )?play )?rock paper scissors(?: (rock|paper|scissors))?$/.exec(t) ?? /^(?:i (?:choose|pick|play|say|go) )?(rock|paper|scissors)$/.exec(t)
+  if (m) return { key: 'rps', text: m[1] }
 
   // Personalities: "switch to grumble", "change personality to captain nova", "next personality", "be reginald".
   const sw = /^(?:switch|change|swap|turn)(?: (?:your|the))?(?: personality| voice| character| mode)?(?: (?:to|into|over to)) (.+)$/.exec(full) ?? /^(?:be|become|talk like|switch personalities?|change personalities?|change (?:your )?personality|switch (?:your )?personality)(?: (.+))?$/.exec(full) ?? /^(next|another|different|new|random) personality$/.exec(t)
@@ -284,12 +509,54 @@ export function matchCommand(heard: string, robotName = '', personalityNames: st
     const raw = (sw[1] ?? '').replace(/^(?:the |a )/, '').replace(/ (?:personality|one|please|mode)$/, '').trim()
     const target = raw || 'next'
     const known = target === 'next' || ['next', 'another', 'different', 'new', 'random'].includes(target) || personalityNames.some((n) => samePersonality(n, target))
-    // "be quiet" and friends aren't personalities: only take "be X" when X is one.
-    if (known || !/^(?:be|become|talk like)\b/.test(full)) return { key: 'switch', target: ['another', 'different', 'new', 'random'].includes(target) ? 'next' : target }
+    // "be quiet" and friends aren't personalities: only take "be X" when X is one. The same for "switch to silent mode".
+    if (known || (!/^(?:be|become|talk like)\b/.test(full) && !/\bmode$/.test(full))) return { key: 'switch', target: ['another', 'different', 'new', 'random'].includes(target) ? 'next' : target }
   }
+  return null
+}
 
+/**
+ * Which built-in command a sentence is, if any. `personalityNames` lets "switch to Reginald" work
+ * with personalities the person wrote themselves; `now` is the robot's wall-clock time, for
+ * "remind me at three".
+ */
+export function matchCommand(heard: string, robotName = '', personalityNames: string[] = [], now = new Date()): CommandMatch | null {
+  const t = normalizeHeard(heard, robotName, personalityNames)
+  if (!t || t.split(' ').length > 40) return null
+  // "Switch to Pico" when the robot is called Pico: keep the name at the end for this one.
+  const full = normalizeHeard(heard, robotName, personalityNames, false)
+  const structured = matchStructured(t, full, now, personalityNames)
+  if (structured) {
+    // A list said with commas ("milk, eggs and bread") is three things, not one.
+    if ((structured.key === 'list_add' || structured.key === 'list_remove') && heard.includes(',')) {
+      const verb = /\b(add|put|stick|pop|write|buy|get|need|out of|remove|take|cross|tick|bought|got)\b/i.exec(heard)
+      const from = verb ? verb.index : 0
+      const again = matchStructured(normalizeHeard(heard.slice(0, from) + heard.slice(from).replace(/\s*,\s*(?:and\s+)?/g, ' and '), robotName, personalityNames), full, now, personalityNames)
+      if (again?.key === structured.key && again.text) structured.text = again.text
+    }
+    if (structured.text) structured.text = recase(structured.text, heard)
+    if (structured.when?.rest) structured.when.rest = recase(structured.when.rest, heard)
+    return structured
+  }
+  if (t.split(' ').length > 12) return null
   for (const [key, re] of rules) if (re.test(t)) return { key }
   return null
+}
+
+/**
+ * Gives words their capitals back. Matching works on lowercase text, but "lunch with Sam" should be
+ * kept the way it was said (or the way Whisper wrote it down). The first word of the sentence is
+ * left alone: its capital only says it came first.
+ */
+export function recase(text: string, heard: string): string {
+  const original = new Map<string, string>()
+  heard.split(/\s+/).forEach((raw, i) => {
+    const word = raw.replace(/[’‘]/g, '\'').replace(/^[^\w']+|[^\w']+$/g, '')
+    const key = word.toLowerCase()
+    if (!key || original.has(key)) return
+    if (word !== key && (i > 0 || word.length === 1 || word === word.toUpperCase())) original.set(key, word)
+  })
+  return text.split(' ').map((w) => original.get(w) ?? w).join(' ')
 }
 
 /** "Captain Nova" matches "nova" and "captain nova"; "Reginald" matches "reggie" and "reginald". */

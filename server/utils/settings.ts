@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Settings, SettingsSection, RobotOverrides } from '../../shared/settings'
-import { defaultSettings, faceLook, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
-import { clockPalette, validTimeZone } from '../../shared/clock'
+import { defaultSettings, faceLook, inSpan, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
+import { clockPalette, validTimeZone, zonedDate } from '../../shared/clock'
 import { faceTheme, retiredThemes } from '../../shared/face'
 import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { WAKE_PORT } from '../../shared/wake'
@@ -64,10 +64,19 @@ export function updateSection(section: SettingsSection, patch: Record<string, un
 /** How often a robot checks in, in milliseconds. */
 export const POLL_MS = 2000
 
-/** What a robot needs to know to look and behave right. Sent when its version changes. */
-export function robotConfig(overrides: RobotOverrides, settings = getSettings()) {
-  const { face, chest, voice, motion, ai, wake, clock, startup } = settings
+/**
+ * What a robot needs to know to look and behave right. Sent when its version changes, which is also
+ * how night mode dims it and mute silences its own beeps: the settings it gets simply change.
+ * `live` is what is going on right now (a focus session shows on the chest).
+ */
+export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean } = {}) {
+  const { face, chest, voice, motion, ai, wake, clock, startup, sound } = settings
   const look = faceLook(face, overrides)
+  const night = sound.quietEnabled && inSpan(zonedDate(validTimeZone(clock.timeZone)), sound.quietFrom, sound.quietTo)
+  const dim = night && sound.quietDim ? sound.quietBrightness / 100 : 1
+  const quiet = sound.muted || sound.mode === 'visual' || sound.mode === 'dnd' || (night && (sound.quietMode === 'visual' || sound.quietMode === 'dnd'))
+  // Soft alerts are turned down on the server, one by one; answers to you stay at the usual volume.
+  const volume = sound.muted ? 0 : voice.volume
   const clockFace = overrides.clockFace ?? clock.face
   const colors = Object.fromEntries(allChestAnimations(chest.custom).map((a) => [a.key, chest.colors[a.key] ?? a.color]))
   // Drawn animations travel in the config: each frame as 8 row bytes, like chest_frames.py.
@@ -75,7 +84,7 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings())
   const config = {
     name: ai.robotName,
     pollMs: POLL_MS,
-    face: { ...face, ...look, idleExpression: overrides.idleExpression ?? face.idleExpression },
+    face: { ...face, ...look, brightness: Math.max(3, Math.round(face.brightness * dim)), idleExpression: overrides.idleExpression ?? face.idleExpression },
     clock: {
       enabled: clock.enabled,
       face: clockFace,
@@ -87,11 +96,11 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings())
       wakeOn: { touch: clock.wakeOnTouch, voice: clock.wakeOnVoice, command: clock.wakeOnCommand },
       colors: clockPalette(clockFace, clock.matchFace, look),
     },
-    chest: { brightness: chest.brightness, idleAnimation: overrides.idleAnimation ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
-    voice: { volume: voice.volume, recordSeconds: voice.recordSeconds },
+    chest: { brightness: dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : overrides.idleAnimation ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
+    voice: { volume, recordSeconds: voice.recordSeconds },
     motion,
-    startup,
-    wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime },
+    startup: quiet ? { ...startup, chime: 'off' } : startup,
+    wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime && !quiet },
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)
   return { ...config, version }

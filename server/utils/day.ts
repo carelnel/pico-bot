@@ -1,0 +1,275 @@
+// The day ahead: what's in the calendar, the weather in a sentence, the morning briefing, meeting
+// and rain alerts, focus sessions, and the timer countdown on the chest.
+import { numberWords, spokenDuration, spokenTime } from '../../shared/commands'
+import { zonedDate } from '../../shared/clock'
+import { framesToHex, numberFrame } from '../../shared/marquee'
+import type { Personality } from '../../shared/personality'
+import { speechify } from '../../shared/personality'
+import type { SoundMode } from '../../shared/settings'
+import type { CalendarEvent } from './calendar'
+import { knownEvents, upcomingEvents } from './calendar'
+import { baseVars, line, listWords, personalityFor } from './character'
+import { kvGet, kvSet } from './db'
+import { alert, modernFirmware, setSoundMode } from './notify'
+import { pendingReminders, toWallClock } from './reminders'
+import { listRobots, queueCommand } from './robots'
+import { getSettings, timeZone } from './settings'
+import { getWeather } from './weather'
+
+const wallNow = () => zonedDate(timeZone())
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const todayKey = () => dayKey(wallNow())
+
+// --- weather in words -------------------------------------------------------------------------------
+
+/** Now and today (day 0), tomorrow (1), or the next three days ("week"). Null when no place is set. */
+export async function weatherSentence(which: 0 | 1 | 'week' = 0): Promise<{ text: string; icon: string } | null> {
+  const report = await getWeather().catch(() => null)
+  if (!report) return null
+  const deg = (n: number) => `${numberWords(n)} degrees`
+  const rain = (chance: number) => {
+    const tens = numberWords(Math.round(chance / 10) * 10)
+    return chance >= 30 ? `${/^e/.test(tens) ? 'an' : 'a'} ${tens} percent chance of rain` : 'it should stay dry'
+  }
+  if (which === 'week') {
+    const names = ['Today', 'Tomorrow']
+    const parts = report.days.slice(0, 3).map((d, i) => {
+      const name = names[i] ?? new Date(`${d.date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })
+      return `${name}, ${d.text.toLowerCase()}, ${numberWords(d.min)} to ${numberWords(d.max)}`
+    })
+    return { text: `${parts.join('. ')}.`, icon: report.days[1]?.icon ?? report.current.icon }
+  }
+  if (which === 1) {
+    const d = report.days[1]
+    if (!d) return null
+    return { text: `${d.text.toLowerCase()}, ${numberWords(d.min)} to ${numberWords(d.max)} degrees, and ${rain(d.rainChance)}.`, icon: d.icon }
+  }
+  const nowW = report.current
+  const today = report.days[0]
+  let text = `It's ${deg(nowW.temperature)} and ${nowW.text}`
+  if (Math.abs(nowW.feelsLike - nowW.temperature) >= 3) text += `, feels more like ${numberWords(nowW.feelsLike)}`
+  text += '.'
+  if (today) text += ` Today, ${numberWords(today.min)} to ${numberWords(today.max)}, ${today.rainChance >= 30 ? `with ${rain(today.rainChance)}.` : `and ${rain(today.rainChance)}.`}`
+  return { text, icon: nowW.icon }
+}
+
+// --- the calendar in words --------------------------------------------------------------------------
+
+/** Events on a wall-clock day: 0 is today, 1 tomorrow. All-day events first. */
+export function eventsOn(events: CalendarEvent[], dayOffset: number): CalendarEvent[] {
+  const day = wallNow()
+  day.setDate(day.getDate() + dayOffset)
+  const key = dayKey(day)
+  return events
+    .filter((e) => {
+      const start = dayKey(toWallClock(new Date(e.start)))
+      const end = dayKey(toWallClock(new Date(Date.parse(e.end) - 1)))
+      return start <= key && key <= end
+    })
+    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start))
+}
+
+/** "stand-up at nine", "Mum's birthday, all day". */
+export function eventPhrase(e: CalendarEvent): string {
+  if (e.allDay) return `${e.title}, all day`
+  return `${e.title} at ${spokenTime(toWallClock(new Date(e.start)))}`
+}
+
+export const agendaWords = (events: CalendarEvent[]): string => listWords(events.slice(0, 6).map(eventPhrase)) + (events.length > 6 ? `, and ${numberWords(events.length - 6)} more` : '')
+
+/** The next thing that hasn't started yet. */
+export function nextEvent(events: CalendarEvent[]): CalendarEvent | undefined {
+  return events.filter((e) => !e.allDay && Date.parse(e.start) > Date.now()).sort((a, b) => a.start.localeCompare(b.start))[0]
+}
+
+/** "stand-up at nine" today, "the dentist tomorrow at ten" further out. */
+export function nextEventPhrase(e: CalendarEvent): string {
+  const start = toWallClock(new Date(e.start))
+  const days = Math.round((new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime() - new Date(wallNow().getFullYear(), wallNow().getMonth(), wallNow().getDate()).getTime()) / 86400_000)
+  const day = days === 0 ? '' : days === 1 ? ' tomorrow' : ` on ${start.toLocaleDateString('en-GB', { weekday: 'long' })}`
+  return `${e.title}${day} at ${spokenTime(start)}`
+}
+
+/** The morning briefing: a greeting, the weather, today's calendar and today's reminders. */
+export async function briefingText(robotId: string | null, p?: Personality): Promise<string> {
+  const { day } = getSettings()
+  const who = p ?? (await personalityFor(robotId))
+  const vars = baseVars(who, robotId)
+  const parts: string[] = []
+  const events = day.briefingCalendar ? eventsOn((await upcomingEvents().catch(() => ({ events: knownEvents() }))).events, 0) : []
+  const weather = day.briefingWeather ? await weatherSentence(0) : null
+  const end = wallNow()
+  end.setHours(23, 59, 59)
+  const reminders = day.briefingReminders ? pendingReminders({ robotId }).filter((r) => r.kind !== 'timer' && toWallClock(new Date(r.dueAt)).getTime() <= end.getTime()) : []
+  parts.push(await line(who, events.length || reminders.length || weather ? 'briefing_intro' : 'briefing_quiet', vars))
+  if (weather) parts.push(weather.text)
+  if (events.length) parts.push(`In your calendar: ${agendaWords(events)}.`)
+  else if (day.briefingCalendar && (weather || reminders.length)) parts.push('Nothing in the calendar.')
+  if (reminders.length) parts.push(`And ${reminders.length === 1 ? 'one reminder' : `${numberWords(reminders.length)} reminders`}: ${listWords(reminders.slice(0, 4).map((r) => `${r.text || 'an alarm'} at ${spokenTime(toWallClock(new Date(r.dueAt)))}`))}.`)
+  return speechify(parts.join(' '), { maxSentences: 10 }).text
+}
+
+/** True the first time it is asked on a day, for things that happen once a day. */
+export function firstToday(key: string): boolean {
+  const today = todayKey()
+  if (kvGet<string>(`once:${key}`, '') === today) return false
+  kvSet(`once:${key}`, today)
+  return true
+}
+export const doneToday = (key: string): boolean => kvGet<string>(`once:${key}`, '') === todayKey()
+
+// --- things the scheduler checks ---------------------------------------------------------------------
+
+let calendarReadAt = 0
+
+/** A few minutes before something in the calendar starts. */
+export async function tickMeetings(): Promise<void> {
+  const settings = getSettings()
+  if (settings.calendar.enabled && settings.calendar.feeds.length && Date.now() - calendarReadAt > 5 * 60_000) {
+    calendarReadAt = Date.now()
+    void upcomingEvents().catch(() => null)
+  }
+  if (!settings.day.meetingAlerts) return
+  const lead = settings.day.meetingLeadMinutes
+  const told = kvGet<string[]>('meetings-told', [])
+  for (const e of knownEvents()) {
+    if (e.allDay) continue
+    const minutes = (Date.parse(e.start) - Date.now()) / 60_000
+    if (minutes > lead || minutes < -1) continue
+    const key = `${e.start}|${e.title}`
+    if (told.includes(key)) continue
+    kvSet('meetings-told', [...told.slice(-40), key])
+    told.push(key)
+    const left = Math.max(0, Math.round(minutes))
+    for (const robot of listRobots('paired')) {
+      const p = await personalityFor(robot.id)
+      const text = speechify(await line(p, left >= 1 ? 'meeting_soon' : 'meeting_now', { ...baseVars(p, robot.id), event: e.title, duration: spokenDuration(left * 60) })).text
+      await alert({ kind: 'calendar', text, scroll: left >= 1 ? `${e.title} in ${left} min` : `${e.title} now`, expression: 'surprised', chest: 'calendar', robotId: robot.id })
+    }
+  }
+}
+
+/** Rain on the way, or a very hot or cold day. */
+export async function tickWeather(): Promise<void> {
+  const { day, weather } = getSettings()
+  if (!weather.enabled || (!day.rainAlerts && !day.temperatureAlerts)) return
+  const hour = wallNow().getHours()
+  if (hour < 7 || hour >= 21) return
+  const report = await getWeather().catch(() => null)
+  if (!report) return
+  const wet = (icon: string) => icon === 'rain' || icon === 'storm'
+  if (day.rainAlerts && !wet(report.current.icon)) {
+    const soon = report.hours.slice(0, 3).some((h) => h.rainChance >= 60 || wet(h.icon))
+    const last = kvGet<number>('rain-told', 0)
+    if (soon && Date.now() - last > 6 * 3600_000) {
+      kvSet('rain-told', Date.now())
+      for (const robot of listRobots('paired')) {
+        const p = await personalityFor(robot.id)
+        await alert({ kind: 'weather', text: speechify(await line(p, 'rain_soon', baseVars(p, robot.id))).text, scroll: 'Rain soon', expression: 'surprised', chest: 'rain', robotId: robot.id })
+      }
+    }
+  }
+  const today = report.days[0]
+  if (day.temperatureAlerts && today && !doneToday('temperature')) {
+    const hot = report.units === 'metric' ? 32 : 90
+    const cold = report.units === 'metric' ? 2 : 36
+    const which = today.max >= hot ? 'hot_day' : today.min <= cold ? 'cold_day' : null
+    if (which && firstToday('temperature')) {
+      for (const robot of listRobots('paired')) {
+        const p = await personalityFor(robot.id)
+        await alert({ kind: 'weather', text: speechify(await line(p, which, { ...baseVars(p, robot.id), temp: numberWords(which === 'hot_day' ? today.max : today.min) })).text, scroll: which === 'hot_day' ? `Hot today: ${today.max}°` : `Cold today: ${today.min}°`, expression: which === 'hot_day' ? 'dizzy' : 'scared', chest: which === 'hot_day' ? 'sun' : 'snow', robotId: robot.id })
+      }
+    }
+  }
+}
+
+/** The briefing at a set time each morning. */
+export async function tickBriefing(): Promise<void> {
+  const { day } = getSettings()
+  if (day.briefing !== 'time') return
+  const t = wallNow()
+  const [h, m] = day.briefingTime.split(':').map(Number)
+  const minutes = t.getHours() * 60 + t.getMinutes() - (h! * 60 + m!)
+  if (minutes < 0 || minutes > 30 || !firstToday('briefing')) return
+  for (const robot of listRobots('paired')) {
+    await alert({ kind: 'briefing', text: await briefingText(robot.id), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
+  }
+}
+
+// --- focus sessions ----------------------------------------------------------------------------------
+
+export interface Focus {
+  phase: 'focus' | 'break'
+  endsAt: string
+  seconds: number
+  /** The sound mode to go back to. */
+  before: SoundMode
+}
+
+export const focusFor = (robotId: string): Focus | null => kvGet<Focus | null>(`focus:${robotId}`, null)
+
+export async function startFocus(robotId: string, seconds?: number): Promise<Focus> {
+  const settings = getSettings()
+  const length = Math.min(4 * 3600, seconds ?? settings.day.focusMinutes * 60)
+  const running = focusFor(robotId)
+  const focus: Focus = { phase: 'focus', endsAt: new Date(Date.now() + length * 1000).toISOString(), seconds: length, before: running?.before ?? settings.sound.mode }
+  kvSet(`focus:${robotId}`, focus)
+  await setSoundMode('dnd', length + 30)
+  return focus
+}
+
+export async function stopFocus(robotId: string): Promise<boolean> {
+  const focus = focusFor(robotId)
+  if (!focus) return false
+  kvSet(`focus:${robotId}`, null)
+  if (focus.phase === 'focus') await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
+  return true
+}
+
+export async function tickFocus(): Promise<void> {
+  for (const robot of listRobots('paired')) {
+    const focus = focusFor(robot.id)
+    if (!focus || Date.parse(focus.endsAt) > Date.now()) continue
+    const p = await personalityFor(robot.id)
+    const { day } = getSettings()
+    if (focus.phase === 'focus') {
+      // Out of do not disturb first, so the "take a break" can be heard.
+      await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
+      kvSet(`focus:${robot.id}`, { ...focus, phase: 'break', endsAt: new Date(Date.now() + day.breakMinutes * 60_000).toISOString() } satisfies Focus)
+      const text = speechify(await line(p, 'focus_done', { ...baseVars(p, robot.id), duration: spokenDuration(day.breakMinutes * 60) })).text
+      await alert({ kind: 'timer', text, scroll: `Break: ${day.breakMinutes} min`, expression: 'excited', chest: 'cup', gesture: 'cheer', robotId: robot.id })
+    } else {
+      kvSet(`focus:${robot.id}`, null)
+      await alert({ kind: 'timer', text: speechify(await line(p, 'break_done', baseVars(p, robot.id))).text, scroll: 'Break over', expression: 'happy', chest: 'focus', robotId: robot.id })
+    }
+  }
+}
+
+// --- the countdown on the chest ----------------------------------------------------------------------
+
+const shown = new Map<string, string>()
+
+/** The minutes left on the soonest timer (or focus session), drawn on the chest, updated as it counts down. */
+export function tickCountdown(): void {
+  if (!getSettings().day.timerOnChest) return
+  for (const robot of listRobots('paired')) {
+    if (!robot.online || !modernFirmware(robot)) continue
+    const timer = pendingReminders({ robotId: robot.id, kind: 'timer' })[0]
+    const focus = focusFor(robot.id)
+    const endsAt = timer ? Date.parse(timer.dueAt) : focus ? Date.parse(focus.endsAt) : null
+    const total = timer?.seconds ?? focus?.seconds ?? 0
+    if (endsAt === null) {
+      shown.delete(robot.id)
+      continue
+    }
+    const left = Math.max(0, (endsAt - Date.now()) / 1000)
+    if (left > 99 * 60) continue
+    // Minutes while there are minutes; the last minute in seconds, a step every quarter minute.
+    const value = left > 60 ? Math.ceil(left / 60) : Math.ceil(left / 15) * 15
+    const key = `${endsAt}:${left > 60 ? 'm' : 's'}${value}`
+    if (shown.get(robot.id) === key || left < 2) continue
+    shown.set(robot.id, key)
+    const dots = total ? Math.round((8 * (total - left)) / total) : 0
+    queueCommand(robot.id, { type: 'matrix', frames: framesToHex([numberFrame(value, dots)]), ms: 1000, loops: 0, seconds: left > 60 ? 75 : 20, label: left > 60 ? `${value} min left` : `${value} s left`, ambient: true }, 'quirk')
+  }
+}

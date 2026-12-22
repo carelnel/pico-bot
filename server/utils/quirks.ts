@@ -1,0 +1,347 @@
+// The little things a robot does by itself: fidgets, moods, greetings, celebrations, nudges. All of
+// it is decided here on the server and sent as ordinary commands, so the robot needs nothing special
+// and every quirk can be turned down or off in the portal (Quirks & habits).
+import { numberWords, spokenTime } from '../../shared/commands'
+import { zonedDate } from '../../shared/clock'
+import type { ExpressionKey, GestureKey } from '../../shared/face'
+import { speechify } from '../../shared/personality'
+import type { Command, RobotSummary } from '../../shared/protocol'
+import type { AlertKind, QuirkKey, Settings } from '../../shared/settings'
+import { deliveryFor, inSpan, minutesOf, quirkOn } from '../../shared/settings'
+import { baseVars, line, personalityFor, pick } from './character'
+import type { Vars } from './character'
+import { briefingText, doneToday, firstToday, focusFor } from './day'
+import { kvGet, kvSet, useDb } from './db'
+import { acknowledge, alert, isNight, isRinging, modernFirmware, soundNow } from './notify'
+import { listRobots, queueCommand } from './robots'
+import { getSettings, timeZone } from './settings'
+import { robotWeatherNow } from './weather'
+
+const wallNow = () => zonedDate(timeZone())
+
+// --- mood ---------------------------------------------------------------------------------------------
+
+export interface Mood {
+  key: 'festive' | 'sleepy' | 'lonely' | 'jumpy' | 'melty' | 'shivery' | 'delighted' | 'cosy' | 'sunny' | 'slow' | 'excited' | 'content'
+  /** For "I'm feeling ...". */
+  label: string
+  /** Why, in a few words, for the portal and the AI. */
+  why: string
+  emoji: string
+  /** The face that goes with it when it fidgets. */
+  expression: ExpressionKey
+}
+
+function chatsToday(robotId: string): number {
+  const midnight = new Date(Date.now() - (wallNow().getHours() * 3600 + wallNow().getMinutes() * 60) * 1000).toISOString()
+  return (useDb().prepare('SELECT COUNT(*) AS n FROM conversations WHERE robot_id = ? AND created_at >= ?').get(robotId, midnight) as { n: number }).n
+}
+
+/** What kind of day it is, if any: for celebrations and moods. */
+export function specialDay(settings: Settings, robot?: Pick<RobotSummary, 'firstSeen'>): { key: 'birthday_owner' | 'birthday_robot' | 'new_year' | 'christmas' | 'halloween'; label: string } | null {
+  const t = wallNow()
+  const md = `${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+  if (settings.quirks.ownerBirthday && settings.quirks.ownerBirthday === md) return { key: 'birthday_owner', label: 'your birthday' }
+  if (md === '01-01') return { key: 'new_year', label: 'New Year\'s Day' }
+  if (md === '12-25') return { key: 'christmas', label: 'Christmas' }
+  if (md === '10-31') return { key: 'halloween', label: 'Halloween' }
+  if (robot) {
+    const days = daysTogether(robot)
+    if (days > 0 && (days === 7 || days === 30 || days === 100 || days % 365 === 0)) return { key: 'birthday_robot', label: `${days} days on your desk` }
+  }
+  return null
+}
+
+export function daysTogether(robot: Pick<RobotSummary, 'firstSeen'>): number {
+  return Math.floor((Date.now() - Date.parse(robot.firstSeen)) / 86400_000)
+}
+
+/** "twelve days". */
+export function daysWords(days: number): string {
+  if (days < 1) return 'less than a day'
+  return days === 1 ? 'one day' : `${numberWords(days)} days`
+}
+
+/** How the robot feels right now. It colours its fidgets, "how are you" and what the AI says. */
+export function moodFor(robot: RobotSummary, settings = getSettings()): Mood {
+  const t = wallNow()
+  const hour = t.getHours()
+  const q = settings.quirks
+  const special = quirkOn(q, 'celebrations') ? specialDay(settings, robot) : null
+  if (special) return { key: 'festive', label: 'festive', why: `it's ${special.label}`, emoji: '🎉', expression: 'excited' }
+  if (quirkOn(q, 'timeMoods') && (hour >= 22 || hour < 6)) return { key: 'sleepy', label: 'sleepy', why: 'it\'s late', emoji: '😴', expression: 'sleepy' }
+  const alone = robot.lastActive ? (Date.now() - Date.parse(robot.lastActive)) / 3600_000 : 99
+  if (quirkOn(q, 'lonely') && alone > 8 && hour >= 9 && hour < 21) return { key: 'lonely', label: 'a bit lonely', why: 'nobody has said anything for hours', emoji: '🥺', expression: 'bored' }
+  const weather = quirkOn(q, 'weatherMoods') ? robotWeatherNow() : null
+  if (weather?.icon === 'storm') return { key: 'jumpy', label: 'a bit jumpy', why: 'there\'s a storm outside', emoji: '⛈️', expression: 'scared' }
+  if (weather && weather.temp >= (weather.unit === 'C' ? 30 : 86)) return { key: 'melty', label: 'a bit melty', why: 'it\'s hot out', emoji: '🥵', expression: 'dizzy' }
+  if (weather && weather.temp <= (weather.unit === 'C' ? 3 : 37)) return { key: 'shivery', label: 'shivery', why: 'it\'s freezing out', emoji: '🥶', expression: 'scared' }
+  if (quirkOn(q, 'celebrations') && t.getDay() === 5 && hour >= 15) return { key: 'excited', label: 'excited', why: 'it\'s Friday afternoon', emoji: '🤩', expression: 'excited' }
+  if (chatsToday(robot.id) >= 5) return { key: 'delighted', label: 'delighted', why: 'we\'ve talked a lot today', emoji: '😊', expression: 'happy' }
+  if (weather?.icon === 'rain') return { key: 'cosy', label: 'cosy', why: 'it\'s raining outside', emoji: '🌧️', expression: 'shy' }
+  if (quirkOn(q, 'timeMoods') && hour < 9) return { key: 'slow', label: 'still waking up', why: 'it\'s early', emoji: '🥱', expression: 'sleepy' }
+  if (weather?.icon === 'sun') return { key: 'sunny', label: 'sunny', why: 'the sun is out', emoji: '☀️', expression: 'happy' }
+  return { key: 'content', label: 'content', why: 'an ordinary, good day', emoji: '🙂', expression: 'neutral' }
+}
+
+// --- saying things unasked -----------------------------------------------------------------------------
+
+const lastSaid = new Map<string, number>()
+
+async function say(robot: RobotSummary, key: string, kind: AlertKind, look: { expression?: ExpressionKey; chest?: string; gesture?: GestureKey; scroll?: string }, extra: Vars = {}): Promise<void> {
+  const p = await personalityFor(robot.id)
+  const spoken = speechify(await line(p, key, { ...baseVars(p, robot.id), ...extra }))
+  if (!spoken.text) return
+  lastSaid.set(robot.id, Date.now())
+  await alert({ kind, text: spoken.text, robotId: robot.id, ...look }, 'quirk')
+}
+
+function show(robot: RobotSummary, commands: Command[]): void {
+  lastActed.set(robot.id, Date.now())
+  for (const c of commands) queueCommand(robot.id, { ...c, ambient: true } as Command, 'quirk')
+}
+
+// --- fidgets ---------------------------------------------------------------------------------------------
+
+const nextFidget = new Map<string, number>()
+const lastActed = new Map<string, number>()
+
+/** Seconds between fidgets, on average: 40 s at full liveliness, about ten minutes at 10. */
+export function fidgetGap(liveliness: number): number {
+  if (liveliness <= 0) return Infinity
+  return 40 * Math.pow(100 / liveliness, 1.25)
+}
+
+interface Fidget { weight: number; quirk: QuirkKey; commands: Command[] }
+
+function fidgets(robot: RobotSummary, settings: Settings, mood: Mood): Fidget[] {
+  const face = (name: ExpressionKey, seconds: number): Command => ({ type: 'expression', name, seconds })
+  const chest = (name: string, seconds: number): Command => ({ type: 'chest', name, seconds })
+  const servos = Boolean(robot.capabilities.servos) && settings.motion.gestureWithMood
+  const list: Fidget[] = [
+    { weight: 5, quirk: 'fidgets', commands: [face('wink', 2)] },
+    { weight: 4, quirk: 'fidgets', commands: [face('confused', 2.5)] },
+    { weight: 4, quirk: 'fidgets', commands: [face('happy', 3)] },
+    { weight: 3, quirk: 'fidgets', commands: [face('thinking', 4)] },
+    { weight: 2, quirk: 'fidgets', commands: [face('surprised', 1.5)] },
+    { weight: 2, quirk: 'fidgets', commands: [face('shy', 3)] },
+    { weight: 1, quirk: 'fidgets', commands: [face('love', 2), chest('love', 3)] },
+    { weight: 3, quirk: 'doodles', commands: [chest('sparkle', 4)] },
+    { weight: 2, quirk: 'doodles', commands: [chest('music', 5), face('happy', 4)] },
+    { weight: 2, quirk: 'doodles', commands: [chest('scan', 3), face('thinking', 3)] },
+    { weight: 2, quirk: 'doodles', commands: [chest('happy', 4)] },
+    // Its mood shows more often than anything else.
+    { weight: mood.key === 'content' ? 0 : 7, quirk: mood.key === 'lonely' ? 'lonely' : mood.key === 'sleepy' || mood.key === 'slow' ? 'timeMoods' : mood.key === 'festive' || mood.key === 'excited' ? 'celebrations' : 'weatherMoods', commands: [face(mood.expression, 4), ...(mood.key === 'festive' ? [chest('cake', 6)] : mood.key === 'sleepy' || mood.key === 'slow' ? [chest('sleeping', 4)] : mood.key === 'cosy' ? [chest('rain', 5)] : [])] },
+  ]
+  if (settings.weather.enabled && robotWeatherNow()) list.push({ weight: 2, quirk: 'weatherMoods', commands: [chest('weather', 8)] })
+  if (settings.clock.enabled && modernFirmware(robot)) list.push({ weight: 1, quirk: 'fidgets', commands: [{ type: 'clock', on: true, seconds: 6 }] })
+  if (servos) list.push({ weight: 2, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'flap' }, face('happy', 3)] }, { weight: 1, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'wave' }, face('wink', 2)] })
+  return list.filter((f) => f.weight > 0 && quirkOn(settings.quirks, f.quirk))
+}
+
+function weighted<T extends { weight: number }>(list: T[]): T | undefined {
+  let roll = Math.random() * list.reduce((n, f) => n + f.weight, 0)
+  for (const f of list) {
+    roll -= f.weight
+    if (roll <= 0) return f
+  }
+  return list.at(-1)
+}
+
+/** How long it leaves between things it says unasked: an hour at chattiness 0 (if at all), a few minutes at 100. */
+const musingGapMs = (chattiness: number) => (8 + 60 * (1 - chattiness / 100)) * 60_000
+
+async function fidget(robot: RobotSummary, settings: Settings): Promise<void> {
+  const q = settings.quirks
+  const mood = moodFor(robot, settings)
+  const resting = robot.state.mode === 'clock'
+  if (resting) {
+    // Peekaboo: its eyes come out from behind the clock for a moment.
+    if (quirkOn(q, 'peek') && modernFirmware(robot) && Math.random() < 0.35) show(robot, [{ type: 'expression', name: pick<ExpressionKey>(['wink', 'happy', 'confused', 'surprised']), seconds: 3 }])
+    return
+  }
+  const canSpeak = ['speak', 'soft'].includes(deliveryFor(settings.sound, 'chatter', isNight(settings)))
+  if (quirkOn(q, 'musings') && canSpeak && q.chattiness > 0 && Date.now() - (lastSaid.get(robot.id) ?? 0) > musingGapMs(q.chattiness) && Math.random() < 0.15 + q.chattiness / 250) {
+    await say(robot, 'musing', 'chatter', { expression: mood.key === 'content' ? 'happy' : mood.expression, chest: 'speaking' }, { mood: mood.label })
+    return
+  }
+  const choice = weighted(fidgets(robot, settings, mood))
+  if (choice) show(robot, choice.commands)
+}
+
+// --- things that happen at set moments ---------------------------------------------------------------------
+
+async function moments(robot: RobotSummary, settings: Settings): Promise<void> {
+  const q = settings.quirks
+  const t = wallNow()
+  const hour = t.getHours()
+  const minute = t.getMinutes()
+  const once = (key: string) => firstToday(`${robot.id}:${key}`)
+
+  // On the hour.
+  if (q.hourly !== 'off' && minute === 0 && hour >= 7 && hour <= 22 && once(`hour-${hour}`)) {
+    if (q.hourly === 'spoken') await say(robot, 'hourly', 'chime', { expression: 'happy', chest: 'notification', scroll: `${hour}:00` })
+    else if (modernFirmware(robot) && settings.clock.enabled) show(robot, [{ type: 'clock', on: true, seconds: 8 }, { type: 'chest', name: 'notification', seconds: 3 }])
+    else show(robot, [{ type: 'expression', name: 'surprised', seconds: 2 }, { type: 'chest', name: 'notification', seconds: 3 }])
+    return
+  }
+
+  if (quirkOn(q, 'celebrations') && hour >= 8 && hour < 20) {
+    const special = specialDay(settings, robot)
+    if (special && once(special.key)) {
+      await say(robot, special.key, 'chatter', { expression: 'excited', chest: 'cake', gesture: 'cheer', scroll: special.key === 'birthday_owner' ? 'Happy birthday!' : special.label }, { days: daysWords(daysTogether(robot)) })
+      return
+    }
+    if (t.getDay() === 5 && hour === 16 && once('friday')) {
+      await say(robot, 'friday', 'chatter', { expression: 'excited', chest: 'happy', gesture: 'dance', scroll: 'Friday!' })
+      return
+    }
+    if (t.getDay() === 1 && hour === 9 && once('monday')) {
+      await say(robot, 'monday', 'chatter', { expression: 'sleepy', chest: 'cup', scroll: 'Monday' })
+      return
+    }
+  }
+
+  // Nudges while you work.
+  const workday = !q.workWeekdaysOnly || (t.getDay() >= 1 && t.getDay() <= 5)
+  if (workday && inSpan(t, q.workFrom, q.workTo)) {
+    const sinceStart = hour * 60 + minute - minutesOf(q.workFrom)
+    if (q.breaks && sinceStart > 0 && sinceStart % q.breakEveryMinutes === 0 && once(`break-${sinceStart}`)) {
+      await say(robot, 'break_nudge', 'wellbeing', { expression: 'happy', chest: 'cup', gesture: 'wave', scroll: 'Stretch!' })
+      return
+    }
+    if (q.water && sinceStart > 0 && sinceStart % q.waterEveryMinutes === 0 && once(`water-${sinceStart}`)) {
+      await say(robot, 'water_nudge', 'wellbeing', { expression: 'happy', chest: 'drop', scroll: 'Water!' })
+      return
+    }
+  }
+
+  // Bedtime: good night, then it sleeps.
+  if (q.bedtime && hour * 60 + minute >= minutesOf(q.bedtimeAt) && hour * 60 + minute < minutesOf(q.bedtimeAt) + 10 && robot.state.mode !== 'sleeping' && once('bedtime')) {
+    await say(robot, 'bedtime', 'chatter', { expression: 'sleepy', chest: 'sleeping', scroll: 'Good night' })
+    queueCommand(robot.id, { type: 'sleep' }, 'quirk')
+  }
+}
+
+// --- reacting to touch ---------------------------------------------------------------------------------------
+
+const taps = new Map<string, number[]>()
+
+/**
+ * Something happened on the robot (a tap on its head, the talk button). It stops whatever was
+ * ringing, and may get a greeting or a giggle out of it.
+ */
+export async function onRobotEvent(robot: RobotSummary, type: string): Promise<void> {
+  const rang = acknowledge(robot.id)
+  const settings = getSettings()
+  const q = settings.quirks
+  if (rang || !q.enabled || soundNow(settings).mode === 'dnd') return
+  if (type !== 'touch') return
+  const recent = [...(taps.get(robot.id) ?? []).filter((at) => Date.now() - at < 15_000), Date.now()]
+  taps.set(robot.id, recent)
+  if (await greet(robot, settings)) return
+  if (!quirkOn(q, 'petting')) return
+  if (recent.length >= 6) {
+    taps.set(robot.id, [])
+    await say(robot, 'pat_dizzy', 'chatter', { expression: 'dizzy', chest: 'thinking', scroll: 'Dizzy' })
+  } else if (recent.length === 1 && Math.random() < 0.25 + q.chattiness / 200) {
+    await say(robot, 'pat', 'chatter', { expression: 'love', chest: 'love' })
+  }
+}
+
+/**
+ * The first hello of the day (with the briefing, when that is set to come with it), or a welcome
+ * back after hours away. True when it said something.
+ */
+export async function greet(robot: RobotSummary, settings = getSettings()): Promise<boolean> {
+  if (!quirkOn(settings.quirks, 'greetings')) return false
+  const hour = wallNow().getHours()
+  const away = robot.lastActive ? (Date.now() - Date.parse(robot.lastActive)) / 3600_000 : 0
+  if (hour >= 5 && !doneToday(`${robot.id}:greeted`)) {
+    firstToday(`${robot.id}:greeted`)
+    if (settings.day.briefing === 'hello' && hour < 12 && firstToday('briefing')) {
+      await alert({ kind: 'briefing', text: await briefingText(robot.id), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
+    } else {
+      await say(robot, 'greeting_first', 'chatter', { expression: 'happy', chest: 'heartbeat', gesture: 'wave', scroll: 'Hello!' })
+    }
+    return true
+  }
+  if (away >= 4) {
+    await say(robot, away >= 20 && quirkOn(settings.quirks, 'lonely') ? 'lonely_back' : 'welcome_back', 'chatter', { expression: away >= 20 ? 'love' : 'happy', chest: 'heartbeat', gesture: 'wave', scroll: 'Welcome back' })
+    return true
+  }
+  return false
+}
+
+/** Marks today's greeting as done (someone said hello themselves). True when it was the first of the day. */
+export function greetedNow(robotId: string): boolean {
+  return firstToday(`${robotId}:greeted`)
+}
+
+// --- the tick -------------------------------------------------------------------------------------------------
+
+/** Called every quarter minute. */
+export async function tickQuirks(): Promise<void> {
+  const settings = getSettings()
+  const q = settings.quirks
+  if (!q.enabled) return
+  const sound = soundNow(settings)
+  for (const robot of listRobots('paired')) {
+    if (!robot.online || isRinging(robot.id)) continue
+    const mode = robot.state.mode ?? 'idle'
+    if (mode !== 'idle' && mode !== 'clock') continue
+    if (mode === 'idle') await moments(robot, settings).catch((error) => console.error('[quirks]', error))
+    if (sound.mode === 'dnd' || focusFor(robot.id)) continue
+    // Give whatever it just did time to finish.
+    if (Date.now() - Math.max(lastActed.get(robot.id) ?? 0, lastSaid.get(robot.id) ?? 0) < 12_000) continue
+    const due = nextFidget.get(robot.id)
+    const gap = fidgetGap(q.liveliness) * (mode === 'clock' ? 3 : 1)
+    if (due === undefined) {
+      nextFidget.set(robot.id, Date.now() + gap * 1000 * (0.3 + Math.random() * 0.7))
+      continue
+    }
+    if (Date.now() < due || !Number.isFinite(gap)) continue
+    nextFidget.set(robot.id, Date.now() + gap * 1000 * (0.5 + Math.random()))
+    // Old firmware counts every command as company, so there it only fidgets while it would be awake anyway.
+    if (!modernFirmware(robot)) {
+      const sinceActive = robot.lastActive ? (Date.now() - Date.parse(robot.lastActive)) / 60_000 : Infinity
+      if (mode !== 'idle' || sinceActive > settings.clock.afterMinutes) continue
+    }
+    await fidget(robot, settings).catch((error) => console.error('[quirks]', error))
+  }
+}
+
+/** What the portal's Quirks page shows about a robot right now. */
+export function quirkStatus(robot: RobotSummary) {
+  const settings = getSettings()
+  return { mood: moodFor(robot, settings), days: daysTogether(robot), special: specialDay(settings, robot)?.label ?? null, nextFidgetIn: nextFidget.has(robot.id) ? Math.max(0, Math.round((nextFidget.get(robot.id)! - Date.now()) / 1000)) : null }
+}
+
+export const lastGreetingDay = (robotId: string) => kvGet<string>(`once:${robotId}:greeted`, '')
+export const forgetGreeting = (robotId: string) => kvSet(`once:${robotId}:greeted`, null)
+
+/** The portal's "show me" buttons: a fidget right now, or one of its unprompted lines. */
+export async function tryQuirk(robot: RobotSummary, what: string): Promise<void> {
+  const settings = getSettings()
+  if (what === 'fidget') return fidget(robot, settings)
+  if (what === 'greet') {
+    forgetGreeting(robot.id)
+    await greet(robot, settings)
+    return
+  }
+  if (what === 'briefing') {
+    await alert({ kind: 'briefing', text: await briefingText(robot.id), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
+    return
+  }
+  const looks: Record<string, { expression?: ExpressionKey; chest?: string; gesture?: GestureKey; scroll?: string }> = {
+    musing: { expression: 'thinking', chest: 'thinking' },
+    break_nudge: { expression: 'happy', chest: 'cup', scroll: 'Break?' },
+    water_nudge: { expression: 'happy', chest: 'drop', scroll: 'Water' },
+    bedtime: { expression: 'sleepy', chest: 'sleeping', scroll: 'Bedtime' },
+    hourly: { expression: 'happy', chest: 'notification' },
+    pat: { expression: 'love', chest: 'love' },
+    compliment: { expression: 'love', chest: 'love' },
+  }
+  if (!(what in looks)) throw createError({ statusCode: 400, statusMessage: 'I don\'t know that one.' })
+  await say(robot, what, what === 'hourly' ? 'chime' : what.endsWith('_nudge') || what === 'bedtime' ? 'wellbeing' : 'chatter', looks[what]!, { time: spokenTime(wallNow()) })
+}

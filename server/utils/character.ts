@@ -1,0 +1,79 @@
+// Who a robot is right now: its personality, its voice, and the lines it says in its own words.
+import { greetingFor, spokenDate, spokenTime } from '../../shared/commands'
+import { zonedDate } from '../../shared/clock'
+import { defaultEffects, effectPreset } from '../../shared/effects'
+import type { VoiceEffects } from '../../shared/effects'
+import type { Personality } from '../../shared/personality'
+import { fillTemplate, speechify } from '../../shared/personality'
+import { defaultReplies } from '../../shared/replies'
+import { gestureKeys } from '../../shared/face'
+import { getPersonality } from './personality'
+import { conversations, robotOverrides } from './robots'
+import { getSettings, timeZone } from './settings'
+
+/** The personality a robot uses: its own, or the shared one. */
+export async function personalityFor(robotId: string | null): Promise<Personality> {
+  const settings = getSettings()
+  const own = robotId ? robotOverrides(robotId).personality : undefined
+  return getPersonality(own || settings.ai.personality)
+}
+
+export interface RobotVoice {
+  voice: string
+  speaker: number
+  speed: number
+  effects: VoiceEffects
+}
+
+/**
+ * The voice a reply is spoken in: the robot's own, else the personality's suggestion, else the shared
+ * one. The same order for the robot effects on top of it.
+ */
+export async function voiceFor(robotId: string | null, personality?: Personality): Promise<RobotVoice> {
+  const settings = getSettings()
+  const overrides = robotId ? robotOverrides(robotId) : {}
+  const p = personality ?? (await personalityFor(robotId))
+  const preset = effectPreset(overrides.voiceEffects) ?? effectPreset(p.effects)
+  return {
+    voice: overrides.ttsVoice || p.voice || settings.voice.ttsVoice,
+    speaker: overrides.speaker ?? (p.voice && !overrides.ttsVoice ? 0 : settings.voice.speaker),
+    speed: Math.min(2, Math.max(0.5, settings.voice.speed * (p.speed ?? 1))),
+    effects: preset?.effects ?? settings.voice.effects ?? defaultEffects,
+  }
+}
+
+export const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!
+
+export type Vars = Record<string, string | number | undefined>
+
+/** A line from the personality; one it doesn't have comes from the plain lines, then from Pico. */
+export async function line(p: Personality, key: string, vars: Vars): Promise<string> {
+  let options = p.replies[key]
+  if (!options?.length) options = defaultReplies[key]
+  if (!options?.length) options = (await getPersonality('pico')).replies[key]
+  if (!options?.length) return ''
+  return fillTemplate(pick(options), vars)
+}
+
+/** A line, tidied for the speaker, with any *gesture* in it taken out. */
+export async function spoken(p: Personality, key: string, vars: Vars, maxSentences = 6): Promise<{ text: string; gesture?: string }> {
+  return speechify(await line(p, key, vars), { gestures: gestureKeys, maxSentences })
+}
+
+export function baseVars(p: Personality, robotId: string | null): Vars {
+  const settings = getSettings()
+  const { ai } = settings
+  const now = zonedDate(timeZone(settings))
+  return {
+    name: ai.robotName,
+    owner: ai.ownerName || p.owner,
+    greeting: greetingFor(now),
+    time: spokenTime(now),
+    date: spokenDate(now),
+    persona: p.name,
+    last: robotId ? conversations(robotId, 1)[0]?.reply : undefined,
+  }
+}
+
+/** "a, b and c". */
+export const listWords = (items: string[], joiner = 'and'): string => (items.length > 1 ? `${items.slice(0, -1).join(', ')} ${joiner} ${items.at(-1)}` : items[0] ?? '')

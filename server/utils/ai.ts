@@ -9,41 +9,93 @@ import { fillTemplate, speechify } from '../../shared/personality'
 import type { Settings } from '../../shared/settings'
 import { defaultPersona } from '../../shared/settings'
 import { agendaForPrompt, upcomingEvents } from './calendar'
+import { zonedDate } from '../../shared/clock'
+import { spokenWhen } from '../../shared/when'
 import { getPersonality, houseRules } from './personality'
-import { conversations } from './robots'
+import { moodFor } from './quirks'
+import { listItems, memories, pendingReminders, toWallClock } from './reminders'
+import { conversations, getRobot } from './robots'
 import { getSettings, timeZone } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
+
+export const actionTypes = ['reminder', 'alarm', 'timer', 'calendar_event', 'shopping_add', 'todo_add', 'remember'] as const
+
+/** Something the AI does besides talking: it can set a reminder or jot a note when that is what was asked. */
+export const actionSchema = z.object({
+  type: z.enum(actionTypes),
+  text: z.string(),
+  /** Local date and time, like 2026-12-24T15:30, or empty. */
+  when: z.string(),
+  /** Minutes from now (reminder, alarm, timer), or how long an event lasts. 0 when not used. */
+  minutes: z.number(),
+})
+export type AiAction = z.infer<typeof actionSchema>
 
 export const replySchema = z.object({
   say: z.string(),
   expression: z.enum(expressionKeys),
   chest: z.enum(chestKeys),
   gesture: z.enum(gestureKeys),
+  actions: z.array(actionSchema).default([]),
 })
 export type AiReply = z.infer<typeof replySchema>
 
 const jsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['say', 'expression', 'chest', 'gesture'],
+  required: ['say', 'expression', 'chest', 'gesture', 'actions'],
   properties: {
     say: { type: 'string', description: 'What the robot says out loud. Short, spoken style, no markdown or emoji.' },
     expression: { type: 'string', enum: [...expressionKeys], description: `The face to show while speaking: ${expressions.map((e) => `${e.key} (${e.use})`).join(', ')}.` },
     chest: { type: 'string', enum: [...chestKeys], description: 'The chest LED animation to show after speaking. Use a weather icon when talking about weather.' },
     gesture: { type: 'string', enum: [...gestureKeys], description: 'A small body movement that fits the mood, or none.' },
+    actions: {
+      type: 'array',
+      description: 'Things to actually do, only when the person asked for them. Usually empty.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['type', 'text', 'when', 'minutes'],
+        properties: {
+          type: { type: 'string', enum: [...actionTypes] },
+          text: { type: 'string', description: 'What to be reminded of, the timer or alarm name, the event title, the item(s) for the list, or the fact to remember.' },
+          when: { type: 'string', description: 'Local date and time as YYYY-MM-DDTHH:MM for a reminder, alarm or event at a set time. Empty otherwise.' },
+          minutes: { type: 'number', description: 'Minutes from now for a reminder or timer given as a delay; for an event, how long it lasts. 0 when not used.' },
+        },
+      },
+    },
   },
 } as const
 
 /** The models that take Anthropic's server-side fallback, which re-runs a declined request on another model. */
-const fallbackModels = new Set(['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1'])
+const fallbackModels = new Set(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1'])
 
 export const anthropicModels = [
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (smartest everyday model)' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (fast and capable)' },
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6 (smartest everyday model)' },
+  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6 (fast and capable)' },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest, cheapest)' },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (previous)' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (previous)' },
 ]
 
-async function systemPrompt(settings: Settings, personality: Personality, notes: string[]): Promise<string> {
+/** What the robot is keeping track of, so the AI can answer "what did I ask you to remind me about?". */
+function ownNotes(robotId: string | null): string[] {
+  const parts: string[] = []
+  const now = zonedDate(timeZone())
+  const facts = memories().slice(0, 30)
+  if (facts.length) parts.push(`# Things you were asked to remember\n${facts.map((m) => `- ${m.text}`).join('\n')}`)
+  const pending = pendingReminders().filter((r) => !r.robotId || r.robotId === robotId).slice(0, 12)
+  if (pending.length) {
+    parts.push(`# Reminders, alarms and timers you are keeping\n${pending.map((r) => `- ${r.kind}${r.text ? ` "${r.text}"` : ''}: ${spokenWhen(toWallClock(new Date(r.dueAt)), now)}${r.repeat ? ` (${r.repeat})` : ''}`).join('\n')}`)
+  }
+  for (const list of ['shopping', 'todo']) {
+    const items = listItems(list).slice(0, 25)
+    if (items.length) parts.push(`# The ${list === 'todo' ? 'to-do' : 'shopping'} list\n${items.map((i) => `- ${i.text}`).join('\n')}`)
+  }
+  return parts
+}
+
+async function systemPrompt(settings: Settings, personality: Personality, notes: string[], robotId: string | null): Promise<string> {
   const { ai } = settings
   const vars = { name: ai.robotName, owner: ai.ownerName || `your owner (call them "${personality.owner}")` }
   const extra = notes.map((n) => n.trim()).filter((n) => n && n !== defaultPersona)
@@ -55,8 +107,18 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
     `Your name is ${ai.robotName}.${ai.ownerName ? ` Your owner is called ${ai.ownerName}.` : ''}`,
     `It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`,
     'You hear people through a microphone, so the text you get may have small transcription mistakes; guess sensibly.',
-    'Reply with JSON only: "say" (what you speak), "expression" (your face), "chest" (your chest LEDs) and "gesture" (a little movement).',
+    'Reply with JSON only: "say" (what you speak), "expression" (your face), "chest" (your chest LEDs), "gesture" (a little movement) and "actions".',
+    'You can really do a few things, through "actions": set a reminder, an alarm or a timer, put an event in your own calendar, add to the shopping or to-do list, and remember a fact about your owner. Add an action only when the person clearly asks for it, and say in your own words that you did it. For a time of day use "when" in local time; for "in twenty minutes" use "minutes". If a time is needed and you can\'t tell which, ask instead of guessing. Leave "actions" empty otherwise. You cannot cancel or change things this way; tell them to say "cancel my reminder" or use the portal.',
+    ...ownNotes(robotId),
   ]
+  if (robotId && settings.quirks.enabled) {
+    try {
+      const mood = moodFor(getRobot(robotId), settings)
+      parts.push(`Your mood right now: ${mood.label} (${mood.why}). Let it colour how you talk a little; don't announce it unless asked.`)
+    } catch {
+      // A robot that was just removed has no mood.
+    }
+  }
   if (ai.useWeather) {
     try {
       const report = await getWeather()
@@ -84,6 +146,7 @@ export function parseReply(text: string): AiReply {
   }
   const parsed = replySchema.safeParse(data)
   if (parsed.success) return parsed.data
+  const actions = z.array(actionSchema).safeParse((data as { actions?: unknown } | null)?.actions)
   const loose = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
   const say = typeof loose.say === 'string' && loose.say.trim() ? loose.say : text.replace(/[{}"]/g, '').trim() || 'Hmm, I lost my words there.'
   const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback)
@@ -92,6 +155,7 @@ export function parseReply(text: string): AiReply {
     expression: pick(loose.expression, expressionKeys, 'neutral'),
     chest: pick(loose.chest, chestKeys, 'speaking'),
     gesture: pick(loose.gesture, gestureKeys, 'none'),
+    actions: actions.success ? actions.data : [],
   }
 }
 
@@ -113,24 +177,24 @@ async function askAiRaw(robotId: string | null, heard: string, opts: { personali
   const history: Turn[] = []
   if (robotId && ai.rememberTurns > 0) {
     for (const c of conversations(robotId, ai.rememberTurns).reverse()) {
-      history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ say: c.reply, expression: c.expression ?? 'neutral', chest: 'speaking', gesture: 'none' }) })
+      history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ say: c.reply, expression: c.expression ?? 'neutral', chest: 'speaking', gesture: 'none', actions: [] }) })
     }
   }
   const personality = opts.personality ?? (await getPersonality(ai.personality))
-  const system = await systemPrompt(settings, personality, opts.notes ?? [ai.persona])
+  const system = await systemPrompt(settings, personality, opts.notes ?? [ai.persona], robotId)
   const messages: Turn[] = [...history, { role: 'user', content: heard }]
 
   if (ai.provider === 'none') {
-    return { say: 'My AI brain is switched off. You can turn it on in the portal under AI.', expression: 'sleepy', chest: 'warning', gesture: 'none' }
+    return { say: 'My AI brain is switched off. You can turn it on in the portal under AI.', expression: 'sleepy', chest: 'warning', gesture: 'none', actions: [] }
   }
 
   if (ai.provider === 'anthropic') {
     const apiKey = ai.anthropicKey || process.env.ANTHROPIC_API_KEY
     if (!apiKey) throw createError({ statusCode: 400, statusMessage: 'No Claude API key yet. Add one on the AI page of the portal.' })
     const client = new Anthropic({ apiKey })
-    const model = ai.anthropicModel || 'claude-opus-5-5'
+    const model = ai.anthropicModel || 'claude-opus-5-6'
     try {
-      const response = await client.beta.messages.create({
+      const ask = () => client.beta.messages.create({
         model,
         max_tokens: 2000,
         system,
@@ -139,8 +203,14 @@ async function askAiRaw(robotId: string | null, heard: string, opts: { personali
         output_config: { effort: 'low', format: { type: 'json_schema', schema: jsonSchema } },
         ...(fallbackModels.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       })
+      let response = await ask()
+      // Now and then the newest models stop without matching the reply format; asking again usually works.
+      if ((response.stop_reason as string) === 'schema_enforcement_failed') response = await ask()
+      if ((response.stop_reason as string) === 'schema_enforcement_failed') {
+        return { say: 'Hmm, I lost my words there. Say that again?', expression: 'confused', chest: 'warning', gesture: 'none', actions: [] }
+      }
       if (response.stop_reason === 'refusal') {
-        return { say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none' }
+        return { say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none', actions: [] }
       }
       const text = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
       return parseReply(text)

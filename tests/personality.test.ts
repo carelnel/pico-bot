@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { matchCommand, normalizeHeard, parseDuration, replyKeys, spokenDate, spokenDuration, spokenTime, voiceCommands } from '../shared/commands'
+import { allReplyKeys, matchCommand, normalizeHeard, parseDuration, replyKeys, replyPlaceholders, spokenDate, spokenDuration, spokenTime, voiceCommands } from '../shared/commands'
 import { gestureKeys } from '../shared/face'
+import { defaultReplies } from '../shared/replies'
 import { HOUSE_RULES_ID, fillTemplate, parsePersonality, speechify } from '../shared/personality'
 
 const dir = join(__dirname, '..', 'personalities')
@@ -24,8 +25,8 @@ describe('personality files', () => {
   })
 
   it('only uses placeholders the server fills in', () => {
-    const known = new Set(['name', 'owner', 'greeting', 'time', 'date', 'weather', 'duration', 'left', 'result', 'last', 'persona', 'personas', 'commands'])
-    for (const p of personalities) {
+    const known = new Set(Object.keys(replyPlaceholders))
+    for (const p of [...personalities, { id: 'defaults', replies: defaultReplies }]) {
       for (const [key, lines] of Object.entries(p.replies)) {
         for (const line of lines) for (const m of line.matchAll(/\{(\w+)\}/g)) expect(known.has(m[1]!), `${p.id} ${key}: {${m[1]}}`).toBe(true)
       }
@@ -74,7 +75,11 @@ describe('voice commands', () => {
 
   it('every command has a reply in Pico', () => {
     const pico = personalities.find((p) => p.id === 'pico')!
-    for (const c of voiceCommands) for (const r of c.replies) expect(pico.replies[r], r).toBeTruthy()
+    for (const c of voiceCommands) for (const r of c.replies) expect(pico.replies[r] ?? defaultReplies[r], r).toBeTruthy()
+  })
+
+  it('a character only has lines the server knows how to use', () => {
+    for (const p of personalities) for (const key of Object.keys(p.replies)) expect(allReplyKeys, `${p.id}: ${key}`).toContain(key)
   })
 
   it('recognises everyday phrasings', () => {

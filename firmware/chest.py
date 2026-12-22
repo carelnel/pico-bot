@@ -79,6 +79,9 @@ class Chest:
         self.hold_until = None
         self.after = None
         self.weather = None
+        self._mx = None                     # frames sent by the server ("matrix"): 8 bytes each, end to end
+        self._mx_ms = 100
+        self._mx_loops = 0
         self._wx = None                     # "Current weather": (frames, ms, colour key), built from self.weather
         self.play(cfg.get('idleAnimation', 'heartbeat'))
 
@@ -86,8 +89,29 @@ class Chest:
         self.cfg = cfg
         self.until = 0  # redraw with the new colours and brightness
         self._wx = self._weather_frames()
-        if self.key not in chest_frames.FRAMES and self.key not in cfg.get('custom', {}):
+        if self.key != '_matrix' and self.key not in chest_frames.FRAMES and self.key not in cfg.get('custom', {}):
             self.play(cfg.get('idleAnimation', 'heartbeat'))
+
+    def play_frames(self, hexed, ms=100, loops=1, seconds=None):
+        """Frames from the server, as hex (16 digits a frame): scrolling words, a countdown, a doodle.
+        Played `loops` times (0: over and over, for `seconds`), then back to the idle animation."""
+        import binascii
+        try:
+            data = binascii.unhexlify(hexed)
+        except Exception:
+            data = b''
+        if len(data) < 8:
+            return
+        self._mx = data[:len(data) // 8 * 8]
+        self._mx_ms = max(20, int(ms))
+        self._mx_loops = int(loops or 0)
+        self.key = '_matrix'
+        self.index = 0
+        self.until = 0
+        self.after = None
+        if not seconds and not self._mx_loops:
+            seconds = 10
+        self.hold_until = time.ticks_add(time.ticks_ms(), int(seconds * 1000)) if seconds else None
 
     def set_weather(self, w):
         """The server's weather ({icon, temp, rows, ...} or None), sent with every heartbeat."""
@@ -151,6 +175,9 @@ class Chest:
             self.play(self.after or self.cfg.get('idleAnimation', 'heartbeat'))
         if time.ticks_diff(now, self.until) < 0:
             return
+        if self.key == '_matrix':
+            self._tick_frames(now)
+            return
         frames, ms = self._frames(self.key)
         if self.index >= len(frames):
             self.index = 0
@@ -165,3 +192,20 @@ class Chest:
             self.index += 1
         elif self.key not in chest_frames.ONCE:
             self.index = 0
+
+    def _tick_frames(self, now):
+        count = len(self._mx) // 8
+        if self.index >= count:
+            self.index = 0
+            if self._mx_loops:
+                self._mx_loops -= 1
+                if not self._mx_loops:
+                    self._mx = None
+                    self.play(self.cfg.get('idleAnimation', 'heartbeat'))
+                    return
+        rows = _transform(self._mx[self.index * 8:self.index * 8 + 8], self.cfg.get('rotate', 0), self.cfg.get('mirror', False))
+        color = self.cfg.get('colors', {}).get('notification') or chest_frames.COLORS.get('notification')
+        self.drv.show(rows, color, self.cfg.get('brightness', 40))
+        due = self.until if time.ticks_diff(now, self.until) < 100 else now
+        self.until = time.ticks_add(due, self._mx_ms)
+        self.index += 1

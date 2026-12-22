@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { AlarmClock, Bot, CalendarDays, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles } from '@lucide/vue'
+import { AlarmClock, Bot, CalendarDays, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
 import type { VoiceCommand } from '~~/shared/commands'
-import { voiceCommands } from '~~/shared/commands'
+import { commandGroups, voiceCommands } from '~~/shared/commands'
 import { wakePresets } from '~~/shared/wake'
 import type { Personality } from '~~/shared/personality'
 
@@ -21,11 +21,9 @@ watch(who, async (id) => {
 })
 
 const groups = computed(() => {
-  const out = new Map<string, VoiceCommand[]>()
-  for (const c of voiceCommands) out.set(c.group, [...(out.get(c.group) ?? []), c])
-  return [...out.entries()]
+  return commandGroups.map((g) => [g, voiceCommands.filter((c) => c.group === g)] as [string, VoiceCommand[]]).filter(([, list]) => list.length)
 })
-const icons: Record<string, unknown> = { Everyday: CalendarDays, Timers: AlarmClock, 'The robot': Bot, Fun: PartyPopper, Chat: MessageCircle }
+const icons: Record<string, unknown> = { Everyday: CalendarDays, 'Reminders & timers': AlarmClock, 'Your day': Sunrise, 'Lists & notes': ListChecks, 'Sound & light': Volume2, Focus: Target, 'The robot': Bot, Fun: PartyPopper, Chat: MessageCircle }
 const sampleFor = (c: VoiceCommand) => samples.value?.replies[c.replies[0]!]?.lines[0]
 
 const wakeWord = computed(() => {
@@ -54,7 +52,7 @@ function example(text: string) {
 
 <template>
   <div>
-    <PageHeader eyebrow="Cheat sheet" title="Voice commands" subtitle="Things your robot answers straight away, without asking the AI. They work even with the AI switched off, and each personality says them its own way. Anything else you say goes to the AI.">
+    <PageHeader eyebrow="Character" title="Things to say" :subtitle="`${voiceCommands.length} things your robot answers straight away, without asking the AI. They work even with the AI switched off, and each personality says them its own way. Anything else you say goes to the AI.`">
       <Button variant="outline" size="lg" class="rounded-xl print:hidden" @click="printPage"><Printer /> Print</Button>
     </PageHeader>
 
@@ -89,8 +87,14 @@ function example(text: string) {
       </p>
     </Card>
 
+    <nav class="mb-6 flex flex-wrap gap-2 print:hidden" aria-label="Kinds of command">
+      <a v-for="[group, commands] in groups" :key="group" :href="`#${group.replace(/\W+/g, '-')}`" class="inline-flex items-center gap-1.5 rounded-full border bg-background/40 px-3 py-1 text-sm font-semibold transition-colors hover:border-primary/60 hover:text-primary">
+        <component :is="icons[group]" class="size-3.5" /> {{ group }} <span class="text-xs text-muted-foreground">{{ commands.length }}</span>
+      </a>
+    </nav>
+
     <div class="space-y-8">
-      <section v-for="[group, commands] in groups" :key="group">
+      <section v-for="[group, commands] in groups" :id="group.replace(/\W+/g, '-')" :key="group" class="scroll-mt-6">
         <h2 class="mb-3 flex items-center gap-2 text-lg font-extrabold">
           <span class="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary"><component :is="icons[group]" class="size-4" /></span>
           {{ group }}

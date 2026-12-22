@@ -10,6 +10,8 @@ export interface WeatherReport {
   units: 'metric' | 'imperial'
   current: { temperature: number; feelsLike: number; humidity: number; wind: number; text: string; icon: string; isDay: boolean }
   days: { date: string; min: number; max: number; rainChance: number; text: string; icon: string }[]
+  /** The next hours, for "rain on the way". */
+  hours: { time: string; rainChance: number; icon: string }[]
   fetchedAt: string
 }
 
@@ -25,6 +27,8 @@ export async function getWeather(): Promise<WeatherReport | null> {
     longitude: String(weather.longitude),
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    hourly: 'precipitation_probability,weather_code',
+    forecast_hours: '6',
     timezone: 'auto',
     forecast_days: '4',
   })
@@ -37,6 +41,7 @@ export async function getWeather(): Promise<WeatherReport | null> {
   const data = (await response.json()) as {
     current: Record<string, number>
     daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: (number | null)[] }
+    hourly?: { time: string[]; precipitation_probability?: (number | null)[]; weather_code?: number[] }
   }
   const report: WeatherReport = {
     place: weather.place,
@@ -56,6 +61,7 @@ export async function getWeather(): Promise<WeatherReport | null> {
       rainChance: data.daily.precipitation_probability_max[i] ?? 0,
       ...describeWeatherCode(data.daily.weather_code[i]!),
     })),
+    hours: (data.hourly?.time ?? []).map((time, i) => ({ time, rainChance: data.hourly?.precipitation_probability?.[i] ?? 0, icon: describeWeatherCode(data.hourly?.weather_code?.[i] ?? 0).icon })),
     fetchedAt: new Date().toISOString(),
   }
   cache = { key, at: Date.now(), report }

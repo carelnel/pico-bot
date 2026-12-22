@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { boardName } from '~~/shared/boards'
-import { Activity, Clock, Cpu, Hand, Heart, Plus, Smile, Wifi } from '@lucide/vue'
+import { Activity, AlarmClock, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, Hand, Heart, ListChecks, MessageCircle, Mic, PartyPopper, Plus, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
 import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
-import { faceLook } from '~~/shared/settings'
+import { faceLook, soundModes } from '~~/shared/settings'
 import { clockPalette } from '~~/shared/clock'
+import { weatherEmoji } from '~~/shared/weather'
 
 const { settings } = useSettings()
 const robots = ref<RobotSummary[] | null>(null)
@@ -12,6 +13,40 @@ usePoll(async () => {
   const r = await $fetch<RobotSummary[]>('/api/robots').catch(() => null)
   if (r) robots.value = r
 }, 3000)
+
+// What is going on today, for the strip under the hero.
+const { today, refresh } = useToday()
+usePoll(refresh, 5000)
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: today.value?.timeZone }).toLowerCase()
+async function setSound(body: Record<string, unknown>) {
+  if (await api('/api/sound', { method: 'POST', body })) await Promise.all([refresh(), useSettings().load()])
+}
+const nextTimer = computed(() => today.value?.reminders.find((r) => r.kind === 'timer'))
+const nextReminder = computed(() => today.value?.reminders.find((r) => r.kind !== 'timer'))
+const nextEvent = computed(() => today.value?.events.find((e) => !e.allDay && Date.parse(e.start) > Date.now() && Date.parse(e.start) < Date.now() + 36 * 3600_000))
+const shopping = computed(() => today.value?.lists.shopping.filter((i) => !i.done).length ?? 0)
+const todo = computed(() => today.value?.lists.todo.filter((i) => !i.done).length ?? 0)
+const tick = ref(Date.now())
+let ticker: ReturnType<typeof setInterval> | undefined
+onMounted(() => (ticker = setInterval(() => (tick.value = Date.now()), 1000)))
+onBeforeUnmount(() => clearInterval(ticker))
+function left(iso: string) {
+  const s = Math.max(0, Math.round((Date.parse(iso) - tick.value) / 1000))
+  return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+// The answer to "so what does it do?"
+const abilities = [
+  { icon: Timer, title: 'Timers, alarms and reminders', text: '“Remind me in ten minutes to check the oven.” Named timers count down on its chest, and it keeps ringing until you tap its head.', to: '/today' },
+  { icon: CalendarDays, title: 'Knows your day', text: 'A morning briefing, a nudge before each meeting, and “put lunch with Sam in my calendar on Friday”.', to: '/integrations' },
+  { icon: CloudSun, title: 'Weather at a glance', text: 'The sky and temperature live on its chest or clock face, and it warns you before it rains.', to: '/integrations' },
+  { icon: BellRing, title: 'As loud as you want', text: 'Mute, soft, visual only or do not disturb, by voice or with one tap. At night it dims and whispers by itself.', to: '/sound' },
+  { icon: ListChecks, title: 'Lists and things to remember', text: '“Add milk to the shopping list.” “Remember that the spare key is in the blue pot.”', to: '/today' },
+  { icon: Target, title: 'Helps you focus', text: 'A focus session with a countdown and a break after it, plus gentle reminders to stretch and drink water.', to: '/today' },
+  { icon: PartyPopper, title: 'A character of its own', text: 'It fidgets, has moods, likes a pat on the head, celebrates Fridays and misses you when you are gone.', to: '/quirks' },
+  { icon: Mic, title: 'Its own robot voice', text: 'Eight robot voice effects to tune, or bring your own voice. Six personalities, or write one.', to: '/voice' },
+  { icon: MessageCircle, title: 'Proper conversation', text: 'With an AI key it chats about anything and can set reminders and add to your lists while it talks.', to: '/ai' },
+]
 
 const online = computed(() => robots.value?.filter((r) => r.online).length ?? 0)
 const hour = new Date().getHours()
@@ -79,6 +114,52 @@ const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
         </div>
       </div>
     </section>
+
+    <!-- Today, at a glance -->
+    <div v-if="today" class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Card class="justify-center gap-2 px-5 py-4 sm:col-span-2">
+        <p class="flex items-center gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase"><BellRing class="size-4 text-primary" /> Sound</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            v-for="m in soundModes"
+            :key="m.key"
+            type="button"
+            class="rounded-full border px-3 py-1 text-sm font-bold transition-colors"
+            :class="today.sound.mode === m.key ? 'border-primary bg-primary/10 text-primary' : 'bg-background/40 hover:border-primary/50'"
+            :aria-pressed="today.sound.mode === m.key"
+            @click="setSound({ mode: m.key })"
+          >
+            {{ m.label }}
+          </button>
+          <button
+            type="button"
+            class="ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-bold transition-colors"
+            :class="today.sound.muted ? 'border-destructive/40 bg-destructive/15 text-destructive' : 'bg-background/40 hover:border-primary/50'"
+            :aria-pressed="today.sound.muted"
+            @click="setSound({ muted: !today.sound.muted })"
+          >
+            <VolumeX v-if="today.sound.muted" class="size-4" /><Volume2 v-else class="size-4" /> {{ today.sound.muted ? 'Muted' : 'Mute' }}
+          </button>
+        </div>
+        <p class="text-xs text-muted-foreground">{{ today.sound.night ? 'Night mode is on: quieter and dimmer. ' : '' }}Volume, brightness and what counts as an alert are on <NuxtLink to="/sound" class="font-semibold text-primary">Sound &amp; alerts</NuxtLink>.</p>
+      </Card>
+      <NuxtLink to="/today" class="group">
+        <Card class="h-full justify-center gap-2 px-5 py-4 transition-colors group-hover:border-primary/50">
+          <p class="flex items-center gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase"><AlarmClock class="size-4 text-primary" /> Coming up</p>
+          <p v-if="nextTimer" class="text-sm font-bold"><Timer class="mr-1 inline size-4" /><span class="capitalize">{{ nextTimer.text || 'Timer' }}</span>: <span class="font-mono tabular-nums">{{ left(nextTimer.dueAt) }}</span></p>
+          <p v-if="nextReminder" class="truncate text-sm"><Bell class="mr-1 inline size-4" />{{ time(nextReminder.dueAt) }} · {{ nextReminder.text || (nextReminder.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</p>
+          <p v-if="nextEvent" class="truncate text-sm"><CalendarDays class="mr-1 inline size-4" />{{ time(nextEvent.start) }} · {{ nextEvent.title }}</p>
+          <p v-if="!nextTimer && !nextReminder && !nextEvent" class="text-sm text-muted-foreground">Nothing on. Set a timer or a reminder.</p>
+        </Card>
+      </NuxtLink>
+      <NuxtLink to="/today" class="group">
+        <Card class="h-full justify-center gap-2 px-5 py-4 transition-colors group-hover:border-primary/50">
+          <p class="flex items-center gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase"><ListChecks class="size-4 text-primary" /> Lists and notes</p>
+          <p class="text-sm"><span class="font-bold">{{ shopping }}</span> to buy · <span class="font-bold">{{ todo }}</span> to do · <span class="font-bold">{{ today.memories.length }}</span> remembered</p>
+          <p v-if="today.weather" class="truncate text-sm text-muted-foreground">{{ weatherEmoji[today.weather.icon as keyof typeof weatherEmoji] ?? "" }} {{ today.weather.temp }}°<template v-if="today.weather.hi !== null"> · high {{ today.weather.hi }}°, low {{ today.weather.lo }}°</template></p>
+        </Card>
+      </NuxtLink>
+    </div>
 
     <!-- Robots -->
     <div v-if="robots === null" class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -148,5 +229,22 @@ const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
       </p>
       <p class="text-xs text-muted-foreground">No hardware yet? <code class="rounded bg-muted px-1.5 py-0.5">pnpm sim</code> runs a pretend robot that pairs and responds just like a real one.</p>
     </Card>
+
+    <!-- What it can do -->
+    <section class="mt-12">
+      <h2 class="text-2xl font-extrabold tracking-tight">What your robot can do</h2>
+      <p class="mt-1 max-w-2xl text-muted-foreground">Besides sitting on the desk and looking cute. The full list of things to say is on <NuxtLink to="/commands" class="font-semibold text-primary">Things to say</NuxtLink>.</p>
+      <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <NuxtLink v-for="a in abilities" :key="a.title" :to="a.to" class="group">
+          <Card class="h-full flex-row items-start gap-3 px-4 py-4 transition-colors group-hover:border-primary/50">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><component :is="a.icon" class="size-5" /></span>
+            <div class="min-w-0">
+              <p class="font-extrabold">{{ a.title }}</p>
+              <p class="mt-0.5 text-sm text-muted-foreground">{{ a.text }}</p>
+            </div>
+          </Card>
+        </NuxtLink>
+      </div>
+    </section>
   </div>
 </template>

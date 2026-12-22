@@ -31,6 +31,6 @@ jobs:
       - name: Firmware zip from the built server holds real source
         run: node scripts/check-firmware-zip.mjs
       - name: Firmware and speech service compile
-        run: python3 -m py_compile firmware/*.py speech/server.py
+        run: python3 -m py_compile firmware/*.py speech/*.py
       - name: Installer parses
         run: bash -n scripts/install.sh && bash -n scripts/package.sh

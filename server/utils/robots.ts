@@ -229,11 +229,13 @@ export function finishCommand(robotId: string, id: number, ok: boolean, error?: 
     .run(ok ? 'done' : 'failed', error ?? null, now(), id, robotId)
 }
 
-export function commandHistory(robotId: string, limit = 50, before?: number): CommandRecord[] {
+/** What was sent to a robot, newest first. Its own little fidgets are left out unless asked for: there are a lot of them. */
+export function commandHistory(robotId: string, limit = 50, before?: number, fidgets = false): CommandRecord[] {
+  const skip = fidgets ? '' : " AND source != 'quirk'"
   const rows = (
     before
-      ? useDb().prepare('SELECT * FROM commands WHERE robot_id = ? AND id < ? ORDER BY id DESC LIMIT ?').all(robotId, before, limit)
-      : useDb().prepare('SELECT * FROM commands WHERE robot_id = ? ORDER BY id DESC LIMIT ?').all(robotId, limit)
+      ? useDb().prepare(`SELECT * FROM commands WHERE robot_id = ? AND id < ?${skip} ORDER BY id DESC LIMIT ?`).all(robotId, before, limit)
+      : useDb().prepare(`SELECT * FROM commands WHERE robot_id = ?${skip} ORDER BY id DESC LIMIT ?`).all(robotId, limit)
   ) as unknown as CommandRow[]
   return rows.map(commandRecord)
 }

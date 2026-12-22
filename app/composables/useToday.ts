@@ -1,0 +1,44 @@
+import type { Settings } from '~~/shared/settings'
+
+export interface TodayReminder { id: number; robotId: string | null; kind: 'reminder' | 'alarm' | 'timer'; text: string; dueAt: string; repeat: string; seconds: number | null; status: string; source: string; createdAt: string; firedAt: string | null }
+export interface TodayItem { id: number; list: string; text: string; done: boolean; createdAt: string }
+export interface TodayEvent { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string; localId?: number }
+export interface TodayNote { id: number; robotId: string | null; kind: string; text: string; delivery: string; createdAt: string; deliveredAt: string | null }
+export interface TodayRobot {
+  id: string
+  name: string
+  online: boolean
+  firmware: string | null
+  ringing: boolean
+  focus: { phase: 'focus' | 'break'; endsAt: string; seconds: number } | null
+  mood: { key: string; label: string; why: string; emoji: string; expression: string }
+  days: number
+  special: string | null
+  nextFidgetIn: number | null
+}
+export interface Today {
+  now: string
+  timeZone: string
+  sound: { mode: Settings['sound']['mode']; night: boolean; muted: boolean; until: string }
+  reminders: TodayReminder[]
+  past: TodayReminder[]
+  lists: { shopping: TodayItem[]; todo: TodayItem[] }
+  memories: { id: number; text: string; createdAt: string }[]
+  events: TodayEvent[]
+  ownEvents: number
+  notifications: TodayNote[]
+  weather: { icon: string; temp: number; unit: string; hi: number | null; lo: number | null } | null
+  robots: TodayRobot[]
+}
+
+const today = ref<Today | null>(null)
+
+/** What is going on right now: reminders, lists, the sound mode and each robot's state. Shared by every page. */
+export function useToday() {
+  async function refresh() {
+    const t = await $fetch<Today>('/api/today').catch(() => null)
+    if (t) today.value = t
+    return t
+  }
+  return { today, refresh }
+}

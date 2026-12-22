@@ -3,7 +3,11 @@
 // (prints) its pairing code, checks in every couple of seconds, carries out commands and reports
 // back. For trying the portal before the hardware is built. No dependencies: plain Node 22.
 //
-//   node scripts/sim-robot.mjs [server-url] [--name "Desk Pal"] [--id pb-sim1] [--quick]
+//   node scripts/sim-robot.mjs [server-url] [--name "Desk Pal"] [--id pb-sim1] [--quick] [--firmware 0.5.2]
+//
+// While it runs, press Enter (or type "tap") to pat its head, "hold" for a long press and "button"
+// for the talk button: that is how you stop a ringing timer or get a hello out of it.
+// --firmware pretends to be an older robot, to see what the portal does for one.
 //
 // Like the real robot it rests when left alone: the clock or weather face after "Show it after"
 // minutes, dozing off after "sleep after" minutes (Face & chest). --quick counts those in seconds.
@@ -24,6 +28,7 @@ const id = flag('id', 'pb-sim0001')
 const name = flag('name', 'Simulated Pico')
 const file = join(homedir(), `.pico-bot-sim-${id}.json`)
 const unitMs = args.includes('--quick') ? 1000 : 60_000
+const firmware = flag('firmware', 'sim')
 
 let me
 try {
@@ -33,7 +38,7 @@ try {
   writeFileSync(file, JSON.stringify(me))
 }
 
-const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -52, uptime: 0, freeMemory: 142000, ip: '10.0.0.99', firmware: 'sim' }
+const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -52, uptime: 0, freeMemory: 142000, ip: '10.0.0.99', firmware }
 const done = []
 const events = []
 let configVersion = null
@@ -63,7 +68,7 @@ async function pair() {
   let shown
   for (;;) {
     try {
-      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware: 'sim', ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad' } })
+      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad' } })
       if (a.status === 'paired') return log(`Paired as "${a.name}".`)
       if (a.code !== shown) {
         shown = a.code
@@ -103,13 +108,36 @@ function rest() {
   }
 }
 
+// The chest as text, for "matrix" commands: each frame is 16 hex digits, one byte per row.
+function drawFrame(hex) {
+  const rows = []
+  for (let r = 0; r < 8; r++) rows.push(parseInt(hex.slice(r * 2, r * 2 + 2), 16).toString(2).padStart(8, '0').replace(/0/g, '·').replace(/1/g, '█'))
+  return rows.join('\n')
+}
+
 function run(cmd) {
-  if (!['thinking', 'sleep', 'clock'].includes(cmd.type)) wake('command')
+  // "Ambient" commands are the robot's own fidgets: they don't count as company, so a resting robot
+  // keeps resting (it only peeks out for a moment).
+  const ambient = Boolean(cmd.ambient)
+  const resting = state.mode === 'clock' || state.mode === 'sleeping'
+  if (ambient && state.mode === 'sleeping') {
+    done.push({ id: cmd.id, ok: true })
+    return
+  }
+  if (!ambient && !['thinking', 'sleep', 'clock'].includes(cmd.type)) wake('command')
   switch (cmd.type) {
     case 'expression':
       state.expression = cmd.name
-      if (cmd.seconds) setTimeout(() => (state.expression = 'neutral'), cmd.seconds * 1000)
+      if (cmd.seconds) setTimeout(() => (state.expression = ambient && resting && state.mode === 'clock' ? 'clock' : state.mode === 'idle' ? idleExpression() : state.expression), cmd.seconds * 1000)
       break
+    case 'matrix': {
+      const frames = cmd.frames.match(/.{16}/g) ?? []
+      state.chest = '_matrix' // as the firmware reports it
+      const ms = frames.length * cmd.ms * (cmd.loops || 1)
+      setTimeout(() => (state.chest = idleChest()), cmd.seconds ? cmd.seconds * 1000 : ms)
+      log(`▦ chest shows "${cmd.label ?? 'a drawing'}" (${frames.length} frames)${frames.length === 1 ? `\n${drawFrame(frames[0])}` : ''}`)
+      break
+    }
     case 'chest':
       state.chest = cmd.name
       if (cmd.seconds) setTimeout(() => (state.chest = idleChest()), cmd.seconds * 1000)
@@ -129,6 +157,7 @@ function run(cmd) {
       break
     case 'clock':
       Object.assign(state, cmd.on ? { mode: 'clock', expression: 'clock' } : { mode: 'idle', expression: 'neutral' })
+      if (cmd.on && cmd.face) log(`Showing the ${cmd.face} face.`)
       if (cmd.on && cmd.seconds) setTimeout(() => Object.assign(state, { mode: 'idle', expression: 'neutral' }), cmd.seconds * 1000)
       break
     case 'listen':
@@ -142,8 +171,18 @@ function run(cmd) {
   done.push({ id: cmd.id, ok: true })
 }
 
+// Enter pats its head.
+process.stdin.on('data', (chunk) => {
+  const word = String(chunk).trim().toLowerCase()
+  const type = word === 'hold' ? 'hold' : word === 'button' ? 'button' : 'touch'
+  events.push({ type })
+  wake('touch')
+  log(type === 'touch' ? 'Pat pat.' : type === 'hold' ? 'A long press.' : 'The talk button.')
+})
+process.stdin.on('error', () => {})
+
 async function main() {
-  log(`Simulated robot ${me.id} talking to ${server}`)
+  log(`Simulated robot ${me.id} (firmware ${firmware}) talking to ${server}`)
   await pair()
   for (;;) {
     state.uptime = Math.round((Date.now() - started) / 1000)

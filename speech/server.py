@@ -3,24 +3,32 @@
 Runs next to the Pico-Bot portal (which is the only thing that talks to it) and keeps its models in
 SPEECH_DATA_DIR. Models are downloaded the first time they are used:
   - Whisper models from Hugging Face (through faster-whisper), 75 MB (tiny) to 3 GB (large-v3)
-  - Piper voices from Hugging Face (rhasspy/piper-voices), 20-110 MB each
+  - Piper voices from Hugging Face (rhasspy/piper-voices), 20-110 MB each; your own Piper voices
+    (a .onnx file and its .onnx.json) can be uploaded or fetched from a link
   - openWakeWord models from GitHub (dscripka/openWakeWord releases), a few MB
 
 Start: uvicorn server:app --host 127.0.0.1 --port 8096
 """
 import io
+import ipaddress
 import json
 import logging
 import os
+import re
+import socket
 import threading
 import time
 import wave
+from collections import OrderedDict
 from pathlib import Path
+from urllib.parse import urlparse
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.responses import Response
 from pydantic import BaseModel
+
+import effects as fx
 
 try:
     from piper_tts import PiperVoice, SynthesisConfig
@@ -145,9 +153,176 @@ def tts_voices():
             "installed": key in installed,
         })
     for key in installed - {v["key"] for v in out}:
-        out.append({"key": key, "name": key, "installed": True, "speakers": 1, "speakerNames": []})
+        out.append(custom_voice_info(key))
     out.sort(key=lambda v: (v.get("languageName") or "", v.get("region") or "", v["name"]))
     return {"voices": out, "installed": sorted(installed)}
+
+
+# --- Your own voices ---------------------------------------------------------------------------
+# A Piper voice is two files: the model (name.onnx) and its settings (name.onnx.json). Voices from
+# the catalog are downloaded by name; any other Piper voice (one you trained, or one somebody
+# shares) can be uploaded here, or fetched from a link to its .onnx file.
+
+VOICE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_+\-.]{0,79}\.onnx(\.json)?$")
+MAX_VOICE_BYTES = 400_000_000
+
+
+def custom_voice_info(key: str) -> dict:
+    """What an installed voice that isn't in Piper's catalog says about itself."""
+    info = {"key": key, "name": key, "installed": True, "custom": True, "speakers": 1, "speakerNames": []}
+    try:
+        config = json.loads((VOICES_DIR / f"{key}.onnx.json").read_text())
+        lang = config.get("language") or {}
+        speakers = config.get("speaker_id_map") or {}
+        info.update(
+            name=config.get("dataset") or key,
+            quality=(config.get("audio") or {}).get("quality"),
+            sampleRate=(config.get("audio") or {}).get("sample_rate"),
+            language=lang.get("code") or (config.get("espeak") or {}).get("voice"),
+            languageName=lang.get("name_english") or "Your own voices",
+            region=lang.get("country_english"),
+            speakers=int(config.get("num_speakers") or 1),
+            speakerNames=sorted(speakers, key=lambda s: speakers[s]),
+            sizeMb=round((VOICES_DIR / f"{key}.onnx").stat().st_size / 1e6),
+        )
+    except Exception:
+        info["languageName"] = "Your own voices"
+    return info
+
+
+def check_voice_config(data: bytes) -> dict:
+    try:
+        config = json.loads(data)
+        rate = int(config["audio"]["sample_rate"])
+    except Exception:
+        raise HTTPException(400, "That .onnx.json isn't a Piper voice's settings file (it has no audio sample rate).")
+    if not 8000 <= rate <= 48000 or "phoneme_id_map" not in config:
+        raise HTTPException(400, "That .onnx.json isn't a Piper voice's settings file.")
+    return config
+
+
+def forget_voice(key: str):
+    with _voices_lock:
+        _voices.pop(key, None)
+    _raw.clear()
+
+
+@app.put("/tts/voices/custom/{file}")
+async def tts_voice_upload(file: str, request: Request):
+    """One of a voice's two files. Send both; the voice appears once both are there."""
+    if not VOICE_FILE.match(file):
+        raise HTTPException(400, "A Piper voice is a .onnx file and a .onnx.json file. Use letters, numbers, dashes and underscores in the name.")
+    target = VOICES_DIR / file
+    part = VOICES_DIR / (file + ".part")
+    size = 0
+    try:
+        with open(part, "wb") as out:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_VOICE_BYTES:
+                    raise HTTPException(400, "That file is too big to be a Piper voice (over 400 MB).")
+                out.write(chunk)
+        if file.endswith(".json"):
+            check_voice_config(part.read_bytes())
+        elif size < 100_000:
+            raise HTTPException(400, "That .onnx file is too small to be a voice.")
+        part.replace(target)
+    finally:
+        part.unlink(missing_ok=True)
+    key = file[: -len(".onnx.json")] if file.endswith(".json") else file[: -len(".onnx")]
+    forget_voice(key)
+    return {"key": key, "file": file, "bytes": size, "ready": key in installed_voices()}
+
+
+class FetchRequest(BaseModel):
+    url: str
+    name: str | None = None
+
+
+def public_https(url: str) -> str:
+    """Only real web addresses: not this machine, not the home network."""
+    parsed = urlparse(url.strip())
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise HTTPException(400, "The link has to start with https://")
+    if os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"):
+        return parsed.geturl()  # the proxy does the connecting
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(parsed.hostname, 443)}
+    except OSError:
+        raise HTTPException(400, f"Couldn't find {parsed.hostname}.")
+    for address in addresses:
+        ip = ipaddress.ip_address(address)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise HTTPException(400, "That link points at a private address.")
+    return parsed.geturl()
+
+
+def download(url: str, target: Path, limit: int) -> int:
+    import requests
+
+    size = 0
+    part = target.with_name(target.name + ".part")
+    try:
+        with requests.get(url, stream=True, timeout=30, allow_redirects=True) as response:
+            if response.status_code != 200:
+                raise HTTPException(400, f"{urlparse(url).hostname} answered {response.status_code} for {url.rsplit('/', 1)[-1].split('?')[0]}.")
+            with open(part, "wb") as out:
+                for chunk in response.iter_content(1 << 16):
+                    size += len(chunk)
+                    if size > limit:
+                        raise HTTPException(400, "That file is too big to be a Piper voice.")
+                    out.write(chunk)
+        part.replace(target)
+    except requests.RequestException as error:
+        raise HTTPException(400, f"Couldn't download it: {error}")
+    finally:
+        part.unlink(missing_ok=True)
+    return size
+
+
+@app.post("/tts/voice-from-link")
+def tts_voice_fetch(req: FetchRequest):
+    """Fetches a voice from a link to its .onnx file; the .onnx.json is expected next to it."""
+    url = public_https(req.url)
+    path = urlparse(url).path
+    if path.endswith(".onnx.json"):
+        url = url.replace(".onnx.json", ".onnx")
+        path = path[: -len(".json")]
+    if not path.endswith(".onnx"):
+        raise HTTPException(400, "Paste the link to the voice's .onnx file.")
+    name = (req.name or path.rsplit("/", 1)[-1][: -len(".onnx")]).strip()
+    name = re.sub(r"[^A-Za-z0-9_+\-.]", "_", name)[:80] or "my-voice"
+    config_url = url.replace(".onnx", ".onnx.json", 1) if "?" in url else url + ".json"
+    started = time.time()
+    config = VOICES_DIR / f"{name}.onnx.json"
+    download(config_url, config, 5_000_000)
+    try:
+        check_voice_config(config.read_bytes())
+        size = download(url, VOICES_DIR / f"{name}.onnx", MAX_VOICE_BYTES)
+        if size < 100_000:
+            raise HTTPException(400, "That .onnx file is too small to be a voice.")
+    except HTTPException:
+        config.unlink(missing_ok=True)
+        (VOICES_DIR / f"{name}.onnx").unlink(missing_ok=True)
+        raise
+    forget_voice(name)
+    return {"key": name, "bytes": size, "seconds": round(time.time() - started, 1)}
+
+
+@app.delete("/tts/voices/{key}")
+def tts_voice_delete(key: str):
+    """Removes an installed voice from the disk (one from the catalog can be downloaded again)."""
+    if not VOICE_FILE.match(key + ".onnx"):
+        raise HTTPException(400, "Not a voice name.")
+    removed = False
+    for path in (VOICES_DIR / f"{key}.onnx", VOICES_DIR / f"{key}.onnx.json"):
+        if path.exists():
+            path.unlink()
+            removed = True
+    if not removed:
+        raise HTTPException(404, "No such voice.")
+    forget_voice(key)
+    return {"ok": True}
 
 
 @app.post("/tts/voices/{key}")
@@ -166,6 +341,30 @@ class SayRequest(BaseModel):
     speaker: int = 0
     length_scale: float = 1.0
     sample_rate: int | None = None
+    # Robot effects (see effects.py and shared/effects.ts). None: the voice as it is.
+    effects: dict | None = None
+
+
+# The last few sentences as Piper made them, so that trying another effect on the same sentence
+# (the sliders on the Voice page) doesn't have to wait for Piper again.
+_raw: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
+_raw_lock = threading.Lock()
+
+
+def speak(v, key: str, text: str, speaker, length_scale: float) -> np.ndarray:
+    cache_key = (key, speaker, round(length_scale, 3), text)
+    with _raw_lock:
+        if cache_key in _raw:
+            _raw.move_to_end(cache_key)
+            return _raw[cache_key]
+    config = SynthesisConfig(speaker_id=speaker, length_scale=length_scale)
+    chunks = [c.audio_int16_array for c in v.synthesize(text, syn_config=config)]
+    samples = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.int16)
+    with _raw_lock:
+        _raw[cache_key] = samples
+        while len(_raw) > 6:
+            _raw.popitem(last=False)
+    return samples
 
 
 def resample(samples: np.ndarray, rate: int, target: int) -> np.ndarray:
@@ -186,10 +385,16 @@ def tts(req: SayRequest):
     except Exception as error:
         raise HTTPException(500, f"Couldn't load voice {req.voice}: {error}")
     speaker = req.speaker if v.config.num_speakers > 1 and req.speaker < v.config.num_speakers else None
-    config = SynthesisConfig(speaker_id=speaker, length_scale=req.length_scale)
-    chunks = [c.audio_int16_array for c in v.synthesize(text, syn_config=config)]
-    samples = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.int16)
     rate = v.config.sample_rate
+    robot = None if fx.is_off(req.effects) else req.effects
+    # A higher pitch is the same recording played faster, so Piper speaks that much slower first.
+    samples = speak(v, req.voice, text, speaker, req.length_scale * (fx.pitch_factor(robot) if robot else 1.0))
+    if robot:
+        try:
+            samples = fx.apply(samples, rate, robot, text)
+        except Exception:  # a voice with an odd sample rate, a missing library: the plain voice still speaks
+            log.exception("Voice effects failed; using the plain voice")
+            samples = speak(v, req.voice, text, speaker, req.length_scale)
     samples = resample(samples, rate, req.sample_rate or rate)
     out = io.BytesIO()
     with wave.open(out, "wb") as w:

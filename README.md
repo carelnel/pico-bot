@@ -9,6 +9,39 @@ another **ESP32-S3** board. The server runs
 in a container on your network: it pairs robots, listens (Whisper), thinks (Claude or OpenAI),
 talks back (Piper), and gives you a web portal to play with and configure every robot.
 
+## What it can do
+
+- **Timers, alarms and reminders.** "Remind me in ten minutes to check the oven", "wake me up at
+  seven every weekday", "set a pasta timer for ten minutes". Timers have names, count down on the
+  chest, and ring again every half minute until you tap its head, talk to it or press Stop.
+  Everything is kept on your own server.
+- **Your day.** A morning briefing (weather, calendar, reminders), a nudge before each meeting,
+  a warning before it rains, and "put lunch with Sam in my calendar on Friday at one": into the
+  robot's own calendar (which your calendar app can subscribe to) or a CalDAV calendar.
+- **Lists and notes.** "Add milk and eggs to the shopping list", "what's on my to-do list?",
+  "remember that the spare key is in the blue pot", "what do you remember?".
+- **As loud as you want.** Mute, Soft, Visual only and Do not disturb, by voice ("do not disturb
+  for an hour") or with one tap from any page. Muted, its answers scroll across the chest. Night
+  mode dims the lights and quietens it between two times. Every kind of alert can be made quieter
+  or switched off, and it tells you afterwards what it held back.
+- **Focus.** "Start a focus session": 25 minutes of do not disturb with a countdown, then a break.
+  Optional reminders to stretch and drink water during working hours.
+- **A life of its own.** It fidgets, glances about, peeks out from behind the clock, has moods
+  that follow the time of day and the weather, greets you in the morning, likes a pat on the head
+  (too many make it dizzy), knows how long it has lived on your desk and celebrates Fridays and
+  birthdays. One slider for how lively, one for how chatty, and a switch for each quirk.
+- **Its own voice.** Robot effects on top of any Piper voice (pitch, warble, a metallic ring,
+  chirps and beeps, eight presets from Cute bot to Glitchy), and you can upload your own Piper
+  voices.
+- **Conversation.** With a Claude or OpenAI key it chats about anything, in one of six
+  characters, and can set reminders and add to your lists while it talks.
+- **Fun.** Jokes, facts, compliments, a magic eight ball, rock paper scissors, coin, dice,
+  a dance and a song.
+
+Nearly 70 things to say are answered at once without the AI; the portal's **Things to say** page
+is the printable list. Robots on firmware 0.5 get nearly all of it without re-flashing; 0.6 adds
+the fidgets, words scrolling on the chest and the timer countdown.
+
 ## Install the server (Proxmox LXC, Debian or Ubuntu)
 
 Make a container (Debian 12/13 or Ubuntu 24.04, 2 cores, 2 GB RAM, 8 GB disk is plenty), then
@@ -86,7 +119,17 @@ The BOOT button is the talk button.
   turning gears, Chronograph, Minimal and Orbit analog; Digital, Flip, Arcade and Peekaboo digital), with 12/24-hour time, seconds, date, time zone,
   a dimmed clock while it dozes, and a choice of what brings the eyes back (touch, talking to it,
   the portal).
-- **Voice**: Whisper model and language, Piper voice and accent, with try-it buttons.
+- **Today**: running timers, reminders and alarms, the next days of your calendar, the shopping
+  and to-do lists, what it remembers, and what it told you by itself. A box at the top takes
+  anything you would say to it, typed.
+- **Sound & alerts**: mute, the four sound modes, volume and both brightness sliders in one
+  place (also one tap away from every page), a table of what it tells you about with a Try button
+  for each, night mode, and how alerts look and sound.
+- **Quirks & habits**: liveliness and chattiness, a switch for each quirk, the hourly chime,
+  break and water reminders, bedtime and your birthday, with buttons to see each one.
+- **Voice**: Whisper model and language, Piper voice and accent, with try-it buttons; the robot
+  effects with presets and sliders; and your own voices (upload the `.onnx` and `.onnx.json`, or
+  paste a link).
 - **Brain (AI)**: Claude or OpenAI, model, which personality, and notes about you. Claude
   requests use server-side fallbacks, so a declined request is retried on a fallback model automatically.
 - **Personality**: six characters (Pico, Grumble, Sparky, Reginald, Captain Nova, Moss), each a
@@ -94,15 +137,17 @@ The BOOT button is the talk button.
   commands. Edit them, reset them, or write your own. `_house-rules.md` holds the speaking rules
   every character follows (short, spoken, no chatbot phrases), and the server tidies every reply
   before it's spoken. Each robot can have its own, or be told "switch to Grumble".
-- **Voice commands**: a printable cheat sheet of the built-in commands (time, date, weather,
-  timers, volume, sleep, jokes, coin, dice, dance, switching personality…). They're answered
-  instantly without the AI, in the current personality's words, with a "try a phrase" box.
+- **Things to say**: a printable cheat sheet of the built-in commands, grouped (everyday,
+  reminders and timers, your day, lists and notes, sound and light, focus, the robot, fun).
+  They're answered instantly without the AI, in the current personality's words, with a
+  "try a phrase" box.
 - **Wake word**: robots stream their mic to the server (TCP 8097), where openWakeWord listens for
   a ready-made word ("Hey Jarvis", "Alexa", "Hey Mycroft", "Hey Rhasspy") or one you trained, or
   Whisper listens for any phrase you type ("Hey Pico"). No recordings of your voice are needed.
 - **Weather & calendar**: Open-Meteo weather (no key needed) and any number of ICS calendar
   feeds, so the robot can answer "what's on today?". The weather also drives the chest's Current
-  weather and the weather faces.
+  weather and the weather faces. Here too: the morning briefing, meeting and rain alerts, and
+  where new events go (the robot's own calendar, served at `/api/calendar/feed.ics`, or CalDAV).
 - **System**: versions, service health, and update commands.
 
 Light, dark and five accent colours; works on a phone.
@@ -134,6 +179,21 @@ Open-Meteo every ten minutes), so robots follow the sky without new settings. Ic
 8x8 temperature live in `shared/weather.ts`; the weather faces' shapes are in `shared/clock.ts` and
 `firmware/clock.py`, built the same way as the clocks. The simulator (`pico-bot sim "Desk Pal"`) rests too;
 add `--quick` to count the rest timers in seconds instead of minutes.
+
+## Alerts, quirks and voice effects
+
+Anything the robot brings up by itself goes through `alert()` in `server/utils/notify.ts`, which
+asks `deliveryFor()` (`shared/settings.ts`) whether to say it, say it softly, only show it, hold
+it or skip it, given the sound mode, night mode, mute and the per-kind choices. Reminders, alarms
+and timers live in SQLite (`server/utils/reminders.ts`); a scheduler (`server/utils/scheduler.ts`)
+fires them and runs the day's habits (`server/utils/day.ts`) and the quirks
+(`server/utils/quirks.ts`). Times are parsed from speech in `shared/when.ts`. Words and numbers on
+the 8x8 chest are drawn on the server (`shared/marquee.ts`) and sent as frames, so the firmware
+only plays them. Voice effects are plain numpy/scipy in `speech/effects.py`; the knobs and presets
+are in `shared/effects.ts`.
+
+To try it all without hardware: `pico-bot sim "Desk Pal" --quick`, then type to it on the
+**Today** page. In the simulator's terminal, Enter is a tap on the head.
 
 ## Power-on show
 

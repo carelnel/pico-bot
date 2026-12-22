@@ -4,14 +4,30 @@
 import { z } from 'zod'
 import { chestKeyPattern } from './chest'
 import { expressionKeys, gestureKeys } from './face'
+import { clockFaceKeys } from './clock'
 
 export const PROTOCOL_VERSION = 1
 /** UDP port robots broadcast their hello on, and the server answers from. */
 export const DISCOVERY_PORT = 41234
 
+/** Set on things the robot does by itself (a fidget, a countdown): they don't count as someone being there, so it still rests on time. */
+const ambient = z.boolean().optional()
+
 export const commandSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional() }),
-  z.object({ type: z.literal('chest'), name: z.string().regex(chestKeyPattern), seconds: z.number().min(0).max(600).optional() }),
+  z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional(), ambient }),
+  z.object({ type: z.literal('chest'), name: z.string().regex(chestKeyPattern), seconds: z.number().min(0).max(600).optional(), ambient }),
+  /** Frames drawn by the server (scrolling words, a countdown): 16 hex digits per frame, 8 rows from the top. */
+  z.object({
+    type: z.literal('matrix'),
+    frames: z.string().regex(/^([0-9a-f]{16}){1,400}$/),
+    ms: z.number().int().min(30).max(5000),
+    /** How many times to play it before going back; 0 holds the last frame for `seconds`. */
+    loops: z.number().int().min(0).max(10).optional(),
+    seconds: z.number().min(1).max(600).optional(),
+    /** What it says, for the history ("Scroll: tea time"). */
+    label: z.string().max(60).optional(),
+    ambient,
+  }),
   z.object({
     type: z.literal('say'),
     text: z.string().min(1).max(1000),
@@ -20,7 +36,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     chest: z.string().regex(chestKeyPattern).optional(),
     gesture: z.enum(gestureKeys).optional(),
   }),
-  z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys) }),
+  z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys), ambient }),
   z.object({
     type: z.literal('servo'),
     left: z.number().min(0).max(180).optional(),
@@ -32,7 +48,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('identify') }),
   z.object({ type: z.literal('sleep') }),
   /** A clock face instead of the eyes: for some seconds, or until someone wakes it (on: false brings the eyes back). */
-  z.object({ type: z.literal('clock'), on: z.boolean(), seconds: z.number().min(1).max(600).optional() }),
+  z.object({ type: z.literal('clock'), on: z.boolean(), seconds: z.number().min(1).max(600).optional(), face: z.enum(clockFaceKeys).optional(), ambient }),
   z.object({ type: z.literal('reboot') }),
 ])
 export type Command = z.infer<typeof commandSchema>
@@ -41,6 +57,7 @@ export type CommandType = Command['type']
 export const commandLabels: Record<CommandType, string> = {
   expression: 'Face',
   chest: 'Chest',
+  matrix: 'Chest',
   say: 'Say',
   gesture: 'Gesture',
   servo: 'Move',
@@ -59,6 +76,8 @@ export function describeCommand(c: Command): string {
       return `Face: ${c.name}`
     case 'chest':
       return `Chest: ${c.name}`
+    case 'matrix':
+      return c.label ? `Chest: ${c.label}` : 'Chest: drawn frames'
     case 'say':
       return `Say "${c.text}"`
     case 'gesture':
@@ -100,7 +119,7 @@ export type Announce = z.infer<typeof announceSchema>
 export const robotStateSchema = z.object({
   expression: z.string().max(20).nullish(),
   chest: z.string().max(20).nullish(),
-  mode: z.string().max(20).nullish(), // idle, listening, thinking, speaking, sleeping
+  mode: z.string().max(20).nullish(), // idle, listening, thinking, speaking, sleeping, clock
   rssi: z.number().nullish(),
   uptime: z.number().nullish(),
   freeMemory: z.number().nullish(),
@@ -140,7 +159,7 @@ export interface CommandRecord {
   type: CommandType
   payload: Command
   summary: string
-  source: 'portal' | 'ai' | 'system'
+  source: 'portal' | 'ai' | 'system' | 'quirk'
   status: 'queued' | 'sent' | 'done' | 'failed' | 'expired'
   error: string | null
   createdAt: string

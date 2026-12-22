@@ -67,6 +67,59 @@ const migrations = [
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );`,
+  // 0.6: reminders, alarms and timers that survive a restart, what the robot told you, lists, things
+  // to remember, the robot's own calendar, and small bits of state (last greeting, focus sessions).
+  `CREATE TABLE reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    robot_id TEXT REFERENCES robots(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'reminder',
+    text TEXT NOT NULL DEFAULT '',
+    due_at TEXT NOT NULL,
+    repeat TEXT NOT NULL DEFAULT '',
+    seconds INTEGER,
+    status TEXT NOT NULL DEFAULT 'pending',
+    source TEXT NOT NULL DEFAULT 'voice',
+    created_at TEXT NOT NULL,
+    fired_at TEXT
+  );
+  CREATE INDEX reminders_due ON reminders(status, due_at);
+  CREATE TABLE notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    robot_id TEXT REFERENCES robots(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    delivery TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    delivered_at TEXT
+  );
+  CREATE INDEX notifications_robot ON notifications(robot_id, id DESC);
+  CREATE TABLE list_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    list TEXT NOT NULL,
+    text TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE local_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid TEXT NOT NULL,
+    title TEXT NOT NULL,
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL,
+    all_day INTEGER NOT NULL DEFAULT 0,
+    location TEXT,
+    source TEXT NOT NULL DEFAULT 'voice',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE kv (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );`,
 ]
 
 export function useDb(): DatabaseSync {
@@ -104,4 +157,18 @@ export function parseJson<T>(text: string | null | undefined, fallback: T): T {
   } catch {
     return fallback
   }
+}
+
+/** Small bits of state that should survive a restart: the last greeting, a running focus session. */
+export function kvGet<T>(key: string, fallback: T): T {
+  const row = useDb().prepare('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined
+  return parseJson(row?.value, fallback)
+}
+
+export function kvSet(key: string, value: unknown): void {
+  if (value === null || value === undefined) {
+    useDb().prepare('DELETE FROM kv WHERE key = ?').run(key)
+    return
+  }
+  useDb().prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value))
 }

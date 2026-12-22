@@ -69,6 +69,7 @@ class Robot:
         self.last_active = time.ticks_ms()
         self.revert_at = None
         self.hold_until = None              # after something that doesn't wake it: when to rest again
+        self._other_face = None             # the clock settings with another face, while that one is shown
         self.clock_until = None             # "what time is it?": the clock, for a few seconds
         self.synced_at = None               # when the server last set the clock
         self.busy = False
@@ -125,11 +126,18 @@ class Robot:
         """Clock faces need the time, which the server sends with every heartbeat."""
         return self.synced_at is not None and time.localtime()[0] >= 2024
 
-    def show_clock(self, seconds=None):
+    def show_clock(self, seconds=None, face=None):
+        """The resting face. `face` shows another one for a moment (the weather, after telling it)."""
         if not self.clock_ready():
             return False
+        c = self._clock_cfg()
+        if face and face != c.get('face'):
+            if not self._other_face or self._other_face.get('face') != face or self._other_face.get('colors') is not c.get('colors'):
+                self._other_face = dict(c)
+                self._other_face['face'] = face
+            c = self._other_face
         self.mode = 'clock'
-        self.face.show_clock(self._clock_cfg())
+        self.face.show_clock(c)
         self.clock_until = time.ticks_add(time.ticks_ms(), int(seconds * 1000)) if seconds else None
         return True
 
@@ -366,14 +374,30 @@ class Robot:
     async def run(self, cmd):
         kind = cmd.get('type')
         ok, error = True, None
-        if kind not in ('thinking', 'sleep', 'clock'):
+        # "Ambient" commands are the robot's own little fidgets (the Quirks page). They don't count as
+        # company: a resting robot keeps resting, and a sleeping one isn't bothered at all.
+        ambient = cmd.get('ambient')
+        if ambient and (self.mode == 'sleeping' or self.busy or self.mode not in ('idle', 'clock')):
+            self.done.append({'id': cmd['id'], 'ok': True})
+            return
+        if not ambient and kind not in ('thinking', 'sleep', 'clock'):
             self.poke('command')
         try:
             if kind == 'expression':
-                self.face.neural(False)
-                self.express(cmd['name'], cmd.get('seconds'))
+                if ambient and self.mode == 'clock':
+                    # Peekaboo: its eyes come out from behind the clock for a moment, then it rests again.
+                    seconds = cmd.get('seconds') or 3
+                    self.mode = 'idle'
+                    self.hold_until = time.ticks_add(time.ticks_ms(), int(seconds * 1000) + 300)
+                    self.express(cmd['name'], seconds)
+                else:
+                    self.face.neural(False)
+                    self.express(cmd['name'], cmd.get('seconds'))
             elif kind == 'chest':
                 self.chest.play(cmd['name'], cmd.get('seconds'))
+            elif kind == 'matrix':
+                # Frames drawn by the server: words scrolling past, a countdown, a doodle.
+                self.chest.play_frames(cmd.get('frames', ''), cmd.get('ms', 100), cmd.get('loops', 1), cmd.get('seconds'))
             elif kind == 'gesture':
                 if self.motion:
                     self.motion.gesture(cmd['name'])
@@ -394,7 +418,7 @@ class Robot:
                         self.poke()
                 elif self.mode == 'sleeping':
                     ok, error = False, 'asleep'
-                elif not self.show_clock(cmd.get('seconds')):
+                elif not self.show_clock(cmd.get('seconds'), cmd.get('face')):
                     ok, error = False, 'no time from the server yet'
             elif kind == 'listen':
                 if self.audio and not self.busy:
@@ -521,6 +545,8 @@ class Robot:
             self.go_to_sleep()
         elif what == 'clock':
             self.show_clock(10)
+        elif what == 'weather':
+            self.show_clock(12, 'weather')
 
     async def main(self):
         import startup

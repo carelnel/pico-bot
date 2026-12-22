@@ -1,0 +1,27 @@
+import { knownEvents, allLocalEvents } from '../utils/calendar'
+import { focusFor } from '../utils/day'
+import { isRinging, recentNotifications, soundNow } from '../utils/notify'
+import { quirkStatus } from '../utils/quirks'
+import { listItems, memories, pastReminders, pendingReminders } from '../utils/reminders'
+import { listRobots } from '../utils/robots'
+import { robotWeatherNow } from '../utils/weather'
+
+// Everything the Today page and the quick controls show, in one go: what's coming up, the lists,
+// what the robot was told to remember, what it told you lately, and how each robot is doing.
+export default defineEventHandler(() => {
+  const sound = soundNow()
+  return {
+    now: new Date().toISOString(),
+    timeZone: timeZone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    sound,
+    reminders: pendingReminders(),
+    past: pastReminders(12),
+    lists: { shopping: listItems('shopping', true), todo: listItems('todo', true) },
+    memories: memories(),
+    events: knownEvents().slice(0, 30),
+    ownEvents: allLocalEvents().length,
+    notifications: recentNotifications(30),
+    weather: robotWeatherNow(),
+    robots: listRobots('paired').map((r) => ({ id: r.id, name: r.name, online: r.online, firmware: r.firmware, ringing: isRinging(r.id), focus: focusFor(r.id), ...quirkStatus(r) })),
+  }
+})

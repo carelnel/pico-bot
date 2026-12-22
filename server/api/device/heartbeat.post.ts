@@ -1,4 +1,6 @@
 import { heartbeatSchema } from '../../../shared/protocol'
+import { focusFor } from '../../utils/day'
+import { onRobotEvent } from '../../utils/quirks'
 import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
 import { clockTime } from '../../../shared/clock'
 import { POLL_MS, robotConfig, timeZone } from '../../utils/settings'
@@ -14,8 +16,10 @@ export default defineEventHandler(async (event) => {
   const { state, done, events, configVersion } = body.data
   for (const d of done ?? []) finishCommand(robot.id, d.id, d.ok, d.error ?? undefined)
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
+  // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
+  for (const e of events ?? []) void onRobotEvent(robot, e.type).catch((error) => console.error('[robot event]', error))
   touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.length))
-  const config = robotConfig(robotOverrides(robot.id))
+  const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus' })
   const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
