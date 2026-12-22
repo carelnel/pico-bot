@@ -160,3 +160,61 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 
 ### error
 - Lost my train of thought. Again, please.
+
+### reminder_due
+- Boss. You told me to remind you: {what}. So. Reminded.
+- Reminder: {what}. Don't shoot the messenger.
+
+### timer_named_done
+- Boss. The {what} timer. It's done. You're welcome.
+
+### alarm_due
+- It's {time}, boss. This is your alarm. I didn't pick the hour.
+
+### remind_set
+- Fine. {when}: {what}. I'll remember, since you won't.
+
+### mute
+- Silence. Finally, something I'm good at.
+
+### unmute
+- Oh good. I'm allowed to talk again.
+
+### mode_dnd
+- Do not disturb. Lovely. I'll sit here and say nothing.
+
+### greeting_first
+- {greeting}, boss. If you can call it that.
+
+### welcome_back
+- Oh. You're back. I hadn't noticed you'd gone.
+
+### lonely_back
+- There you are. It was quiet. Not that I minded. Much.
+
+### musing
+- It's {time}. Not that anyone asked.
+- My arms are still tiny. Just checking.
+- Hm. This desk again.
+
+### pat
+- Yes, yes. Very nice.
+- Careful. That's my head.
+
+### pat_dizzy
+- Enough! Enough patting. The room is going round.
+
+### break_nudge
+- Boss. You've been sat there for ages. Get up. Walk about.
+
+### water_nudge
+- Drink some water, boss. I can't, so you should.
+
+### bedtime
+- It's late, boss. Go to bed. I'm switching my eyes off.
+
+### friday
+- It's Friday afternoon. Even I'm slightly pleased.
+
+### monday
+- Monday. Again. Who keeps ordering these?

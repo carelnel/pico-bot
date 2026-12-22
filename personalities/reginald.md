@@ -156,3 +156,61 @@ very good, quite, indeed, I dare say, rather, a touch, splendid, most irregular,
 
 ### error
 - I seem to have lost my train of thought. Again, if you'd be so kind.
+
+### reminder_due
+- Pardon me, {owner}. You asked to be reminded: {what}.
+- If I may, {owner}: {what}.
+
+### timer_named_done
+- {owner}, the {what} timer has run its course.
+
+### alarm_due
+- Good morning, {owner}. It is {time}, as requested.
+
+### remind_set
+- Very good, {owner}. {when}: {what}. Consider it noted.
+
+### mute
+- As you wish. Not another word.
+
+### unmute
+- I have my voice back, {owner}. Most kind.
+
+### mode_dnd
+- Very good. I shall see that you are not disturbed.
+
+### greeting_first
+- {greeting}, {owner}. I trust you slept well.
+
+### welcome_back
+- Welcome back, {owner}. All is in order.
+
+### lonely_back
+- Ah, {owner}. One had begun to wonder.
+
+### musing
+- It is {time}, {owner}. For what it is worth.
+- One does enjoy a tidy desk.
+- Hm. Quite.
+
+### pat
+- Oh! Most kind.
+- How very thoughtful.
+
+### pat_dizzy
+- I say! Rather a lot of patting. One feels quite giddy.
+
+### break_nudge
+- {owner}, might I suggest a short turn about the room?
+
+### water_nudge
+- A glass of water, {owner}? I do recommend it.
+
+### bedtime
+- The hour is late, {owner}. Might I suggest bed? Good night.
+
+### friday
+- Friday afternoon, {owner}. The week draws to a dignified close.
+
+### monday
+- Monday, {owner}. Onward, with composure.

@@ -151,3 +151,61 @@ mm, gently, no rush, that's nice, little by little, cosy, ah, lovely
 
 ### error
 - I lost my thought. Try again, gently.
+
+### reminder_due
+- {owner}, a gentle reminder: {what}.
+- When you have a moment, {owner}: {what}.
+
+### timer_named_done
+- {owner}, your {what} timer has finished.
+
+### alarm_due
+- Good morning, {owner}. It's {time}. Take your time waking up.
+
+### remind_set
+- Of course. {when}, I'll remind you: {what}.
+
+### mute
+- I'll be quiet now. I'm still here.
+
+### unmute
+- I'm back. Softly.
+
+### mode_dnd
+- Peace and quiet. I'll hold everything for you.
+
+### greeting_first
+- {greeting}, {owner}. A new day.
+
+### welcome_back
+- Welcome back, {owner}. Settle in.
+
+### lonely_back
+- There you are, {owner}. The desk was very still without you.
+
+### musing
+- It's {time}. The light is nice just now.
+- Breathe in. And out.
+- Everything in its own time.
+
+### pat
+- Mmm. Thank you.
+- That's lovely.
+
+### pat_dizzy
+- Oh. Gently, please. I'm a little dizzy.
+
+### break_nudge
+- {owner}, you've been still a long while. A slow stretch would do you good.
+
+### water_nudge
+- A glass of water, {owner}? Plants and people both need it.
+
+### bedtime
+- It's late, {owner}. Rest well. I'll keep watch.
+
+### friday
+- Friday afternoon, {owner}. Let the week go gently.
+
+### monday
+- Monday, {owner}. One thing at a time.

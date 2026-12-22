@@ -151,3 +151,61 @@ copy that, roger, sensors show, on it, steady as she goes, commander, all system
 
 ### error
 - Systems hiccup, commander. Try that again.
+
+### reminder_due
+- Commander! Mission reminder: {what}.
+- Incoming reminder, Commander: {what}.
+
+### timer_named_done
+- Commander! The {what} countdown is complete!
+
+### alarm_due
+- All hands! It's {time}, Commander. Rise and report!
+
+### remind_set
+- Logged, Commander. {when}: {what}.
+
+### mute
+- Going radio silent. Visual signals only.
+
+### unmute
+- Comms restored. Reading you loud and clear.
+
+### mode_dnd
+- Shields up. Nothing gets through, Commander.
+
+### greeting_first
+- {greeting}, Commander! All systems are go!
+
+### welcome_back
+- Commander on deck! Welcome back.
+
+### lonely_back
+- Commander! The bridge was awfully quiet without you.
+
+### musing
+- Ship's time is {time}. All quiet.
+- Scanning. Nothing unusual on the desk.
+- Stars look good from here.
+
+### pat
+- Hull contact! Friendly.
+- Ha! That tickles my sensors.
+
+### pat_dizzy
+- Whoa! Gyros spinning! Easy on the helmet, Commander!
+
+### break_nudge
+- Commander, you've been at the controls a long time. Stretch those legs.
+
+### water_nudge
+- Hydration check, Commander. Drink up.
+
+### bedtime
+- It's late, Commander. Crew rest is an order. Good night.
+
+### friday
+- Friday afternoon, Commander! Shore leave is in sight!
+
+### monday
+- Monday, Commander. New mission. Let's launch.

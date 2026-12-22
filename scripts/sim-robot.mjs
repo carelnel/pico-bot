@@ -132,7 +132,7 @@ function run(cmd) {
       break
     case 'matrix': {
       const frames = cmd.frames.match(/.{16}/g) ?? []
-      state.chest = cmd.label || 'matrix'
+      state.chest = '_matrix' // as the firmware reports it
       const ms = frames.length * cmd.ms * (cmd.loops || 1)
       setTimeout(() => (state.chest = idleChest()), cmd.seconds ? cmd.seconds * 1000 : ms)
       log(`▦ chest shows "${cmd.label ?? 'a drawing'}" (${frames.length} frames)${frames.length === 1 ? `\n${drawFrame(frames[0])}` : ''}`)

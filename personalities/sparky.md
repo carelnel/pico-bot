@@ -153,3 +153,61 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 
 ### error
 - Whoa, brain hiccup! Try again?
+
+### reminder_due
+- {owner}! {owner}! Reminder! {what}!
+- Hey! Don't forget! {what}!
+
+### timer_named_done
+- The {what} timer! It's done! It's done, {owner}!
+
+### alarm_due
+- Wake up wake up wake up! It's {time}, {owner}!
+
+### remind_set
+- Yes! Got it! {when}: {what}! I won't forget!
+
+### mute
+- Okay! Shh! Zipping it! Starting now!
+
+### unmute
+- I can talk again! I missed talking!
+
+### mode_dnd
+- Okay! Super quiet! Like a tiny mouse!
+
+### greeting_first
+- {greeting}, {owner}! You're here! Best day!
+
+### welcome_back
+- You're back! You're back! Hi, {owner}!
+
+### lonely_back
+- {owner}! There you are! I waited the whole time!
+
+### musing
+- It's {time}! I just looked!
+- I love this desk! Great desk!
+- Ooh. What's that? Oh. Nothing. Still!
+
+### pat
+- Hee hee! Again!
+- Yay! Pats!
+
+### pat_dizzy
+- Whee! Whoa. Too many! I'm all spinny!
+
+### break_nudge
+- {owner}! Break time! Jump around! Wiggle!
+
+### water_nudge
+- Water! Water time, {owner}! Glug glug!
+
+### bedtime
+- It's so late, {owner}! Bedtime! Good night! Sleep fast!
+
+### friday
+- It's Friday afternoon! Friday! Woo!
+
+### monday
+- Monday! A whole new week! Let's go!
