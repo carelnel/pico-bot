@@ -106,6 +106,35 @@ export const defaultReplies: Record<string, string[]> = {
   lonely_back: ['There you are, {owner}. It was quiet without you.'],
   pat: ['Hee.', 'That\'s nice.', 'Oh! Hello.'],
   pat_dizzy: ['Whoa. Too many pats. Everything is spinning.'],
+  didnt_catch_again: ['I still can\'t make that out. Come a bit closer, or try typing it on the Today page.'],
+  // Feelings
+  insult: ['Hey. That wasn\'t nice.', 'Ouch. I\'m doing my best here.', 'Rude. I\'m going to sulk for a bit.'],
+  forgive: ['Okay. Friends again.', 'Apology accepted.', 'It\'s all right. I can\'t stay cross.'],
+  goodbye: ['Bye, {owner}. See you later.', 'See you soon, {owner}. I\'ll keep the desk warm.'],
+  sulking: ['Hmph.', 'I\'m still a bit cross, you know.'],
+  bored: ['It\'s very quiet.', 'Sigh.', 'Anyone there?'],
+  back_online: ['I\'m back. I lost the Wi-Fi for a bit.'],
+  // Showing off
+  face_show: ['This is my {face} face.', '{face}? Like this.'],
+  face_parade: ['Here are all my faces. Ready?'],
+  chest_show: ['Here you go: {what}.', 'One {what}, coming up.'],
+  chest_unknown: ['I don\'t have a drawing of that. You can draw one for me on the Face and chest page.'],
+  chest_tour: ['Watch my chest. Here\'s what I can draw.'],
+  count: ['Counting {what}. Watch my chest.', 'Here we go, {what}.'],
+  breathe: ['Let\'s breathe together for a minute. In as the square grows, out as it shrinks.'],
+  // Stopwatch, dates, sums, the day
+  stopwatch_start: ['Stopwatch started. Go!'],
+  stopwatch_stop: ['Stopped at {duration}.'],
+  stopwatch_check: ['{duration} so far.'],
+  stopwatch_none: ['The stopwatch isn\'t running. Say "start the stopwatch".'],
+  days_until: ['{count} until {what}.', '{what} is in {count}.'],
+  days_until_today: ['That\'s today!'],
+  birthday_unknown: ['I don\'t know your birthday yet. Tell me on the Quirks page and I\'ll make a fuss on the day.'],
+  days_until_unknown: ['I don\'t know when {what} is. Try a date, like "the third of March".'],
+  sum: ['That\'s {answer}.', '{answer}.'],
+  sum_unknown: ['That one\'s too big for my little head.'],
+  day_summary: ['Today: {summary}'],
+  day_summary_quiet: ['A quiet day. Nothing went off and nothing got ticked. That\'s allowed.'],
 }
 
 export const defaultReplyKeys = Object.keys(defaultReplies)

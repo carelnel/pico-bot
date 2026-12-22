@@ -69,9 +69,10 @@ export const POLL_MS = 2000
  * how night mode dims it and mute silences its own beeps: the settings it gets simply change.
  * `live` is what is going on right now (a focus session shows on the chest).
  */
-export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean } = {}) {
+export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string } = {}) {
   const { face, chest, voice, motion, ai, wake, clock, startup, sound } = settings
-  const look = faceLook(face, overrides)
+  // What the quirks add for now (a mood on its face, a party theme) gives way to anything set for this robot by hand.
+  const look = faceLook(face, live.faceTheme && !overrides.faceTheme ? { ...overrides, faceTheme: live.faceTheme } : overrides)
   const night = sound.quietEnabled && inSpan(zonedDate(validTimeZone(clock.timeZone)), sound.quietFrom, sound.quietTo)
   const dim = night && sound.quietDim ? sound.quietBrightness / 100 : 1
   const quiet = sound.muted || sound.mode === 'visual' || sound.mode === 'dnd' || (night && (sound.quietMode === 'visual' || sound.quietMode === 'dnd'))
@@ -84,7 +85,7 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings(),
   const config = {
     name: ai.robotName,
     pollMs: POLL_MS,
-    face: { ...face, ...look, brightness: Math.max(3, Math.round(face.brightness * dim)), idleExpression: overrides.idleExpression ?? face.idleExpression },
+    face: { ...face, ...look, brightness: Math.max(3, Math.round(face.brightness * dim)), idleExpression: overrides.idleExpression ?? live.idleExpression ?? face.idleExpression },
     clock: {
       enabled: clock.enabled,
       face: clockFace,
@@ -96,7 +97,7 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings(),
       wakeOn: { touch: clock.wakeOnTouch, voice: clock.wakeOnVoice, command: clock.wakeOnCommand },
       colors: clockPalette(clockFace, clock.matchFace, look),
     },
-    chest: { brightness: dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : overrides.idleAnimation ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
+    chest: { brightness: dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : overrides.idleAnimation ?? (chest.idleAnimation === 'heartbeat' ? live.idleAnimation : undefined) ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     voice: { volume, recordSeconds: voice.recordSeconds },
     motion,
     startup: quiet ? { ...startup, chime: 'off' } : startup,

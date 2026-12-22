@@ -254,6 +254,9 @@ export const quirkList = [
   { key: 'petting', label: 'Likes a pat', emoji: '🤗', blurb: 'Taps on its head make it happy. Too many make it dizzy.' },
   { key: 'lonely', label: 'Misses you', emoji: '🥺', blurb: 'Gets a bit bored and glum when nobody has said anything for hours.' },
   { key: 'peek', label: 'Peekaboo', emoji: '🫣', blurb: 'While the clock is up, its eyes peek out from behind it for a moment.' },
+  { key: 'moodFace', label: 'Wears its mood', emoji: '🎭', blurb: 'Its resting face follows its mood: sleepy at night, cross after an insult, glum when lonely.' },
+  { key: 'dayChest', label: 'Chest follows the day', emoji: '🌅', blurb: 'With the heartbeat as its resting chest: the weather first thing in the morning, Zzz late at night.' },
+  { key: 'dressUp', label: 'Dresses up', emoji: '🎩', blurb: 'Wears the Sparkle face on birthdays and holidays.' },
 ] as const
 export type QuirkKey = (typeof quirkList)[number]['key']
 

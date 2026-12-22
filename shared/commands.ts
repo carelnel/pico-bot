@@ -97,6 +97,18 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'sing', title: 'Sing', group: 'Fun', examples: ['Sing a song', 'Sing for me'], does: 'It tries. Music on the chest and a little dance.', replies: ['sing'], expression: 'happy', chest: 'music', gesture: 'dance' },
   { key: 'mood', title: 'What mood are you in?', group: 'Chat', examples: ['What mood are you in?', 'How do you feel?'], does: 'Its mood right now, which depends on the time, the weather and how much company it has had.', replies: ['mood'], expression: 'happy', chest: 'heartbeat' },
   { key: 'days_together', title: 'How long have you been here?', group: 'Chat', examples: ['How old are you?', 'How long have we known each other?'], does: 'Counts the days since it was paired.', replies: ['days_together'], expression: 'love', chest: 'heartbeat' },
+  { key: 'insult', title: 'Being rude to it', group: 'Chat', examples: ['Bad robot', 'You\'re useless'], does: 'It takes offence: a cross face, drooping arms, and it sulks for a few minutes. Say sorry to make up.', replies: ['insult'], expression: 'angry', chest: 'sad', gesture: 'droop' },
+  { key: 'sorry', title: 'Say sorry', group: 'Chat', examples: ['Sorry', 'I didn\'t mean it'], does: 'All is forgiven, and the sulk is over.', replies: ['forgive'], expression: 'shy', chest: 'love' },
+  { key: 'goodbye', title: 'Goodbye', group: 'Chat', examples: ['Goodbye', 'See you later', 'I\'m off'], does: 'A wave, a slightly sad face, and it settles down to rest until you are back.', replies: ['goodbye'], expression: 'sad', chest: 'heartbeat', gesture: 'wave' },
+  { key: 'show_face', title: 'Make a face', group: 'Fun', examples: ['Make a face', 'Show me your angry face', 'Look surprised', 'Show me all your faces'], does: 'Pulls the face you name, a random one, or all sixteen in a row.', replies: ['face_show', 'face_parade'], expression: 'happy', chest: 'sparkle' },
+  { key: 'show_chest', title: 'Draw on its chest', group: 'Fun', examples: ['Show a heart on your chest', 'Draw the rain', 'Show me your chest animations'], does: 'Plays the chest animation you name (your own drawings too), or a tour of them.', replies: ['chest_show', 'chest_unknown'], expression: 'happy', chest: 'sparkle' },
+  { key: 'count', title: 'Count', group: 'Fun', examples: ['Count to ten', 'Count down from five'], does: 'Counts on its chest, one number a second. Up to 99.', replies: ['count'], expression: 'excited', chest: 'off' },
+  { key: 'breathe', title: 'Breathe with me', group: 'Focus', examples: ['Breathe with me', 'Help me calm down'], does: 'A minute of slow breathing: in while the square on its chest grows, out while it shrinks.', replies: ['breathe'], expression: 'sleepy', chest: 'off' },
+  { key: 'stopwatch_start', title: 'Start a stopwatch', group: 'Reminders & timers', examples: ['Start the stopwatch', 'Time me'], does: 'Starts counting up. Ask "how long has it been?" or stop it to hear the time.', replies: ['stopwatch_start'], expression: 'excited', chest: 'timer' },
+  { key: 'stopwatch_stop', title: 'Stop the stopwatch', group: 'Reminders & timers', examples: ['Stop the stopwatch', 'How long has it been?'], does: 'Says how long it ran.', replies: ['stopwatch_stop', 'stopwatch_check', 'stopwatch_none'], expression: 'happy', chest: 'check' },
+  { key: 'days_until', title: 'How long until…', group: 'Your day', examples: ['How many days until Christmas?', 'How long until Friday?', 'How many days until the 3rd of March?'], does: 'Counts the days to a date, a weekday, a holiday or your birthday, and shows the number on its chest.', replies: ['days_until', 'days_until_today', 'days_until_unknown', 'birthday_unknown'], expression: 'thinking', chest: 'calendar' },
+  { key: 'sum', title: 'Quick sums', group: 'Everyday', examples: ['What\'s 12 times 9?', 'What is 15 percent of 80?', 'What\'s 144 divided by 12?'], does: 'Plus, minus, times, divided by, percent and square roots, worked out on the spot.', replies: ['sum', 'sum_unknown'], expression: 'thinking', chest: 'scan' },
+  { key: 'day_summary', title: 'How was my day?', group: 'Your day', examples: ['How was my day?', 'What did we do today?'], does: 'A short look back: reminders, timers, list items ticked off and how much you talked.', replies: ['day_summary', 'day_summary_quiet'], expression: 'happy', chest: 'check' },
 ]
 
 /** Lines the robot says that aren't answers to a command. Personalities can word these too. */
@@ -149,6 +161,9 @@ export const replyPlaceholders: Record<string, string> = {
   mood: 'its mood right now ("cheerful", "a bit sleepy")',
   mode: 'how it is set to make sound ("talking normally", "muted")',
   days: 'how long it has been paired ("twelve days")',
+  face: 'the face it is pulling ("surprised")',
+  answer: 'the answer to a sum, in words',
+  summary: 'what happened today, in a sentence or two',
 }
 
 // --- numbers and times in words -----------------------------------------------------------------
@@ -306,6 +321,8 @@ export interface CommandMatch {
   text?: string
   /** For reminders, alarms and events: the time that was said (wall clock). */
   when?: SpokenWhen
+  /** For counting: "up" or "down". For sums: the answer. */
+  result?: number
   /** Which list: "shopping" or "todo". */
   list?: string
   /** A volume, a brightness, or the two ends of "a number between 1 and 10". */
@@ -358,6 +375,13 @@ const rules: [string, RegExp][] = [
   ['compliment', /^(compliment me|pay me a compliment|give me a compliment|say something nice( about me| to me)?|tell me something nice|i need a compliment|be nice to me|am i (doing ok(ay)?|doing well|a good person))$/],
   ['pep', /^(motivate me|(give me |i need )(a |some )?(pep talk|motivation|encouragement)|pep talk|encourage me|cheer me on|inspire me|i can'?t do (this|it)|i'?m (so )?(stuck|stressed|overwhelmed)|i don'?t feel like working|tell me i can do (it|this))$/],
   ['sing', /^(sing|sing( me| us)?( a| another)?( little)? (song|tune)|sing for me|sing something|can you sing|beep (me )?a (song|tune)|(play|hum)( me)? a (song|tune)|la la la)$/],
+  ['insult', /^(bad (robot|bot|boy|girl)|(you'?re|you are) (so |such an? |a |an )?(stupid|useless|dumb|an idiot|idiot|annoying|rubbish|terrible|the worst|ugly|boring|bad|silly|no good|a bad robot)|stupid (robot|bot|thing)|i hate you|i don'?t like you|go away|you suck|dumb (robot|bot))$/],
+  ['sorry', /^((i'?m |i am )?(so |really |very )?sorry( about that| for that)?|i didn'?t mean (it|that)|(please )?forgive me|my bad|i apologi[sz]e|i take (it|that) back|(let'?s |can we )?(be )?friends( again)?)$/],
+  ['goodbye', /^(good ?bye|bye( bye)?|see you( later| soon| tomorrow| in a bit)?|i'?m (off|leaving|going out|heading out|going now)|catch you later|cheerio|ta ta|i'?ll be back( later| soon)?|back (later|soon))$/],
+  ['stopwatch_start', /^((start|begin|run) (a |the |my )?stop ?watch|stop ?watch|time me|start timing( me)?|(start|begin) counting( up)?)$/],
+  ['stopwatch_stop', /^((stop|end|pause|reset|check|read) (the |my |that )?stop ?watch|stop timing( me)?|how long (has it been|was that|did (that|it) take|have i been( going| at it)?)|what'?s my time|how'?s the stop ?watch( doing)?|what does the stop ?watch say)$/],
+  ['breathe', /^(breathe( with me)?|(let'?s |help me )?(do )?(a |some )?(breathing|deep breathing)( exercises?)?|help me (calm down|relax|breathe)|calm me down|i'?m (anxious|nervous|panicking)|i need to (calm down|relax|breathe)|take a (deep )?breath( with me)?|(a )?minute of calm)$/],
+  ['day_summary', /^(how was (my|our|the|your) day|how did (my day|today) go|what did (we|i|you) do today|what happened today|(sum|wrap) up (my|the|our) day|(give me )?(a |the |my )?(daily )?(recap|summary|wrap ?up)( of (the|my) day| of today)?|recap (my|the) day|how did we do today)$/],
   ['mood', /^(what mood are you in|what'?s your mood|how'?s your mood|how do you feel|how are you feeling|are you (happy|sad|bored|lonely|tired|sleepy)|what are you feeling)$/],
   ['days_together', /^(how old are you|how long have (we known each other|you been (here|on my desk|with me|alive))|when (were you born|is your birthday|'?s your birthday)|how many days have (we|you) been (together|here)|how long have we been (friends|together))$/],
 ]
@@ -379,6 +403,101 @@ export const splitItems = (said: string): string[] =>
     .filter(Boolean)
 
 /** The kinds of sentence that carry their own details (a time, a name, a number). Checked before the fixed phrases. */
+/** Words for a face, as people say them, and the expression each one means. */
+export const faceNames: Record<string, string> = {
+  neutral: 'neutral', normal: 'neutral', calm: 'neutral', happy: 'happy', glad: 'happy', cheerful: 'happy', smiley: 'happy', smiling: 'happy', sad: 'sad', unhappy: 'sad', upset: 'sad', angry: 'angry', cross: 'angry', mad: 'angry', grumpy: 'angry', annoyed: 'angry', furious: 'angry',
+  surprised: 'surprised', shocked: 'surprised', amazed: 'surprised', sleepy: 'sleepy', tired: 'sleepy', thinking: 'thinking', thoughtful: 'thinking', love: 'love', loving: 'love', 'in love': 'love', lovey: 'love', wink: 'wink', winking: 'wink', winky: 'wink', cheeky: 'wink',
+  excited: 'excited', thrilled: 'excited', confused: 'confused', puzzled: 'confused', dizzy: 'dizzy', shy: 'shy', bashful: 'shy', embarrassed: 'shy', bored: 'bored', scared: 'scared', frightened: 'scared', afraid: 'scared', spooked: 'scared', listening: 'listening',
+}
+const faceWords = Object.keys(faceNames).filter((w) => !['normal', 'calm', 'neutral', 'love', 'wink', 'listening', 'thinking'].includes(w)).join('|')
+
+const fixedDays: Record<string, [number, number]> = {
+  christmas: [12, 25], 'christmas day': [12, 25], xmas: [12, 25], 'christmas eve': [12, 24], 'boxing day': [12, 26], 'new year': [1, 1], 'new years': [1, 1], 'new year\'s': [1, 1], 'new years day': [1, 1], 'new year\'s day': [1, 1], 'the new year': [1, 1],
+  'new years eve': [12, 31], 'new year\'s eve': [12, 31], halloween: [10, 31], 'valentines day': [2, 14], 'valentine\'s day': [2, 14], valentines: [2, 14], 'valentine\'s': [2, 14], 'april fools': [4, 1], 'april fools day': [4, 1], 'april fool\'s day': [4, 1],
+}
+const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+
+/** The next time a month and day come round (today counts), at midnight. */
+export function nextDate(month: number, day: number, now: Date): Date {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const d = new Date(now.getFullYear(), month - 1, day)
+  if (d < today) d.setFullYear(d.getFullYear() + 1)
+  return d
+}
+
+/** The day a few words name: a holiday, "the weekend", a weekday, "the 3rd of March", "tomorrow". */
+function dayOf(said: string, now: Date, strict = false): SpokenWhen | null {
+  const t = said.replace(/^(?:the |next )/, '').trim()
+  const fixed = fixedDays[said] ?? fixedDays[t]
+  const make = (at: Date): SpokenWhen => ({ at, repeat: '', rest: '', assumedTime: true })
+  if (fixed) return make(nextDate(fixed[0], fixed[1], now))
+  if (/^(?:the )?weekend$/.test(said)) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7))
+    return make(d)
+  }
+  // "the 3rd of march", "march 3rd", "3 march"
+  const date = /^(?:the )?(\d{1,2})(?:st|nd|rd|th)?(?: of)? ([a-z]+)$/.exec(said) ?? /^([a-z]+) (?:the )?(\d{1,2})(?:st|nd|rd|th)?$/.exec(said)
+  if (date) {
+    const dayFirst = /^\d/.test(date[1]!)
+    const month = monthNames.findIndex((n) => n === (dayFirst ? date[2] : date[1]) || n.slice(0, 3) === (dayFirst ? date[2] : date[1]))
+    const day = Number(dayFirst ? date[1] : date[2])
+    if (month >= 0 && day >= 1 && day <= 31) return make(nextDate(month + 1, day, now))
+  }
+  if (strict) return null
+  const when = parseWhen(/^(?:on|at|in|tomorrow|today|tonight|this|next)\b/.test(said) ? said : `on ${said}`, now)
+  return when && !when.rest ? when : null
+}
+
+const sumNumber = (said: string): number | null => {
+  const t = said.trim().replace(/^(?:a |an )(?=hundred|thousand)/, 'one ').replace(/,/g, '')
+  if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t)
+  const big = /^(.+?) (hundred|thousand)(?: (?:and )?(.+))?$/.exec(t)
+  if (big) {
+    const head = parseNumber(big[1]!)
+    const tail = big[3] ? sumNumber(big[3]) : 0
+    return head === null || tail === null ? null : head * (big[2] === 'hundred' ? 100 : 1000) + tail
+  }
+  if (t === 'a' || t === 'an' || t.startsWith('a couple') || t === 'a few') return null
+  return parseNumber(t)
+}
+
+/** The answer to a spoken sum ("twelve times nine", "15 percent of 80"), or null when it isn't one. */
+export function trySum(heard: string): number | null {
+  const asked = /^(?:what'?s|what is|whats|calculate|work out|how much is|what does|tell me|do you know(?: what)?) /.test(heard)
+  const t = heard.replace(/^(?:what'?s|what is|whats|calculate|work out|how much is|what does|tell me|do you know(?: what)?) /, '').replace(/ (?:equal|equals|make|makes|come to)$/, '').replace(/^the (?=square)/, '')
+  let m = /^(?:the )?square root of (.+)$/.exec(t)
+  if (m) {
+    const a = sumNumber(m[1]!)
+    return a === null || a < 0 ? null : Math.sqrt(a)
+  }
+  m = /^(.+) (squared|cubed)$/.exec(t)
+  if (m) {
+    const a = sumNumber(m[1]!)
+    return a === null ? null : a ** (m[2] === 'squared' ? 2 : 3)
+  }
+  m = /^(half|double|twice|a third|a quarter)(?: of)? (.+)$/.exec(t)
+  if (m && (asked || /\d/.test(m[2]!))) {
+    const a = sumNumber(m[2]!)
+    return a === null ? null : a * { half: 0.5, double: 2, twice: 2, 'a third': 1 / 3, 'a quarter': 0.25 }[m[1]!]!
+  }
+  m = /^(.+?) ?(percent of|per cent of|% of|plus|add|added to|\+|minus|take away|subtract|less|-|times|multiplied by|x|\*|divided by|over|\/|to the power of) ?(.+)$/.exec(t)
+  if (!m) return null
+  const a = sumNumber(m[1]!)
+  const b = sumNumber(m[3]!)
+  if (a === null || b === null) return null
+  // "one over two" is a sum; "three times" on its own isn't, and neither is small talk with a stray "x".
+  if (!asked && !/\d/.test(t) && !/^(plus|minus|times|divided by|percent of)$/.test(m[2]!)) return null
+  switch (m[2]) {
+    case 'percent of': case 'per cent of': case '% of': return (a / 100) * b
+    case 'plus': case 'add': case 'added to': case '+': return a + b
+    case 'minus': case 'take away': case 'subtract': case 'less': case '-': return a - b
+    case 'times': case 'multiplied by': case 'x': case '*': return a * b
+    case 'to the power of': return Math.abs(b) <= 20 ? a ** b : null
+    default: return b === 0 ? Infinity : a / b
+  }
+}
+
 function matchStructured(t: string, full: string, now: Date, personalityNames: string[]): CommandMatch | null {
   let m: RegExpExecArray | null
 
@@ -502,6 +621,45 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   if (m) return { key: 'eightball', text: m[1] }
   m = /^(?:(?:let'?s )?play )?rock paper scissors(?: (rock|paper|scissors))?$/.exec(t) ?? /^(?:i (?:choose|pick|play|say|go) )?(rock|paper|scissors)$/.exec(t)
   if (m) return { key: 'rps', text: m[1] }
+
+  // Faces and chest drawings by name: "show me your angry face", "look surprised", "draw a heart".
+  m = /^(?:show me|show us|do|let me see|let'?s see) (?:all )?(?:of )?(?:your |the )?(?:faces|expressions|emotions|moods|feelings)$/.exec(t)
+  if (m) return { key: 'show_face', target: 'all' }
+  m = /^(?:make|pull|do|show me|show us|give me|let me see|let'?s see) (?:me )?(?:a |an |your |another |a different |the )?(?:(funny|silly|random|[a-z]+(?: [a-z]+)?) )?face$/.exec(t) ?? new RegExp(`^(?:look|be|act|get|go|pretend to be|pretend you'?re) (${faceWords})$`).exec(t)
+  if (m) return { key: 'show_face', target: m[1] ?? '' }
+  m = /^(?:show me|show us|do|play|let me see) (?:all )?(?:of )?(?:your |the )?chest(?: animations| drawings| pictures| lights)?$/.exec(t)
+  if (m) return { key: 'show_chest', target: 'all' }
+  m = /^(?:show|draw|play|display|put|light up|make)(?: me| us)? (?:a |an |the |some |your )?(.+?) (?:on|in|with) (?:your |the )?(?:chest|matrix|leds?|lights|tummy|belly|heart)$/.exec(t) ?? /^draw(?: me| us)? (?:a |an |the |some )?(.+)$/.exec(t)
+  if (m && m[1]!.split(' ').length <= 4) return { key: 'show_chest', target: m[1]! }
+
+  // Counting, on its chest.
+  m = /^count (?:up )?(?:to|until|up to) (.+)$/.exec(t)
+  if (m) {
+    const n = numberIn(m[1]!)
+    if (n !== null && n >= 1 && n <= 99) return { key: 'count', target: 'up', numbers: [n] }
+  }
+  m = /^count ?down(?: from)? (.+)$/.exec(t) ?? /^count (?:backwards|back|down) from (.+)$/.exec(t)
+  if (m) {
+    const n = numberIn(m[1]!)
+    if (n !== null && n >= 1 && n <= 99) return { key: 'count', target: 'down', numbers: [n] }
+  }
+
+  // "How many days until Christmas?", "how long until Friday?", "when is Halloween?"
+  m = /^(?:how (?:many|long) (?:more )?(?:days |sleeps |weeks )?(?:is it |are there |do we have |have we got |is there )?(?:left )?(?:until|till|to|before|til)|(?:days|sleeps) (?:until|till|to)|count the days (?:until|till|to)) (?:it'?s |it is )?(.+)$/.exec(t)
+  if (m && !/\b(timer|alarm|reminder|meeting|appointment|event|break|focus|stopwatch)\b/.test(m[1]!)) {
+    const target = m[1]!.replace(/^(?:the |my |next )/, (x) => (x === 'my ' ? 'my ' : '')).trim()
+    return { key: 'days_until', text: target, when: dayOf(target, now) ?? undefined }
+  }
+  m = /^when(?:'?s| is) (.+)$/.exec(t)
+  if (m && !/\b(timer|alarm|reminder|meeting|appointment|event|next|sunrise|sunset)\b/.test(m[1]!)) {
+    const when = dayOf(m[1]!, now, true)
+    if (when) return { key: 'days_until', text: m[1]!, when }
+    if (/^(my|your) birthday$/.test(m[1]!)) return { key: 'days_until', text: m[1]! }
+  }
+
+  // Sums.
+  const answer = trySum(t)
+  if (answer !== null) return { key: 'sum', result: answer }
 
   // Personalities: "switch to grumble", "change personality to captain nova", "next personality", "be reginald".
   const sw = /^(?:switch|change|swap|turn)(?: (?:your|the))?(?: personality| voice| character| mode)?(?: (?:to|into|over to)) (.+)$/.exec(full) ?? /^(?:be|become|talk like|switch personalities?|change personalities?|change (?:your )?personality|switch (?:your )?personality)(?: (.+))?$/.exec(full) ?? /^(next|another|different|new|random) personality$/.exec(t)

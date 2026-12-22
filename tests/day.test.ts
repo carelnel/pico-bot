@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { matchCommand, recase } from '../shared/commands'
+import { matchCommand, recase, trySum, voiceCommands } from '../shared/commands'
 import { defaultEffects, effectPresets, effectsOff, effectsSchema } from '../shared/effects'
 import { framesToHex, hexToFrames, marqueeFrames, MARQUEE_MAX, numberFrame } from '../shared/marquee'
 import { alertKinds, defaultSettings, deliveryFor, quirkList } from '../shared/settings'
 import type { Settings } from '../shared/settings'
 import { nextRepeat, parseWhen, spokenWhen } from '../shared/when'
+import { chestWhen, expressionWhen, gestureWhen } from '../shared/usage'
+import { chestKeys } from '../shared/chest'
+import { expressionKeys, gestureKeys } from '../shared/face'
+import { weatherEmoji } from '../shared/weather'
 
 // A Tuesday morning. Times here are wall-clock times, as the robot's owner would say them.
 const now = new Date(2026, 11, 22, 9, 0, 0)
@@ -184,5 +188,70 @@ describe('voice effects and quirks', () => {
   it('every quirk starts switched on and can be switched off', () => {
     expect(defaultSettings.quirks.enabled).toBe(true)
     expect(new Set(quirkList.map((q) => q.key)).size).toBe(quirkList.length)
+  })
+})
+
+describe('everything it can show has a job', () => {
+  it('every face, chest drawing and gesture says when it appears', () => {
+    for (const k of expressionKeys) expect(expressionWhen[k], k).toBeTruthy()
+    for (const k of chestKeys) expect(chestWhen[k], k).toBeTruthy()
+    for (const k of gestureKeys) expect(gestureWhen[k], k).toBeTruthy()
+  })
+
+  it('every face and gesture is used by a command, a mood or an alert', async () => {
+    const { readFileSync } = await import('node:fs')
+    const source = ['shared/commands.ts', 'server/utils/quirks.ts', 'server/utils/notify.ts', 'server/utils/respond.ts', 'server/utils/day.ts', 'firmware/picobot.py'].map((f) => readFileSync(f, 'utf8')).join('\n')
+    for (const k of [...expressionKeys, ...gestureKeys]) expect(source.includes(`'${k}'`), k).toBe(true)
+    // The sky icons are chosen by the weather itself (the forecast's icon is the drawing's key).
+    for (const k of chestKeys) expect(source.includes(`'${k}'`) || k in weatherEmoji || voiceCommands.some((c) => c.chest === k), k).toBe(true)
+  })
+})
+
+describe('feelings, faces and sums by voice', () => {
+  const match = (s: string) => matchCommand(s, 'Pico', [], now)
+
+  it('takes offence and makes up', () => {
+    expect(match('bad robot')?.key).toBe('insult')
+    expect(match('sorry')?.key).toBe('sorry')
+    expect(match('goodbye')?.key).toBe('goodbye')
+  })
+
+  it('pulls a face or draws on its chest when asked', () => {
+    expect(match('show me your angry face')).toMatchObject({ key: 'show_face', target: 'angry' })
+    expect(match('look surprised')).toMatchObject({ key: 'show_face', target: 'surprised' })
+    expect(match('show me all your faces')).toMatchObject({ key: 'show_face', target: 'all' })
+    expect(match('draw a heart')).toMatchObject({ key: 'show_chest', target: 'heart' })
+    expect(match('show rain on your chest')).toMatchObject({ key: 'show_chest', target: 'rain' })
+    // "be quiet" is still "never mind", not a face.
+    expect(match('be quiet')?.key).toBe('stop')
+  })
+
+  it('counts and counts down', () => {
+    expect(match('count to ten')).toMatchObject({ key: 'count', target: 'up', numbers: [10] })
+    expect(match('count down from 5')).toMatchObject({ key: 'count', target: 'down', numbers: [5] })
+  })
+
+  it('counts the days to a date', () => {
+    const at = (s: string) => match(s)?.when?.at
+    expect(match('how many days until christmas')?.key).toBe('days_until')
+    expect([at('how many days until christmas')!.getMonth(), at('how many days until christmas')!.getDate()]).toEqual([11, 25])
+    expect([at('how many days until the 3rd of march')!.getFullYear(), at('how many days until the 3rd of march')!.getMonth()]).toEqual([2027, 2])
+    expect(at('how long until friday')!.getDate()).toBe(25)
+    // Timers and meetings keep their own answers.
+    expect(match('how long until the timer goes off')?.key).toBe('timer_left')
+    expect(match('when is my next meeting')?.key).toBe('next_event')
+  })
+
+  it('does sums', () => {
+    expect(trySum('what\'s 12 times 9')).toBe(108)
+    expect(trySum('what is 15 percent of 80')).toBe(12)
+    expect(trySum('144 divided by 12')).toBe(12)
+    expect(trySum('two plus two')).toBe(4)
+    expect(trySum('what\'s a hundred and five plus seven')).toBe(112)
+    expect(trySum('square root of 81')).toBe(9)
+    expect(trySum('what is half of 90')).toBe(45)
+    expect(trySum('tell me a joke')).toBeNull()
+    expect(trySum('rock paper scissors')).toBeNull()
+    expect(match('what\'s the time')?.key).toBe('time')
   })
 })

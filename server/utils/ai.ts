@@ -3,6 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { chestKeys } from '../../shared/chest'
+import { chestWhen } from '../../shared/usage'
 import { expressionKeys, expressions, gestureKeys } from '../../shared/face'
 import type { Personality } from '../../shared/personality'
 import { fillTemplate, speechify } from '../../shared/personality'
@@ -47,8 +48,8 @@ const jsonSchema = {
   properties: {
     say: { type: 'string', description: 'What the robot says out loud. Short, spoken style, no markdown or emoji.' },
     expression: { type: 'string', enum: [...expressionKeys], description: `The face to show while speaking: ${expressions.map((e) => `${e.key} (${e.use})`).join(', ')}.` },
-    chest: { type: 'string', enum: [...chestKeys], description: 'The chest LED animation to show after speaking. Use a weather icon when talking about weather.' },
-    gesture: { type: 'string', enum: [...gestureKeys], description: 'A small body movement that fits the mood, or none.' },
+    chest: { type: 'string', enum: [...chestKeys], description: `The 8x8 chest drawing to show after speaking. Pick one that fits what you said: ${chestKeys.filter((k) => !['listening', 'speaking', 'startup', 'wifi'].includes(k)).map((k) => `${k} (${(chestWhen[k] ?? '').replace(/\.$/, '').toLowerCase()})`).join('; ')}.` },
+    gesture: { type: 'string', enum: [...gestureKeys], description: 'A small arm movement that fits the mood: wave (hello, goodbye), flap (pleased), cheer (celebrating), dance, droop (sad, sorry, tired). Use none for plain answers.' },
     actions: {
       type: 'array',
       description: 'Things to actually do, only when the person asked for them. Usually empty.',
