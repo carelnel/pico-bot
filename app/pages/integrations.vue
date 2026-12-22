@@ -1,18 +1,45 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { CalendarDays, CloudSun, Droplets, MapPin, Plus, RefreshCw, Search, Trash2, Wind } from '@lucide/vue'
+import { CalendarDays, CalendarPlus, CloudSun, Copy, Droplets, LoaderCircle, MapPin, Plus, RefreshCw, Search, Sunrise, Trash2, Wind } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
 import { weatherEmoji } from '~~/shared/weather'
 
 const { settings, save } = useSettings()
 const weather = ref<Settings['weather'] | null>(null)
 const calendar = ref<Settings['calendar'] | null>(null)
+const plans = ref<Settings['day'] | null>(null)
+const secretsSet = computed(() => settings.value?.secretsSet ?? {})
+const dayChanged = computed(() => settings.value && plans.value && (JSON.stringify({ ...settings.value.day, caldavPassword: '' }) !== JSON.stringify({ ...plans.value, caldavPassword: '' }) || !!plans.value.caldavPassword))
+async function saveDay() {
+  if (!plans.value) return false
+  const ok = await save('day', plans.value)
+  if (ok) plans.value.caldavPassword = ''
+  return ok
+}
+const feedUrl = computed(() => (import.meta.client ? `${location.origin}/api/calendar/feed.ics` : '/api/calendar/feed.ics'))
+async function copyFeed() {
+  try {
+    await navigator.clipboard.writeText(feedUrl.value)
+    useToast().good('Link copied. Add it to your calendar app as a subscription.')
+  } catch {
+    useToast().show(feedUrl.value)
+  }
+}
+const testing = ref(false)
+async function testCaldav() {
+  if (dayChanged.value && !(await saveDay())) return
+  testing.value = true
+  const r = await api<{ ok: boolean; message: string }>('/api/calendar/caldav-test', { method: 'POST' })
+  testing.value = false
+  if (r) useToast()[r.ok ? 'good' : 'bad'](r.message)
+}
 watch(
   settings,
   (s) => {
     if (s && !weather.value) {
       weather.value = clone(s.weather)
       calendar.value = clone(s.calendar)
+      plans.value = clone(s.day)
     }
   },
   { immediate: true },
@@ -84,8 +111,8 @@ const fmt = (e: Event) =>
 </script>
 
 <template>
-  <div v-if="weather && calendar">
-    <PageHeader eyebrow="Integrations" title="Weather & calendar" subtitle="Your robots can tell you what's coming: just ask &quot;what's the weather tomorrow?&quot; or &quot;what's on today?&quot;" />
+  <div v-if="weather && calendar && plans">
+    <PageHeader eyebrow="Connections" title="Weather & calendar" subtitle="Your robots can tell you what's coming: just ask &quot;what's the weather tomorrow?&quot; or &quot;what's on today?&quot;" />
 
     <div class="grid gap-6 lg:grid-cols-2">
       <!-- Weather -->
@@ -203,6 +230,83 @@ const fmt = (e: Event) =>
             </div>
           </div>
         </div>
+      </Card>
+
+      <!-- The day ahead -->
+      <Card class="gap-5 px-6">
+        <div class="flex items-center gap-3">
+          <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Sunrise class="size-5" /></span>
+          <div class="min-w-0 flex-1">
+            <h2 class="text-lg font-extrabold">What it does with them</h2>
+            <p class="text-sm text-muted-foreground">So you don't have to ask. How loudly each of these arrives is set on Sound &amp; alerts.</p>
+          </div>
+          <Button :disabled="!dayChanged" @click="saveDay">Save</Button>
+        </div>
+        <Field label="Morning briefing" hint="The weather, what is in your calendar and your reminders for today. You can also just say “good morning”." for="briefing">
+          <Select id="briefing" v-model="plans.briefing">
+            <option value="off">Only when I ask</option>
+            <option value="hello">With my first hello of the morning</option>
+            <option value="time">At a set time</option>
+          </Select>
+        </Field>
+        <Field v-if="plans.briefing === 'time'" label="At" for="briefing-time"><Input id="briefing-time" v-model="plans.briefingTime" type="time" class="w-32" /></Field>
+        <div class="flex flex-wrap gap-x-6 gap-y-2">
+          <label class="flex items-center gap-2 text-sm font-medium"><Switch v-model="plans.briefingWeather" aria-label="Weather in the briefing" /> Weather</label>
+          <label class="flex items-center gap-2 text-sm font-medium"><Switch v-model="plans.briefingCalendar" aria-label="Calendar in the briefing" /> Calendar</label>
+          <label class="flex items-center gap-2 text-sm font-medium"><Switch v-model="plans.briefingReminders" aria-label="Reminders in the briefing" /> Reminders</label>
+        </div>
+        <Field label="Tell me when a meeting is about to start" inline><Switch v-model="plans.meetingAlerts" aria-label="Meeting alerts" /></Field>
+        <Field v-if="plans.meetingAlerts" :label="plans.meetingLeadMinutes ? `${plans.meetingLeadMinutes} minutes before` : 'As it starts'">
+          <input v-model.number="plans.meetingLeadMinutes" type="range" min="0" max="30" step="1" class="w-full" aria-label="Minutes before a meeting" />
+        </Field>
+        <Field label="Warn me when rain is on the way" hint="Its chest shows rain and it says so, once, before the first shower of the day." inline><Switch v-model="plans.rainAlerts" aria-label="Rain alerts" /></Field>
+        <Field label="Tell me about very hot or freezing days" inline><Switch v-model="plans.temperatureAlerts" aria-label="Temperature alerts" /></Field>
+        <div class="grid grid-cols-2 gap-4">
+          <Field :label="`Focus session: ${plans.focusMinutes} min`"><input v-model.number="plans.focusMinutes" type="range" min="5" max="90" step="5" class="w-full" aria-label="Focus minutes" /></Field>
+          <Field :label="`Break after it: ${plans.breakMinutes} min`"><input v-model.number="plans.breakMinutes" type="range" min="1" max="30" step="1" class="w-full" aria-label="Break minutes" /></Field>
+        </div>
+        <p class="text-xs text-muted-foreground">The weather also lives on the robot itself: pick the live weather for its chest or as its resting clock face on Face &amp; chest, and after a weather answer it shows the sky for a few seconds.</p>
+      </Card>
+
+      <!-- Its own calendar -->
+      <Card class="gap-5 px-6">
+        <div class="flex items-center gap-3">
+          <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><CalendarPlus class="size-5" /></span>
+          <div class="min-w-0 flex-1">
+            <h2 class="text-lg font-extrabold">Adding to your calendar</h2>
+            <p class="text-sm text-muted-foreground">“Put lunch with Sam in my calendar on Friday at one.” The feeds above are read-only, so new events need somewhere to go.</p>
+          </div>
+          <Button :disabled="!dayChanged" @click="saveDay">Save</Button>
+        </div>
+        <Field label="New events go to" for="new-events">
+          <Select id="new-events" v-model="plans.newEvents">
+            <option value="local">The robot's own calendar</option>
+            <option value="caldav">My CalDAV calendar (and the robot's own)</option>
+          </Select>
+        </Field>
+        <div class="rounded-2xl bg-muted/50 p-4">
+          <p class="text-sm font-bold">See the robot's calendar in your calendar app</p>
+          <p class="mt-1 text-xs text-muted-foreground">Subscribe to this link in Google Calendar, Apple Calendar or Outlook. It has to be reachable from where that app runs.</p>
+          <div class="mt-3 flex gap-2">
+            <Input :model-value="feedUrl" readonly aria-label="Link to the robot's calendar" class="flex-1 font-mono text-xs" @focus="($event.target as HTMLInputElement).select()" />
+            <Button variant="outline" @click="copyFeed"><Copy /> Copy</Button>
+          </div>
+        </div>
+        <template v-if="plans.newEvents === 'caldav'">
+          <Field label="Calendar address" hint="The address of one calendar, as Nextcloud, Fastmail or iCloud show it under “copy link” or “CalDAV”." for="caldav-url">
+            <Input id="caldav-url" v-model="plans.caldavUrl" placeholder="https://cloud.example.com/remote.php/dav/calendars/me/personal/" />
+          </Field>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <Field label="User name" for="caldav-user"><Input id="caldav-user" v-model="plans.caldavUser" autocomplete="off" /></Field>
+            <Field label="App password" :hint="secretsSet['day.caldavPassword'] ? 'One is saved. Type a new one to replace it.' : 'Make an app password; don\'t use your main one.'">
+              <SecretInput v-model="plans.caldavPassword" :placeholder="secretsSet['day.caldavPassword'] ? '•••••••• (saved)' : ''" />
+            </Field>
+          </div>
+          <div class="flex items-center gap-3">
+            <Button variant="outline" :disabled="testing || !plans.caldavUrl" @click="testCaldav"><LoaderCircle v-if="testing" class="animate-spin" /> Test the connection</Button>
+            <p class="text-xs text-muted-foreground">Google Calendar has no CalDAV with app passwords; use the robot's own calendar and the link above for it.</p>
+          </div>
+        </template>
       </Card>
     </div>
   </div>

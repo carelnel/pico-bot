@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { boardName } from '~~/shared/boards'
-import { AlarmClock, ArrowLeft, BrainCircuit, Ear, Hand, MessageCircle, Pencil, Power, RotateCcw, Send, Trash2, Type, Wand2 } from '@lucide/vue'
+import { AlarmClock, ArrowLeft, BellOff, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2 } from '@lucide/vue'
+import { effectPresets } from '~~/shared/effects'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
 import { shellColor, shells } from '~~/shared/shell'
@@ -24,6 +25,42 @@ const showText = ref('')
 const servo = reactive({ left: 20, right: 20 })
 const preview = reactive({ expression: '', chest: '', gesture: null as string | null, thinking: false, clock: false })
 const notFound = ref(false)
+const fidgets = ref(false)
+
+// What the server knows about this robot's day: ringing, focus, mood.
+const { today, refresh: refreshToday } = useToday()
+const mine = computed(() => today.value?.robots.find((r) => r.id === id.value))
+const tick = ref(Date.now())
+let ticker: ReturnType<typeof setInterval> | undefined
+onMounted(() => (ticker = setInterval(() => (tick.value = Date.now()), 1000)))
+onBeforeUnmount(() => clearInterval(ticker))
+function left(iso: string) {
+  const s = Math.max(0, Math.round((Date.parse(iso) - tick.value) / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+async function stopRinging() {
+  await api(`/api/robots/${id.value}/stop`, { method: 'POST' })
+  refreshToday()
+}
+async function focus(action: 'start' | 'stop') {
+  await api(`/api/robots/${id.value}/focus`, { method: 'POST', body: { action } })
+  refreshToday()
+}
+const askText = ref('')
+const asking = ref(false)
+const asked = ref<{ heard: string; say: string; silent?: boolean } | null>(null)
+async function ask(text = askText.value) {
+  text = text.trim()
+  if (!text || asking.value) return
+  asking.value = true
+  askText.value = ''
+  const r = await api<{ say: string; silent?: boolean }>(`/api/robots/${id.value}/tell`, { method: 'POST', body: { text } })
+  if (r) asked.value = { heard: text, ...r }
+  asking.value = false
+  refreshToday()
+}
+const voices = ref<{ key: string; name: string; installed: boolean; custom?: boolean }[]>([])
+onMounted(async () => (voices.value = ((await $fetch<{ voices: typeof voices.value }>('/api/speech/voices').catch(() => null))?.voices ?? []).filter((v) => v.installed)))
 
 async function load() {
   try {
@@ -32,11 +69,12 @@ async function load() {
     notFound.value = true
     return
   }
-  history.value = (await $fetch<CommandRecord[]>(`/api/robots/${id.value}/commands?limit=60`).catch(() => null)) ?? history.value
+  history.value = (await $fetch<CommandRecord[]>(`/api/robots/${id.value}/commands?limit=60${fidgets.value ? '&fidgets=1' : ''}`).catch(() => null)) ?? history.value
   if (activity.value === 'conversations') chats.value = (await $fetch<ConversationRecord[]>(`/api/robots/${id.value}/conversations`).catch(() => null)) ?? chats.value
 }
 usePoll(load, 2000)
-watch(activity, load)
+usePoll(refreshToday, 4000)
+watch([activity, fidgets], load)
 
 // The preview follows what the robot says it is doing; right after a button press, it shows the
 // new look straight away instead of waiting for the next heartbeat.
@@ -177,8 +215,14 @@ watch(robot, (r) => {
             :clock="clockShown"
           />
           <p class="text-center text-xs text-muted-foreground">
-            {{ robot.online ? `Live: ${robot.state.mode ?? 'idle'}` : `Offline since ${ago(robot.lastSeen)}` }}
+            {{ robot.online ? `Live: ${robot.state.mode ?? 'idle'}` : `Offline since ${ago(robot.lastSeen)}` }}<template v-if="mine"> · feeling {{ mine.mood.label }} {{ mine.mood.emoji }}</template>
           </p>
+          <Button v-if="mine?.ringing" variant="destructive" class="w-full rounded-xl" @click="stopRinging"><BellOff /> Stop ringing</Button>
+          <div v-if="mine?.focus" class="flex w-full items-center gap-3 rounded-2xl bg-background/60 px-4 py-2.5 text-sm">
+            <Target class="size-4 text-primary" />
+            <span class="flex-1 font-bold">{{ mine.focus.phase === 'focus' ? 'Focus session' : 'Break' }} · <span class="font-mono tabular-nums">{{ left(mine.focus.endsAt) }}</span></span>
+            <Button size="sm" variant="outline" class="rounded-full" @click="focus('stop')">Stop</Button>
+          </div>
         </Card>
         <Card class="gap-0 px-5 py-4 text-sm">
           <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -237,9 +281,23 @@ watch(robot, (r) => {
           </div>
 
           <div v-else-if="tab === 'speak'" class="space-y-4">
+            <div>
+              <p class="mb-1.5 text-sm font-bold">Talk to it</p>
+              <form class="flex gap-2" @submit.prevent="ask()">
+                <Input v-model="askText" placeholder="Type what you would say: “what's the weather?”, “set a timer for five minutes”" maxlength="400" class="h-11" aria-label="Talk to the robot" />
+                <Button type="submit" size="lg" class="h-11" :disabled="asking || !askText.trim()"><LoaderCircle v-if="asking" class="animate-spin" /><MessageCircle v-else /> Ask</Button>
+              </form>
+              <div v-if="asked" class="mt-2 rounded-2xl bg-muted/60 px-4 py-3 text-sm" aria-live="polite">
+                <p class="text-muted-foreground">“{{ asked.heard }}”</p>
+                <p class="mt-1 font-semibold">{{ asked.say }}</p>
+                <p v-if="asked.silent" class="mt-1 text-xs text-muted-foreground">It is muted, so it showed this on its chest.</p>
+              </div>
+              <p class="mt-1.5 text-xs text-muted-foreground">Handy until the microphone is fitted: it answers exactly as if it had heard you.</p>
+            </div>
+            <p class="border-t pt-4 text-sm font-bold">Make it say something</p>
             <form class="flex gap-2" @submit.prevent="say">
               <Input v-model="sayText" placeholder="Type something for the robot to say…" maxlength="1000" class="h-11" />
-              <Button type="submit" size="lg" class="h-11" :disabled="!sayText.trim()"><Send /> Say it</Button>
+              <Button type="submit" size="lg" class="h-11" variant="secondary" :disabled="!sayText.trim()"><Send /> Say it</Button>
             </form>
             <div class="flex flex-wrap gap-2">
               <Button v-for="s in ['Hello! Nice to see you.', 'Time for a break!', 'You\'re doing great.', 'Good night!']" :key="s" variant="outline" size="sm" class="rounded-full" @click="(sayText = s), say()">{{ s }}</Button>
@@ -267,6 +325,8 @@ watch(robot, (r) => {
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'thinking', on: false })"><RotateCcw /> Back to normal</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.clock = true), (preview.expression = ''), hold(), send({ type: 'clock', on: true, seconds: 15 })"><AlarmClock /> Show the resting face for a bit</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'clock', on: false })"><RotateCcw /> Back to the eyes</Button>
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="focus(mine?.focus ? 'stop' : 'start')"><Target /> {{ mine?.focus ? 'Stop the focus session' : `Start a ${settings?.day.focusMinutes ?? 25} minute focus session` }}</Button>
+            <Button variant="outline" class="h-12 justify-start rounded-xl" @click="ask('what did I miss')"><BellOff /> Tell me what I missed</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="(preview.gesture = 'wave'), send({ type: 'identify' })"><Wand2 /> Identify (wave and beep)</Button>
             <Button variant="outline" class="h-12 justify-start rounded-xl" @click="send({ type: 'reboot' })"><Power /> Restart the robot</Button>
             <form class="flex gap-2 sm:col-span-2" @submit.prevent="showText.trim() && send({ type: 'text', text: showText.trim(), seconds: 6 })">
@@ -280,7 +340,10 @@ watch(robot, (r) => {
         <Card class="gap-4 px-5 sm:px-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-lg font-extrabold">Activity</h2>
-            <Segmented v-model="activity" size="sm" :options="[{ value: 'commands', label: 'Commands' }, { value: 'conversations', label: 'Conversations' }]" />
+            <div class="flex items-center gap-3">
+              <label v-if="activity === 'commands'" class="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Switch v-model="fidgets" aria-label="Show fidgets" /> Fidgets too</label>
+              <Segmented v-model="activity" size="sm" :options="[{ value: 'commands', label: 'Commands' }, { value: 'conversations', label: 'Conversations' }]" />
+            </div>
           </div>
           <div v-if="activity === 'commands'" class="-mx-2 max-h-[28rem] overflow-y-auto">
             <p v-if="!history.length" class="px-2 py-6 text-center text-sm text-muted-foreground">Nothing yet. Press a face above to send the first command.</p>
@@ -340,7 +403,7 @@ watch(robot, (r) => {
                 <option v-for="sh in shells" :key="sh.key" :value="sh.key">{{ sh.label }}</option>
               </Select>
             </Field>
-            <Field label="Resting face">
+            <Field label="Resting expression">
               <Select :model-value="(robot.overrides.idleExpression as string) ?? ''" @update:model-value="(v) => saveOverrides({ idleExpression: v })">
                 <option value="">Shared ({{ face?.idleExpression }})</option>
                 <option v-for="e in expressions" :key="e.key" :value="e.key">{{ e.emoji }} {{ e.label }}</option>
@@ -352,8 +415,18 @@ watch(robot, (r) => {
                 <option v-for="a in anims" :key="a.key" :value="a.key">{{ a.label }}</option>
               </Select>
             </Field>
-            <Field label="Voice" hint="A Piper voice name, e.g. en_GB-alba-medium. Pick from the Voice page.">
-              <Input :model-value="(robot.overrides.ttsVoice as string) ?? ''" :placeholder="settings?.voice.ttsVoice" @change="(e: Event) => saveOverrides({ ttsVoice: (e.target as HTMLInputElement).value })" />
+            <Field label="Voice" hint="One of the voices on the server. Hear and add them on the Voice page.">
+              <Select :model-value="(robot.overrides.ttsVoice as string) ?? ''" @update:model-value="(v) => saveOverrides({ ttsVoice: v })">
+                <option value="">Shared ({{ settings?.voice.ttsVoice }})</option>
+                <option v-if="robot.overrides.ttsVoice && !voices.some((v) => v.key === robot!.overrides.ttsVoice)" :value="robot.overrides.ttsVoice">{{ robot.overrides.ttsVoice }}</option>
+                <option v-for="v in voices" :key="v.key" :value="v.key">{{ v.key }}{{ v.custom ? ' (yours)' : '' }}</option>
+              </Select>
+            </Field>
+            <Field label="Robot voice effect" hint="Its own preset, so two robots don't sound alike.">
+              <Select :model-value="(robot.overrides.voiceEffects as string) ?? ''" @update:model-value="(v) => saveOverrides({ voiceEffects: v })">
+                <option value="">Shared ({{ effectPresets.find((p) => p.key === settings?.voice.effects.preset)?.label ?? 'your own mix' }})</option>
+                <option v-for="p in effectPresets" :key="p.key" :value="p.key">{{ p.emoji }} {{ p.label }}</option>
+              </Select>
             </Field>
             <Field label="Personality" hint="Or say “switch to Grumble” to the robot.">
               <Select :model-value="(robot.overrides.personality as string) ?? ''" @update:model-value="(v) => saveOverrides({ personality: v })">

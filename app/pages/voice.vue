@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { CircleCheck, CircleAlert, Download, Ear, LoaderCircle, Mic, Play, Search, Square, Volume2 } from '@lucide/vue'
+import { CircleCheck, CircleAlert, Download, Ear, Link2, LoaderCircle, Mic, Play, RotateCcw, Search, Square, Trash2, Upload, Volume2, Wand2 } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
+import { defaultEffects, effectKnobs, effectPresets, effectsOff } from '~~/shared/effects'
+import type { VoiceEffects } from '~~/shared/effects'
 
 interface Voice {
   key: string
@@ -14,6 +16,7 @@ interface Voice {
   speakerNames: string[]
   sizeMb?: number
   installed: boolean
+  custom?: boolean
 }
 
 const { settings, save } = useSettings()
@@ -23,11 +26,14 @@ watch(settings, (s) => s && !voice.value && (voice.value = clone(s.voice)), { im
 const status = ref<{ ok: boolean; url: string; detail?: { whisperLoaded?: string[]; voicesInstalled?: string[] } } | null>(null)
 const voices = ref<Voice[]>([])
 const loadingVoices = ref(true)
-onMounted(async () => {
-  status.value = await $fetch<typeof status.value>('/api/speech/status').catch(() => null)
+async function loadVoices() {
   const v = await $fetch<{ voices: Voice[] }>('/api/speech/voices').catch(() => null)
   voices.value = v?.voices ?? []
   loadingVoices.value = false
+}
+onMounted(async () => {
+  status.value = await $fetch<typeof status.value>('/api/speech/status').catch(() => null)
+  await loadVoices()
 })
 
 const whisperModels = [
@@ -64,10 +70,10 @@ const current = computed(() => voices.value.find((v) => v.key === voice.value?.t
 const busy = ref<string | null>(null)
 const sample = ref('Hi! I\'m your little desk robot. Shall we get some work done?')
 let audio: HTMLAudioElement | null = null
-async function preview(key: string, speaker?: number) {
-  busy.value = key
+async function preview(key: string, speaker?: number, effects: VoiceEffects | null = voice.value?.effects ?? null, tag = key) {
+  busy.value = tag
   try {
-    const blob = await $fetch<Blob>('/api/speech/say', { method: 'POST', body: { text: sample.value, voice: key, speaker: speaker ?? 0, speed: voice.value?.speed }, responseType: 'blob' })
+    const blob = await $fetch<Blob>('/api/speech/say', { method: 'POST', body: { text: sample.value, voice: key, speaker: speaker ?? 0, speed: voice.value?.speed, effects }, responseType: 'blob' })
     audio?.pause()
     audio = new Audio(URL.createObjectURL(blob))
     audio.volume = (voice.value?.volume ?? 70) / 100
@@ -125,12 +131,82 @@ async function toggleRecord() {
   setTimeout(() => recorder?.state === 'recording' && recorder.stop(), (voice.value?.recordSeconds ?? 5) * 1000)
 }
 
+// --- robot effects ----------------------------------------------------------------------------------
+const fx = computed(() => voice.value!.effects)
+function usePreset(key: string) {
+  const p = effectPresets.find((x) => x.key === key)
+  if (!p || !voice.value) return
+  voice.value.effects = clone(p.effects)
+  hear()
+}
+function nudge(key: keyof VoiceEffects, value: number) {
+  if (!voice.value) return
+  ;(voice.value.effects as Record<string, unknown>)[key] = value
+  voice.value.effects.preset = 'custom'
+}
+function setChirps(key: 'chirps' | 'chirpStyle', value: string) {
+  if (!voice.value) return
+  ;(voice.value.effects as Record<string, unknown>)[key] = value
+  voice.value.effects.preset = 'custom'
+}
+const knobText = (k: (typeof effectKnobs)[number]) => {
+  const v = fx.value[k.key] as number
+  if (k.unit === 'semitones') return v === 0 ? 'as recorded' : `${v > 0 ? '+' : ''}${v}`
+  if (k.unit) return `${v} ${k.unit}`
+  return v ? `${Math.round(v * 100)}%` : 'off'
+}
+const hear = () => voice.value && preview(voice.value.ttsVoice, voice.value.speaker, voice.value.effects, 'fx')
+const hearPlain = () => voice.value && preview(voice.value.ttsVoice, voice.value.speaker, null, 'plain')
+
+// --- your own voices ----------------------------------------------------------------------------------
+const mine = computed(() => voices.value.filter((v) => v.custom))
+const picker = ref<HTMLInputElement | null>(null)
+const uploading = ref('')
+async function upload(files: FileList | null) {
+  if (!files?.length) return
+  const list = [...files].filter((f) => /\.onnx(\.json)?$/i.test(f.name))
+  if (!list.length) return useToast().bad('A Piper voice is two files: one ending in .onnx and one ending in .onnx.json.')
+  let ready = ''
+  // The small settings file first, so a wrong one is caught before the big upload.
+  for (const f of list.sort((a, b) => a.size - b.size)) {
+    uploading.value = `Uploading ${f.name} (${Math.max(1, Math.round(f.size / 1e6))} MB)…`
+    try {
+      const r = await $fetch<{ key: string; ready: boolean }>(`/api/speech/voices/custom?name=${encodeURIComponent(f.name)}`, { method: 'PUT', body: f, headers: { 'content-type': 'application/octet-stream' } })
+      if (r.ready) ready = r.key
+    } catch (error) {
+      useToast().bad(errorText(error))
+      uploading.value = ''
+      return
+    }
+  }
+  uploading.value = ''
+  if (picker.value) picker.value.value = ''
+  await loadVoices()
+  if (ready) useToast().good(`“${ready}” is ready. Press play to hear it.`)
+  else useToast().show('Got it. Now add the other file of the pair (.onnx and .onnx.json, same name).')
+}
+const link = ref('')
+async function fetchLink() {
+  if (!link.value.trim()) return
+  uploading.value = 'Fetching the voice…'
+  const r = await api<{ key: string }>('/api/speech/voices/link', { method: 'POST', body: { url: link.value.trim() } })
+  uploading.value = ''
+  if (!r) return
+  link.value = ''
+  await loadVoices()
+  useToast().good(`“${r.key}” is ready. Press play to hear it.`)
+}
+async function removeVoice(v: Voice) {
+  const r = await api(`/api/speech/voices/${encodeURIComponent(v.key)}`, { method: 'DELETE' })
+  if (r) await loadVoices()
+}
+
 const changed = computed(() => settings.value && voice.value && JSON.stringify(settings.value.voice) !== JSON.stringify(voice.value))
 </script>
 
 <template>
   <div v-if="voice">
-    <PageHeader eyebrow="Speech" title="Voice" subtitle="How your robots hear (Whisper) and how they sound (Piper). Both run on your own server; nothing is sent to the cloud.">
+    <PageHeader eyebrow="Look &amp; sound" title="Voice" subtitle="How your robots hear (Whisper), how they sound (Piper) and how robotic that sound is. All of it runs on your own server; nothing is sent to the cloud.">
       <Button size="lg" class="rounded-xl" :disabled="!changed" @click="save('voice', voice!)">Save changes</Button>
     </PageHeader>
 
@@ -203,7 +279,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
         </div>
         <div class="rounded-2xl border bg-background/40 p-4">
           <p class="text-xs font-bold text-muted-foreground uppercase">Current voice</p>
-          <p class="mt-1 text-lg font-extrabold">{{ current?.name ?? voice.ttsVoice }} <span v-if="current" class="text-sm font-semibold text-muted-foreground">· {{ current.languageName }} ({{ current.region }}) · {{ current.quality }}</span></p>
+          <p class="mt-1 text-lg font-extrabold">{{ current?.name ?? voice.ttsVoice }} <span v-if="current" class="text-sm font-semibold text-muted-foreground">· {{ current.custom ? 'your own voice' : `${current.languageName} (${current.region})` }}{{ current.quality ? ` · ${current.quality}` : '' }}</span></p>
           <div v-if="current && current.speakers > 1" class="mt-3">
             <Field label="Speaker" hint="This voice has several people in it.">
               <Select v-model.number="voice.speaker">
@@ -219,13 +295,104 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
           <Field :label="`Speed: ${voice.speed < 1 ? 'faster' : voice.speed > 1 ? 'slower' : 'normal'} (${voice.speed.toFixed(2)})`">
             <input v-model.number="voice.speed" type="range" min="0.6" max="1.6" step="0.05" class="w-full" />
           </Field>
-          <Field :label="`Robot volume: ${voice.volume}%`">
+          <Field :label="`Robot volume: ${voice.volume}%`" hint="Also in the sound controls, with mute.">
             <input v-model.number="voice.volume" type="range" min="0" max="100" step="5" class="w-full" />
           </Field>
         </div>
         <Field label="Test sentence"><Input v-model="sample" /></Field>
       </Card>
     </div>
+
+    <!-- Robot effects -->
+    <Card class="mt-6 gap-5 px-6">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Wand2 class="size-5" /></span>
+        <div class="min-w-0 flex-1 basis-64">
+          <h2 class="text-lg font-extrabold">Make it sound like a robot</h2>
+          <p class="text-sm text-muted-foreground">Piper's voices are people. These effects turn one into a small machine that still speaks in whole sentences. Pick a starting point, then tune it.</p>
+        </div>
+        <Button variant="outline" class="rounded-full" :disabled="busy === 'plain'" @click="hearPlain"><LoaderCircle v-if="busy === 'plain'" class="animate-spin" /><Play v-else /> Without effects</Button>
+        <Button class="rounded-full" :disabled="busy === 'fx'" @click="hear"><LoaderCircle v-if="busy === 'fx'" class="animate-spin" /><Play v-else /> Hear it</Button>
+      </div>
+      <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <button
+          v-for="p in effectPresets"
+          :key="p.key"
+          type="button"
+          class="flex items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors"
+          :class="fx.preset === p.key ? 'border-primary bg-primary/10' : 'bg-background/40 hover:border-primary/50'"
+          :aria-pressed="fx.preset === p.key"
+          @click="usePreset(p.key)"
+        >
+          <span class="text-2xl leading-none" aria-hidden="true">{{ p.emoji }}</span>
+          <span class="min-w-0">
+            <span class="block text-sm font-bold">{{ p.label }}</span>
+            <span class="block text-xs text-muted-foreground">{{ p.blurb }}</span>
+          </span>
+        </button>
+      </div>
+      <div class="flex items-center gap-2 text-sm">
+        <Badge :tone="fx.preset === 'custom' ? 'brand' : 'neutral'">{{ fx.preset === 'custom' ? 'Your own mix' : effectsOff(fx) ? 'No effects' : `Preset: ${effectPresets.find((p) => p.key === fx.preset)?.label ?? fx.preset}` }}</Badge>
+        <Button v-if="!effectsOff(fx)" variant="ghost" size="sm" class="rounded-full" @click="voice.effects = clone(defaultEffects)"><RotateCcw /> Clear</Button>
+      </div>
+      <div class="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+        <template v-for="k in effectKnobs" :key="k.key">
+          <Field v-if="!k.with || fx[k.with]" :label="`${k.label}: ${knobText(k)}`" :hint="k.hint">
+            <input :value="fx[k.key]" type="range" :min="k.min" :max="k.max" :step="k.step" class="w-full" :aria-label="k.label" @input="nudge(k.key, Number(($event.target as HTMLInputElement).value))" @change="hear" />
+          </Field>
+        </template>
+        <Field label="Chirps and beeps" hint="Little sounds around what it says.">
+          <Select :model-value="fx.chirps" aria-label="When it chirps" @update:model-value="(setChirps('chirps', String($event)), hear())">
+            <option value="off">None</option>
+            <option value="start">Before it talks</option>
+            <option value="end">After it talks</option>
+            <option value="both">Before and after</option>
+          </Select>
+        </Field>
+        <Field v-if="fx.chirps !== 'off'" label="Kind of chirp" hint="Each sentence gets its own little tune.">
+          <Select :model-value="fx.chirpStyle" aria-label="Kind of chirp" @update:model-value="(setChirps('chirpStyle', String($event)), hear())">
+            <option value="chirp">Bird-like chirps</option>
+            <option value="beep">Plain beeps</option>
+            <option value="droid">Droid chatter</option>
+          </Select>
+        </Field>
+      </div>
+      <p class="text-xs text-muted-foreground">Effects are added on the server, so they work with every voice and need nothing new on the robot. A robot can have its own preset on its page, and a character can bring one too.</p>
+    </Card>
+
+    <!-- Your own voices -->
+    <Card class="mt-6 gap-5 px-6">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Upload class="size-5" /></span>
+        <div class="min-w-0 flex-1 basis-64">
+          <h2 class="text-lg font-extrabold">Your own voices</h2>
+          <p class="text-sm text-muted-foreground">Any Piper voice works: one you trained, or one you downloaded. A voice is two files with the same name, ending in <code class="rounded bg-muted px-1">.onnx</code> and <code class="rounded bg-muted px-1">.onnx.json</code>.</p>
+        </div>
+        <input ref="picker" type="file" multiple accept=".onnx,.json" class="hidden" @change="upload(($event.target as HTMLInputElement).files)" />
+        <Button class="rounded-full" :disabled="!!uploading" @click="picker?.click()"><LoaderCircle v-if="uploading" class="animate-spin" /><Upload v-else /> Upload both files</Button>
+      </div>
+      <p v-if="uploading" class="rounded-xl bg-muted px-4 py-3 text-sm" aria-live="polite">{{ uploading }}</p>
+      <form class="flex flex-wrap gap-2" @submit.prevent="fetchLink">
+        <div class="relative min-w-0 flex-1 basis-72">
+          <Link2 class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input v-model="link" placeholder="Or paste a link to a voice's .onnx file" aria-label="Link to a voice's .onnx file" class="pl-9" />
+        </div>
+        <Button type="submit" variant="outline" :disabled="!link.trim() || !!uploading"><Download /> Fetch it</Button>
+      </form>
+      <ul v-if="mine.length" class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <li v-for="v in mine" :key="v.key" class="flex items-center gap-3 rounded-xl border px-3 py-2.5" :class="v.key === voice.ttsVoice ? 'border-primary bg-primary/10' : 'bg-background/40'">
+          <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground" :aria-label="`Hear ${v.name}`" @click="preview(v.key)">
+            <LoaderCircle v-if="busy === v.key" class="size-4 animate-spin" /><Play v-else class="size-4" />
+          </button>
+          <button type="button" class="min-w-0 flex-1 text-left" @click="choose(v)">
+            <p class="truncate text-sm font-bold">{{ v.key }}</p>
+            <p class="truncate text-xs text-muted-foreground">{{ v.quality ?? 'your voice' }} · {{ v.sizeMb }} MB{{ v.key === voice.ttsVoice ? ' · chosen' : ' · click to use' }}</p>
+          </button>
+          <Button variant="ghost" size="icon-sm" :aria-label="`Delete ${v.key}`" :disabled="v.key === settings?.voice.ttsVoice" @click="removeVoice(v)"><Trash2 /></Button>
+        </li>
+      </ul>
+      <p class="text-xs text-muted-foreground">Voices of film and game characters that people share online usually come with no licence, which is why none are built in. If you add one, that is your call, and it stays on your own server. The link fetch also takes the <code class="rounded bg-muted px-1">.onnx.json</code> next to it by itself.</p>
+    </Card>
 
     <!-- Voice browser -->
     <Card class="mt-6 gap-5 px-6">
@@ -246,7 +413,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
         </div>
       </div>
       <p v-if="loadingVoices" class="py-6 text-center text-sm text-muted-foreground">Fetching Piper's voice list…</p>
-      <p v-else-if="!voices.length" class="py-6 text-center text-sm text-muted-foreground">No voice list: the speech service is offline or can't reach huggingface.co.</p>
+      <p v-else-if="!voices.some((v) => !v.custom)" class="py-6 text-center text-sm text-muted-foreground">No voice list: the speech service is offline or can't reach huggingface.co. Your own voices above still work.</p>
       <div v-else class="grid max-h-[32rem] gap-2 overflow-y-auto sm:grid-cols-2 xl:grid-cols-3">
         <div
           v-for="v in shown"
@@ -261,7 +428,8 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             <p class="truncate text-sm font-bold capitalize">{{ v.name.replace(/_/g, ' ') }}</p>
             <p class="truncate text-xs text-muted-foreground">{{ v.region }} · {{ v.quality }}{{ v.speakers > 1 ? ` · ${v.speakers} speakers` : '' }} · {{ v.sizeMb }} MB</p>
           </button>
-          <Badge v-if="v.installed" tone="good">on server</Badge>
+          <Badge v-if="v.custom" tone="brand">yours</Badge>
+          <Badge v-else-if="v.installed" tone="good">on server</Badge>
         </div>
       </div>
     </Card>

@@ -329,6 +329,10 @@ export async function tryQuirk(robot: RobotSummary, what: string): Promise<void>
     await greet(robot, settings)
     return
   }
+  if (what === 'briefing') {
+    await alert({ kind: 'briefing', text: await briefingText(robot.id), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
+    return
+  }
   const looks: Record<string, { expression?: ExpressionKey; chest?: string; gesture?: GestureKey; scroll?: string }> = {
     musing: { expression: 'thinking', chest: 'thinking' },
     break_nudge: { expression: 'happy', chest: 'cup', scroll: 'Break?' },
