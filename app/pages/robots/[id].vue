@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { boardName } from '~~/shared/boards'
-import { AlarmClock, ArrowLeft, BellOff, Download, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2 } from '@lucide/vue'
+import { AlarmClock, ArrowLeft, BellOff, Download, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search } from '@lucide/vue'
 import { effectPresets } from '~~/shared/effects'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
@@ -20,6 +20,9 @@ const history = ref<CommandRecord[]>([])
 const chats = ref<ConversationRecord[]>([])
 const tab = ref<'face' | 'chest' | 'speak' | 'move' | 'more' | 'wifi'>('face')
 const activity = ref<'commands' | 'conversations'>('commands')
+// Search in what it did and what was said.
+const find = ref('')
+const findQuery = computed(() => (find.value.trim().length >= 2 ? `&find=${encodeURIComponent(find.value.trim())}` : ''))
 const sayText = ref('')
 const showText = ref('')
 const servo = reactive({ left: 20, right: 20 })
@@ -71,12 +74,21 @@ async function load() {
     notFound.value = true
     return
   }
-  history.value = (await $fetch<CommandRecord[]>(`/api/robots/${id.value}/commands?limit=60${fidgets.value ? '&fidgets=1' : ''}`).catch(() => null)) ?? history.value
-  if (activity.value === 'conversations') chats.value = (await $fetch<ConversationRecord[]>(`/api/robots/${id.value}/conversations`).catch(() => null)) ?? chats.value
+  history.value = (await $fetch<CommandRecord[]>(`/api/robots/${id.value}/commands?limit=60${fidgets.value ? '&fidgets=1' : ''}${findQuery.value}`).catch(() => null)) ?? history.value
+  if (activity.value === 'conversations') chats.value = (await $fetch<ConversationRecord[]>(`/api/robots/${id.value}/conversations${findQuery.value ? `?${findQuery.value.slice(1)}` : ''}`).catch(() => null)) ?? chats.value
 }
 usePoll(load, 2000)
 usePoll(refreshToday, 4000)
 watch([activity, fidgets], load)
+watch(findQuery, load)
+async function clearChats() {
+  if (!confirm(`Clear every conversation with ${robot.value?.name}? The AI also forgets what you were just talking about.`)) return
+  const r = await api<{ removed: number }>(`/api/history?what=conversations&robotId=${id.value}`, { method: 'DELETE' })
+  if (r) {
+    chats.value = []
+    useToast().good('Conversations cleared.')
+  }
+}
 
 // The preview follows what the robot says it is doing; right after a button press, it shows the
 // new look straight away instead of waiting for the next heartbeat.
@@ -418,8 +430,15 @@ watch(robot, (r) => {
               <Segmented v-model="activity" size="sm" :options="[{ value: 'commands', label: 'Commands' }, { value: 'conversations', label: 'Conversations' }]" />
             </div>
           </div>
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+              <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input v-model="find" type="search" class="pl-9" :placeholder="activity === 'commands' ? 'Search what it did: timer, weather, say…' : 'Search what was said'" aria-label="Search the activity" />
+            </div>
+            <Button v-if="activity === 'conversations' && chats.length && !find" variant="outline" size="sm" @click="clearChats">Clear</Button>
+          </div>
           <div v-if="activity === 'commands'" class="-mx-2 max-h-[28rem] overflow-y-auto">
-            <p v-if="!history.length" class="px-2 py-6 text-center text-sm text-muted-foreground">Nothing yet. Press a face above to send the first command.</p>
+            <p v-if="!history.length" class="px-2 py-6 text-center text-sm text-muted-foreground">{{ find ? `Nothing matches “${find}”.` : 'Nothing yet. Press a face above to send the first command.' }}</p>
             <div v-for="c in history" :key="c.id" class="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-muted/50">
               <span class="w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-bold capitalize" :class="statusTone[c.status]">{{ c.status }}</span>
               <div class="min-w-0 flex-1">
@@ -431,7 +450,8 @@ watch(robot, (r) => {
             </div>
           </div>
           <div v-else class="max-h-[28rem] space-y-4 overflow-y-auto">
-            <p v-if="!chats.length" class="py-6 text-center text-sm text-muted-foreground">No conversations yet. Press the robot's talk button (or touch and hold its head) and speak.</p>
+            <p v-if="!chats.length && find" class="py-6 text-center text-sm text-muted-foreground">Nothing matches “{{ find }}”.</p>
+            <p v-else-if="!chats.length" class="py-6 text-center text-sm text-muted-foreground">No conversations yet. Press the robot's talk button (or touch and hold its head) and speak.</p>
             <div v-for="c in chats" :key="c.id" class="space-y-2">
               <div class="flex justify-end"><p class="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-sm text-primary-foreground">{{ c.heard }}</p></div>
               <div class="flex items-end gap-2">

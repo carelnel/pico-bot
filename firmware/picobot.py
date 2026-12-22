@@ -227,6 +227,9 @@ class Robot:
         self.face.set('sleepy' if quiet else self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play('wifi')
         rounds = 0
+        if not net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD):
+            # Built without a network: straight to the hotspot, where a phone tells it one.
+            self.wifi_setup()
         while True:
             self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick)
             if self.wlan:

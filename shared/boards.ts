@@ -274,7 +274,8 @@ export function pinName(b: Board, n: number, key?: string): string {
 export const firmwareRequest = z.object({
   board: z.enum(boardKeys),
   robotName: z.string().min(1).max(40),
-  wifiSsid: z.string().min(1).max(64),
+  // Empty is fine: the robot then opens its own hotspot and asks for the Wi-Fi there.
+  wifiSsid: z.string().max(64),
   wifiPassword: z.string().max(64),
   /** Where the robot finds this server, e.g. http://192.168.1.20:8095 */
   serverUrl: z.string().url(),

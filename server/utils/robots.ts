@@ -231,8 +231,10 @@ export function finishCommand(robotId: string, id: number, ok: boolean, error?: 
 }
 
 /** What was sent to a robot, newest first. Its own little fidgets are left out unless asked for: there are a lot of them. */
-export function commandHistory(robotId: string, limit = 50, before?: number, fidgets = false): CommandRecord[] {
+export function commandHistory(robotId: string, limit = 50, before?: number, fidgets = false, find = ''): CommandRecord[] {
   const skip = fidgets ? '' : " AND source != 'quirk'"
+  // Searching looks through everything that is kept, not just the last page.
+  if (find) return (useDb().prepare(`SELECT * FROM commands WHERE robot_id = ? AND (summary LIKE ? ESCAPE '\\' OR type LIKE ? ESCAPE '\\')${skip} ORDER BY id DESC LIMIT ?`).all(robotId, like(find), like(find), limit) as unknown as CommandRow[]).map(commandRecord)
   const rows = (
     before
       ? useDb().prepare(`SELECT * FROM commands WHERE robot_id = ? AND id < ?${skip} ORDER BY id DESC LIMIT ?`).all(robotId, before, limit)
@@ -250,8 +252,12 @@ export function saveConversation(robotId: string, heard: string, reply: string, 
   useDb().prepare('DELETE FROM conversations WHERE robot_id = ? AND id NOT IN (SELECT id FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT 500)').run(robotId, robotId)
 }
 
-export function conversations(robotId: string, limit = 30): ConversationRecord[] {
-  const rows = useDb().prepare('SELECT * FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT ?').all(robotId, limit) as unknown as {
+const like = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+
+export function conversations(robotId: string, limit = 30, find = ''): ConversationRecord[] {
+  const rows = (find
+    ? useDb().prepare("SELECT * FROM conversations WHERE robot_id = ? AND (heard LIKE ? ESCAPE '\\' OR reply LIKE ? ESCAPE '\\') ORDER BY id DESC LIMIT ?").all(robotId, like(find), like(find), limit)
+    : useDb().prepare('SELECT * FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT ?').all(robotId, limit)) as unknown as {
     id: number
     robot_id: string
     heard: string
