@@ -83,6 +83,7 @@ class Robot:
             print('sensor or knob not started:', e)
         self.volume = self.cfg['voice'].get('level', self.cfg['voice'].get('volume', 70))
         self.muted = bool(self.cfg['voice'].get('muted'))
+        self.knob_news = None       # the volume and mute the server hasn't heard about yet
         self.knob_at = None         # when the knob was last used: for a moment its volume wins over the server's
         self.away_sleep = False     # asleep because nobody is there (and not for another reason)
         self.mode = 'idle'
@@ -438,11 +439,16 @@ class Robot:
                 'done': self.done[:],
                 'events': self.events[:],
             }
+            news = self.knob_news
+            if news:
+                body['events'].append({'type': 'volume', 'detail': news})
             poll = 2000
             try:
                 answer = await self.server.request('POST', '/api/device/heartbeat', body)
                 self.done = self.done[len(body['done']):]
-                self.events = self.events[len(body['events']):]
+                self.events = self.events[len(body['events']) - (1 if news else 0):]
+                if news and self.knob_news == news:
+                    self.knob_news = None
                 failures = 0
                 self.offline = False
                 poll = answer.get('pollMs', 2000)
@@ -652,9 +658,8 @@ class Robot:
             self.audio.volume = 0 if self.muted else self.volume
         if not self.busy:
             self.face.show_volume(self.volume, self.muted)
-        # One event is enough: the newest volume replaces one that hasn't been sent yet.
-        self.events = [e for e in self.events if e['type'] != 'volume']
-        self.events.append({'type': 'volume', 'detail': '%d,%d' % (self.volume, 1 if self.muted else 0)})
+        # Told to the server with the next heartbeat: only the newest setting, however far it was turned.
+        self.knob_news = '%d,%d' % (self.volume, 1 if self.muted else 0)
         if self.mode in ('clock', 'sleeping') and pushed:
             self.poke('touch')
         else:
