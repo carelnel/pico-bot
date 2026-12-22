@@ -5,6 +5,7 @@ import { allReplyKeys, faceNames, matchCommand, nextDate, numberWords, samePerso
 import { allChestAnimations } from '../../shared/chest'
 import type { Command } from '../../shared/protocol'
 import { zonedDate } from '../../shared/clock'
+import { sunTimes } from '../../shared/sun'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
 import { expressions, gestureKeys } from '../../shared/face'
 import { framesToHex, marqueeFrames, numberFrame } from '../../shared/marquee'
@@ -23,7 +24,7 @@ import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSo
 import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
 import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling } from './quirks'
-import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, memories, pendingReminders, removeFromList, toWallClock } from './reminders'
+import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock } from './reminders'
 import { getRobot, queueCommand, robotOverrides, saveConversation, updateRobot } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
@@ -265,10 +266,11 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     case 'list_remove': {
       const lists = match.list ? [match.list] : ['shopping', 'todo']
       for (const list of lists) {
-        const words = (match.text ?? '').toLowerCase().split(/\s+/).filter((w) => w.length > 2)
-        const hit = listItems(list).filter((i) => i.text.toLowerCase() === (match.text ?? '').toLowerCase() || words.some((w) => i.text.toLowerCase().includes(w)))
+        const hit = matchListItems(listItems(list), match.text ?? '')
         if (!hit.length) continue
         if (!dry) removeFromList(list, match.text ?? '')
+        // The last thing ticked off a to-do list is worth a little party.
+        if (list === 'todo' && listItems(list).length === (dry ? hit.length : 0)) return { ...look, expression: 'excited', chest: 'check', gesture: 'cheer', say: await say('list_done', { what: listWords(hit.map((i) => i.text)), list: listNames[list] }) }
         return { ...look, say: await say('list_remove', { what: listWords(hit.map((i) => i.text)), list: listNames[list] }) }
       }
       return { ...look, expression: 'confused', chest: 'off', say: await say('list_remove_none', { list: listNames[lists[0]!] }) }
@@ -459,6 +461,18 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const seconds = Math.max(1, Math.round((Date.now() - since) / 1000))
       return { ...look, chest: checking ? 'timer' : look.chest, say: await say(checking ? 'stopwatch_check' : 'stopwatch_stop', { duration: spokenDuration(seconds) }) }
     }
+    case 'sun': {
+      const { latitude, longitude } = settings.weather
+      if (latitude === null || longitude === null) return { ...look, expression: 'confused', chest: 'off', say: await say('sun_unknown') }
+      const tomorrow = match.text === 'tomorrow'
+      const sun = sunTimes(latitude, longitude, new Date(Date.now() + (tomorrow ? 86_400_000 : 0)))
+      if (!sun.sunrise || !sun.sunset) return { ...look, expression: 'surprised', chest: 'night', say: await say('sun_none') }
+      const wall = (d: Date) => spokenTime(zonedDate(timeZone(), d))
+      const day = tomorrow ? 'tomorrow' : 'today'
+      if (match.target === 'day') return { ...look, chest: 'sun', say: await say('daylight', { duration: spokenDuration(sun.daylightMinutes * 60), time: wall(sun.sunrise), until: wall(sun.sunset) }) }
+      if (match.target === 'rise') return { ...look, chest: 'sun', say: await say('sunrise', { time: wall(sun.sunrise), day }) }
+      return { ...look, chest: 'night', say: await say('sunset', { time: wall(sun.sunset), day }) }
+    }
     case 'days_until': {
       // Said back with its capitals: "Friday", "the third of March", "Christmas".
       const proper = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|christmas|xmas|halloween|valentine'?s?|boxing|new year'?s?|april)\b/g
@@ -515,6 +529,8 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (robotId && !dry && greetedNow(robotId) && settings.day.briefing === 'hello' && wallNow().getHours() >= 5 && wallNow().getHours() < 12 && firstToday('briefing')) {
         return { ...look, chest: 'calendar', say: await briefingText(robotId, p) }
       }
+      // Still cross about being called names: a hello gets a huff until someone says sorry (or it wears off).
+      if (robotId && feelingOf(robotId) === 'sulky') return { ...look, expression: 'angry', chest: 'sad', say: await say('sulking') }
       return { ...look, say: await say('hello') }
     }
     case 'coin':
@@ -630,6 +646,8 @@ export async function didntCatch(robotId: string | null): Promise<RobotReply> {
 
 /** Example values for every placeholder, for the cheat sheet. */
 const sampleVars: Vars = {
+  day: 'today',
+  until: 'seven in the evening',
   weather: 'It\'s twenty-two degrees and partly cloudy.',
   duration: 'five minutes',
   left: 'three minutes',

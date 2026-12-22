@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { CalendarDays, CalendarPlus, CloudSun, Copy, Droplets, LoaderCircle, MapPin, Plus, RefreshCw, Search, Sunrise, Trash2, Wind } from '@lucide/vue'
+import { CalendarDays, CalendarPlus, CloudSun, Copy, Droplets, LoaderCircle, MapPin, Plus, RefreshCw, Search, Send, Sunrise, Trash2, Webhook, Wind } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
 import { weatherEmoji } from '~~/shared/weather'
 
@@ -24,6 +24,29 @@ async function copyFeed() {
   } catch {
     useToast().show(feedUrl.value)
   }
+}
+const notifyUrl = computed(() => (import.meta.client ? `${location.origin}/api/notify` : '/api/notify'))
+const notifySamples = computed(() => [
+  { title: 'From a terminal or a script', code: `curl -X POST ${notifyUrl.value} \\\n  -H 'content-type: application/json' \\\n  -d '{"text": "The washing machine is done.", "title": "Washing", "chest": "check"}'` },
+  { title: 'Home Assistant (configuration.yaml)', code: `rest_command:\n  robot_say:\n    url: ${notifyUrl.value}\n    method: POST\n    content_type: application/json\n    payload: '{"text": "{{ text }}", "expression": "surprised"}'` },
+  { title: 'Anything that can only open a link', code: `${notifyUrl.value}?text=Someone+is+at+the+door` },
+])
+async function copyText(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    useToast().good(done)
+  } catch {
+    useToast().show(text)
+  }
+}
+const sendingNote = ref(false)
+async function tryNotify() {
+  sendingNote.value = true
+  const r = await api<{ delivered: string[] }>('/api/notify', { method: 'POST', body: { text: 'Hello from another system. This is a test message.', title: 'Test' } })
+  sendingNote.value = false
+  if (!r) return
+  const how = r.delivered[0]
+  useToast()[how && how !== 'drop' ? 'good' : 'show'](!how ? 'No robot is paired yet.' : how === 'speak' ? 'Sent. Your robot is saying it.' : how === 'soft' ? 'Sent, softly.' : how === 'visual' ? 'Sent. It shows on its chest without a sound.' : how === 'hold' ? 'Kept for later: the robot is off or on do not disturb.' : 'Not sent: messages from other systems are switched off.')
 }
 const testing = ref(false)
 async function testCaldav() {
@@ -307,6 +330,38 @@ const fmt = (e: Event) =>
             <p class="text-xs text-muted-foreground">Google Calendar has no CalDAV with app passwords; use the robot's own calendar and the link above for it.</p>
           </div>
         </template>
+      </Card>
+
+      <Card class="gap-5 px-6">
+        <div class="flex items-center gap-3">
+          <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Webhook class="size-5" /></span>
+          <div>
+            <h2 class="text-lg font-extrabold">Other systems</h2>
+            <p class="text-sm text-muted-foreground">Let Home Assistant, a script or a doorbell make your robot say or show something.</p>
+          </div>
+        </div>
+        <p class="text-sm text-muted-foreground">
+          Send a message to this address from anything on your home network. It arrives like the robot's own alerts, so mute, soft mode and do not disturb all apply. Choose how loud it is under “Other systems” on
+          <NuxtLink to="/sound" class="font-semibold text-primary">Sound &amp; alerts</NuxtLink>.
+        </p>
+        <div class="flex gap-2">
+          <Input :model-value="notifyUrl" readonly aria-label="Address for messages" class="flex-1 font-mono text-xs" @focus="($event.target as HTMLInputElement).select()" />
+          <Button variant="outline" @click="copyText(notifyUrl, 'Address copied.')"><Copy /> Copy</Button>
+        </div>
+        <div class="space-y-3">
+          <div v-for="s in notifySamples" :key="s.title" class="rounded-2xl bg-muted/50 p-4">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-sm font-bold">{{ s.title }}</p>
+              <Button variant="ghost" size="sm" @click="copyText(s.code, 'Copied.')"><Copy /> Copy</Button>
+            </div>
+            <pre class="mt-2 overflow-x-auto text-xs leading-relaxed"><code>{{ s.code }}</code></pre>
+          </div>
+        </div>
+        <p class="text-xs text-muted-foreground">
+          Only <code>text</code> is needed. You can add <code>title</code> (a few words for its chest), <code>robot</code> (a name; left out, every robot gets it), <code>expression</code>, <code>chest</code> and <code>gesture</code>.
+          Like this portal, the address has no password: keep it on your home network.
+        </p>
+        <div class="flex justify-end"><Button variant="secondary" :disabled="sendingNote" @click="tryNotify"><LoaderCircle v-if="sendingNote" class="animate-spin" /><Send v-else /> Send a test message</Button></div>
       </Card>
     </div>
   </div>

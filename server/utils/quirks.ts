@@ -111,9 +111,9 @@ async function say(robot: RobotSummary, key: string, kind: AlertKind, look: { ex
   await alert({ kind, text: spoken.text, robotId: robot.id, ...look }, 'quirk')
 }
 
-function show(robot: RobotSummary, commands: Command[]): void {
+function show(robot: RobotSummary, commands: Command[], why?: string): void {
   lastActed.set(robot.id, Date.now())
-  for (const c of commands) queueCommand(robot.id, { ...c, ambient: true } as Command, 'quirk')
+  for (const c of commands) queueCommand(robot.id, { ...c, ambient: true } as Command, 'quirk', why)
 }
 
 // --- fidgets ---------------------------------------------------------------------------------------------
@@ -131,7 +131,9 @@ export function fidgetGap(liveliness: number): number {
   return 40 * Math.pow(100 / liveliness, 1.25)
 }
 
-interface Fidget { weight: number; quirk: QuirkKey; commands: Command[] }
+interface Fidget { weight: number; quirk: QuirkKey; commands: Command[]; why?: string }
+/** Why it did that, for Activity. */
+const quirkWhy: Record<QuirkKey, string> = { fidgets: 'fidgeting', doodles: 'doodling', greetings: 'saying hello', timeMoods: 'time of day', weatherMoods: 'looking at the weather', celebrations: 'celebrating', musings: 'thinking out loud', petting: 'being patted', lonely: 'nobody has talked to it for a while', peek: 'peeking', moodFace: 'its mood', dayChest: 'time of day', dressUp: 'dressing up' }
 
 function fidgets(robot: RobotSummary, settings: Settings, mood: Mood): Fidget[] {
   const face = (name: ExpressionKey, seconds: number): Command => ({ type: 'expression', name, seconds })
@@ -150,7 +152,7 @@ function fidgets(robot: RobotSummary, settings: Settings, mood: Mood): Fidget[] 
     { weight: 2, quirk: 'doodles', commands: [chest('scan', 3), face('thinking', 3)] },
     { weight: 2, quirk: 'doodles', commands: [chest('happy', 4)] },
     // Its mood shows more often than anything else.
-    { weight: mood.key === 'content' ? 0 : 7, quirk: mood.key === 'lonely' ? 'lonely' : mood.key === 'sulky' || mood.key === 'chuffed' || mood.key === 'delighted' ? 'fidgets' : mood.key === 'sleepy' || mood.key === 'slow' ? 'timeMoods' : mood.key === 'festive' || mood.key === 'excited' ? 'celebrations' : 'weatherMoods', commands: [face(mood.expression, 4), ...moodChest[mood.key].map((name) => chest(name, 5)), ...(servos && moodGesture[mood.key] ? [{ type: 'gesture', name: moodGesture[mood.key]! } as Command] : [])] },
+    { weight: mood.key === 'content' ? 0 : 7, quirk: mood.key === 'lonely' ? 'lonely' : mood.key === 'sulky' || mood.key === 'chuffed' || mood.key === 'delighted' ? 'fidgets' : mood.key === 'sleepy' || mood.key === 'slow' ? 'timeMoods' : mood.key === 'festive' || mood.key === 'excited' ? 'celebrations' : 'weatherMoods', commands: [face(mood.expression, 4), ...moodChest[mood.key].map((name) => chest(name, 5)), ...(servos && moodGesture[mood.key] ? [{ type: 'gesture', name: moodGesture[mood.key]! } as Command] : [])], why: `feeling ${mood.label}: ${mood.why}` },
   ]
   // A glance at the sky: the icon for what it is doing outside, and a face to go with it.
   const sky = settings.weather.enabled ? robotWeatherNow() : null
@@ -186,7 +188,7 @@ async function fidget(robot: RobotSummary, settings: Settings): Promise<void> {
   const resting = robot.state.mode === 'clock'
   if (resting) {
     // Peekaboo: its eyes come out from behind the clock for a moment.
-    if (quirkOn(q, 'peek') && modernFirmware(robot) && Math.random() < 0.35) show(robot, [{ type: 'expression', name: pick<ExpressionKey>(['wink', 'happy', 'confused', 'surprised']), seconds: 3 }])
+    if (quirkOn(q, 'peek') && modernFirmware(robot) && Math.random() < 0.35) show(robot, [{ type: 'expression', name: pick<ExpressionKey>(['wink', 'happy', 'confused', 'surprised']), seconds: 3 }], 'peeking from behind the clock')
     return
   }
   const canSpeak = ['speak', 'soft'].includes(deliveryFor(settings.sound, 'chatter', isNight(settings)))
@@ -195,7 +197,7 @@ async function fidget(robot: RobotSummary, settings: Settings): Promise<void> {
     return
   }
   const choice = weighted(fidgets(robot, settings, mood))
-  if (choice) show(robot, choice.commands)
+  if (choice) show(robot, choice.commands, choice.why ?? quirkWhy[choice.quirk])
 }
 
 // --- things that happen at set moments ---------------------------------------------------------------------
@@ -307,7 +309,7 @@ export function onBackOnline(robot: RobotSummary): void {
   if (!settings.quirks.enabled || !quirkOn(settings.quirks, 'fidgets')) return
   const away = robot.lastSeen ? Date.now() - Date.parse(robot.lastSeen) : 0
   if (away < 90_000) return
-  show(robot, [{ type: 'chest', name: 'wifi', seconds: 4 }, { type: 'expression', name: 'happy', seconds: 4 }])
+  show(robot, [{ type: 'chest', name: 'wifi', seconds: 4 }, { type: 'expression', name: 'happy', seconds: 4 }], 'back online')
 }
 
 /**

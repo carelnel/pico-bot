@@ -175,6 +175,7 @@ export const alertKinds = [
   { key: 'reminder', label: 'Reminders', priority: 'normal', blurb: '"Remind me to…" comes due.' },
   { key: 'calendar', label: 'Calendar', priority: 'normal', blurb: 'A meeting is about to start.' },
   { key: 'briefing', label: 'Morning briefing', priority: 'normal', blurb: 'The day ahead: weather, calendar, reminders.' },
+  { key: 'message', label: 'Other systems', priority: 'normal', blurb: 'Home Assistant, a script or anything else that sends it a message.' },
   { key: 'weather', label: 'Weather', priority: 'low', blurb: 'Rain on the way, a hot or a freezing day.' },
   { key: 'wellbeing', label: 'Breaks and water', priority: 'low', blurb: 'Time to stretch or have a drink.' },
   { key: 'chime', label: 'Hourly chime', priority: 'low', blurb: 'A little something on the hour.' },

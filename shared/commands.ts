@@ -70,7 +70,7 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'missed', title: 'What did I miss?', group: 'Your day', examples: ['What did I miss?', 'Catch me up'], does: 'Reads out what it held back while do not disturb was on or it was muted.', replies: ['missed', 'missed_none'], expression: 'neutral', chest: 'notification' },
   { key: 'list_add', title: 'Add to a list', group: 'Lists & notes', examples: ['Add milk to the shopping list', 'Put "renew passport" on my to-do list', 'I need to buy batteries'], does: 'Two lists: shopping and to-do. Both are on the Today page of the portal.', replies: ['list_add'], expression: 'happy', chest: 'check' },
   { key: 'list_read', title: 'Read a list', group: 'Lists & notes', examples: ['What\'s on the shopping list?', 'Read my to-do list'], does: 'Reads out what is on it.', replies: ['list_read', 'list_empty'], expression: 'neutral', chest: 'speaking' },
-  { key: 'list_remove', title: 'Take something off', group: 'Lists & notes', examples: ['Take milk off the shopping list', 'Cross off renew passport'], does: 'Removes it from the list.', replies: ['list_remove', 'list_remove_none'], expression: 'neutral', chest: 'check' },
+  { key: 'list_remove', title: 'Take something off', group: 'Lists & notes', examples: ['Take milk off the shopping list', 'Cross off renew passport'], does: 'Removes it from the list.', replies: ['list_remove', 'list_remove_none', 'list_done'], expression: 'neutral', chest: 'check' },
   { key: 'list_clear', title: 'Clear a list', group: 'Lists & notes', examples: ['Clear the shopping list'], does: 'Empties the list.', replies: ['list_clear'], expression: 'neutral', chest: 'check' },
   { key: 'remember', title: 'Remember this', group: 'Lists & notes', examples: ['Remember that the spare key is under the blue pot', 'Make a note: the plumber comes on Tuesday'], does: 'Keeps it, and the AI knows it from then on ("where\'s the spare key?").', replies: ['remember'], expression: 'thinking', chest: 'check' },
   { key: 'recall', title: 'What do you remember?', group: 'Lists & notes', examples: ['What do you remember?', 'What are my notes?'], does: 'Reads back everything you asked it to remember.', replies: ['recall', 'recall_none'], expression: 'thinking', chest: 'speaking' },
@@ -106,6 +106,7 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'breathe', title: 'Breathe with me', group: 'Focus', examples: ['Breathe with me', 'Help me calm down'], does: 'A minute of slow breathing: in while the square on its chest grows, out while it shrinks.', replies: ['breathe'], expression: 'sleepy', chest: 'off' },
   { key: 'stopwatch_start', title: 'Start a stopwatch', group: 'Reminders & timers', examples: ['Start the stopwatch', 'Time me'], does: 'Starts counting up. Ask "how long has it been?" or stop it to hear the time.', replies: ['stopwatch_start'], expression: 'excited', chest: 'timer' },
   { key: 'stopwatch_stop', title: 'Stop the stopwatch', group: 'Reminders & timers', examples: ['Stop the stopwatch', 'How long has it been?'], does: 'Says how long it ran.', replies: ['stopwatch_stop', 'stopwatch_check', 'stopwatch_none'], expression: 'happy', chest: 'check' },
+  { key: 'sun', title: 'Sunrise and sunset', group: 'Your day', examples: ['When is sunset?', 'What time does the sun come up?', 'How long is the day today?'], does: 'Works it out from the place you set for the weather; no internet needed.', replies: ['sunrise', 'sunset', 'daylight', 'sun_unknown', 'sun_none'], expression: 'happy', chest: 'sun' },
   { key: 'days_until', title: 'How long until…', group: 'Your day', examples: ['How many days until Christmas?', 'How long until Friday?', 'How many days until the 3rd of March?'], does: 'Counts the days to a date, a weekday, a holiday or your birthday, and shows the number on its chest.', replies: ['days_until', 'days_until_today', 'days_until_unknown', 'birthday_unknown'], expression: 'thinking', chest: 'calendar' },
   { key: 'sum', title: 'Quick sums', group: 'Everyday', examples: ['What\'s 12 times 9?', 'What is 15 percent of 80?', 'What\'s 144 divided by 12?'], does: 'Plus, minus, times, divided by, percent and square roots, worked out on the spot.', replies: ['sum', 'sum_unknown'], expression: 'thinking', chest: 'scan' },
   { key: 'day_summary', title: 'How was my day?', group: 'Your day', examples: ['How was my day?', 'What did we do today?'], does: 'A short look back: reminders, timers, list items ticked off and how much you talked.', replies: ['day_summary', 'day_summary_quiet'], expression: 'happy', chest: 'check' },
@@ -138,6 +139,8 @@ export const replyPlaceholders: Record<string, string> = {
   owner: 'the owner\'s name (or the personality\'s word for them, like "boss")',
   greeting: 'good morning, good afternoon or good evening',
   time: 'the time, in words',
+  day: 'today or tomorrow',
+  until: 'a time something ends, in words',
   date: 'the day and date, in words',
   weather: 'a sentence or two about the weather',
   duration: 'how long a new timer runs',
@@ -643,6 +646,11 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
     const n = numberIn(m[1]!)
     if (n !== null && n >= 1 && n <= 99) return { key: 'count', target: 'down', numbers: [n] }
   }
+
+  // "When is sunset?", "what time does the sun come up tomorrow?", "how long is the day?"
+  m = /^(?:when(?:'s| is| does| will| did)?|what time(?:'s| is| does| will| did)?|how long (?:until|till|to)) (?:the )?(?:(sunrise|sun ?up|dawn|first light)|(sunset|sun ?down|dusk|nightfall)|sun (?:(rise|come up|get up)|(set|go down|goes down)))( today| tonight| tomorrow| this morning| this evening)?$/.exec(t)
+  if (m) return { key: 'sun', target: m[1] || m[3] ? 'rise' : 'set', text: /tomorrow/.test(m[5] ?? '') ? 'tomorrow' : 'today' }
+  if (/^(how long is (the day|today|daylight)( today)?|how (much|many hours of) (daylight|sunlight|sun)( is there| do we get| do we have| today)*|how long is it light( today| for)?)$/.test(t)) return { key: 'sun', target: 'day', text: 'today' }
 
   // "How many days until Christmas?", "how long until Friday?", "when is Halloween?"
   m = /^(?:how (?:many|long) (?:more )?(?:days |sleeps |weeks )?(?:is it |are there |do we have |have we got |is there )?(?:left )?(?:until|till|to|before|til)|(?:days|sleeps) (?:until|till|to)|count the days (?:until|till|to)) (?:it'?s |it is )?(.+)$/.exec(t)

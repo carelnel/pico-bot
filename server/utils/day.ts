@@ -135,6 +135,15 @@ export async function tickMeetings(): Promise<void> {
   for (const e of knownEvents()) {
     if (e.allDay) continue
     const minutes = (Date.parse(e.start) - Date.now()) / 60_000
+    // The last minute counts down on its chest, without a sound.
+    if (lead >= 2 && minutes > 0.25 && minutes <= 1 && !counted.has(`${e.start}|${e.title}`) && !['dnd'].includes(settings.sound.mode)) {
+      counted.add(`${e.start}|${e.title}`)
+      const seconds = Math.round(minutes * 60)
+      const frames = framesToHex(Array.from({ length: seconds + 1 }, (_, i) => numberFrame(seconds - i)))
+      for (const robot of listRobots('paired')) {
+        if (robot.online && modernFirmware(robot)) queueCommand(robot.id, { type: 'matrix', frames, ms: 1000, loops: 1, label: `${e.title} starts in a minute`, ambient: true }, 'system')
+      }
+    }
     if (minutes > lead || minutes < -1) continue
     const key = `${e.start}|${e.title}`
     if (told.includes(key)) continue
@@ -148,6 +157,8 @@ export async function tickMeetings(): Promise<void> {
     }
   }
 }
+
+const counted = new Set<string>()
 
 /** Rain on the way, or a very hot or cold day. */
 export async function tickWeather(): Promise<void> {

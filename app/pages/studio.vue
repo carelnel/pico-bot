@@ -334,8 +334,8 @@ const groups = [
             </button>
           </div>
           <p class="rounded-xl bg-muted/50 px-4 py-2.5 text-sm" aria-live="polite">
-            <span class="font-bold">{{ expressions.find((e) => e.key === show.expression)?.label }}: when you'll see it.</span>
-            <span class="text-muted-foreground"> {{ expressionWhen[show.expression] }}</span>
+            <span class="font-bold">{{ expressions.find((e) => e.key === show.expression)?.label }}: when you'll see it.</span>{{ ' ' }}
+            <span class="text-muted-foreground">{{ expressionWhen[show.expression] }}</span>
           </p>
           <div class="grid gap-6 sm:grid-cols-2">
             <Field label="Resting face" hint="What the robot looks like when nothing is happening.">
@@ -528,8 +528,8 @@ const groups = [
             </div>
           </div>
           <p v-if="chestWhen[show.chest] || show.chest.startsWith('custom')" class="rounded-xl bg-muted/50 px-4 py-2.5 text-sm" aria-live="polite">
-            <span class="font-bold">{{ anims.find((a) => a.key === show.chest)?.label }}: when you'll see it.</span>
-            <span class="text-muted-foreground"> {{ chestWhen[show.chest] ?? 'Your own drawing: when you pick it as the resting chest, send it from a robot\'s page, or say “draw ' + (anims.find((a) => a.key === show.chest)?.label ?? '').toLowerCase() + '”.' }}</span>
+            <span class="font-bold">{{ anims.find((a) => a.key === show.chest)?.label }}: when you'll see it.</span>{{ ' ' }}
+            <span class="text-muted-foreground">{{ chestWhen[show.chest] ?? 'Your own drawing: when you pick it as the resting chest, send it from a robot\'s page, or say “draw ' + (anims.find((a) => a.key === show.chest)?.label ?? '').toLowerCase() + '”.' }}</span>
           </p>
           <Field label="Kind of matrix" hint="A MAX7219 module has one colour (usually red). A WS2812 / NeoPixel panel can show every colour.">
             <Segmented

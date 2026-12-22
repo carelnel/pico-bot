@@ -9,6 +9,8 @@ import { chestWhen, expressionWhen, gestureWhen } from '../shared/usage'
 import { chestKeys } from '../shared/chest'
 import { expressionKeys, gestureKeys } from '../shared/face'
 import { weatherEmoji } from '../shared/weather'
+import { sunTimes } from '../shared/sun'
+import { matchListItems } from '../server/utils/reminders'
 
 // A Tuesday morning. Times here are wall-clock times, as the robot's owner would say them.
 const now = new Date(2026, 11, 22, 9, 0, 0)
@@ -253,5 +255,31 @@ describe('feelings, faces and sums by voice', () => {
     expect(trySum('tell me a joke')).toBeNull()
     expect(trySum('rock paper scissors')).toBeNull()
     expect(match('what\'s the time')?.key).toBe('time')
+  })
+
+  it('knows when the sun rises and sets', () => {
+    const local = (d: Date | null, timeZone: string) => d?.toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' })
+    const jhb = sunTimes(-26.2, 28.05, new Date('2026-12-22T08:00:00Z'))
+    expect(local(jhb.sunrise, 'Africa/Johannesburg')).toMatch(/^05:1[0-4]$/)
+    expect(local(jhb.sunset, 'Africa/Johannesburg')).toMatch(/^1[89]:(5[7-9]|0[0-2])$/)
+    const london = sunTimes(51.5, -0.13, new Date('2026-06-21T12:00:00Z'))
+    expect(local(london.sunrise, 'Europe/London')).toMatch(/^04:4[1-5]$/)
+    expect(local(london.sunset, 'Europe/London')).toMatch(/^21:(1[9-9]|2[0-3])$/)
+    // Polar night: no sunrise at all.
+    expect(sunTimes(69.65, 18.96, new Date('2026-12-22T12:00:00Z'))).toMatchObject({ sunrise: null, daylightMinutes: 0 })
+    expect(match('when is sunset')).toMatchObject({ key: 'sun', target: 'set' })
+    expect(match('what time does the sun come up tomorrow')).toMatchObject({ key: 'sun', target: 'rise', text: 'tomorrow' })
+    expect(match('how long is the day today')).toMatchObject({ key: 'sun', target: 'day' })
+  })
+
+  it('takes the right thing off a list', () => {
+    const items = ['Renew the car licence', 'Fix the bike', 'Milk', 'Oat milk'].map((text) => ({ text }))
+    const hit = (said: string) => matchListItems(items, said).map((i) => i.text)
+    expect(hit('fix the bike')).toEqual(['Fix the bike'])
+    expect(hit('milk')).toEqual(['Milk'])
+    expect(hit('oat milk')).toEqual(['Oat milk'])
+    expect(hit('the car licence')).toEqual(['Renew the car licence'])
+    expect(hit('bike')).toEqual(['Fix the bike'])
+    expect(hit('the')).toEqual([])
   })
 })

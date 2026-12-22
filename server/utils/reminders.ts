@@ -161,10 +161,22 @@ export function removeListItem(id: number): void {
 
 /** Takes things off a list by what was said ("milk"). Returns what went. */
 export function removeFromList(list: string, said: string): ListItem[] {
-  const words = said.toLowerCase().split(/\s+/).filter((w) => w.length > 2)
-  const hit = listItems(list).filter((i) => i.text.toLowerCase() === said.toLowerCase() || words.some((w) => i.text.toLowerCase().includes(w)))
+  const hit = matchListItems(listItems(list), said)
   for (const i of hit) removeListItem(i.id)
   return hit
+}
+
+const smallWords = new Set(['the', 'and', 'for', 'some', 'with', 'from', 'that', 'this', 'my', 'our', 'a', 'an', 'to', 'of', 'on', 'in'])
+/** Which things on a list someone means by "the milk": the exact one, else those with every word, else those with any. */
+export function matchListItems<T extends { text: string }>(items: T[], said: string): T[] {
+  const wanted = said.toLowerCase().trim()
+  const exact = items.filter((i) => i.text.toLowerCase() === wanted)
+  if (exact.length) return exact
+  const words = wanted.split(/\s+/).filter((w) => w.length > 1 && !smallWords.has(w))
+  if (!words.length) return []
+  const has = (i: T, w: string) => new RegExp(`\\b${w.replace(/[^\w'-]/g, '')}`).test(i.text.toLowerCase())
+  const all = items.filter((i) => words.every((w) => has(i, w)))
+  return all.length ? all : items.filter((i) => words.some((w) => w.length > 2 && has(i, w)))
 }
 
 export function clearList(list: string): number {

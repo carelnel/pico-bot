@@ -36,9 +36,17 @@ talks back (Piper), and gives you a web portal to play with and configure every 
 - **Conversation.** With a Claude or OpenAI key it chats about anything, in one of six
   characters, and can set reminders and add to your lists while it talks.
 - **Fun.** Jokes, facts, compliments, a magic eight ball, rock paper scissors, coin, dice,
-  a dance and a song.
+  a dance and a song. Ask it to make a face, draw a heart on its chest, count to ten or breathe
+  with you for a minute.
+- **Feelings.** Call it names and it goes cross until you say sorry; praise leaves it chuffed.
+  Its resting face wears its mood, and every one of its faces, chest drawings and arm movements
+  turns up somewhere in daily use (the Face & chest page says where).
+- **Handy answers.** Quick sums, a stopwatch, how many days until Christmas or your birthday,
+  sunrise and sunset, and "how was my day?".
+- **Other systems.** Home Assistant, a script or a doorbell can make it say or show something
+  with one web request (`POST /api/notify`, examples on the Connections page).
 
-Nearly 70 things to say are answered at once without the AI; the portal's **Things to say** page
+More than 80 things to say are answered at once without the AI; the portal's **Things to say** page
 is the printable list. Robots on firmware 0.5 get nearly all of it without re-flashing; 0.6 adds
 the fidgets, words scrolling on the chest and the timer countdown.
 
@@ -207,6 +215,16 @@ chime (Twinkle, Hel-lo, Bubble or quiet) on the Face & chest page. Robots keep t
 `robot.json`, since the show plays before there's any network.
 
 ## Changes
+
+- **0.7.0**: every face, chest drawing and arm movement now has a job in daily use (the angry
+  face, drooping arms and several drawings never appeared before). Feelings: rude words make it
+  sulk, sorry mends it. Its resting face follows its mood, its chest follows the day, it dresses
+  up on special days, gets bored when left alone and rings more crossly the longer a timer is
+  ignored. New things to say: make a face, draw on the chest, count, breathe, stopwatch, sums,
+  days until, sunrise and sunset, goodbye, how was my day. Other systems can send it messages
+  (`/api/notify`). Things to say has a search box, Activity says why it fidgeted, and taking
+  something off a list no longer takes its neighbours too. The firmware itself is unchanged from
+  0.6.0, so there is no need to re-flash.
 
 - **0.5.2**: ESP32-S3 boards no longer reset the moment the robot starts. The screen's SPI bus
   left MISO unset, so MicroPython gave it SPI(2)'s default pin, GPIO37, which the octal PSRAM

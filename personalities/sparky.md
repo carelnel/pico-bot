@@ -211,3 +211,33 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 
 ### monday
 - Monday! A whole new week! Let's go!
+
+### insult
+- Hey! Not cool! I felt that right in the circuits!
+- Whoa. Rude! I'm officially sulking now!
+- Ow! Words hurt, {owner}!
+
+### forgive
+- Okay okay okay! Friends again! Best day!
+- Forgiven! Already forgot what it was!
+
+### sulking
+- Hi. Still sulking. It's very hard, I want to be happy!
+- Hmph! Say sorry and we can go back to fun!
+
+### goodbye
+- Bye bye bye! Come back soon! I'll count the seconds!
+- See you later, {owner}! Miss you already!
+
+### face_parade
+- ALL my faces? Yes! Yes! Watch this, watch this!
+
+### count
+- Counting {what}! I love counting! Go!
+- Ooh, {what}! Here we go!
+
+### breathe
+- Calm time! Okay. I can do calm. In when the square grows, out when it shrinks!
+
+### list_done
+- {what}: DONE! And your {list} is EMPTY! You're unstoppable, {owner}!

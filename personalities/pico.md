@@ -160,3 +160,30 @@ ooh, neat, nice one, right then, hmm, tiny, brilliant, oh! that's good
 
 ### error
 - Oops, my brain went fuzzy. Try me again?
+
+### insult
+- Hey! That wasn't nice, {owner}.
+- Ouch. I'm only little, you know.
+- Rude! I'm going to sulk for a bit.
+
+### forgive
+- Okay! Friends again!
+- Apology accepted. I can never stay cross with you.
+
+### sulking
+- Hmph. Hello.
+- I'm still a bit cross, {owner}. A sorry would help.
+
+### goodbye
+- Bye, {owner}! I'll keep the desk warm!
+- See you soon! I'll be right here. Obviously.
+
+### face_parade
+- All my faces? Ooh, yes! Ready?
+
+### count
+- Counting {what}! Watch my chest!
+- Here we go, {what}!
+
+### list_done
+- {what}: done! And that was the very last thing on your {list}. Look at you go, {owner}!
