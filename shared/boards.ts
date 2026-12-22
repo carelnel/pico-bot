@@ -36,6 +36,10 @@ export const pinDefs: PinDef[] = [
   { key: 'touch_sda', label: 'SDA', part: 'Touch (CST816S on touch screens)' },
   { key: 'touch_scl', label: 'SCL', part: 'Touch (CST816S on touch screens)' },
   { key: 'talk_button', label: 'Button to GND', part: 'Talk button (optional)' },
+  { key: 'presence_pin', label: 'OUT', part: 'Presence sensor (RD-04)' },
+  { key: 'enc_clk', label: 'CLK', part: 'Volume knob (KY-040)' },
+  { key: 'enc_dt', label: 'DT', part: 'Volume knob (KY-040)' },
+  { key: 'enc_sw', label: 'SW', part: 'Volume knob (KY-040)' },
 ]
 
 /** One pin on a board's edge, for the wiring picture. `gpio` is what config.py calls it. */
@@ -85,6 +89,7 @@ const rp2Pins = {
   touch_pin: 28, touch_sda: 4, touch_scl: 5,
   // -1: use the BOOTSEL button on the board itself as the talk button.
   talk_button: -1,
+  presence_pin: 26, enc_clk: 6, enc_dt: 14, enc_sw: 19,
 }
 
 // The Pico W's 40 pins, pin 1 (GP0) at the top left with the USB plug pointing up.
@@ -174,6 +179,7 @@ export const boards: Board[] = [
       servo_left: 2, servo_right: 47,
       touch_pin: 13, touch_sda: 8, touch_scl: 18,
       talk_button: 0,
+      presence_pin: 1, enc_clk: 39, enc_dt: 38, enc_sw: 48,
     },
     neuralSize: 200,
     lcdSpiId: 2,
@@ -205,6 +211,9 @@ export const boards: Board[] = [
       servo_left: 7, servo_right: 8,
       touch_pin: 1, touch_sda: 1, touch_scl: 2,
       talk_button: 0,
+      // The last free pins: IO6 and IO47, and the two touch pins (IO1 is the touch pad's, IO2 the touch
+      // screen's). With a touch pad fitted as well, give the sensor another pin on the Build page.
+      presence_pin: 1, enc_clk: 6, enc_dt: 47, enc_sw: 2,
     },
     neuralSize: 200,
     lcdSpiId: 2,
@@ -227,6 +236,7 @@ export const boards: Board[] = [
       'The screen goes on the same pins as the board\'s GDI display connector. The backlight shares IO21 with the little green LED, so the small onboard LED lights up with the screen.',
       'Speaker, arm servos and touch use pins that also go to the camera connector. Unplug the camera if you fit any of them; the face screen, chest matrix and microphone never touch the camera\'s pins. IO6 (A2) is spare.',
       'The BOOT button (IO0) doubles as the talk button once the robot is running. Leave TX/RX (IO43/44) free.',
+      'A volume knob goes on IO6, IO47 and IO2, a presence sensor on IO1: the last free pins. IO1 is also where a touch pad would go, so a robot with both needs the arm-servo pins (IO7/IO8) for one of them.',
       'Power the MAX7219, amplifier and servos from VCC, and everything else from 3V3. One USB-C port does power, flashing and Thonny.',
     ],
   },
@@ -247,6 +257,8 @@ export interface FittedParts {
   audio: boolean
   servos: boolean
   touch: 'none' | 'pad' | 'cst816s'
+  presence?: boolean
+  knob?: boolean
 }
 
 /** The wires that matter for what's fitted. Parts that aren't fitted may share a pin with ones that are. */
@@ -259,6 +271,8 @@ export function usedPins(parts: FittedParts): PinDef[] {
     if (p.key === 'touch_pin') return parts.touch === 'pad'
     if (p.key === 'touch_sda' || p.key === 'touch_scl') return parts.touch === 'cst816s'
     if (p.key === 'talk_button') return parts.audio
+    if (p.key === 'presence_pin') return Boolean(parts.presence)
+    if (p.key.startsWith('enc_')) return Boolean(parts.knob)
     return true
   })
 }
@@ -283,6 +297,9 @@ export const firmwareRequest = z.object({
   audio: z.boolean(),
   servos: z.boolean(),
   touch: z.enum(['none', 'pad', 'cst816s']),
+  /** A presence sensor (RD-04) and a volume knob (KY-040): off unless ticked. */
+  presence: z.boolean().default(false),
+  knob: z.boolean().default(false),
   pins: z.record(z.string(), z.number().int().min(-1).max(48)),
 })
 export type FirmwareRequest = z.infer<typeof firmwareRequest>

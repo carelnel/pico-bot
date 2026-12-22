@@ -10,6 +10,8 @@ export interface TodayRobot {
   online: boolean
   firmware: string | null
   ringing: boolean
+  /** With a presence sensor: whether somebody is there. null without one. */
+  present: boolean | null
   focus: { phase: 'focus' | 'break'; endsAt: string; seconds: number } | null
   mood: { key: string; label: string; why: string; emoji: string; expression: string }
   days: number

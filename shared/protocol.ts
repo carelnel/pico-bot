@@ -51,6 +51,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('clock'), on: z.boolean(), seconds: z.number().min(1).max(600).optional(), face: z.enum(clockFaceKeys).optional(), ambient }),
   z.object({ type: z.literal('reboot') }),
   /** Another Wi-Fi network to remember (for the next place it is plugged in), or one to forget. */
+  // Which pins a presence sensor and a volume knob are on (-1: not fitted). The robot restarts to use them.
+  z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional() }),
   z.object({ type: z.literal('wifi'), ssid: z.string().min(1).max(32).optional(), password: z.string().max(64).optional(), forget: z.string().min(1).max(32).optional() }),
   /** A quick look at every part: faces, the whole chest, a beep, both arms. */
   z.object({ type: z.literal('selftest') }),
@@ -78,6 +80,7 @@ export const commandLabels: Record<CommandType, string> = {
   clock: 'Clock',
   reboot: 'Restart',
   wifi: 'Wi-Fi',
+  parts: 'Parts',
   selftest: 'Self-test',
   update: 'Update',
   music: 'Music',
@@ -112,6 +115,8 @@ export function describeCommand(c: Command): string {
       return c.on ? `Show the clock${c.seconds ? ` for ${c.seconds} s` : ''}` : 'Back to the eyes'
     case 'reboot':
       return 'Restart'
+    case 'parts':
+      return 'New pins for the presence sensor or knob (restarts)'
     case 'wifi':
       return c.forget ? `Forget the Wi-Fi network ${c.forget}` : `Remember the Wi-Fi network ${c.ssid}`
     case 'selftest':
@@ -153,6 +158,8 @@ export const robotStateSchema = z.object({
   ssid: z.string().max(40).nullish(),
   networks: z.array(z.string().max(40)).max(10).nullish(),
   music: z.boolean().nullish(),
+  /** With a presence sensor: whether somebody is there. */
+  present: z.boolean().nullish(),
 })
 export type RobotState = z.infer<typeof robotStateSchema>
 

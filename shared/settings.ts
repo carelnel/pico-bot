@@ -338,6 +338,22 @@ export const ownCommandSchema = z.object({
 export type OwnCommand = z.infer<typeof ownCommandSchema>
 export const ownSettings = z.object({ commands: z.array(ownCommandSchema).max(40) })
 
+/** What a presence sensor changes: it dozes off when nobody is there and perks up when someone walks in. */
+export const presenceSettings = z.object({
+  enabled: z.boolean(),
+  /** Minutes with nobody there before it goes to sleep (0: it doesn't). */
+  awayMinutes: z.number().int().min(0).max(240),
+  /** Wakes up when someone comes back. */
+  wake: z.boolean(),
+  /** Says hello when you come back after a while. */
+  greet: z.boolean(),
+  greetAfterMinutes: z.number().int().min(5).max(720),
+  /** Keeps fidgets and small talk for when somebody is there to see them. */
+  quietWhenAway: z.boolean(),
+  /** Tells you, when you come back, which reminders and timers went off while you were out. */
+  missed: z.boolean(),
+})
+
 export const settingsSchema = z.object({
   face: faceSettings,
   chest: chestSettings,
@@ -354,6 +370,7 @@ export const settingsSchema = z.object({
   quirks: quirkSettings,
   music: musicSettings,
   own: ownSettings,
+  presence: presenceSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -469,6 +486,7 @@ export const defaultSettings: Settings = {
     caldavPassword: '',
   },
   own: { commands: [] },
+  presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   quirks: {
     enabled: true,
     liveliness: 50,

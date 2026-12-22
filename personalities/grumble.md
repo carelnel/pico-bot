@@ -278,3 +278,10 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 
 ### countdown_pin
 - {count} until {what}. I'll wear the number on my chest. No, no, it's fine.
+
+### presence_back
+- Oh. You're back. I was enjoying the quiet.
+- There you are. I noticed you'd gone, not that I was counting.
+
+### presence_missed
+- You're back. While you were off gallivanting, {what}.

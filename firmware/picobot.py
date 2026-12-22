@@ -63,6 +63,29 @@ class Robot:
             from touch import Touch
             self.touch = Touch(config.TOUCH, P)
         self.talk = _talk_button()
+        # A presence sensor and a volume knob: fitted when the robot was built (config.py), or added
+        # later from the portal (kept in robot.json, so config.py doesn't need editing).
+        parts = dict(net.load_state().get('parts') or {})
+        if 'presence_pin' not in parts and getattr(config, 'PRESENCE', False):
+            parts['presence_pin'] = P.get('presence_pin', -1)
+        if 'enc_clk' not in parts and getattr(config, 'KNOB', False):
+            parts.update({'enc_clk': P.get('enc_clk', -1), 'enc_dt': P.get('enc_dt', -1), 'enc_sw': P.get('enc_sw', -1)})
+        self.presence = None
+        self.knob = None
+        try:
+            if parts.get('presence_pin', -1) >= 0:
+                from inputs import Presence
+                self.presence = Presence(parts['presence_pin'])
+            if parts.get('enc_clk', -1) >= 0 and parts.get('enc_dt', -1) >= 0:
+                from inputs import Knob
+                self.knob = Knob(parts['enc_clk'], parts['enc_dt'], parts.get('enc_sw', -1), parts.get('enc_steps', 4), bool(parts.get('enc_reverse')))
+        except Exception as e:
+            print('sensor or knob not started:', e)
+        self.volume = self.cfg['voice'].get('level', self.cfg['voice'].get('volume', 70))
+        self.muted = bool(self.cfg['voice'].get('muted'))
+        self.knob_news = None       # the volume and mute the server hasn't heard about yet
+        self.knob_at = None         # when the knob was last used: for a moment its volume wins over the server's
+        self.away_sleep = False     # asleep because nobody is there (and not for another reason)
         self.mode = 'idle'
         self.done = []
         self.events = []
@@ -169,6 +192,7 @@ class Robot:
             print('no time from the internet:', e)
 
     def go_to_sleep(self):
+        self.away_sleep = False     # told to sleep, until the caller says it was for lack of company
         self.face.neural(False)
         c = self._clock_cfg()
         if c.get('enabled') and c.get('whileAsleep', 'clock') == 'clock' and self.show_clock():
@@ -194,8 +218,12 @@ class Robot:
         self.config_version = cfg.get('version')
         self.face.configure(cfg['face'])
         self.chest.configure(cfg['chest'])
-        if self.audio:
-            self.audio.volume = cfg['voice'].get('volume', 70)
+        # Just after the knob was turned, the server may still be sending the volume from before.
+        if not (self.knob_at and time.ticks_diff(time.ticks_ms(), self.knob_at) < 8000):
+            self.volume = cfg['voice'].get('level', cfg['voice'].get('volume', 70))
+            self.muted = bool(cfg['voice'].get('muted'))
+            if self.audio:
+                self.audio.volume = cfg['voice'].get('volume', 70)
         if self.motion:
             self.motion.configure(cfg['motion'])
         self._keep_startup(cfg.get('startup'))
@@ -278,7 +306,8 @@ class Robot:
         hello = {
             'id': me['id'], 'secret': me['secret'], 'name': config.ROBOT_NAME, 'board': config.BOARD,
             'firmware': self.version, 'ip': self.wlan.ifconfig()[0],
-            'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH},
+            'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
+                             'presence': bool(self.presence), 'knob': bool(self.knob)},
         }
         shown = None
         failures = 0
@@ -351,10 +380,31 @@ class Robot:
                 quiet = time.ticks_diff(now, self.last_active)
                 sleep_after = self.cfg['face'].get('sleepAfterMinutes', 30)
                 c = self._clock_cfg()
-                if sleep_after and quiet > sleep_after * 60000:
+                pres = self.cfg.get('presence') or {}
+                watching = self.presence and pres.get('enabled', True)
+                away = self.presence.away_ms() if watching else 0
+                if watching and pres.get('awayMinutes') and away > pres['awayMinutes'] * 60000 and self.mode != 'sleeping':
+                    # Nobody has been there for a while: it nods off, and wakes when someone comes back.
                     self.go_to_sleep()
+                    self.away_sleep = True
+                elif sleep_after and quiet > sleep_after * 60000 and not (watching and self.presence.present):
+                    self.go_to_sleep()
+                    self.away_sleep = bool(watching)
                 elif self.mode == 'idle' and c.get('enabled') and quiet > c.get('afterMinutes', 5) * 60000:
                     self.show_clock()
+            if self.presence:
+                seen = self.presence.poll()
+                if seen:
+                    self.events.append({'type': 'presence', 'detail': '1' if seen == 'arrived' else '0'})
+                    pres = self.cfg.get('presence') or {}
+                    if seen == 'arrived' and pres.get('enabled', True) and pres.get('wake', True) and self.mode == 'sleeping' and self.away_sleep and not self.busy:
+                        # Someone walked in: eyes open, a moment of surprise.
+                        self.away_sleep = False
+                        self.poke()
+                        self.express('surprised', 2)
+                        self.chest.play('happy', 3)
+            if self.knob:
+                self.use_knob()
             if self.touch:
                 t = self.touch.poll()
                 if t == 'tap':
@@ -384,16 +434,21 @@ class Robot:
                           'freeMemory': gc.mem_free(), 'rssi': self.wlan.status('rssi') if self.wlan else None,
                           'ip': self.wlan.ifconfig()[0] if self.wlan else None, 'firmware': self.version,
                           'ssid': self._ssid(), 'networks': [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)][:8],
-                          'music': bool(self.music)},
+                          'music': bool(self.music), 'present': self.presence.present if self.presence else None},
                 'configVersion': self.config_version,
                 'done': self.done[:],
                 'events': self.events[:],
             }
+            news = self.knob_news
+            if news:
+                body['events'].append({'type': 'volume', 'detail': news})
             poll = 2000
             try:
                 answer = await self.server.request('POST', '/api/device/heartbeat', body)
                 self.done = self.done[len(body['done']):]
-                self.events = self.events[len(body['events']):]
+                self.events = self.events[len(body['events']) - (1 if news else 0):]
+                if news and self.knob_news == news:
+                    self.knob_news = None
                 failures = 0
                 self.offline = False
                 poll = answer.get('pollMs', 2000)
@@ -509,6 +564,15 @@ class Robot:
                     self.audio.beep(1320, 160)
             elif kind == 'wifi':
                 self.wifi(cmd)
+            elif kind == 'parts':
+                # New pins only count from the next start, so it restarts (as it does for an update).
+                self.parts(cmd)
+                self.done.append({'id': cmd['id'], 'ok': True})
+                try:
+                    await self.server.request('POST', '/api/device/heartbeat', {'done': self.done})
+                except Exception:
+                    pass
+                machine.reset()
             elif kind == 'selftest':
                 self.busy = True
                 try:
@@ -567,6 +631,48 @@ class Robot:
             nets = [n for n in nets if n.get('ssid') != cmd['ssid']]
             nets.append({'ssid': cmd['ssid'], 'password': cmd.get('password', '')})
         state['networks'] = nets[-8:]
+        net.save_state(state)
+
+    def use_knob(self):
+        """The knob: turning changes the volume, a push mutes (or unmutes), holding it starts listening.
+        The face shows the ring at once; the server hears about it with the next heartbeat."""
+        clicks = self.knob.take()
+        pushed = self.knob.button()
+        if not clicks and not pushed:
+            return
+        if pushed == 'hold':
+            if self.audio and not self.busy:
+                self.events.append({'type': 'button'})
+                self.listen()
+            return
+        if clicks:
+            # Faster turning takes bigger steps. Turning it up while muted brings the sound back.
+            step = 2 if abs(clicks) == 1 else 5
+            self.volume = max(0, min(100, self.volume + clicks * step))
+            if self.muted and clicks > 0:
+                self.muted = False
+        if pushed == 'press':
+            self.muted = not self.muted
+        self.knob_at = time.ticks_ms()
+        if self.audio:
+            self.audio.volume = 0 if self.muted else self.volume
+        if not self.busy:
+            self.face.show_volume(self.volume, self.muted)
+        # Told to the server with the next heartbeat: only the newest setting, however far it was turned.
+        self.knob_news = '%d,%d' % (self.volume, 1 if self.muted else 0)
+        if self.mode in ('clock', 'sleeping') and pushed:
+            self.poke('touch')
+        else:
+            self.last_active = time.ticks_ms()
+
+    def parts(self, cmd):
+        """The portal says which pins a presence sensor and a knob are on (-1: not fitted)."""
+        state = net.load_state()
+        parts = dict(state.get('parts') or {})
+        for key in ('presence_pin', 'enc_clk', 'enc_dt', 'enc_sw', 'enc_steps', 'enc_reverse'):
+            if key in cmd:
+                parts[key] = cmd[key]
+        state['parts'] = parts
         net.save_state(state)
 
     def selftest(self):

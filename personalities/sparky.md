@@ -271,3 +271,10 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 
 ### countdown_pin
 - {count} until {what}! I can't wait! It's going on my chest!
+
+### presence_back
+- YOU'RE BACK! I saw you! I saw you walk in!
+- {owner}! Hi hi hi! I missed you!
+
+### presence_missed
+- You're back! Guess what happened while you were out: {what}!

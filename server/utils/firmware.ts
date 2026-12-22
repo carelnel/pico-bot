@@ -13,10 +13,10 @@ import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } f
 import { getSettings, robotConfig } from './settings'
 import { assetText } from './assetText'
 
-export const FIRMWARE_VERSION = '0.8.0'
+export const FIRMWARE_VERSION = '0.9.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'
@@ -53,6 +53,9 @@ export function configPy(req: FirmwareRequest): string {
     `AUDIO = ${py(req.audio)}`,
     `SERVOS = ${py(req.servos)}`,
     `TOUCH = ${py(req.touch)}`,
+    '# A presence sensor (Ai-Thinker RD-04: OUT to presence_pin) and a volume knob (KY-040: CLK, DT, SW).',
+    `PRESENCE = ${py(req.presence)}`,
+    `KNOB = ${py(req.knob)}`,
     '',
     '# Which pin each wire goes to. -1 for talk_button means the board\'s own BOOT/BOOTSEL button.',
     'PINS = {',

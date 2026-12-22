@@ -70,7 +70,7 @@ export const POLL_MS = 2000
  * `live` is what is going on right now (a focus session shows on the chest).
  */
 export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number } = {}) {
-  const { face, chest, voice, motion, ai, wake, clock, startup, sound } = settings
+  const { face, chest, voice, motion, ai, wake, clock, startup, sound, presence } = settings
   // What the quirks add for now (a mood on its face, a party theme) gives way to anything set for this robot by hand.
   const look = faceLook(face, live.faceTheme && !overrides.faceTheme ? { ...overrides, faceTheme: live.faceTheme } : overrides)
   const night = sound.quietEnabled && inSpan(zonedDate(validTimeZone(clock.timeZone)), sound.quietFrom, sound.quietTo)
@@ -98,7 +98,9 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings(),
       colors: clockPalette(clockFace, clock.matchFace, look),
     },
     chest: { brightness: live.bright ? Math.max(chest.brightness, Math.round(live.bright * 0.6)) : dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : overrides.idleAnimation ?? (chest.idleAnimation === 'heartbeat' ? live.idleAnimation : undefined) ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
-    voice: { volume, recordSeconds: voice.recordSeconds },
+    // `volume` is what it plays at now (0 when muted); `level` and `muted` are for a robot with a volume knob.
+    voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds },
+    presence: { enabled: presence.enabled, awayMinutes: presence.awayMinutes, wake: presence.wake },
     motion,
     startup: quiet ? { ...startup, chime: 'off' } : startup,
     wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime && !quiet },

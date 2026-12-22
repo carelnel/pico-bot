@@ -1,6 +1,7 @@
 // The little things a robot does by itself: fidgets, moods, greetings, celebrations, nudges. All of
 // it is decided here on the server and sent as ordinary commands, so the robot needs nothing special
 // and every quirk can be turned down or off in the portal (Quirks & habits).
+import { pastReminders } from './reminders'
 import { seasonal } from '../../shared/extras'
 import { framesToHex, numberFrame } from '../../shared/marquee'
 import { pinnedCountdown } from './people'
@@ -108,6 +109,8 @@ export function moodFor(robot: RobotSummary, settings = getSettings()): Mood {
 const lastSaid = new Map<string, number>()
 
 async function say(robot: RobotSummary, key: string, kind: AlertKind, look: { expression?: ExpressionKey; chest?: string; gesture?: GestureKey; scroll?: string }, extra: Vars = {}): Promise<void> {
+  // Small talk is for when somebody is there to hear it.
+  if (kind === 'chatter' && nobodyThere(robot)) return
   const p = await personalityFor(robot.id)
   const spoken = speechify(await line(p, key, { ...baseVars(p, robot.id), ...extra }))
   if (!spoken.text) return
@@ -293,6 +296,48 @@ export async function onRobotEvent(robot: RobotSummary, type: string): Promise<v
   }
 }
 
+// --- somebody there? (robots with a presence sensor) -----------------------------------------------------
+
+const seen = new Map<string, { present: boolean; since: number }>()
+
+/** True when this robot has a presence sensor, it sees nobody, and the setting says to keep quiet then. */
+export function nobodyThere(robot: RobotSummary, settings = getSettings()): boolean {
+  return settings.presence.enabled && settings.presence.quietWhenAway && robot.state.present === false && (seen.get(robot.id)?.present ?? false) === false
+}
+
+/** What the sensor says: null without one, else whether someone is there and for how many minutes that has been so. */
+export function presenceOf(robot: RobotSummary): { present: boolean; minutes: number | null } | null {
+  if (robot.state.present === null || robot.state.present === undefined) return null
+  const s = seen.get(robot.id)
+  return { present: robot.state.present, minutes: s && s.present === robot.state.present ? Math.floor((Date.now() - s.since) / 60_000) : null }
+}
+
+/** Someone walked in, or the room went empty. Walking in can earn a hello and a word about what was missed. */
+export async function onPresence(robot: RobotSummary, present: boolean): Promise<void> {
+  const settings = getSettings()
+  const before = seen.get(robot.id)
+  seen.set(robot.id, { present, since: Date.now() })
+  if (!present || !settings.presence.enabled) return
+  // Not known how long the room was empty (the server only just started): no "welcome back".
+  const left = before && !before.present ? before.since : null
+  const awayMinutes = left ? (Date.now() - left) / 60_000 : 0
+  if (!settings.quirks.enabled || soundNow(settings).mode === 'dnd' || isRinging(robot.id)) return
+  // What went off while the room was empty, said once you are back.
+  const missed = left && settings.presence.missed
+    ? pastReminders(10).filter((r) => r.firedAt && Date.parse(r.firedAt) >= left && r.kind !== 'alarm' && (r.robotId === null || r.robotId === robot.id)).map((r) => (r.kind === 'timer' ? (r.text ? `your ${r.text} timer went off` : 'a timer went off') : r.text ? `I reminded you to ${r.text}` : 'a reminder went off'))
+    : []
+  // The first time today it gets the proper good morning (with the briefing, when that is set to "when I say hello").
+  if (await greet(robot, settings)) return
+  if (missed.length) {
+    await say(robot, 'presence_missed', 'reminder', { expression: 'surprised', chest: 'notification', scroll: 'While you were out' }, { what: missed.slice(0, 3).join(', and ') })
+  } else if (settings.presence.greet && awayMinutes >= settings.presence.greetAfterMinutes) {
+    await say(robot, 'presence_back', 'chatter', { expression: 'happy', chest: 'happy', gesture: 'wave', scroll: 'Hello!' })
+  } else if (awayMinutes >= 2 && robot.state.mode !== 'sleeping') {
+    // Only out for a moment: a look and a smile, no words.
+    show(robot, [{ type: 'expression', name: 'happy', seconds: 3 }, { type: 'chest', name: 'happy', seconds: 3 }], 'someone came back')
+  }
+}
+
 const resting = new Map<string, { at: number; look: { idleExpression?: string; idleAnimation?: string; faceTheme?: string } }>()
 /** What the quirks change about how it looks at rest, for now: its mood on its face, the day on its chest, a party theme. */
 export function restingLook(robot: RobotSummary): { idleExpression?: string; idleAnimation?: string; faceTheme?: string } {
@@ -367,6 +412,8 @@ export async function tickQuirks(): Promise<void> {
   const sound = soundNow(settings)
   for (const robot of listRobots('paired')) {
     if (!robot.online || isRinging(robot.id)) continue
+    // Nobody there to see it: it saves its fidgets for later.
+    if (nobodyThere(robot, settings)) continue
     const mode = robot.state.mode ?? 'idle'
     if (mode !== 'idle' && mode !== 'clock') continue
     if (mode === 'idle') await moments(robot, settings).catch((error) => console.error('[quirks]', error))

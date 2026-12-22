@@ -57,6 +57,11 @@ talks back (Piper), and gives you a web portal to play with and configure every 
   new, it opens a hotspot called `Pico-Bot-Setup` and shows a QR code: join with your phone and
   type the Wi-Fi password there. No keyboard, no cable. Away from its server it still tells the
   time. It updates itself over Wi-Fi.
+- **It notices you.** With a presence sensor (Ai-Thinker RD-04) it dozes off when nobody is
+  around, wakes with a start when you walk in, says hello after a longer absence, and tells you
+  which timers and reminders went off while you were out.
+- **A volume knob.** A rotary encoder (KY-040): turn for volume, with a ring and the number on its
+  face; push to mute; hold to talk.
 - **Other systems.** Home Assistant, a script or a doorbell can make it say or show something
   with one web request (`POST /api/notify`, examples on the Connections page).
 
@@ -276,7 +281,37 @@ touched. Going from 0.7 or earlier to 0.8 needs the files copied once with Thonn
 - Apple Music, YouTube Music and Amazon Music have no way for a home server to control or
   stream them, so they are not supported.
 
+## Presence sensor and volume knob
+
+Both are optional and both can be added to a robot that is already running: update it over Wi-Fi,
+then open its page, **Wi-Fi & update**, tick what you fitted and type the pins. The robot keeps
+them in `robot.json` and restarts. New builds can tick them on **Build & flash** instead.
+
+| Part | Wire | FireBeetle 2 | Pico W | ESP32-S3 |
+| --- | --- | --- | --- | --- |
+| RD-04 presence sensor | VIN → 3V3, GND → GND, OUT → | IO1 | GP26 | GPIO 1 |
+| KY-040 knob | + → 3V3 (not 5 V), GND → GND, CLK → | IO6 | GP6 | GPIO 39 |
+| | DT → | IO47 | GP14 | GPIO 38 |
+| | SW → | IO2 | GP19 | GPIO 48 |
+
+On the FireBeetle these are the last free pins; IO1 is also where a touch pad would go, so with
+both, move one to an arm-servo pin you don't use. The RD-04's other pins (SDA, SCL, IIC_EN) stay
+unconnected: only OUT is read, high while it sees someone. Any sensor with such a pin (an LD2410,
+a PIR) works the same.
+
+`firmware/inputs.py` reads both. The knob is handled on the robot, so the ring on the face follows
+your hand without waiting for the server; the new volume and mute travel with the next heartbeat
+and become the portal's settings. Presence is reported as `present` in the robot's state; what to
+do about it (how long alone before dozing off, greetings, "while you were out", no fidgets for an
+empty room) is on the **Quirks & habits** page. "Can you see me?" asks it directly. To try it
+without hardware: `pico-bot sim "Desk Pal" --quick --presence --knob`, then type `leave`,
+`arrive`, `+`, `-` or `mute` in its terminal.
+
 ## Changes
+
+- **0.9.0**: a presence sensor (it dozes off alone, wakes and greets you, tells you what you
+  missed) and a volume knob (ring on the face, push to mute, hold to talk). Both can be added to
+  a running robot from its page. Needs the 0.9 update, which 0.8 robots fetch over Wi-Fi.
 
 - **0.8.0**: fifty things. The robot keeps its settings on board (right way up from power-on),
   sets up Wi-Fi from a phone through its own hotspot, remembers several networks, works offline,
