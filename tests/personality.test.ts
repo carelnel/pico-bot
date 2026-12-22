@@ -96,7 +96,8 @@ describe('voice commands', () => {
   })
 
   it('leaves real questions to the AI', () => {
-    expect(m('What time is it in Tokyo?')).toBeNull()
+    expect(m('What time is it in Tokyo?')?.key).toBe('time_in')
+    expect(m('What is the capital of Peru?')).toBeNull()
     expect(m('Why is the sky blue?')).toBeNull()
     expect(m('Tell me a joke about cats')).toBeNull()
   })

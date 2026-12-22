@@ -1,6 +1,10 @@
 // The little things a robot does by itself: fidgets, moods, greetings, celebrations, nudges. All of
 // it is decided here on the server and sent as ordinary commands, so the robot needs nothing special
 // and every quirk can be turned down or off in the portal (Quirks & habits).
+import { seasonal } from '../../shared/extras'
+import { framesToHex, numberFrame } from '../../shared/marquee'
+import { pinnedCountdown } from './people'
+import { nowPlaying } from './music'
 import { numberWords, spokenTime } from '../../shared/commands'
 import { zonedDate } from '../../shared/clock'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
@@ -12,7 +16,7 @@ import { baseVars, line, personalityFor, pick } from './character'
 import type { Vars } from './character'
 import { briefingText, doneToday, firstToday, focusFor } from './day'
 import { kvGet, kvSet, useDb } from './db'
-import { acknowledge, alert, isNight, isRinging, modernFirmware, soundNow } from './notify'
+import { acknowledge, alert, isNight, isRinging, modernFirmware, soundNow, drawing, firmware08 } from './notify'
 import { listRobots, queueCommand } from './robots'
 import { getSettings, timeZone } from './settings'
 import { robotWeatherNow } from './weather'
@@ -163,6 +167,15 @@ function fidgets(robot: RobotSummary, settings: Settings, mood: Mood): Fidget[] 
   // Nothing to do: after a couple of quiet hours it sighs, looks bored and lets its arms hang.
   const quietHours = robot.lastActive ? (Date.now() - Date.parse(robot.lastActive)) / 3600_000 : 0
   if (quietHours >= 2 && mood.key !== 'sleepy') list.push({ weight: 4, quirk: 'lonely', commands: [face('bored', 5), ...(servos ? [{ type: 'gesture', name: 'droop' } as Command] : [])] }, { weight: 2, quirk: 'lonely', commands: [face('sad', 3), chest('sad', 4)] })
+  // The pinned countdown: the days to go, now and then.
+  const pinned = pinnedCountdown()
+  if (pinned && pinned.days <= 99 && modernFirmware(robot)) list.push({ weight: 2, quirk: 'doodles', why: `${pinned.days} days to ${pinned.label}`.slice(0, 80), commands: [{ type: 'matrix', frames: framesToHex([numberFrame(pinned.days)]), ms: 1000, loops: 0, seconds: 6, label: `${pinned.days} days to ${pinned.label}`.slice(0, 60) }, face(pinned.days <= 3 ? 'excited' : 'happy', 3)] })
+  // The time of year: a tree in December, a pumpkin at the end of October.
+  const season = quirkOn(settings.quirks, 'celebrations') && modernFirmware(robot) ? seasonal(wallNow()) : null
+  if (season) for (const name of season.drawings) list.push({ weight: season.today ? 4 : 2, quirk: 'celebrations', why: season.label, commands: [drawing(robot, name, 8), face(name === 'ghost' ? 'scared' : 'happy', 3)] })
+  if (modernFirmware(robot)) list.push({ weight: 1, quirk: 'doodles', commands: [drawing(robot, 'star', 5)] }, { weight: sky?.icon === 'sun' ? 2 : 0, quirk: 'doodles', commands: [drawing(robot, 'flower', 6), face('happy', 3)] })
+  // Music on: it bobs along.
+  if (nowPlaying(robot.id)) list.push({ weight: 9, quirk: 'fidgets', why: 'dancing to the music', commands: [chest('music', 6), face('happy', 4), ...(servos ? [{ type: 'gesture', name: 'dance' } as Command] : [])] }, { weight: 4, quirk: 'fidgets', why: 'dancing to the music', commands: [face('excited', 3), chest('music', 6)] })
   // A job well done: a tick when the to-do list has just been cleared.
   if (quirkOn(settings.quirks, 'fidgets')) list.push({ weight: 1, quirk: 'doodles', commands: [chest('check', 3), face('wink', 2)] }, { weight: 1, quirk: 'doodles', commands: [chest('scan', 4), face('confused', 3)] })
   if (settings.clock.enabled && modernFirmware(robot)) list.push({ weight: 1, quirk: 'fidgets', commands: [{ type: 'clock', on: true, seconds: 6 }] })
@@ -296,6 +309,9 @@ export function restingLook(robot: RobotSummary): { idleExpression?: string; idl
       if (hour >= 22 || hour < 6) look.idleAnimation = 'sleeping'
       else if (hour < 9 && settings.weather.enabled && robotWeatherNow()) look.idleAnimation = 'weather'
       else if (mood.key === 'festive') look.idleAnimation = 'cake'
+      // The day itself: the decoration stays up.
+      const season = quirkOn(q, 'celebrations') && firmware08(robot) ? seasonal(wallNow()) : null
+      if (season?.today && hour >= 6 && hour < 22) look.idleAnimation = season.drawings[0]
     }
     if (quirkOn(q, 'dressUp') && specialDay(settings, robot)) look.faceTheme = 'anime'
   }

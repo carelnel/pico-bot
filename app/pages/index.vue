@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { releases } from '~~/shared/whatsnew'
 import { boardName } from '~~/shared/boards'
-import { Activity, AlarmClock, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, Hand, Heart, ListChecks, MessageCircle, Mic, PartyPopper, Plus, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
+import { Activity, AlarmClock, Circle, CircleCheck, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, Hand, Heart, ListChecks, MessageCircle, Mic, PartyPopper, Plus, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
 import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
 import { faceLook, soundModes } from '~~/shared/settings'
@@ -80,10 +81,53 @@ async function send(r: RobotSummary, q: (typeof quick)[number]) {
 }
 const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting' }
 const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
+
+// What's new, shown once per version in this browser.
+const appVersion = useRuntimeConfig().public.version as string
+const seenVersion = ref(appVersion)
+onMounted(() => (seenVersion.value = localStorage.getItem('pico-seen-version') ?? ''))
+const fresh = computed(() => (seenVersion.value !== appVersion ? releases.find((r) => r.version === appVersion) : undefined))
+function seen() {
+  localStorage.setItem('pico-seen-version', appVersion)
+  seenVersion.value = appVersion
+}
+
+// Finish setting up: the things on the check-up that aren't done, until you hide the list.
+interface Check { key: string; label: string; state: 'good' | 'warn' | 'bad' | 'off'; detail: string; to?: string; setup?: boolean }
+const checks = ref<Check[]>([])
+const hideSetup = ref(true)
+onMounted(async () => {
+  hideSetup.value = localStorage.getItem('pico-hide-setup') === '1'
+  checks.value = (await $fetch<{ checks: Check[] }>('/api/checkup').catch(() => null))?.checks ?? []
+})
+const setup = computed(() => checks.value.filter((c) => c.setup))
+const setupDone = computed(() => setup.value.filter((c) => c.state === 'good').length)
+function dismissSetup() {
+  localStorage.setItem('pico-hide-setup', '1')
+  hideSetup.value = true
+}
 </script>
 
 <template>
   <div>
+    <!-- After an update: what is new, once -->
+    <Card v-if="fresh" class="mb-6 gap-3 border-primary/40 px-5 py-5 sm:px-6">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-xs font-bold tracking-wide text-primary uppercase">New in {{ fresh.version }}</p>
+          <h2 class="text-lg font-extrabold">{{ fresh.title }}</h2>
+        </div>
+        <Button variant="ghost" size="sm" @click="seen">Got it</Button>
+      </div>
+      <ul class="grid gap-x-6 gap-y-1.5 text-sm md:grid-cols-2">
+        <li v-for="i in fresh.items" :key="i.what" class="flex gap-2">
+          <span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
+          <span>{{ i.what }} <NuxtLink v-if="i.to" :to="i.to" class="font-semibold whitespace-nowrap text-primary">Have a look</NuxtLink></span>
+        </li>
+      </ul>
+      <p v-if="fresh.note" class="rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{{ fresh.note }}</p>
+    </Card>
+
     <!-- Hero -->
     <section class="hero-gradient relative mb-10 overflow-hidden rounded-[2rem] border p-6 sm:p-10">
       <div class="grid items-center gap-8 md:grid-cols-[1fr_auto]">
@@ -114,6 +158,23 @@ const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
         </div>
       </div>
     </section>
+
+    <!-- Finish setting up -->
+    <Card v-if="!hideSetup && setup.length && setupDone < setup.length" class="mb-10 gap-3 px-5 py-5 sm:px-6">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold">Finish setting up</h2>
+          <p class="text-sm text-muted-foreground">{{ setupDone }} of {{ setup.length }} done. None of these are required: skip what you don't want.</p>
+        </div>
+        <Button variant="ghost" size="sm" @click="dismissSetup">Hide</Button>
+      </div>
+      <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <NuxtLink v-for="c in setup" :key="c.key" :to="c.to ?? '/about'" class="flex items-start gap-3 rounded-2xl border bg-background/40 px-3.5 py-3 transition hover:border-primary">
+          <component :is="c.state === 'good' ? CircleCheck : Circle" class="mt-0.5 size-5 shrink-0" :class="c.state === 'good' ? 'text-good' : c.state === 'bad' ? 'text-warn' : 'text-muted-foreground'" />
+          <span class="min-w-0"><span class="block text-sm font-bold">{{ c.label }}</span><span class="block text-xs text-muted-foreground">{{ c.detail }}</span></span>
+        </NuxtLink>
+      </div>
+    </Card>
 
     <!-- Today, at a glance -->
     <div v-if="today" class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

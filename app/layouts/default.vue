@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX } from '@lucide/vue'
+import { AudioLines, Gamepad2, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX, Music } from '@lucide/vue'
 import { accents, useTheme } from '~/composables/useTheme'
 import { soundModes } from '~~/shared/settings'
 
@@ -15,6 +15,7 @@ const groups = [
       { to: '/', label: 'My robots', icon: House },
       { to: '/today', label: 'Today', icon: CalendarCheck },
       { to: '/sound', label: 'Sound & alerts', icon: BellRing },
+      { to: '/remote', label: 'Remote', icon: Gamepad2 },
     ],
   },
   {
@@ -36,7 +37,10 @@ const groups = [
   },
   {
     label: 'Connections',
-    items: [{ to: '/integrations', label: 'Weather & calendar', icon: CloudSun }],
+    items: [
+      { to: '/integrations', label: 'Weather & calendar', icon: CloudSun },
+      { to: '/music', label: 'Music', icon: Music },
+    ],
   },
   {
     label: 'Setup',
@@ -48,7 +52,7 @@ const groups = [
   },
 ]
 const nav = groups.flatMap((g) => g.items)
-const mobileNav = nav.filter((n) => ['/', '/today', '/sound', '/studio', '/voice'].includes(n.to))
+const mobileNav = nav.filter((n) => ['/', '/today', '/remote', '/sound', '/studio'].includes(n.to))
 const isActive = (to: string) => (to === '/' ? route.path === '/' || route.path.startsWith('/robots/') && route.path !== '/robots/add' : route.path.startsWith(to))
 
 // Mute, sound mode, volume and brightness: one tap away from every page.

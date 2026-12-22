@@ -34,7 +34,8 @@ def _talk_button():
 
 class Robot:
     def __init__(self):
-        self.cfg = config.DEFAULTS
+        # What the portal last sent is kept on the robot: it looks right before there is any network.
+        self.cfg = net.load_settings(config.DEFAULTS)
         # miso=None: the screen never answers, and an unset MISO takes the bus's default pin. On an
         # ESP32-S3, SPI(2)'s default MISO is GPIO37, one of the octal PSRAM's pins: taking it resets
         # the board at once.
@@ -75,6 +76,10 @@ class Robot:
         self.busy = False
         self.server = None
         self.wlan = None
+        self.offline = False                # the server can't be reached: carry on alone
+        self.music = None                   # the task playing music, while there is some
+        self.music_stop = False
+        self.version = net.load_state().get('firmware') or config.FIRMWARE_VERSION
         self.wake = None
         if self.audio:
             from wake import WakeStream
@@ -152,6 +157,17 @@ class Robot:
         except Exception as e:
             print('setting the clock failed:', e)
 
+    def sync_clock_alone(self):
+        """Without the server: the time from the internet, shifted by the time zone it last heard of."""
+        try:
+            import ntptime
+            ntptime.settime()
+            t = time.localtime(time.time() + net.load_state().get('utcOffset', 0) * 60)
+            machine.RTC().datetime((t[0], t[1], t[2], t[6], t[3], t[4], t[5], 0))
+            self.synced_at = time.ticks_ms()
+        except Exception as e:
+            print('no time from the internet:', e)
+
     def go_to_sleep(self):
         self.face.neural(False)
         c = self._clock_cfg()
@@ -172,6 +188,8 @@ class Robot:
             asyncio.create_task(self.converse(keep_going))
 
     def apply_config(self, cfg):
+        if cfg.get('version') != self.cfg.get('version'):
+            net.save_settings(cfg)
         self.cfg = cfg
         self.config_version = cfg.get('version')
         self.face.configure(cfg['face'])
@@ -208,18 +226,48 @@ class Robot:
         # Awake eyes after the power-on show; the chest shows it's looking for Wi-Fi.
         self.face.set('sleepy' if quiet else self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play('wifi')
+        rounds = 0
+        if not net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD):
+            # Built without a network: straight to the hotspot, where a phone tells it one.
+            self.wifi_setup()
         while True:
-            self.wlan = net.connect_wifi(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick)
+            self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick)
             if self.wlan:
                 return
-            # Couldn't join: show it, wait a little, try again.
+            rounds += 1
+            # Couldn't join: show it, wait a little, try again. After two rounds it opens its own
+            # hotspot, so a phone can tell it about the Wi-Fi here.
             self.face.show_text('WI-FI', '?')
             self.chest.play('warning')
-            for _ in range(200):
+            for _ in range(100):
                 self.chest.tick()
                 time.sleep_ms(50)
+            if rounds >= 2:
+                self.wifi_setup()
+                rounds = 0
             self.face.set('sleepy' if quiet else self.cfg['face'].get('idleExpression', 'neutral'))
             self.chest.play('wifi')
+
+    def wifi_setup(self):
+        """Its own hotspot and a setup page (setup.py), until it is given a network or finds one it knows."""
+        import setup
+        try:
+            import setup_data
+            self.face.show_qr(setup_data.QR_SIZE, setup_data.QR_ROWS, 'JOIN MY WI-FI')
+        except Exception:
+            self.face.show_text('JOIN WI-FI', 'PICO-BOT', '-SETUP')
+        self.chest.play('wifi')
+
+        def again():
+            self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.chest.tick)
+            return bool(self.wlan)
+        try:
+            setup.run(config.ROBOT_NAME, net.load_state(), config.SERVER_URL, net.save_state, self.chest.tick, again)
+        except Exception as e:
+            print('wifi setup failed:', e)
+        sys.modules.pop('setup', None)
+        sys.modules.pop('setup_data', None)
+        gc.collect()
 
     async def pair(self):
         """Says hello until a person types the code shown on the face into the portal."""
@@ -229,7 +277,7 @@ class Robot:
         self.server = net.Server(url, me['id'], me['secret'])
         hello = {
             'id': me['id'], 'secret': me['secret'], 'name': config.ROBOT_NAME, 'board': config.BOARD,
-            'firmware': config.FIRMWARE_VERSION, 'ip': self.wlan.ifconfig()[0],
+            'firmware': self.version, 'ip': self.wlan.ifconfig()[0],
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH},
         }
         shown = None
@@ -241,6 +289,10 @@ class Robot:
                 if answer.get('status') == 'paired':
                     if shown:
                         self.face.set('happy')
+                    if not state.get('paired'):
+                        state = net.load_state()
+                        state['paired'] = True
+                        net.save_state(state)
                     return
                 code = answer.get('code')
                 if code and code != shown:
@@ -260,6 +312,12 @@ class Robot:
                         state['server'] = found
                         net.save_state(state)
                     failures = 0
+                    if state.get('paired'):
+                        # It has a home, it just can't reach it from here (another building, or the
+                        # server is off): carry on alone, and keep looking in the background.
+                        self.offline = True
+                        self.sync_clock_alone()
+                        return
                     if not shown:
                         self.face.show_text('NO', 'SRV')
                         self.chest.play('warning')
@@ -301,6 +359,8 @@ class Robot:
                 t = self.touch.poll()
                 if t == 'tap':
                     self.events.append({'type': 'touch'})
+                    if self.music:
+                        self.music_stop = True      # a tap on the head stops the music
                     if self.poke('touch'):
                         self.express('happy', 3)
                         self.chest.play('happy', 3)
@@ -322,7 +382,9 @@ class Robot:
                 'state': {'expression': self.face.expression if self.face.mode == 'eyes' else self.face.mode,
                           'chest': self.chest.key, 'mode': self.mode, 'uptime': time.ticks_ms() // 1000,
                           'freeMemory': gc.mem_free(), 'rssi': self.wlan.status('rssi') if self.wlan else None,
-                          'ip': self.wlan.ifconfig()[0] if self.wlan else None, 'firmware': config.FIRMWARE_VERSION},
+                          'ip': self.wlan.ifconfig()[0] if self.wlan else None, 'firmware': self.version,
+                          'ssid': self._ssid(), 'networks': [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)][:8],
+                          'music': bool(self.music)},
                 'configVersion': self.config_version,
                 'done': self.done[:],
                 'events': self.events[:],
@@ -333,7 +395,10 @@ class Robot:
                 self.done = self.done[len(body['done']):]
                 self.events = self.events[len(body['events']):]
                 failures = 0
+                self.offline = False
                 poll = answer.get('pollMs', 2000)
+                if 'utcOffset' in answer:
+                    self._keep('utcOffset', answer['utcOffset'])
                 if answer.get('config'):
                     self.apply_config(answer['config'])
                 if answer.get('time'):
@@ -355,7 +420,10 @@ class Robot:
             if failures and failures % 5 == 0:
                 # Lost touch: rejoin the Wi-Fi if it dropped, and if the Wi-Fi is fine, the server may
                 # have moved (a new address after a restart): ask the network where it is now.
-                self.chest.play('wifi', 4)
+                if not self.offline:
+                    self.chest.play('wifi', 4)
+                if failures >= 15:
+                    self.offline = True
                 if not self.wlan.isconnected():
                     self.connect(quiet=True)
                     self.idle()
@@ -369,7 +437,8 @@ class Robot:
                         state['server'] = found
                         net.save_state(state)
             gc.collect()
-            await asyncio.sleep_ms(poll)
+            # Alone (another building, or the server is off): look for it less often.
+            await asyncio.sleep_ms(10000 if self.offline and failures else poll)
 
     async def run(self, cmd):
         kind = cmd.get('type')
@@ -438,6 +507,31 @@ class Robot:
                 if self.audio:
                     self.audio.beep(880, 120)
                     self.audio.beep(1320, 160)
+            elif kind == 'wifi':
+                self.wifi(cmd)
+            elif kind == 'selftest':
+                self.busy = True
+                try:
+                    self.selftest()
+                finally:
+                    self.busy = False
+            elif kind == 'music':
+                if not self.audio:
+                    ok, error = False, 'no speaker fitted'
+                else:
+                    await self.stop_music()
+                    self.chest.play('music')
+                    self.music = asyncio.create_task(self.play_music(cmd.get('path', '')))
+            elif kind == 'music_stop':
+                await self.stop_music()
+            elif kind == 'update':
+                await self.update(cmd)
+                self.done.append({'id': cmd['id'], 'ok': True})
+                try:
+                    await self.server.request('POST', '/api/device/heartbeat', {'done': self.done})
+                except Exception:
+                    pass
+                machine.reset()
             elif kind == 'reboot':
                 self.done.append({'id': cmd['id'], 'ok': True})
                 await self.server.request('POST', '/api/device/heartbeat', {'done': self.done})
@@ -447,6 +541,147 @@ class Robot:
         except Exception as e:
             ok, error = False, str(e)[:180]
         self.done.append({'id': cmd['id'], 'ok': ok, 'error': error} if error else {'id': cmd['id'], 'ok': ok})
+
+    def _ssid(self):
+        try:
+            return self.wlan.config('ssid') if self.wlan and self.wlan.isconnected() else None
+        except Exception:
+            try:
+                return self.wlan.config('essid')
+            except Exception:
+                return None
+
+    def _keep(self, key, value):
+        state = net.load_state()
+        if state.get(key) != value:
+            state[key] = value
+            net.save_state(state)
+
+    def wifi(self, cmd):
+        """The portal adds or forgets a network: for the next place this robot is plugged in."""
+        state = net.load_state()
+        nets = state.get('networks', [])
+        if cmd.get('forget'):
+            nets = [n for n in nets if n.get('ssid') != cmd['forget']]
+        if cmd.get('ssid'):
+            nets = [n for n in nets if n.get('ssid') != cmd['ssid']]
+            nets.append({'ssid': cmd['ssid'], 'password': cmd.get('password', '')})
+        state['networks'] = nets[-8:]
+        net.save_state(state)
+
+    def selftest(self):
+        """A quick look at every part: each face, a full chest, a beep, both arms."""
+        for name in ('happy', 'surprised', 'wink', 'love', 'sleepy'):
+            self.face.set(name)
+            for _ in range(12):
+                self.tick()
+                time.sleep_ms(40)
+        self.chest.play_frames('ffffffffffffffff' + '0000000000000000' + 'aa55aa55aa55aa55' + '55aa55aa55aa55aa' + 'ff818181818181ff', 400, 2)
+        if self.audio:
+            for f in (523, 659, 784, 1047):
+                self.audio.beep(f, 140)
+        if self.motion:
+            for g in ('wave', 'flap', 'center'):
+                self.motion.gesture(g)
+                for _ in range(30):
+                    self.tick()
+                    time.sleep_ms(40)
+        self.idle()
+
+    async def update(self, cmd):
+        """Fetches the program files from the server and restarts with them: no cable, no Thonny.
+        config.py (pins, Wi-Fi) stays as it is. Every file is fetched whole before any is replaced."""
+        import os
+        names = cmd.get('files') or []
+        self.face.show_text('UPDATE', '0%')
+        self.chest.play('scan')
+        self.busy = True
+        try:
+            for i, name in enumerate(names):
+                s = self.server.open_stream('GET', '/api/device/firmware/' + name, 0)
+                try:
+                    status, length = net.read_head_blocking(s)
+                    if status != 200 or not length:
+                        raise OSError('%s: HTTP %d' % (name, status))
+                    got = 0
+                    buf = bytearray(1024)
+                    with open(name + '.new', 'wb') as f:
+                        while got < length:
+                            n = s.readinto(buf)
+                            if not n:
+                                break
+                            f.write(memoryview(buf)[:n])
+                            got += n
+                    if got != length:
+                        raise OSError('%s: got %d of %d bytes' % (name, got, length))
+                finally:
+                    s.close()
+                self.face.show_text('UPDATE', '%d%%' % ((i + 1) * 100 // len(names)))
+                self.chest.tick()
+                gc.collect()
+            for name in names:
+                os.rename(name + '.new', name)
+            self._keep('firmware', cmd.get('version') or self.version)
+        except Exception:
+            for name in names:
+                try:
+                    os.remove(name + '.new')
+                except OSError:
+                    pass
+            self.busy = False
+            self.idle()
+            raise
+        self.busy = False
+        self.face.show_text('UPDATE', 'DONE')
+
+    async def stop_music(self):
+        if self.music:
+            self.music_stop = True
+            for _ in range(40):
+                if not self.music:
+                    break
+                await asyncio.sleep_ms(50)
+
+    async def play_music(self, path):
+        """Plays a stream of 16-bit sound from the server (a radio station, a song) until it ends or is
+        stopped, a slice at a time so that the face, the chest and the check-ins carry on."""
+        s = None
+        amp = None
+        try:
+            s = self.server.open_stream('GET', path, 0)
+            status, _ = net.read_head_blocking(s)
+            if status != 200:
+                raise OSError('HTTP %d' % status)
+            s.settimeout(8)
+            amp = self.audio.amp(32)
+            buf = bytearray(2048)
+            mv = memoryview(buf)
+            from audio import scale
+            while not self.music_stop:
+                got = 0
+                while got < len(buf):
+                    n = s.readinto(mv[got:])
+                    if not n:
+                        break
+                    got += n
+                got -= got % 2
+                if not got:
+                    break
+                scale(buf, got // 2, int(self.audio.volume * 256 // 100))
+                amp.write(mv[:got])
+                await asyncio.sleep_ms(0)
+        except Exception as e:
+            print('music stopped:', e)
+        finally:
+            if amp:
+                amp.deinit()
+            if s:
+                s.close()
+            self.music = None
+            self.music_stop = False
+            self.events.append({'type': 'music_end'})
+            if self.mode == 'idle':
+                self.idle()
 
     def thinking(self, on):
         if on:
@@ -478,6 +713,7 @@ class Robot:
             s.close()
 
     async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None):
+        await self.stop_music()     # one thing at a time on the speaker
         self.mode = 'speaking'
         self.face.neural(False)
         self.face.set(expression or 'happy')
@@ -502,6 +738,7 @@ class Robot:
         """Listens, sends the recording to the server, and says the answer."""
         if self.busy:
             return
+        await self.stop_music()
         self.poke('voice')
         self.mode = 'listening'
         self.face.neural(False)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BellRing, LoaderCircle, Moon, Play, SlidersHorizontal, Sparkles } from '@lucide/vue'
-import { alertKinds, deliveryFor } from '~~/shared/settings'
+import { alertKinds, deliveryFor, alarmTunes } from '~~/shared/settings'
 import type { AlertKind, Delivery, Settings } from '~~/shared/settings'
 import { clone } from '~/lib/utils'
 
@@ -156,6 +156,11 @@ const priorityLabel = { urgent: 'You set it', normal: 'Worth knowing', low: 'Nic
               <option value="ding">Two bright notes</option>
               <option value="soft">One low note</option>
               <option value="off">Nothing</option>
+            </Select>
+          </Field>
+          <Field label="Alarm and timer tune" hint="Plays before it says that your alarm or timer went off. Try it with “Try it” next to Alarms above." for="alarm-tune">
+            <Select id="alarm-tune" v-model="sound.alarmTune">
+              <option v-for="t in alarmTunes" :key="t.key" :value="t.key">{{ t.label }}</option>
             </Select>
           </Field>
           <Field :label="`Soft voice: ${sound.softVolume}% of the usual volume`">

@@ -1,10 +1,11 @@
 import { heartbeatSchema } from '../../../shared/protocol'
-import { focusFor } from '../../utils/day'
+import { focusFor, wakeLightFor } from '../../utils/day'
 import { onBackOnline, onRobotEvent, restingLook } from '../../utils/quirks'
 import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
 import { clockTime } from '../../../shared/clock'
 import { POLL_MS, robotConfig, timeZone } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
+import { onMusicEnd, onMusicTouch } from '../../utils/music'
 import { robotWeatherNow } from '../../utils/weather'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
@@ -18,13 +19,19 @@ export default defineEventHandler(async (event) => {
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
   // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
   for (const e of events ?? []) void onRobotEvent(robot, e.type).catch((error) => console.error('[robot event]', error))
+  for (const e of events ?? []) {
+    if (e.type === 'music_end') onMusicEnd(robot.id)
+    else if (e.type === 'touch') onMusicTouch(robot.id)
+  }
   if (!robot.online) onBackOnline(robot)
   touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.length))
-  const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot) })
+  const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot), bright: wakeLightFor(robot.id) })
   const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
   // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).
   const weather = robotWeatherNow()
-  return { commands, pollMs: POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], weather, ...(configVersion !== config.version ? { config } : {}) }
+  // How far its wall clock is from UTC, in minutes: kept on the robot for when it can't reach this server.
+  const utcOffset = Math.round((Date.UTC(t.y, t.mo - 1, t.d, t.h, t.m, t.s) - Date.now()) / 60_000)
+  return { commands, pollMs: POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], utcOffset, weather, ...(configVersion !== config.version ? { config } : {}) }
 })

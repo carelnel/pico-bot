@@ -1,0 +1,76 @@
+// An optional password for the portal. Off by default (it is a home-network tool); with one set,
+// every page asks for it once per browser. Robots are never asked: they have their own secrets.
+
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import type { H3Event } from 'h3'
+import { kvGet, kvSet } from './db'
+
+interface Stored { salt: string; hash: string }
+const COOKIE = 'picobot'
+const sessions = () => kvGet<Record<string, number>>('portal-sessions', {})
+
+export const passwordSet = () => Boolean(kvGet<Stored | null>('portal-password', null))
+
+export function passwordRight(password: string): boolean {
+  const stored = kvGet<Stored | null>('portal-password', null)
+  if (!stored) return true
+  const hash = scryptSync(password, Buffer.from(stored.salt, 'hex'), 32)
+  const want = Buffer.from(stored.hash, 'hex')
+  return hash.length === want.length && timingSafeEqual(hash, want)
+}
+
+/** Sets, changes or (with an empty one) removes the password. Everyone else is signed out. */
+export function setPassword(password: string): void {
+  if (!password) {
+    kvSet('portal-password', null)
+    kvSet('portal-sessions', null)
+    return
+  }
+  const salt = randomBytes(16)
+  kvSet('portal-password', { salt: salt.toString('hex'), hash: scryptSync(password, salt, 32).toString('hex') })
+  kvSet('portal-sessions', null)
+}
+
+export function signIn(event: H3Event): void {
+  const token = randomBytes(24).toString('hex')
+  // Sessions that ran out are dropped along the way.
+  const all = Object.fromEntries(Object.entries(sessions()).filter(([, until]) => until > Date.now()))
+  all[token] = Date.now() + 90 * 86400_000
+  kvSet('portal-sessions', all)
+  setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 90 * 86400 })
+}
+
+export function signOut(event: H3Event): void {
+  const token = getCookie(event, COOKIE)
+  if (token) kvSet('portal-sessions', Object.fromEntries(Object.entries(sessions()).filter(([t]) => t !== token)))
+  deleteCookie(event, COOKIE, { path: '/' })
+}
+
+export function signedIn(event: H3Event): boolean {
+  if (!passwordSet()) return true
+  const token = getCookie(event, COOKIE)
+  return Boolean(token && (sessions()[token] ?? 0) > Date.now())
+}
+
+/** The key other systems put on /api/notify when a password is set (made the first time it is asked for). */
+export function notifyKey(): string {
+  let key = kvGet<string>('portal-notify-key', '')
+  if (!key) {
+    key = randomBytes(12).toString('hex')
+    kvSet('portal-notify-key', key)
+  }
+  return key
+}
+
+// A few wrong guesses and the door stays shut for a while.
+const tries = new Map<string, { n: number; until: number }>()
+export function tooManyTries(who: string): boolean {
+  const t = tries.get(who)
+  return Boolean(t && t.n >= 8 && t.until > Date.now())
+}
+export function wrongTry(who: string): void {
+  const t = tries.get(who)
+  if (!t || t.until < Date.now()) tries.set(who, { n: 1, until: Date.now() + 10 * 60_000 })
+  else t.n++
+}
+export const rightTry = (who: string) => tries.delete(who)

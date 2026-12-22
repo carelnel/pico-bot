@@ -9,5 +9,5 @@ export default defineEventHandler((event) => {
   // A browser on "localhost" would give the robot an address it can't reach; use the network address.
   const local = /^(localhost|127\.|\[::1\])/.test(host)
   const suggested = process.env.PUBLIC_URL || (local ? serverUrlFor('192.168.0.1') : undefined) || fromBrowser
-  return { boards, pinDefs, files: [...firmwareFiles, 'config.py', 'chest_frames.py', 'face_data.py', 'clock_data.py', 'startup_data.py'], version: FIRMWARE_VERSION, serverUrl: suggested }
+  return { boards, pinDefs, files: [...firmwareFiles, 'config.py', 'chest_frames.py', 'face_data.py', 'clock_data.py', 'startup_data.py', 'setup_data.py'], version: FIRMWARE_VERSION, serverUrl: suggested }
 })

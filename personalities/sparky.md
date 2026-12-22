@@ -241,3 +241,33 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 
 ### list_done
 - {what}: DONE! And your {list} is EMPTY! You're unstoppable, {owner}!
+
+### music_play_here
+- MUSIC! Playing {what}! Dance with me!
+- Yes yes yes: {what}! Here it comes!
+
+### music_stop
+- Aww. Okay! Music off!
+- Stopped! That was fun!
+
+### quiz_right
+- YES! {answer}! That's {score} today! You're a genius!
+- Correct! {answer}! {score} so far, woo!
+
+### quiz_wrong
+- Ooh, so close! It was {answer}! {score} today, next one's yours!
+- Nope, {answer}! {score} so far! Again, again!
+
+### guess_right
+- YOU GOT IT! {count}! In just {tries}! Amazing!
+
+### choose
+- {what}! {what}! Pick {what}!
+- Ooh ooh, {what}! Easy!
+
+### water_add
+- Splash! {count} today! Keep going!
+- {count} today! Hydration champion!
+
+### countdown_pin
+- {count} until {what}! I can't wait! It's going on my chest!

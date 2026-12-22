@@ -1,11 +1,16 @@
 // What the robot says back to someone: a built-in voice command when the words are one (fast, no AI),
 // otherwise the AI, in character. Both robots and the portal's "Talk to it" box come through here.
+import { matchOwn, runOwn } from './own'
 import type { CommandMatch } from '../../shared/commands'
-import { allReplyKeys, faceNames, matchCommand, nextDate, numberWords, samePersonality, splitItems, spokenDuration, spokenTime, voiceCommands } from '../../shared/commands'
+import { allReplyKeys, faceNames, matchCommand, normalizeHeard, numberIn as numberOf, nextDate, numberWords, samePersonality, splitItems, spokenDuration, spokenTime, voiceCommands } from '../../shared/commands'
 import { allChestAnimations } from '../../shared/chest'
 import type { Command } from '../../shared/protocol'
 import { zonedDate } from '../../shared/clock'
 import { sunTimes } from '../../shared/sun'
+import { cityZones, moonFrame, moonOn, quiz, riddles, stories } from '../../shared/extras'
+import { activeGame, endGame, givesUp, quizChoice, quizScore, riddleRight, startGuess, startQuiz, startRiddle } from './games'
+import { birthdays, daysUntil, monthName, ordinal } from './people'
+import { holdingCommands, MusicError, nowPlaying, playMusic, resumeMusic, skipMusic, spotifyVolume, stopMusic, whatsPlaying } from './music'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
 import { expressions, gestureKeys } from '../../shared/face'
 import { framesToHex, marqueeFrames, numberFrame } from '../../shared/marquee'
@@ -90,6 +95,13 @@ interface Ctx {
 }
 
 const wallNow = () => zonedDate(timeZone())
+const safeRobot = (id: string) => {
+  try {
+    return getRobot(id)
+  } catch {
+    return null
+  }
+}
 const countOf = (n: number, one: string, many = `${one}s`) => (n === 1 ? `one ${one}` : `${numberWords(n)} ${many}`)
 const percentWords = (n: number) => numberWords(Math.round(n))
 
@@ -108,8 +120,10 @@ function timerLabel(r: { text: string; dueAt: string }): string {
 
 async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise<Outcome> {
   const { robotId, p, dry } = ctx
-  const def = voiceCommands.find((c) => c.key === match.key)!
-  const look = { expression: def.expression, chest: def.chest, gesture: def.gesture ?? 'none' }
+  // An answer in a game has no entry of its own in the list of things to say.
+  const found = voiceCommands.find((c) => c.key === match.key)
+  const def = found!
+  const look = { expression: found?.expression ?? ('happy' as ExpressionKey), chest: found?.chest ?? 'off', gesture: found?.gesture ?? ('none' as GestureKey) }
   const vars: Vars = baseVars(p, robotId)
   // Answer "good morning" with good morning, whatever the clock says.
   const greeted = /good (morning|afternoon|evening)/i.exec(heard)
@@ -209,7 +223,8 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     case 'snooze': {
       const last = lastFired(robotId)
       if (!last) return { ...look, expression: 'confused', chest: 'off', say: await say('snooze_none') }
-      const minutes = settings.day.snoozeMinutes
+      // "Snooze for twenty minutes" says how long; a plain "snooze" takes the usual.
+      const minutes = match.seconds ? Math.max(1, Math.min(180, Math.round(match.seconds / 60))) : settings.day.snoozeMinutes
       if (!dry) addReminder({ robotId: last.robotId, kind: last.kind, text: last.text, dueAt: new Date(Date.now() + minutes * 60_000) })
       return { ...look, say: await say('snooze', { duration: spokenDuration(minutes * 60) }) }
     }
@@ -369,6 +384,13 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
         const first = eventsOn((await upcomingEvents().catch(() => ({ events: [] }))).events, 1).find((e) => !e.allDay)
         if (first) text += ` Tomorrow starts with ${first.title} at ${spokenTime(toWallClock(new Date(first.start)))}.`
       }
+      // The rest of the good-night routine: the alarm that is set, and tomorrow's weather in a few words.
+      if (/night|bed/i.test(heard)) {
+        const alarm = pendingReminders({ robotId, kind: 'alarm' }).find((a) => Date.parse(a.dueAt) - Date.now() < 18 * 3600_000)
+        text += alarm ? ` Your alarm is set for ${spokenTime(toWallClock(new Date(alarm.dueAt)))}.` : ''
+        const tomorrow = settings.weather.enabled ? await getWeather().then((w) => w?.days[1]).catch(() => null) : null
+        if (tomorrow) text += ` Tomorrow: ${tomorrow.text.toLowerCase()}, up to ${numberWords(tomorrow.max)} degrees.`
+      }
       return { ...look, say: text, after: 'sleep' }
     }
     case 'repeat':
@@ -426,17 +448,18 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       return { ...look, expression: key, chest: key === 'love' ? 'love' : key === 'sad' ? 'sad' : look.chest, say: await say('face_show', { face: label }), then: [[0, { type: 'expression', name: key, seconds: 6 }]] }
     }
     case 'show_chest': {
+      const robot = robotId ? safeRobot(robotId) : null
       const all = allChestAnimations(settings.chest.custom).filter((a) => !['off', 'startup'].includes(a.key))
       if (match.target === 'all') {
-        const tour = ['heartbeat', 'happy', 'love', 'sparkle', 'music', 'sun', 'rain', 'storm', 'snow', 'timer', 'calendar', 'cup', 'cake', 'check'].filter((k) => all.some((a) => a.key === k))
+        const tour = ['heartbeat', 'happy', 'love', 'sparkle', 'music', 'sun', 'rain', 'storm', 'snow', 'timer', 'calendar', 'cup', 'cake', 'check', 'star', 'rocket', 'flower'].filter((k) => all.some((a) => a.key === k))
         const mine = all.filter((a) => a.key.startsWith('custom')).map((a) => a.key)
-        return { ...look, say: await say('chest_tour'), then: [...tour, ...mine].slice(0, 18).map((name, i): Later => [i * 2.6, { type: 'chest', name, seconds: 3.5 } as Command]) }
+        return { ...look, say: await say('chest_tour'), then: [...tour, ...mine].slice(0, 18).map((name, i): Later => [i * 2.6, robot ? drawing(robot, name, 3.5) : { type: 'chest', name, seconds: 3.5 } as Command]) }
       }
       const said = (match.target ?? '').replace(/s$/, '')
-      const words: Record<string, string> = { heart: 'heartbeat', smile: 'happy', smiley: 'happy', 'smiley face': 'happy', star: 'sparkle', sparkle: 'sparkle', note: 'music', song: 'music', tick: 'check', 'check mark': 'check', moon: 'night', 'the moon': 'night', lightning: 'storm', thunder: 'storm', clock: 'timer', hourglass: 'timer', bell: 'alarm', coffee: 'cup', tea: 'cup', 'cup of tea': 'cup', water: 'drop', 'water drop': 'drop', raindrop: 'drop', target: 'focus', radar: 'scan', 'sad face': 'sad', cloud: 'cloud', 'the weather': 'weather', 'wi-fi': 'wifi', 'wi fi': 'wifi', birthday: 'cake', 'birthday cake': 'cake' }
+      const words: Record<string, string> = { heart: 'heartbeat', smile: 'happy', smiley: 'happy', 'smiley face': 'happy', sparkle: 'sparkle', note: 'music', song: 'music', tick: 'check', 'check mark': 'check', moon: 'night', 'the moon': 'night', lightning: 'storm', thunder: 'storm', clock: 'timer', hourglass: 'timer', bell: 'alarm', coffee: 'cup', tea: 'cup', 'cup of tea': 'cup', water: 'drop', 'water drop': 'drop', raindrop: 'drop', target: 'focus', radar: 'scan', 'sad face': 'sad', cloud: 'cloud', 'the weather': 'weather', 'wi-fi': 'wifi', 'wi fi': 'wifi', birthday: 'cake', 'birthday cake': 'cake', 'christmas tree': 'tree', present: 'gift', 'jack o lantern': 'pumpkin', firework: 'firework', rose: 'flower', brolly: 'umbrella', spaceship: 'rocket' }
       const hit = all.find((a) => a.key === said || a.label.toLowerCase() === said || a.label.toLowerCase() === match.target) ?? all.find((a) => a.key === words[said] || a.key === words[match.target ?? '']) ?? all.find((a) => a.label.toLowerCase().includes(said) && said.length >= 3)
       if (!hit) return { ...look, expression: 'confused', chest: 'off', say: await say('chest_unknown') }
-      return { ...look, chest: hit.key, say: await say('chest_show', { what: hit.label.toLowerCase() }), then: [[0, { type: 'chest', name: hit.key, seconds: 12 } as Command]] }
+      return { ...look, chest: hit.key, say: await say('chest_show', { what: hit.label.toLowerCase() }), then: [[0, robot ? drawing(robot, hit.key, 12) : { type: 'chest', name: hit.key, seconds: 12 } as Command]] }
     }
     case 'count': {
       const n = match.numbers?.[0] ?? 10
@@ -461,6 +484,187 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const seconds = Math.max(1, Math.round((Date.now() - since) / 1000))
       return { ...look, chest: checking ? 'timer' : look.chest, say: await say(checking ? 'stopwatch_check' : 'stopwatch_stop', { duration: spokenDuration(seconds) }) }
     }
+    // --- handy answers ---
+    case 'convert': {
+      const c = JSON.parse(match.text ?? '{}') as { value: number; from: string; result: number; to: string }
+      const whole = Number.isInteger(c.result) && c.result >= 0 && c.result <= 99
+      return { ...look, chest: whole ? 'off' : look.chest, say: await say('convert', { what: `${sayNumber(c.value) ?? c.value} ${c.from}`, answer: `${sayNumber(c.result) ?? c.result} ${c.to}` }), then: whole ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(c.result)]), ms: 1000, loops: 0, seconds: 8, label: `${c.result} ${c.to}`.slice(0, 60) }]] : undefined }
+    }
+    case 'time_in': {
+      const place = (match.target ?? '').replace(/^the /, 'the ')
+      const there = zonedDate(cityZones[place])
+      const here = wallNow()
+      const days = Math.round((new Date(there.getFullYear(), there.getMonth(), there.getDate()).getTime() - new Date(here.getFullYear(), here.getMonth(), here.getDate()).getTime()) / 86_400_000)
+      return { ...look, say: await say('time_in', { what: place.replace(/(^|[ -])(?!the )\w/g, (c) => c.toUpperCase()).replace(/^La$/, 'Los Angeles').replace(/^The Uk$/i, 'the UK'), time: spokenTime(there), day: days > 0 ? ', tomorrow' : days < 0 ? ', yesterday' : '' }) }
+    }
+    case 'moon': {
+      const moon = moonOn()
+      const until = (d: number) => (d < 0.8 ? 'tonight' : d < 1.5 ? 'tomorrow' : `in ${countOf(Math.round(d), 'day')}`)
+      const summary = match.target === 'new' ? `The next new moon is ${until(moon.daysToNew)}.` : moon.phase === 'full' ? 'Have a look outside.' : `The next full moon is ${until(moon.daysToFull)}.`
+      const robot = robotId ? safeRobot(robotId) : null
+      return { ...look, say: await say('moon', { what: moon.phase, count: String(moon.lit), summary }), then: robot && modernFirmware(robot) ? [[0, { type: 'matrix', frames: framesToHex([moonFrame()]), ms: 1000, loops: 0, seconds: 10, label: `The moon: ${moon.phase}` }]] : undefined }
+    }
+    case 'umbrella': {
+      const report = settings.weather.enabled ? await getWeather().catch(() => null) : null
+      if (!report) return { ...look, expression: 'confused', chest: 'off', say: await say('weather_off') }
+      const tomorrow = match.text === 'tomorrow'
+      const day = report.days[tomorrow ? 1 : 0] ?? report.days[0]!
+      const cold = report.units === 'imperial' ? 54 : 12
+      const cool = report.units === 'imperial' ? 64 : 18
+      const hot = report.units === 'imperial' ? 82 : 28
+      const rain = tomorrow ? day.rainChance : Math.max(day.rainChance, ...report.hours.slice(0, 8).map((h) => h.rainChance))
+      const when = tomorrow ? 'tomorrow' : 'today'
+      const wet = rain >= 60 ? `Yes, take an umbrella: ${rain} percent chance of rain ${when}.` : rain >= 30 ? `Maybe a small umbrella: ${rain} percent chance of rain ${when}.` : `No umbrella needed ${when}: only ${rain} percent chance of rain.`
+      const warm = day.max < cold ? `It only gets to ${numberWords(day.max)} degrees, so a warm coat.` : day.max < cool ? `It gets to ${numberWords(day.max)}, so take a jersey or a jacket.` : day.max >= hot ? `It gets to ${numberWords(day.max)}: shorts, a hat and sunscreen.` : `It gets to ${numberWords(day.max)}, so a t-shirt will do${day.min < cold ? ', with something warm for the morning' : ''}.`
+      const rainy = /umbrella|raincoat|rain jacket/.test(match.target ?? '')
+      const sunny = /sunscreen|sunblock|hat|shorts/.test(match.target ?? '')
+      const summary = rainy ? wet : sunny ? (day.max >= hot || (day.icon === 'sun' && day.max >= cool + 4) ? `Yes: it gets to ${numberWords(day.max)} ${when}. ${rain >= 40 ? 'Rain is possible too.' : ''}`.trim() : `Not really: it only gets to ${numberWords(day.max)} ${when}.`) : `${warm} ${rain >= 30 ? wet.replace(/^Yes, t/, 'T').replace(/^Maybe a/, 'Maybe take a') : ''}`.trim()
+      return { ...look, chest: rain >= 30 ? 'rain' : day.max >= hot ? 'sun' : 'weather', say: await say('wear', { summary }) }
+    }
+    case 'spell': {
+      const word = (match.text ?? '').trim()
+      const robot = robotId ? safeRobot(robotId) : null
+      return { ...look, say: await say('spell', { what: word.replace(/^./, (c) => c.toUpperCase()), answer: word.toUpperCase().replace(/[^A-Z' -]/g, '').split('').map((c) => (c === ' ' ? 'space' : c === '-' ? 'dash' : c === '\'' ? 'apostrophe' : c)).join(', ') }), then: robot && modernFirmware(robot) ? [[0, { type: 'matrix', frames: framesToHex(marqueeFrames(word.toUpperCase()).slice(0, 400)), ms: 110, loops: 2, label: `Spelling: ${word}`.slice(0, 60) }]] : undefined }
+    }
+    case 'choose':
+      return { ...look, say: await say('choose', { what: pick((match.text ?? '').split('|')) }) }
+
+    // --- games and stories ---
+    case 'guess_start':
+      if (!dry) startGuess(robotId)
+      return { ...look, say: await say('guess_start') }
+    case 'quiz_start': {
+      const q = quiz[dry ? 0 : startQuiz(robotId).index]!
+      return { ...look, say: await say('quiz_ask', { what: q.ask, a: q.options[0], b: q.options[1], c: q.options[2] }) }
+    }
+    case 'riddle': {
+      const r = riddles[dry ? 0 : startRiddle(robotId).index]!
+      return { ...look, say: await say('riddle_ask', { what: r.ask }) }
+    }
+    case 'game_answer': {
+      const g = activeGame(robotId)
+      if (!g) return { ...look, say: await say('didnt_catch') }
+      const arrow = (up: boolean): Later => [0, { type: 'matrix', frames: up ? '183c7e1818181818' : '18181818187e3c18', ms: 1000, loops: 0, seconds: 6, label: up ? 'Higher' : 'Lower' }]
+      if (g.kind === 'guess') {
+        const n = match.numbers![0]!
+        g.tries += 1
+        g.at = Date.now()
+        if (n === g.answer) {
+          endGame(robotId)
+          return { ...look, expression: 'excited', chest: 'sparkle', gesture: 'cheer', say: await say('guess_right', { count: numberWords(n), tries: countOf(g.tries, 'guess').replace('guesss', 'guesses') }) }
+        }
+        return { ...look, expression: 'wink', chest: 'off', say: await say(n < g.answer ? 'guess_higher' : 'guess_lower', { count: numberWords(n) }), then: [arrow(n < g.answer)] }
+      }
+      if (g.kind === 'quiz') {
+        const q = quiz[g.index]!
+        endGame(robotId)
+        const right = match.numbers![0] === q.right
+        const s = quizScore(right)
+        const score = `${numberWords(s.right)} out of ${numberWords(s.total)}`
+        return right ? { ...look, expression: 'excited', chest: 'check', gesture: 'cheer', say: await say('quiz_right', { answer: q.options[q.right], score }) } : { ...look, expression: 'sad', chest: 'off', say: await say('quiz_wrong', { answer: q.options[q.right], score }) }
+      }
+      const r = riddles[g.index]!
+      if (match.target === 'give_up' || g.tries >= 2) {
+        endGame(robotId)
+        const right = match.target !== 'give_up' && riddleRight(g.index, match.text ?? '')
+        return right ? { ...look, expression: 'excited', chest: 'check', say: await say('riddle_right', { answer: r.answer }) } : { ...look, expression: 'wink', chest: 'sparkle', say: await say('riddle_answer', { answer: r.answer }) }
+      }
+      if (riddleRight(g.index, match.text ?? '')) {
+        endGame(robotId)
+        return { ...look, expression: 'excited', chest: 'check', gesture: 'cheer', say: await say('riddle_right', { answer: r.answer }) }
+      }
+      g.tries += 1
+      g.at = Date.now()
+      return { ...look, expression: 'wink', chest: 'thinking', say: await say('riddle_wrong') }
+    }
+    case 'story': {
+      const s = pick(stories)
+      return { ...look, say: await say('story', { title: s.title, summary: s.text }) }
+    }
+
+    // --- birthdays, water, a pinned countdown ---
+    case 'birthday_add': {
+      if (!match.when) return { ...look, expression: 'confused', chest: 'off', say: await say('birthday_bad') }
+      const name = (match.text ?? '').replace(/(^|[ -])\w/g, (c) => c.toUpperCase())
+      const at = match.when.at
+      if (!dry) kvSet('birthdays', [...birthdays().filter((b) => b.name.toLowerCase() !== name.toLowerCase()), { name, month: at.getMonth() + 1, day: at.getDate() }].slice(-60))
+      return { ...look, say: await say('birthday_add', { what: name, day: `the ${ordinal(at.getDate())} of ${monthName(at.getMonth())}` }) }
+    }
+    case 'water_add': {
+      const key = `water:${todayKey()}`
+      const add = match.numbers?.[0] ?? 1
+      const count = kvGet<number>(key, 0) + (dry ? 0 : add)
+      if (!dry && add) kvSet(key, count)
+      const glasses = countOf(count, 'glass').replace('glasss', 'glasses')
+      return { ...look, chest: 'drop', say: await say(!add ? 'water_count' : count === 8 ? 'water_goal' : 'water_add', { count: glasses }), then: count <= 99 ? [[1.5, { type: 'matrix', frames: framesToHex([numberFrame(count)]), ms: 1000, loops: 0, seconds: 6, label: `${count} glasses of water` }]] : undefined }
+    }
+    case 'countdown_pin': {
+      if (match.target === 'off') {
+        if (!dry) kvSet('countdown', null)
+        return { ...look, chest: 'off', say: await say('countdown_off') }
+      }
+      let at = match.when?.at ?? null
+      const raw = (match.text ?? '').trim()
+      const person = /^(.+?)(?:'s|s') birthday$/.exec(raw)
+      if (!at && person) {
+        const b = birthdays().find((x) => x.name.toLowerCase() === person[1]!.toLowerCase())
+        if (b) at = nextDate(b.month, b.day, wallNow())
+      }
+      if (!at && raw === 'my birthday' && settings.quirks.ownerBirthday) {
+        const [mo, d] = settings.quirks.ownerBirthday.split('-').map(Number)
+        at = nextDate(mo!, d!, wallNow())
+      }
+      const what = raw.replace(/^my /, 'your ').replace(/^./, (c) => c.toUpperCase())
+      if (!at) return { ...look, expression: 'confused', chest: 'off', say: await say('days_until_unknown', { what: raw.replace(/^my /, 'your ') }) }
+      const days = daysUntil(at)
+      if (!dry) kvSet('countdown', { label: what, date: `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` })
+      return { ...look, say: await say('countdown_pin', { what, count: countOf(days, 'day') }), then: days <= 99 ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(days)]), ms: 1000, loops: 0, seconds: 8, label: `${days} days to ${what}`.slice(0, 60) }]] : undefined }
+    }
+
+    // --- music ---
+    case 'music_play': {
+      if (dry || !robotId) return { ...look, say: await say('music_play', { what: match.text || 'your liked songs', where: 'the kitchen speaker' }) }
+      try {
+        const { result: p, commands } = await holdingCommands(() => playMusic(robotId, match.text ?? ''))
+        return { ...look, gesture: 'dance', say: await say(p.where === 'me' ? 'music_play_here' : 'music_play', { what: p.title, where: p.where }), then: commands.map((c) => [0.3, c]) }
+      } catch (error) {
+        if (!(error instanceof MusicError)) console.error('[music]', error)
+        return { ...look, expression: 'confused', chest: 'off', gesture: 'none', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong with the music.' }) }
+      }
+    }
+    case 'music_stop':
+      return (dry || !robotId || (await stopMusic(robotId).catch(() => false))) ? { ...look, say: await say('music_stop') } : { ...look, chest: 'off', say: await say('music_none') }
+    case 'music_resume':
+    case 'music_next': {
+      if (dry || !robotId) return { ...look, say: await say(match.key, { what: 'Sultans of Swing by Dire Straits' }) }
+      try {
+        const { result: p, commands } = await holdingCommands(() => (match.key === 'music_resume' ? resumeMusic(robotId) : skipMusic(robotId, match.target === 'back')))
+        return p ? { ...look, say: await say(match.key, { what: p.title }), then: commands.map((c) => [0.3, c]) } : { ...look, chest: 'off', say: await say('music_none') }
+      } catch (error) {
+        return { ...look, expression: 'confused', chest: 'off', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong with the music.' }) }
+      }
+    }
+    case 'music_what': {
+      const p = dry || !robotId ? { title: 'Sultans of Swing by Dire Straits' } : await whatsPlaying(robotId).catch(() => null)
+      if (!p) return { ...look, chest: 'off', say: await say('music_none') }
+      const robot = robotId ? safeRobot(robotId) : null
+      return { ...look, say: await say('music_what', { what: p.title }), then: robot && modernFirmware(robot) ? [[0, { type: 'matrix', frames: framesToHex(marqueeFrames(p.title).slice(0, 400)), ms: 75, loops: 1, label: `Now playing: ${p.title}`.slice(0, 60) }]] : undefined }
+    }
+    case 'music_volume': {
+      const step = match.target === 'up' ? 15 : -15
+      const to = dry ? 60 : await spotifyVolume(step).catch(() => null)
+      if (to !== null) return { ...look, say: await say('music_volume', { count: String(to) }) }
+      if (robotId && nowPlaying(robotId)) {
+        const volume = Math.max(10, Math.min(100, settings.voice.volume + step))
+        updateSection('voice', { volume })
+        return { ...look, say: await say('music_volume', { count: String(volume) }) }
+      }
+      return { ...look, chest: 'off', say: await say('music_none') }
+    }
+    case 'stop':
+      // "Stop" also stops the music, when there is some.
+      if (!dry && robotId && (nowPlaying(robotId) || safeRobot(robotId)?.state.music) && (await stopMusic(robotId).catch(() => false))) return { ...look, say: await say('music_stop') }
+      return { ...look, say: await say('stop') }
     case 'sun': {
       const { latitude, longitude } = settings.weather
       if (latitude === null || longitude === null) return { ...look, expression: 'confused', chest: 'off', say: await say('sun_unknown') }
@@ -485,6 +689,9 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
         const born = toWallClock(new Date(getRobot(robotId).firstSeen))
         at = nextDate(born.getMonth() + 1, born.getDate(), wallNow())
       }
+      const theirs = /^(.+?)(?:'s|s') birthday$/.exec(raw)
+      const known = theirs && birthdays().find((b) => b.name.toLowerCase() === theirs[1]!.toLowerCase())
+      if (!at && known) at = nextDate(known.month, known.day, wallNow())
       if (!at) return { ...look, expression: 'confused', chest: 'off', say: await say(raw === 'my birthday' ? 'birthday_unknown' : 'days_until_unknown', { what: what.replace(/^my /, 'your ') }) }
       const today = wallNow()
       const days = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400_000)
@@ -587,13 +794,30 @@ export async function respond(robotId: string | null, heard: string): Promise<Ro
   const names = (await listPersonalities()).map((x) => x.name)
   // Talking to it shows you noticed: whatever was ringing stops.
   if (robotId) acknowledge(robotId)
+  // A command of your own comes first, so you can replace a built-in one.
+  const own = activeGame(robotId) ? null : matchOwn(heard)
+  if (own) {
+    const r = await runOwn(own)
+    const spoken = speechify(r.say, { gestures: gestureKeys, maxSentences: 6 })
+    return { heard, say: spoken.text, expression: r.expression, chest: r.chest, gesture: r.gesture, source: 'command', command: 'own', personality: p.id }
+  }
   let match = matchCommand(heard, settings.ai.robotName, names, wallNow())
+  // In the middle of a game, a number, a letter or a guess is an answer, not something new.
+  const game = activeGame(robotId)
+  if (game) {
+    const said = normalizeHeard(heard, settings.ai.robotName).replace(/^(?:is it|it'?s|i guess|i say|i think|maybe|how about|what about|i'?ll say) /, '').replace(/^(?:an? |the )/, '')
+    const stops = match && ['stop', 'sleep', 'goodbye', 'mute', 'music_stop'].includes(match.key)
+    if (stops) endGame(robotId)
+    else if (game.kind === 'guess' && numberOf(said) !== null) match = { key: 'game_answer', numbers: [numberOf(said)!] }
+    else if (game.kind === 'quiz' && quizChoice(game.index, heard) !== null && (!match || match.key !== 'quiz_start')) match = { key: 'game_answer', numbers: [quizChoice(game.index, heard)!] }
+    else if (game.kind === 'riddle' && (!match || match.key === 'repeat') && (givesUp(said) || said.split(' ').length <= 6)) match = match?.key === 'repeat' ? match : { key: 'game_answer', text: said, target: givesUp(said) ? 'give_up' : undefined }
+  }
   // "Remind me to call mum when I'm back from lunch": no time the fixed rules understand, so the AI gets a go.
   if (match && (match.key === 'remind_set' || match.key === 'event_add') && !match.when && settings.ai.provider !== 'none') match = null
 
   if (match) {
     const r = await runCommand(match, heard, { robotId, p, dry: false })
-    const spoken = speechify(r.say, { gestures: gestureKeys, maxSentences: match.key === 'briefing' || match.key === 'hello' ? 10 : 6 })
+    const spoken = speechify(r.say, { gestures: gestureKeys, maxSentences: match.key === 'briefing' || match.key === 'story' || match.key === 'hello' ? 10 : 6 })
     // What follows the words waits until they have been said (about 70 ms a letter, plus the time to make the voice).
     if (robotId && r.then?.length) {
       const robot = getRobot(robotId)
@@ -646,6 +870,14 @@ export async function didntCatch(robotId: string | null): Promise<RobotReply> {
 
 /** Example values for every placeholder, for the cheat sheet. */
 const sampleVars: Vars = {
+  a: 'Venus',
+  b: 'Mercury',
+  c: 'Mars',
+  score: 'three out of four',
+  tries: 'five guesses',
+  title: 'The Brave Little Screw',
+  where: 'the kitchen speaker',
+  reason: 'No Spotify player is on.',
   day: 'today',
   until: 'seven in the evening',
   weather: 'It\'s twenty-two degrees and partly cloudy.',
@@ -711,6 +943,8 @@ export async function previewReply(text: string, personalityId?: string) {
   const settings = getSettings()
   const p = await getPersonality(personalityId || settings.ai.personality)
   const all = await listPersonalities()
+  const own = matchOwn(text)
+  if (own) return { command: 'own', title: `Your own: “${own.phrases[0]}”`, heard: text, say: (await runOwn(own, true)).say, personality: p.name }
   const match = matchCommand(text, settings.ai.robotName, all.map((x) => x.name), wallNow())
   if (!match) return { command: null, heard: text, say: null, note: 'Not a built-in command, so the AI answers this one, in character.' }
   const def = voiceCommands.find((c) => c.key === match.key)!

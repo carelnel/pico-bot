@@ -1,5 +1,6 @@
 // The speech service (speech/ in this repository): Whisper turns the robot's recording into words,
 // Piper turns the reply into a voice. It runs next to this server; SPEECH_URL says where.
+import type { AlarmTune } from '../../shared/settings'
 import { randomUUID } from 'node:crypto'
 import type { VoiceEffects } from '../../shared/effects'
 import { effectsOff } from '../../shared/effects'
@@ -132,6 +133,35 @@ export function chimePcm(kind: 'ding' | 'soft', sampleRate: number): Buffer {
   return out
 }
 
+/** The tune in front of an alarm or a timer: a handful of notes, made here (no sound files). */
+export function alarmTunePcm(kind: AlarmTune, sampleRate: number): Buffer {
+  // [hertz, milliseconds, loudness, silence after]
+  const tunes: Record<Exclude<AlarmTune, 'none'>, [number, number, number, number][]> = {
+    beeps: [0, 1, 2].flatMap(() => [[1975, 90, 0.34, 70], [1975, 90, 0.34, 70], [1975, 90, 0.34, 70], [1975, 90, 0.34, 420]] as [number, number, number, number][]),
+    rise: [[523.3, 260, 0.2, 30], [659.3, 260, 0.23, 30], [784, 260, 0.26, 30], [1046.5, 520, 0.3, 200], [784, 220, 0.24, 30], [1046.5, 620, 0.3, 250]],
+    bells: [[1318.5, 700, 0.3, 120], [1046.5, 700, 0.3, 120], [1568, 1100, 0.3, 250]],
+    cuckoo: [0, 1, 2].flatMap(() => [[932.3, 230, 0.32, 60], [740, 330, 0.32, 520]] as [number, number, number, number][]),
+    fanfare: [[523.3, 130, 0.28, 20], [523.3, 130, 0.28, 20], [523.3, 130, 0.28, 20], [659.3, 380, 0.3, 40], [587.3, 130, 0.28, 20], [659.3, 130, 0.28, 20], [784, 760, 0.32, 250]],
+  }
+  if (kind === 'none') return Buffer.alloc(0)
+  const notes = tunes[kind]
+  const samples = (ms: number) => Math.round((sampleRate * ms) / 1000)
+  const out = Buffer.alloc(notes.reduce((n, [, ms, , gap]) => n + samples(ms) + samples(gap), 0) * 2)
+  let at = 0
+  const bell = kind === 'bells' || kind === 'rise'
+  for (const [hz, ms, gain, gap] of notes) {
+    const n = samples(ms)
+    for (let i = 0; i < n; i++) {
+      // Bells ring out; beeps are square-shouldered so they cut through.
+      const envelope = bell ? Math.min(1, i / (sampleRate * 0.004)) * Math.exp((-3 * i) / n) : Math.min(1, i / (sampleRate * 0.003), (n - i) / (sampleRate * 0.006))
+      const v = Math.sin((2 * Math.PI * hz * i) / sampleRate) + (bell ? 0.3 : 0.12) * Math.sin((4 * Math.PI * hz * i) / sampleRate)
+      out.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v * envelope * gain)) * 26000), (at + i) * 2)
+    }
+    at += n + samples(gap)
+  }
+  return out
+}
+
 /** Samples made quieter (or louder, without clipping). */
 export function scalePcm(pcm: Buffer, gain: number): Buffer {
   if (gain === 1) return pcm
@@ -151,12 +181,13 @@ export interface RobotSpeechOptions {
  * The speech a robot will play, synthesised at the rate its speaker runs at. `gain` makes it softer
  * (soft mode) and `chime` puts a little sound in front (something it says unasked).
  */
-export async function speechForRobot(text: string, voiceOverride?: RobotSpeechOptions, sampleRate = 16000, extras: { gain?: number; chime?: 'ding' | 'soft' | 'off' } = {}) {
+export async function speechForRobot(text: string, voiceOverride?: RobotSpeechOptions, sampleRate = 16000, extras: { gain?: number; chime?: 'ding' | 'soft' | 'off'; tune?: AlarmTune } = {}) {
   const wav = await synthesize(text, { ...voiceOverride, sampleRate })
   const { pcm: voice, sampleRate: rate } = wavToPcm(wav)
   const gain = extras.gain ?? 1
   let pcm = scalePcm(voice, gain)
-  if (extras.chime && extras.chime !== 'off') pcm = Buffer.concat([scalePcm(chimePcm(extras.chime, rate), gain), pcm])
+  if (extras.tune && extras.tune !== 'none') pcm = Buffer.concat([scalePcm(alarmTunePcm(extras.tune, rate), gain), pcm])
+  else if (extras.chime && extras.chime !== 'off') pcm = Buffer.concat([scalePcm(chimePcm(extras.chime, rate), gain), pcm])
   return { id: keepClip(pcm, rate), bytes: pcm.length, sampleRate: rate }
 }
 

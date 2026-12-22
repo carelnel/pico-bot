@@ -53,7 +53,7 @@ const onShared = computed(() => {
   return usedPins.value.filter((p) => shared.pins.includes(pinOf(p.key)) && !(p.key === 'talk_button' && pinOf(p.key) === board.value?.pins.talk_button))
 })
 const ownButton = computed(() => usedPins.value.some((p) => p.key === 'talk_button') && board.value && (pinOf('talk_button') < 0 || pinOf('talk_button') === board.value.pins.talk_button))
-const ready = computed(() => form.wifiSsid.trim() && form.serverUrl.trim() && form.robotName.trim())
+const ready = computed(() => form.serverUrl.trim() && form.robotName.trim())
 
 const busy = ref(false)
 const files = ref<{ name: string; content: string }[]>([])
@@ -140,7 +140,7 @@ const guideOptions = [
             <Field label="Server address" hint="Where the robot finds this portal. Must be reachable from your Wi-Fi.">
               <Input v-model="form.serverUrl" placeholder="http://192.168.1.20:8095" />
             </Field>
-            <Field label="Wi-Fi name (SSID)" hint="2.4 GHz only: these boards can't use 5 GHz Wi-Fi."><Input v-model="form.wifiSsid" autocomplete="off" /></Field>
+            <Field label="Wi-Fi name (SSID)" hint="2.4 GHz only: these boards can't use 5 GHz Wi-Fi. Or leave it empty: the robot then opens a hotspot called Pico-Bot-Setup and you give it the Wi-Fi from your phone."><Input v-model="form.wifiSsid" autocomplete="off" /></Field>
             <Field label="Wi-Fi password" hint="Goes into config.py on the robot. Not saved on this server.">
               <SecretInput v-model="form.wifiPassword" />
             </Field>
@@ -292,6 +292,7 @@ esptool --chip esp32s3 --baud 460800 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-*
           <div class="space-y-1 text-sm">
             <p class="font-bold">Copy the robot's files</p>
             <p class="text-muted-foreground">Unzip the download. In Thonny, open <b>View → Files</b>. In the top half (This computer) go to the unzipped folder, select every .py file, right-click and choose <b>Upload to /</b>.</p>
+            <p class="text-muted-foreground"><b>Already have a robot running?</b> Copy the files over like this once more to get to this version. From then on it updates itself: open the robot's page, <i>Wi-Fi & update</i>, and press <i>Update over Wi-Fi</i>.</p>
             <p class="text-muted-foreground"><b>Libraries:</b> nothing else to install. The screen driver (gc9a01.py) and the MAX7219 driver (in chest.py) are in the zip; framebuf, neopixel, I2S (sound), PWM (servos) and asyncio are built into MicroPython.</p>
           </div>
         </li>
@@ -300,6 +301,7 @@ esptool --chip esp32s3 --baud 460800 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-*
           <div class="space-y-1 text-sm">
             <p class="font-bold">Start it and pair it</p>
             <p class="text-muted-foreground">Press Thonny's <b>Stop/Restart</b> button (or unplug and plug in). The face shows sleepy eyes and the chest the Wi-Fi animation while it connects; then a 4-digit code appears. Type it in on <NuxtLink to="/robots/add" class="font-semibold text-primary">Add a robot</NuxtLink>.</p>
+            <p class="text-muted-foreground"><b>A QR code and “Pico-Bot-Setup” on its face?</b> It couldn't find a Wi-Fi it knows. Join the Wi-Fi network called <b>Pico-Bot-Setup</b> with your phone (scan the code, or pick it in your phone's Wi-Fi list), and a page opens where you choose the network and type its password. It remembers every network you give it, so it works at home and at the office.</p>
             <p class="text-muted-foreground">To stop the robot (to change files), press Thonny's red Stop button. From then on it starts by itself whenever it gets power, even without a computer.</p>
             <p class="text-muted-foreground"><b>Nothing happens while Thonny is connected?</b> Thonny stops <code class="rounded bg-muted px-1">main.py</code> when it connects to the board. Type <code class="rounded bg-muted px-1">import main</code> in Thonny's Shell and press Enter to start the robot there; its log then shows in the Shell.</p>
             <p class="text-muted-foreground"><b>Keeps restarting?</b> Press and hold <b>BOOT</b> during the first 3 seconds after it starts (not while pressing RST) and it stays put so Thonny can connect. After 3 crashes in a row it stops trying by itself. Either way, <code class="rounded bg-muted px-1">error.log</code> on the board says what went wrong.</p>

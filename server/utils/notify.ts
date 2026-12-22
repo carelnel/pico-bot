@@ -2,11 +2,11 @@
 // to start, a passing thought. How each one reaches you depends on the sound mode (Sound & alerts in
 // the portal): said out loud, said softly, only shown on its face and chest, held until do not
 // disturb ends, or dropped.
-import { chestAnimation, frameBytes, frameDuration } from '../../shared/chest'
+import { chestAnimation, chestAnimations, frameBytes, frameDuration } from '../../shared/chest'
 import { zonedDate } from '../../shared/clock'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
 import { framesToHex, marqueeFrames } from '../../shared/marquee'
-import type { RobotSummary } from '../../shared/protocol'
+import type { Command, RobotSummary } from '../../shared/protocol'
 import type { AlertKind, Delivery, Settings, SoundMode } from '../../shared/settings'
 import { deliveryFor, inSpan } from '../../shared/settings'
 import { baseVars, line, personalityFor, voiceFor } from './character'
@@ -64,6 +64,23 @@ export function modernFirmware(robot: Pick<RobotSummary, 'firmware'>): boolean {
   return major > 0 || minor >= 6
 }
 
+/** Firmware 0.8 learnt to keep its settings, update itself, play music, and a handful of new chest drawings. */
+export function firmware08(robot: Pick<RobotSummary, 'firmware'>): boolean {
+  const v = robot.firmware ?? ''
+  if (!/^\d/.test(v)) return true // the simulator
+  const [major = 0, minor = 0] = v.split('.').map(Number)
+  return major > 0 || minor >= 8
+}
+
+/** A chest drawing for a while. A robot that doesn't have the drawing yet gets it sent as dots. */
+export function drawing(robot: Pick<RobotSummary, 'firmware'>, name: string, seconds: number): Command {
+  const builtIn = chestAnimations.findIndex((a) => a.key === name)
+  if (firmware08(robot) || builtIn < 0 || builtIn < chestAnimations.findIndex((a) => a.key === 'tree') || name === 'startup' || name === 'off') return { type: 'chest', name, seconds }
+  const a = chestAnimations[builtIn]!
+  const ms = Math.round(a.frames.reduce((n, _, i) => n + frameDuration(a, i), 0) / a.frames.length)
+  return { type: 'matrix', frames: framesToHex(a.frames.map(frameBytes)), ms, loops: 0, seconds, label: a.label }
+}
+
 /** A chest icon playing for a moment, then words scrolling across: the frames of one "matrix" command. */
 export function alertFrames(chest: string, words: string, tickMs = 75): string {
   const icon = chestAnimation(chest, getSettings().chest.custom)
@@ -104,7 +121,7 @@ async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'v
   const command = queueCommand(robot.id, { type: 'say', text: a.text.slice(0, 1000), expression, chest, gesture: a.gesture }, source)
   try {
     const voice = await voiceFor(robot.id)
-    setCommandAudio(command.id, await speechForRobot(a.text, voice, 16000, { gain: how === 'soft' ? sound.softVolume / 100 : 1, chime: how === 'soft' && sound.alertChime === 'ding' ? 'soft' : sound.alertChime }))
+    setCommandAudio(command.id, await speechForRobot(a.text, voice, 16000, { gain: how === 'soft' ? sound.softVolume / 100 : 1, chime: how === 'soft' && sound.alertChime === 'ding' ? 'soft' : sound.alertChime, tune: a.kind === 'alarm' || a.kind === 'timer' ? sound.alarmTune : undefined }))
   } catch {
     // No speech service: the robot still shows the look.
   }

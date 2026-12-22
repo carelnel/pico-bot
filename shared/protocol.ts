@@ -50,6 +50,15 @@ export const commandSchema = z.discriminatedUnion('type', [
   /** A clock face instead of the eyes: for some seconds, or until someone wakes it (on: false brings the eyes back). */
   z.object({ type: z.literal('clock'), on: z.boolean(), seconds: z.number().min(1).max(600).optional(), face: z.enum(clockFaceKeys).optional(), ambient }),
   z.object({ type: z.literal('reboot') }),
+  /** Another Wi-Fi network to remember (for the next place it is plugged in), or one to forget. */
+  z.object({ type: z.literal('wifi'), ssid: z.string().min(1).max(32).optional(), password: z.string().max(64).optional(), forget: z.string().min(1).max(32).optional() }),
+  /** A quick look at every part: faces, the whole chest, a beep, both arms. */
+  z.object({ type: z.literal('selftest') }),
+  /** Fetch the program files from the server and restart with them. */
+  z.object({ type: z.literal('update'), files: z.array(z.string().regex(/^[a-z0-9_]+\.py$/)).min(1).max(40), version: z.string().max(20) }),
+  /** Play a stream of sound from the server (a path under /api/device/) until it ends or is stopped. */
+  z.object({ type: z.literal('music'), path: z.string().regex(/^\/api\/device\/music\/[\w./?=&%-]+$/).max(300), title: z.string().max(80).optional() }),
+  z.object({ type: z.literal('music_stop') }),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -68,6 +77,11 @@ export const commandLabels: Record<CommandType, string> = {
   sleep: 'Sleep',
   clock: 'Clock',
   reboot: 'Restart',
+  wifi: 'Wi-Fi',
+  selftest: 'Self-test',
+  update: 'Update',
+  music: 'Music',
+  music_stop: 'Music',
 }
 
 export function describeCommand(c: Command): string {
@@ -98,6 +112,16 @@ export function describeCommand(c: Command): string {
       return c.on ? `Show the clock${c.seconds ? ` for ${c.seconds} s` : ''}` : 'Back to the eyes'
     case 'reboot':
       return 'Restart'
+    case 'wifi':
+      return c.forget ? `Forget the Wi-Fi network ${c.forget}` : `Remember the Wi-Fi network ${c.ssid}`
+    case 'selftest':
+      return 'Self-test'
+    case 'update':
+      return `Update to ${c.version}`
+    case 'music':
+      return c.title ? `Play ${c.title}` : 'Play music'
+    case 'music_stop':
+      return 'Stop the music'
   }
 }
 
@@ -125,6 +149,10 @@ export const robotStateSchema = z.object({
   freeMemory: z.number().nullish(),
   ip: z.string().max(45).nullish(),
   firmware: z.string().max(20).nullish(),
+  /** The Wi-Fi network it is on, and the ones it remembers (names only). */
+  ssid: z.string().max(40).nullish(),
+  networks: z.array(z.string().max(40)).max(10).nullish(),
+  music: z.boolean().nullish(),
 })
 export type RobotState = z.infer<typeof robotStateSchema>
 

@@ -1,6 +1,7 @@
 // Builds the MicroPython files for one robot: the fixed firmware (firmware/ in this repository,
 // carried inside the server) plus config.py with this person's Wi-Fi and server address, and
 // chest_frames.py with the chest animations the portal shows.
+import qrcode from 'qrcode-generator'
 import { strToU8, zipSync } from 'fflate'
 import { board as boardDef } from '../../shared/boards'
 import type { FirmwareRequest } from '../../shared/boards'
@@ -12,10 +13,10 @@ import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } f
 import { getSettings, robotConfig } from './settings'
 import { assetText } from './assetText'
 
-export const FIRMWARE_VERSION = '0.7.0'
+export const FIRMWARE_VERSION = '0.8.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'
@@ -181,6 +182,36 @@ export function startupDataPy(): string {
   ].join('\n')
 }
 
+/** The QR code a phone scans to join the robot's setup hotspot (an open network called Pico-Bot-Setup). */
+export function setupDataPy(): string {
+  const qr = qrcode(0, 'M')
+  qr.addData('WIFI:T:nopass;S:Pico-Bot-Setup;;')
+  qr.make()
+  const size = qr.getModuleCount()
+  const per = Math.ceil(size / 8)
+  const bytes: number[] = []
+  for (let y = 0; y < size; y++) {
+    for (let b = 0; b < per; b++) {
+      let v = 0
+      for (let bit = 0; bit < 8; bit++) if (b * 8 + bit < size && qr.isDark(y, b * 8 + bit)) v |= 0x80 >> bit
+      bytes.push(v)
+    }
+  }
+  return ['# Made by the Pico-Bot portal: the QR code for joining the setup hotspot. Rows from the top, leftmost dot = highest bit.', `QR_SIZE = ${size}`, `QR_ROWS = bytes([${bytes.join(', ')}])`, ''].join('\n')
+}
+
+/** Files that are the same for every robot, made here rather than read from the firmware folder. */
+const madeFiles: Record<string, () => string> = { 'chest_frames.py': chestFramesPy, 'face_data.py': faceDataPy, 'clock_data.py': clockDataPy, 'startup_data.py': startupDataPy, 'setup_data.py': setupDataPy }
+
+/** Everything a robot can fetch for itself when it updates over Wi-Fi: all but config.py (its pins and Wi-Fi). */
+export const programFiles = [...firmwareFiles, ...Object.keys(madeFiles)]
+
+export async function programFile(name: string): Promise<string | null> {
+  if (name in madeFiles) return madeFiles[name]!()
+  if (!firmwareFiles.includes(name)) return null
+  return assetText(await useStorage('assets:firmware').getItem(name))
+}
+
 export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: string; content: string }[]> {
   const storage = useStorage('assets:firmware')
   const files: { name: string; content: string }[] = []
@@ -189,7 +220,7 @@ export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: stri
     if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
     files.push({ name, content })
   }
-  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() }, { name: 'startup_data.py', content: startupDataPy() })
+  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() }, { name: 'startup_data.py', content: startupDataPy() }, { name: 'setup_data.py', content: setupDataPy() })
   return files
 }
 
