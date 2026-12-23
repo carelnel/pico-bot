@@ -27,6 +27,7 @@ export function updateState(robot: Pick<RobotSummary, 'firmware' | 'online'>): '
 }
 
 export function startUpdate(robot: RobotSummary, auto = false): CommandRecord {
+  if (robot.status !== 'paired') throw createError({ statusCode: 400, statusMessage: 'Pair this robot first.' })
   if (!robot.online) throw createError({ statusCode: 409, statusMessage: 'The robot is not switched on, so it can\'t fetch the update.' })
   if (updateState(robot) === 'cable') throw createError({ statusCode: 409, statusMessage: 'This robot\'s firmware is from before 0.8, which can\'t update itself yet. Copy the files over once by cable; after that it can.' })
   const u = updateOf(robot.id)

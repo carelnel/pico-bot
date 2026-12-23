@@ -145,6 +145,8 @@ export function pair(id: string, code: string, name?: string): RobotSummary {
     throw createError({ statusCode: 400, statusMessage: 'That code doesn\'t match the one on the robot\'s face. Check the screen and try again.' })
   }
   pairTries.delete(id)
+  // Nothing asked of it before it was paired is carried out afterwards.
+  useDb().prepare("UPDATE commands SET status = 'expired' WHERE robot_id = ? AND status = 'queued'").run(id)
   useDb()
     .prepare("UPDATE robots SET status = 'paired', pair_code = NULL, paired_at = ?, name = COALESCE(?, name), last_active = ? WHERE id = ?")
     .run(now(), name?.trim() || null, now(), id)

@@ -257,3 +257,22 @@ describe('the portal password', () => {
     expect((await s.api('/api/auth')).json.passwordSet).toBe(false)
   })
 })
+
+describe('a robot that is not paired yet', () => {
+  let s: TestServer
+  beforeAll(async () => void (s = await startServer()))
+  afterAll(() => s.stop())
+
+  it('is not sent anything: no commands, updates, file reads or focus sessions', async () => {
+    const stranger = robot(s, 'pb-stranger')
+    await stranger.hello()
+    for (const [path, body] of [['commands', { type: 'identify' }], ['update', undefined], ['files', { action: 'list' }], ['stop', undefined], ['focus', { action: 'start' }], ['try', { what: 'briefing' }], ['tell', { text: 'hello' }], ['parts', { presence_pin: 1, enc_clk: -1, enc_dt: -1, enc_sw: -1 }]] as const) {
+      const r = await s.api(`/api/robots/pb-stranger/${path}`, { method: 'POST', body })
+      expect([path, r.status]).toEqual([path, 400])
+    }
+    await stranger.pair()
+    const first = (await stranger.beat()).json.commands as { type: string }[]
+    // Only the hello it gets for being paired.
+    expect(first.map((c) => c.type).sort()).toEqual(['expression', 'gesture'])
+  })
+})

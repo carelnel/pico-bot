@@ -8,8 +8,10 @@ export default defineEventHandler(async (event) => {
   const robot = authenticateRobot(event)
   const started = Date.now()
   const pcm = (await readRawBody(event, false)) ?? Buffer.alloc(0)
-  const recordRate = Number(getHeader(event, 'x-sample-rate')) || 16000
-  const playRate = Number(getHeader(event, 'x-play-rate')) || 16000
+  // What the robot says its microphone and speaker run at, kept to rates that exist.
+  const rate = (header: string) => Math.max(8000, Math.min(48000, Math.round(Number(getHeader(event, header))) || 16000))
+  const recordRate = rate('x-sample-rate')
+  const playRate = rate('x-play-rate')
   touchRobot(robot.id, { mode: 'thinking' }, undefined, true)
   markActive(robot.id)
 

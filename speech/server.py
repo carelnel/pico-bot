@@ -415,6 +415,12 @@ def tts(req: SayRequest):
     text = req.text.strip()
     if not text:
         raise HTTPException(400, "Nothing to say.")
+    if len(text) > 4000:
+        raise HTTPException(400, "That is too much to say in one go.")
+    if req.sample_rate is not None and not 8000 <= req.sample_rate <= 48000:
+        raise HTTPException(400, "The sample rate has to be between 8000 and 48000.")
+    if not 0.3 <= req.length_scale <= 3:
+        raise HTTPException(400, "The speed has to be between 0.3 and 3.")
     try:
         v = voice(req.voice)
     except HTTPException:
