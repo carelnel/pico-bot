@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { releases } from '~~/shared/whatsnew'
 import { boardName } from '~~/shared/boards'
-import { Activity, AlarmClock, Circle, CircleCheck, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, Hand, Heart, ListChecks, MessageCircle, Mic, PartyPopper, Plus, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
+import { Activity, AlarmClock, ArrowRight, Check, ChevronDown, Circle, CircleCheck, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, Gift, Hand, Heart, ListChecks, MessageCircle, Mic, PartyPopper, Plug, Plus, ScanFace, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
 import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
 import { faceLook, soundModes } from '~~/shared/settings'
@@ -15,7 +15,32 @@ usePoll(async () => {
   if (r) robots.value = r
 }, 3000)
 
-// What is going on today, for the strip under the hero.
+useHead({ title: 'My robots · Pico-Bot' })
+
+// Robots that are switched on and showing a code, waiting to be paired: the code can be typed right here.
+const waiting = ref<RobotSummary[]>([])
+const codes = reactive<Record<string, string>>({})
+const pairing = ref<string | null>(null)
+usePoll(async () => {
+  const d = await $fetch<{ pending: RobotSummary[] }>('/api/discovery').catch(() => null)
+  if (d) waiting.value = d.pending
+}, 4000)
+async function pair(r: RobotSummary) {
+  pairing.value = r.id
+  const done = await api<RobotSummary>(`/api/discovery/${r.id}`, { method: 'POST', body: { code: codes[r.id] ?? '', name: r.name } })
+  pairing.value = null
+  if (done) {
+    useToast().good(`${done.name} is paired! Say hello 👋`)
+    await navigateTo(`/robots/${done.id}`)
+  }
+}
+const steps = [
+  { icon: Cpu, title: 'Build it and copy its files', text: 'Pick your board, see the wiring and download the robot\'s files with your Wi-Fi already in them.', to: '/firmware', go: 'Build & flash' },
+  { icon: Plug, title: 'Switch it on', text: 'It joins your Wi-Fi, finds this server by itself and shows a 4-digit code on its face.' },
+  { icon: ScanFace, title: 'Type the code', text: 'It turns up on this page. Type the code, and it is yours.', to: '/robots/add', go: 'Add a robot' },
+]
+
+// What is going on today, for the strip under the robots.
 const { today, refresh } = useToday()
 usePoll(refresh, 5000)
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: today.value?.timeZone }).toLowerCase()
@@ -79,12 +104,15 @@ async function send(r: RobotSummary, q: (typeof quick)[number]) {
   if (q.look.chest) api(`/api/robots/${r.id}/commands`, { method: 'POST', body: { type: 'chest', name: q.look.chest, seconds: 6 } })
   if (await api(`/api/robots/${r.id}/commands`, { method: 'POST', body: q.command })) useToast().good(r.online ? `${q.label}: sent to ${r.name}.` : `${r.name} is offline; it will ${q.label.toLowerCase()} when it's back.`)
 }
-const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting' }
+const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting', rescue: 'Rescue mode' }
+/** Signal strength in a word; the number itself is on the robot's page and under Diagnostics. */
+const signalWord = (rssi: number) => (rssi >= -60 ? 'strong' : rssi >= -72 ? 'good' : rssi >= -80 ? 'weak' : 'very weak')
 const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
 
 // Robots that are behind on firmware (or in the middle of catching up) get a card at the top.
 const { updates, refresh: refreshUpdates } = useUpdates()
 usePoll(refreshUpdates, 10_000)
+const rescued = computed(() => (robots.value ?? []).filter((r) => r.online && r.state.mode === 'rescue'))
 const behind = computed(() => updates.value?.robots.filter((r) => r.state === 'wifi' || r.state === 'cable' || (r.progress && r.progress.state !== 'done')) ?? [])
 
 // What's new, shown once per version in this browser.
@@ -92,6 +120,7 @@ const appVersion = useRuntimeConfig().public.version as string
 const seenVersion = ref(appVersion)
 onMounted(() => (seenVersion.value = localStorage.getItem('pico-seen-version') ?? ''))
 const fresh = computed(() => (seenVersion.value !== appVersion ? releases.find((r) => r.version === appVersion) : undefined))
+const showNew = ref(false)
 function seen() {
   localStorage.setItem('pico-seen-version', appVersion)
   seenVersion.value = appVersion
@@ -106,6 +135,7 @@ onMounted(async () => {
   checks.value = (await $fetch<{ checks: Check[] }>('/api/checkup').catch(() => null))?.checks ?? []
 })
 const setup = computed(() => checks.value.filter((c) => c.setup))
+const setupLeft = computed(() => setup.value.filter((c) => c.state !== 'good'))
 const setupDone = computed(() => setup.value.filter((c) => c.state === 'good').length)
 function dismissSetup() {
   localStorage.setItem('pico-hide-setup', '1')
@@ -115,72 +145,128 @@ function dismissSetup() {
 
 <template>
   <div>
-    <!-- After an update: what is new, once -->
-    <div v-if="behind.length" class="mb-6 space-y-3"><RobotUpdateCard v-for="b in behind" :key="b.id" :robot-id="b.id" /></div>
-    <Card v-if="fresh" class="mb-6 gap-3 border-primary/40 px-5 py-5 sm:px-6">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <p class="text-xs font-bold tracking-wide text-primary uppercase">New in {{ fresh.version }}</p>
-          <h2 class="text-lg font-extrabold">{{ fresh.title }}</h2>
-        </div>
-        <Button variant="ghost" size="sm" @click="seen">Got it</Button>
-      </div>
-      <ul class="grid gap-x-6 gap-y-1.5 text-sm md:grid-cols-2">
-        <li v-for="i in fresh.items" :key="i.what" class="flex gap-2">
-          <span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-          <span>{{ i.what }} <NuxtLink v-if="i.to" :to="i.to" class="font-semibold whitespace-nowrap text-primary">Have a look</NuxtLink></span>
-        </li>
-      </ul>
-      <p v-if="fresh.note" class="rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{{ fresh.note }}</p>
-    </Card>
-
-    <!-- Hero -->
-    <section class="hero-gradient relative mb-10 overflow-hidden rounded-[2rem] border p-6 sm:p-10">
+    <!-- First use: nothing paired yet -->
+    <section v-if="robots && !robots.length" class="hero-gradient relative mb-8 overflow-hidden rounded-[2rem] border p-6 sm:p-10">
       <div class="grid items-center gap-8 md:grid-cols-[1fr_auto]">
         <div>
           <p class="mb-2 text-sm font-bold text-primary">{{ greeting }}{{ settings?.ai.ownerName ? `, ${settings.ai.ownerName}` : '' }} 👋</p>
-          <h1 class="text-4xl font-extrabold tracking-tight sm:text-5xl">
-            Your <span class="text-gradient">pico-bots</span>
-          </h1>
-          <p class="mt-3 max-w-lg text-muted-foreground">
-            <template v-if="robots?.length">{{ robots.length }} robot{{ robots.length === 1 ? '' : 's' }}, {{ online }} online right now. Tap one to make it smile, talk or wave.</template>
-            <template v-else>Little desk companions with a face, a heart and a voice. Build one, flash it, and it will appear here.</template>
-          </p>
+          <h1 class="text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">Let's bring your <span class="text-gradient">pico-bot</span> to life</h1>
+          <p class="mt-3 max-w-lg text-pretty text-muted-foreground">A little desk companion with a face, a heart and a voice. The server is up and running; three steps and your robot is on this page.</p>
           <div class="mt-6 flex flex-wrap gap-3">
-            <Button as-child size="lg" class="rounded-xl"><NuxtLink to="/robots/add"><Plus /> Add a robot</NuxtLink></Button>
-            <Button as-child size="lg" variant="outline" class="rounded-xl"><NuxtLink to="/firmware"><Cpu /> Build & flash</NuxtLink></Button>
+            <Button as-child size="lg" class="rounded-xl"><NuxtLink to="/firmware"><Cpu /> Start building</NuxtLink></Button>
+            <Button as-child size="lg" variant="outline" class="rounded-xl"><NuxtLink to="/robots/add"><Plus /> I have one switched on</NuxtLink></Button>
           </div>
         </div>
-        <div class="mx-auto">
-          <RobotPreview
-            :size="220"
-            :expression="robots?.length ? face?.idleExpression : 'happy'"
-            :chest="settings?.chest.idleAnimation ?? 'heartbeat'"
-            :look="faceLook(face)"
-            :shell="face?.shell"
-            :gesture="heroGesture"
-            :mono="mono"
-          />
+        <div class="mx-auto max-md:-order-1">
+          <RobotPreview :size="200" expression="happy" :chest="settings?.chest.idleAnimation ?? 'heartbeat'" :look="faceLook(face)" :shell="face?.shell" :gesture="heroGesture" :mono="mono" />
         </div>
       </div>
+      <ol class="mt-8 grid gap-3 md:grid-cols-3">
+        <li v-for="(s, i) in steps" :key="s.title" class="rounded-2xl border bg-background/50 px-4 py-4">
+          <p class="flex items-center gap-2 text-xs font-bold tracking-wider text-muted-foreground uppercase"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">{{ i + 1 }}</span><component :is="s.icon" class="size-4 text-primary" /></p>
+          <p class="mt-2 font-extrabold">{{ s.title }}</p>
+          <p class="mt-0.5 text-sm text-muted-foreground">{{ s.text }}</p>
+          <NuxtLink v-if="s.to" :to="s.to" class="mt-2 inline-flex items-center gap-1 text-sm font-bold text-primary">{{ s.go }} <ArrowRight class="size-4" /></NuxtLink>
+        </li>
+      </ol>
+      <p class="mt-4 text-xs text-muted-foreground">No hardware yet? On the server, <code class="rounded bg-background/60 px-1.5 py-0.5 font-mono">pico-bot sim</code> starts a pretend robot that pairs and answers like a real one.</p>
     </section>
 
-    <!-- Finish setting up -->
-    <Card v-if="!hideSetup && setup.length && setupDone < setup.length" class="mb-10 gap-3 px-5 py-5 sm:px-6">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-extrabold">Finish setting up</h2>
-          <p class="text-sm text-muted-foreground">{{ setupDone }} of {{ setup.length }} done. None of these are required: skip what you don't want.</p>
+    <!-- Robots are here: a short hello, then straight to them -->
+    <div v-else class="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p class="mb-1 text-sm font-bold text-primary">{{ greeting }}{{ settings?.ai.ownerName ? `, ${settings.ai.ownerName}` : '' }} 👋</p>
+        <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">Your <span class="text-gradient">pico-bots</span></h1>
+        <p v-if="robots" class="mt-1 text-muted-foreground">{{ robots.length }} robot{{ robots.length === 1 ? '' : 's' }}, {{ online === robots.length ? (online === 1 ? 'online' : online === 2 ? 'both online' : 'all online') : `${online} online` }}. Tap one to play with it.</p>
+        <div v-else class="skeleton mt-2 h-5 w-64" />
+      </div>
+    </div>
+
+    <!-- Switched on and showing a code: pair it without leaving the page -->
+    <div v-if="waiting.length" class="mb-6 space-y-3">
+      <form v-for="w in waiting" :key="w.id" class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-primary/50 bg-primary/10 px-5 py-4" @submit.prevent="pair(w)">
+        <span class="relative flex size-3 shrink-0"><span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" /><span class="relative inline-flex size-3 rounded-full bg-primary" /></span>
+        <div class="min-w-0 flex-1 basis-56">
+          <p class="font-bold">{{ w.name }} is switched on and waiting to be paired</p>
+          <p class="text-sm text-muted-foreground">Type the four digits on its face. That proves it is the robot in front of you.</p>
         </div>
-        <Button variant="ghost" size="sm" @click="dismissSetup">Hide</Button>
-      </div>
-      <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <NuxtLink v-for="c in setup" :key="c.key" :to="c.to ?? '/about'" class="flex items-start gap-3 rounded-2xl border bg-background/40 px-3.5 py-3 transition hover:border-primary">
-          <component :is="c.state === 'good' ? CircleCheck : Circle" class="mt-0.5 size-5 shrink-0" :class="c.state === 'good' ? 'text-good' : c.state === 'bad' ? 'text-warn' : 'text-muted-foreground'" />
-          <span class="min-w-0"><span class="block text-sm font-bold">{{ c.label }}</span><span class="block text-xs text-muted-foreground">{{ c.detail }}</span></span>
-        </NuxtLink>
-      </div>
-    </Card>
+        <div class="flex items-center gap-2">
+          <Input v-model="codes[w.id]" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off" :aria-label="`Code on ${w.name}'s face`" class="h-11 w-32 bg-background/60 text-center font-mono text-xl tracking-[0.4em]" />
+          <Button type="submit" size="lg" class="h-11 rounded-xl" :disabled="(codes[w.id] ?? '').length !== 4 || pairing === w.id"><Check /> Pair</Button>
+        </div>
+      </form>
+    </div>
+
+    <!-- A robot that is behind on firmware, or catching up right now -->
+    <div v-if="rescued.length" class="mb-6 space-y-3"><RobotRescueCard v-for="r in rescued" :key="r.id" :robot-id="r.id" :name="r.name" /></div>
+    <div v-if="behind.length" class="mb-6 space-y-3"><RobotUpdateCard v-for="b in behind" :key="b.id" :robot-id="b.id" /></div>
+
+    <!-- Robots -->
+    <div v-if="robots === null" class="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading your robots">
+      <div v-for="i in 2" :key="i" class="skeleton h-80" />
+    </div>
+    <div v-else-if="robots.length" class="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      <NuxtLink v-for="r in robots" :key="r.id" :to="`/robots/${r.id}`" class="group rounded-2xl">
+        <Card class="h-full gap-4 py-5 transition-all group-hover:-translate-y-1 group-hover:border-primary/40 group-hover:shadow-xl group-hover:shadow-primary/10">
+          <div class="flex items-start justify-between gap-3 px-5">
+            <div class="min-w-0">
+              <h2 class="truncate text-lg font-extrabold" data-no-section>{{ r.name }}</h2>
+              <p class="truncate text-xs text-muted-foreground">{{ boardName(r.board) ?? 'Unknown board' }} · {{ version(r.firmware) }}<template v-if="r.online"> · {{ modeLabel[r.state.mode ?? 'idle'] ?? r.state.mode }}</template></p>
+            </div>
+            <StatusPill :online="r.online" />
+          </div>
+          <div class="flex justify-center">
+            <RobotPreview
+              :size="150"
+              :expression="flash.get(r.id)?.expression ?? (r.state.expression && r.state.expression !== 'neural' && r.state.expression !== 'text' ? r.state.expression : face?.idleExpression)"
+              :thinking="!flash.has(r.id) && r.state.mode === 'thinking'"
+              :chest="flash.get(r.id)?.chest ?? r.state.chest ?? 'heartbeat'"
+              :gesture="flash.get(r.id)?.gesture"
+              :look="faceLook(face, r.overrides)"
+              :shell="(r.overrides.shell as string) ?? face?.shell"
+              :mono="mono"
+              :offline="!r.online"
+              :clock="!flash.has(r.id) && r.online && r.state.expression === 'clock' ? clockFor(r) : null"
+              :text="r.online && r.state.mode === 'rescue' ? ['RESCUE', 'MODE'] : null"
+            />
+          </div>
+          <div class="flex justify-center gap-1.5 px-5">
+            <button
+              v-for="q in quick"
+              :key="q.label"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-full border bg-background/60 px-3 py-1.5 text-xs font-bold transition-colors hover:border-primary/60 hover:text-primary"
+              :aria-label="`${q.label}: ${r.name}`"
+              @click.prevent.stop="send(r, q)"
+            >
+              <component :is="q.icon" class="size-3.5" /> {{ q.label }}
+            </button>
+          </div>
+          <dl class="grid grid-cols-3 gap-2 px-5 text-center text-xs">
+            <div class="rounded-xl bg-muted/60 p-2">
+              <Activity class="mx-auto mb-1 size-4 text-primary" />
+              <dd class="font-bold">{{ ago(r.lastActive) }}</dd>
+              <dt class="text-muted-foreground">last active</dt>
+            </div>
+            <div class="rounded-xl bg-muted/60 p-2">
+              <Clock class="mx-auto mb-1 size-4 text-primary" />
+              <dd class="font-bold">{{ r.online ? 'now' : ago(r.lastSeen) }}</dd>
+              <dt class="text-muted-foreground">last online</dt>
+            </div>
+            <div class="rounded-xl bg-muted/60 p-2">
+              <Wifi class="mx-auto mb-1 size-4 text-primary" />
+              <dd class="font-bold">{{ r.online && r.state.rssi ? signalWord(r.state.rssi) : '–' }}</dd>
+              <dt class="text-muted-foreground">Wi-Fi</dt>
+            </div>
+          </dl>
+        </Card>
+      </NuxtLink>
+      <NuxtLink to="/robots/add" class="group flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-6 py-8 text-center text-muted-foreground transition-colors hover:border-primary/60 hover:text-primary">
+        <span class="flex size-12 items-center justify-center rounded-2xl bg-muted transition-colors group-hover:bg-primary/15"><Plus class="size-6" /></span>
+        <span class="font-bold">Add another robot</span>
+        <span class="max-w-52 text-xs">Switch it on and it turns up here with a code on its face.</span>
+      </NuxtLink>
+    </div>
 
     <!-- Today, at a glance -->
     <div v-if="today" class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -194,6 +280,7 @@ function dismissSetup() {
             class="rounded-full border px-3 py-1 text-sm font-bold transition-colors"
             :class="today.sound.mode === m.key ? 'border-primary bg-primary/10 text-primary' : 'bg-background/40 hover:border-primary/50'"
             :aria-pressed="today.sound.mode === m.key"
+            :title="m.blurb"
             @click="setSound({ mode: m.key })"
           >
             {{ m.label }}
@@ -210,7 +297,7 @@ function dismissSetup() {
         </div>
         <p class="text-xs text-muted-foreground">{{ today.sound.night ? 'Night mode is on: quieter and dimmer. ' : '' }}Volume, brightness and what counts as an alert are on <NuxtLink to="/sound" class="font-semibold text-primary">Sound &amp; alerts</NuxtLink>.</p>
       </Card>
-      <NuxtLink to="/today" class="group">
+      <NuxtLink to="/today" class="group rounded-2xl">
         <Card class="h-full justify-center gap-2 px-5 py-4 transition-colors group-hover:border-primary/50">
           <p class="flex items-center gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase"><AlarmClock class="size-4 text-primary" /> Coming up</p>
           <p v-if="nextTimer" class="text-sm font-bold"><Timer class="mr-1 inline size-4" /><span class="capitalize">{{ nextTimer.text || 'Timer' }}</span>: <span class="font-mono tabular-nums">{{ left(nextTimer.dueAt) }}</span></p>
@@ -219,7 +306,7 @@ function dismissSetup() {
           <p v-if="!nextTimer && !nextReminder && !nextEvent" class="text-sm text-muted-foreground">Nothing on. Set a timer or a reminder.</p>
         </Card>
       </NuxtLink>
-      <NuxtLink to="/today" class="group">
+      <NuxtLink to="/today#lists" class="group rounded-2xl">
         <Card class="h-full justify-center gap-2 px-5 py-4 transition-colors group-hover:border-primary/50">
           <p class="flex items-center gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase"><ListChecks class="size-4 text-primary" /> Lists and notes</p>
           <p class="text-sm"><span class="font-bold">{{ shopping }}</span> to buy · <span class="font-bold">{{ todo }}</span> to do · <span class="font-bold">{{ today.memories.length }}</span> remembered</p>
@@ -228,81 +315,52 @@ function dismissSetup() {
       </NuxtLink>
     </div>
 
-    <!-- Robots -->
-    <div v-if="robots === null" class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      <div v-for="i in 3" :key="i" class="h-72 animate-pulse rounded-2xl bg-muted/60" />
-    </div>
-    <div v-else-if="robots.length" class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      <NuxtLink v-for="r in robots" :key="r.id" :to="`/robots/${r.id}`" class="group">
-        <Card class="h-full gap-4 py-5 transition-all group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-primary/10">
-          <div class="flex items-start justify-between px-5">
-            <div>
-              <h3 class="text-lg font-extrabold">{{ r.name }}</h3>
-              <p class="text-xs text-muted-foreground">{{ boardName(r.board) ?? 'Unknown board' }} · {{ version(r.firmware) }}<template v-if="r.online"> · {{ modeLabel[r.state.mode ?? 'idle'] ?? r.state.mode }}</template></p>
-            </div>
-            <StatusPill :online="r.online" />
-          </div>
-          <div class="flex justify-center">
-            <RobotPreview
-              :size="150"
-              :expression="flash.get(r.id)?.expression ?? (r.state.expression && r.state.expression !== 'neural' && r.state.expression !== 'text' ? r.state.expression : face?.idleExpression)"
-              :thinking="!flash.has(r.id) && r.state.mode === 'thinking'"
-              :chest="flash.get(r.id)?.chest ?? r.state.chest ?? 'heartbeat'"
-              :gesture="flash.get(r.id)?.gesture"
-              :look="faceLook(face, r.overrides)"
-              :shell="(r.overrides.shell as string) ?? face?.shell"
-              :mono="mono"
-              :offline="!r.online"
-              :clock="!flash.has(r.id) && r.online && r.state.expression === 'clock' ? clockFor(r) : null"
-            />
-          </div>
-          <div class="flex justify-center gap-1.5 px-5">
-            <button
-              v-for="q in quick"
-              :key="q.label"
-              type="button"
-              class="inline-flex items-center gap-1 rounded-full border bg-background/60 px-3 py-1 text-xs font-bold transition-colors hover:border-primary/60 hover:text-primary"
-              @click.prevent.stop="send(r, q)"
-            >
-              <component :is="q.icon" class="size-3.5" /> {{ q.label }}
-            </button>
-          </div>
-          <div class="grid grid-cols-3 gap-2 px-5 text-center text-xs">
-            <div class="rounded-xl bg-muted/60 p-2">
-              <Activity class="mx-auto mb-1 size-4 text-primary" />
-              <p class="font-bold">{{ ago(r.lastActive) }}</p>
-              <p class="text-muted-foreground">last active</p>
-            </div>
-            <div class="rounded-xl bg-muted/60 p-2">
-              <Clock class="mx-auto mb-1 size-4 text-primary" />
-              <p class="font-bold">{{ r.online ? 'now' : ago(r.lastSeen) }}</p>
-              <p class="text-muted-foreground">last online</p>
-            </div>
-            <div class="rounded-xl bg-muted/60 p-2">
-              <Wifi class="mx-auto mb-1 size-4 text-primary" />
-              <p class="font-bold">{{ r.state.rssi ? `${r.state.rssi} dBm` : '–' }}</p>
-              <p class="text-muted-foreground">signal</p>
-            </div>
-          </div>
-        </Card>
-      </NuxtLink>
-    </div>
-    <Card v-else class="items-center px-6 py-12 text-center">
-      <p class="text-5xl">🤖</p>
-      <h2 class="text-xl font-extrabold">No robots yet</h2>
-      <p class="max-w-md text-muted-foreground">
-        Start on <NuxtLink to="/firmware" class="font-semibold text-primary">Build & flash</NuxtLink> to get the code onto your board. When it switches on, it shows a 4-digit code on its face: type that in under
-        <NuxtLink to="/robots/add" class="font-semibold text-primary">Add a robot</NuxtLink>.
-      </p>
-      <p class="text-xs text-muted-foreground">No hardware yet? <code class="rounded bg-muted px-1.5 py-0.5">pnpm sim</code> runs a pretend robot that pairs and responds just like a real one.</p>
+    <!-- After an update: what is new, once. One line until you ask for more. -->
+    <Card v-if="fresh" class="mb-8 gap-3 border-primary/40 px-5 py-4 sm:px-6">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Gift class="size-5" /></span>
+        <div class="min-w-0 flex-1 basis-56">
+          <p class="text-xs font-bold tracking-wide text-primary uppercase">New in {{ fresh.version }}</p>
+          <p class="font-extrabold">{{ fresh.title }}</p>
+        </div>
+        <Button variant="outline" size="sm" :aria-expanded="showNew" @click="showNew = !showNew">{{ showNew ? 'Less' : 'What changed' }} <ChevronDown class="transition-transform" :class="showNew && 'rotate-180'" /></Button>
+        <Button variant="ghost" size="sm" @click="seen">Got it</Button>
+      </div>
+      <template v-if="showNew">
+        <ul class="grid gap-x-6 gap-y-1.5 text-sm md:grid-cols-2">
+          <li v-for="i in fresh.items" :key="i.what" class="flex gap-2">
+            <span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
+            <span>{{ i.what }} <NuxtLink v-if="i.to" :to="i.to" class="font-semibold whitespace-nowrap text-primary">Have a look</NuxtLink></span>
+          </li>
+        </ul>
+        <p v-if="fresh.note" class="rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{{ fresh.note }}</p>
+      </template>
+    </Card>
+
+    <!-- Finish setting up -->
+    <Card v-if="!hideSetup && setup.length && setupDone < setup.length" class="mb-8 gap-3 px-5 py-5 sm:px-6">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-lg font-extrabold">Finish setting up</h2>
+          <p class="text-sm text-muted-foreground">{{ setupDone }} of {{ setup.length }} done. None of these are required: skip what you don't want.</p>
+        </div>
+        <Button variant="ghost" size="sm" @click="dismissSetup">Hide</Button>
+      </div>
+      <div class="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" :aria-valuenow="setupDone" aria-valuemin="0" :aria-valuemax="setup.length" aria-label="Setting up"><div class="h-full rounded-full bg-primary transition-all" :style="{ width: `${(setupDone / setup.length) * 100}%` }" /></div>
+      <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <NuxtLink v-for="c in [...setupLeft, ...setup.filter((x) => x.state === 'good')]" :key="c.key" :to="c.to ?? '/about'" class="flex items-start gap-3 rounded-2xl border bg-background/40 px-3.5 py-3 transition hover:border-primary" :class="c.state === 'good' && 'opacity-70'">
+          <component :is="c.state === 'good' ? CircleCheck : Circle" class="mt-0.5 size-5 shrink-0" :class="c.state === 'good' ? 'text-good' : c.state === 'bad' ? 'text-warn-text' : 'text-muted-foreground'" />
+          <span class="min-w-0"><span class="block text-sm font-bold">{{ c.label }}</span><span class="block text-xs text-muted-foreground">{{ c.detail }}</span></span>
+        </NuxtLink>
+      </div>
     </Card>
 
     <!-- What it can do -->
-    <section class="mt-12">
+    <section class="mt-10">
       <h2 class="text-2xl font-extrabold tracking-tight">What your robot can do</h2>
       <p class="mt-1 max-w-2xl text-muted-foreground">Besides sitting on the desk and looking cute. The full list of things to say is on <NuxtLink to="/commands" class="font-semibold text-primary">Things to say</NuxtLink>.</p>
       <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <NuxtLink v-for="a in abilities" :key="a.title" :to="a.to" class="group">
+        <NuxtLink v-for="a in abilities" :key="a.title" :to="a.to" class="group rounded-2xl">
           <Card class="h-full flex-row items-start gap-3 px-4 py-4 transition-colors group-hover:border-primary/50">
             <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><component :is="a.icon" class="size-5" /></span>
             <div class="min-w-0">

@@ -17,6 +17,10 @@ const { settings, save } = useSettings()
 const wake = ref<Settings['wake'] | null>(null)
 watch(settings, (s) => s && !wake.value && (wake.value = clone(s.wake)), { immediate: true })
 const changed = computed(() => settings.value && wake.value && JSON.stringify(settings.value.wake) !== JSON.stringify(wake.value))
+// Robots by name, not by their id.
+const { today, refresh: refreshToday } = useToday()
+onMounted(() => !today.value && refreshToday())
+const nameOf = (id: string) => today.value?.robots.find((r) => r.id === id)?.name ?? id
 const info = ref<WakeInfo | null>(null)
 async function refresh() {
   info.value = (await $fetch<WakeInfo>('/api/wake').catch(() => null)) ?? info.value
@@ -48,7 +52,7 @@ async function upload(e: Event) {
   useToast().good('Model uploaded. Save to start using it.')
 }
 async function removeModel(key: string) {
-  if (!confirm('Delete this wake word model?')) return
+  if (!(await confirmIt({ title: 'Delete this wake word model?', text: 'The file is removed from the server. You can upload it again later.', yes: 'Delete', danger: true }))) return
   if (await api(`/api/wake/models/custom/${encodeURIComponent(key.slice(7))}`, { method: 'DELETE' })) {
     await refresh()
     if (wake.value?.model === key) wake.value.model = 'hey_jarvis'
@@ -110,12 +114,12 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
 <template>
   <div v-if="wake">
     <PageHeader eyebrow="Listening" title="Wake word" subtitle="Call your robot by name instead of pressing a button. The robot streams its microphone to your server, and the server listens for the word. Nothing leaves your network.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="save('wake', wake!)">Save changes</Button>
+      <SaveBar :changed="changed" :save="async () => Boolean(await save('wake', wake!))" :undo="() => settings && (wake = clone(settings.wake))" />
     </PageHeader>
 
     <!-- Status -->
     <Card class="mb-6 flex-row flex-wrap items-center gap-4 px-6 py-4">
-      <component :is="info?.available && wake.enabled ? CircleCheck : CircleAlert" class="size-8 shrink-0" :class="info?.available ? 'text-good' : 'text-warn'" />
+      <component :is="info?.available && wake.enabled ? CircleCheck : CircleAlert" class="size-8 shrink-0" :class="info?.available ? 'text-good' : 'text-warn-text'" />
       <div class="min-w-0 flex-1">
         <p class="font-bold">
           <template v-if="info === null">Checking…</template>
@@ -207,7 +211,7 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
           <h2 class="text-lg font-extrabold">Robots listening now</h2>
           <div v-for="s in info.sessions" :key="s.robotId" class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border px-3 py-2 text-sm">
             <AudioLines class="size-4 text-primary" />
-            <span class="font-bold">{{ s.robotId }}</span>
+            <span class="font-bold">{{ nameOf(s.robotId) }}</span>
             <span class="text-muted-foreground">last woke {{ ago(s.lastWake) }}</span>
             <span v-if="s.lastHeard" class="text-muted-foreground">heard “{{ s.lastHeard }}”</span>
             <Badge v-if="s.error" tone="bad">{{ s.error }}</Badge>
@@ -250,4 +254,5 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
       </div>
     </div>
   </div>
+  <PageLoading v-else />
 </template>

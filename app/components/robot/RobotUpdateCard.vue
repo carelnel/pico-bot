@@ -39,7 +39,7 @@ const open = ref(false)
     <div v-else-if="r.state === 'wifi'" class="rounded-2xl border border-primary/40 bg-primary/10 px-5 py-4">
       <div class="flex flex-wrap items-center gap-3">
         <Sparkles class="size-5 text-primary" />
-        <div class="min-w-0 flex-1">
+        <div class="min-w-[13rem] flex-1">
           <p class="font-bold">Version {{ updates.firmware }} is ready for {{ r.name }}</p>
           <p class="text-sm text-muted-foreground">It runs {{ r.firmware }}. The update comes over Wi-Fi and takes about a minute; its pins and Wi-Fi settings stay.{{ updates.auto ? ' It will also fetch it by itself tonight.' : '' }}</p>
         </div>
@@ -50,7 +50,7 @@ const open = ref(false)
     <div v-else-if="r.state === 'cable'" class="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-5 py-4">
       <div class="flex flex-wrap items-center gap-3">
         <PlugZap class="size-5 text-amber-500" />
-        <div class="min-w-0 flex-1">
+        <div class="min-w-[13rem] flex-1">
           <p class="font-bold">{{ r.name }} needs one last update by cable</p>
           <p class="text-sm text-muted-foreground">It runs {{ r.firmware ?? 'an old version' }}; the newest is {{ updates.firmware }}. Updating over Wi-Fi arrived in 0.8, so a robot from before that can't fetch it by itself yet. After this one time, updates are a button here.</p>
         </div>

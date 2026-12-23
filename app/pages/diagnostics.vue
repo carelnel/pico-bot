@@ -61,17 +61,17 @@ const tiles = computed(() => {
     { icon: Activity, label: 'Running for', value: since(s.uptime), sub: `last start: ${r.restart}`, tone: 'good' },
   ] as const
 })
-const tone = { good: 'text-good', warn: 'text-warn', bad: 'text-destructive' }
+const tone = { good: 'text-good', warn: 'text-warn-text', bad: 'text-destructive' }
 
 // Problems
 const levelIcon = { crash: CircleX, error: CircleX, warn: CircleAlert, info: Info }
-const levelTone = { crash: 'text-destructive', error: 'text-destructive', warn: 'text-warn', info: 'text-muted-foreground' }
+const levelTone = { crash: 'text-destructive', error: 'text-destructive', warn: 'text-warn-text', info: 'text-muted-foreground' }
 const showInfo = ref(false)
 const reports = computed(() => (diag.value?.reports ?? []).filter((r) => showInfo.value || r.level !== 'info'))
 const open = ref<number | null>(null)
 const robotName = (id: string | null) => (id ? diag.value?.robots.find((r) => r.id === id)?.name ?? 'a robot' : 'this server')
 async function clearReports() {
-  if (!confirm('Clear the whole list?')) return
+  if (!(await confirmIt({ title: 'Clear the whole list?', text: 'Every problem report on this page is removed. New ones still arrive.', yes: 'Clear the list', danger: true }))) return
   await api('/api/diagnostics/reports', { method: 'DELETE' })
   load()
 }
@@ -106,7 +106,7 @@ async function readFile(name: string) {
   asking.value = ''
 }
 async function removeLog(name: string) {
-  if (!robot.value || !confirm(`Delete ${name} from the robot?`)) return
+  if (!robot.value || !(await confirmIt({ title: `Delete ${name} from the robot?`, text: 'The file is removed from the robot itself. Program files come back with the next update; your own files do not.', yes: 'Delete the file', danger: true }))) return
   if (await api(`/api/robots/${robot.value.id}/files`, { method: 'POST', body: { action: 'remove', name } })) {
     if (file.value?.name === name) file.value = null
     await sleep(2500)
@@ -120,15 +120,18 @@ const what = (name: string) => ({ 'error.log': 'crashes it wrote down', 'error.o
 <template>
   <div>
     <PageHeader eyebrow="Setup" title="Diagnostics" subtitle="How your robot is doing, what went wrong lately, and a look inside.">
-      <Select v-if="(diag?.robots.length ?? 0) > 1" v-model="robotId" class="w-44"><option v-for="r in diag!.robots" :key="r.id" :value="r.id">{{ r.name }}</option></Select>
+      <Select v-if="(diag?.robots.length ?? 0) > 1" v-model="robotId" class="w-44" aria-label="Which robot"><option v-for="r in diag!.robots" :key="r.id" :value="r.id">{{ r.name }}</option></Select>
       <a href="/api/diagnostics/bundle" class="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-muted" title="Everything somebody helping you would ask for. No passwords, keys or conversations."><Download class="size-4" /> Support file</a>
     </PageHeader>
-    <p v-if="!diag" class="text-sm text-muted-foreground">Looking…</p>
-    <Card v-else-if="!robot" class="px-6"><p class="text-sm text-muted-foreground">No robot is paired yet. <NuxtLink to="/robots/add" class="font-semibold text-primary">Add one</NuxtLink> and its health shows up here.</p></Card>
+    <div v-if="!diag" class="grid gap-6 xl:grid-cols-2" aria-busy="true"><div class="skeleton h-44 xl:col-span-2" /><div class="skeleton h-56" /><div class="skeleton h-56" /></div>
+    <EmptyState v-else-if="!robot" title="No robot to check on yet" expression="thinking" chest="scan">
+      Once a robot is paired, its Wi-Fi signal, memory, storage and temperature show up here, with anything that went wrong.
+      <template #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
+    </EmptyState>
     <div v-else class="grid gap-6 xl:grid-cols-6">
       <Card class="gap-4 px-6 xl:col-span-6">
         <div class="flex flex-wrap items-center gap-3">
-          <h2 class="text-lg font-extrabold">{{ robot.name }}</h2>
+          <h2 class="text-lg font-extrabold" data-no-section>{{ robot.name }}</h2>
           <StatusPill :online="robot.online" />
           <Badge>firmware {{ robot.firmware ?? 'unknown' }}</Badge>
           <Badge v-if="robot.update === 'wifi'" tone="warn">{{ diag.firmware }} is waiting</Badge>

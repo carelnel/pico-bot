@@ -101,7 +101,7 @@ const guideOptions = [
 
 <template>
   <div>
-    <PageHeader eyebrow="Build & flash" title="Get your robot's brain onto the board" subtitle="Pick your board, type your Wi-Fi, download. Everything the robot needs is in one zip: no libraries to hunt down." />
+    <PageHeader title="Build & flash" subtitle="Get your robot's brain onto the board. Pick your board, type your Wi-Fi, download. Everything the robot needs is in one zip: no libraries to hunt down." />
 
     <div v-if="meta" class="grid gap-6 xl:grid-cols-[1fr_minmax(0,420px)]">
       <div class="min-w-0 space-y-6">
@@ -126,7 +126,7 @@ const guideOptions = [
             </button>
           </div>
           <div class="flex gap-3 rounded-2xl bg-warn/15 px-4 py-3 text-sm">
-            <TriangleAlert class="size-5 shrink-0 text-warn" />
+            <TriangleAlert class="size-5 shrink-0 text-warn-text" />
             <p><b>A plain Raspberry Pi Pico (without the "W") has no Wi-Fi</b>, so it can't reach this server. You need a Pico W, Pico 2 W or an ESP32-S3. (The board says "Pico W" on it, and has a small metal can for the radio.)</p>
           </div>
           <ul v-if="board" class="space-y-1.5 text-sm text-muted-foreground">
@@ -178,13 +178,13 @@ const guideOptions = [
             <p><b>{{ c.pin }} is used twice:</b> {{ c.parts.join(' and ') }}. Give one of them another pin.</p>
           </div>
           <div v-if="onShared.length && board?.shared" class="flex gap-3 rounded-2xl bg-warn/15 px-4 py-3 text-sm">
-            <Camera class="size-5 shrink-0 text-warn" />
+            <Camera class="size-5 shrink-0 text-warn-text" />
             <p><b>{{ onShared.length }} of these wires use pins shared with {{ board.shared.what }}</b> (dashed rings in the picture). {{ board.shared.advice }}</p>
           </div>
           <div class="overflow-x-auto rounded-xl border">
             <table class="w-full text-sm">
               <thead class="bg-muted/60 text-left text-xs text-muted-foreground uppercase">
-                <tr><th class="px-3 py-2">Part</th><th class="px-3 py-2">Its pin</th><th class="px-3 py-2">Board pin</th><th class="px-3 py-2" /></tr>
+                <tr><th class="px-3 py-2">Part</th><th class="px-3 py-2">Its pin</th><th class="px-3 py-2">Board pin</th><th class="px-3 py-2"><span class="sr-only">Note</span></th></tr>
               </thead>
               <tbody>
                 <tr v-for="p in usedPins" :key="p.key" class="border-t">
@@ -207,7 +207,7 @@ const guideOptions = [
       </div>
 
       <!-- Download -->
-      <div class="space-y-6 xl:sticky xl:top-8 xl:self-start">
+      <div class="space-y-6 xl:sticky xl:top-16 xl:self-start">
         <Card class="hero-gradient gap-4 px-6">
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">5</span> Download</h2>
           <p class="text-sm text-muted-foreground">Firmware {{ meta.version }} for {{ board?.short }}: {{ meta.files.length }} files, about 60 KB. Works with MicroPython 1.22 or newer.</p>

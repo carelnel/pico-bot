@@ -23,6 +23,7 @@ async function signIn() {
 
 <template>
   <main class="flex min-h-dvh items-center justify-center bg-background px-5 text-foreground">
+    <Title>Sign in · Pico-Bot</Title>
     <form class="w-full max-w-sm space-y-5 rounded-3xl border bg-card px-6 py-8 shadow-xl" @submit.prevent="signIn">
       <div class="flex items-center gap-3">
         <img src="/favicon.svg" alt="" class="size-12" />

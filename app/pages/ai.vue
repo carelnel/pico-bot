@@ -22,12 +22,18 @@ onMounted(async () => (personalities.value = (await api<Personality[]>('/api/per
 const keySet = computed(() => settings.value?.secretsSet ?? {})
 const changed = computed(() => settings.value && ai.value && (JSON.stringify({ ...settings.value.ai, anthropicKey: '', openaiKey: '' }) !== JSON.stringify(ai.value) || !!ai.value.anthropicKey || !!ai.value.openaiKey))
 async function saveAi() {
-  if (!ai.value) return
+  if (!ai.value) return false
   const s = await save('ai', ai.value)
   if (s && ai.value) {
     ai.value.anthropicKey = ''
     ai.value.openaiKey = ''
   }
+  return Boolean(s)
+}
+function undo() {
+  if (!settings.value) return
+  ai.value = clone(settings.value.ai)
+  if (ai.value.persona === defaultPersona) ai.value.persona = ''
 }
 
 const providers = [
@@ -79,8 +85,8 @@ async function ask() {
 
 <template>
   <div v-if="ai">
-    <PageHeader eyebrow="Brain" title="AI" subtitle="The robot sends what it heard to an AI, which answers with words, a face, a chest animation and a little gesture.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="saveAi">Save changes</Button>
+    <PageHeader title="Brain (AI)" subtitle="With an AI it can chat about anything. The robot sends what it heard to an AI, which answers with words, a face, a chest animation and a little gesture.">
+      <SaveBar :changed="changed" :save="saveAi" :undo="undo" />
     </PageHeader>
 
     <div class="grid gap-6 xl:grid-cols-[1fr_minmax(0,460px)]">
@@ -185,4 +191,5 @@ async function ask() {
       </div>
     </div>
   </div>
+  <PageLoading v-else />
 </template>

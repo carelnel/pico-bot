@@ -134,7 +134,12 @@ function drawFrame(hex) {
   return rows.join('\n')
 }
 
+let rescued = false
 async function run(cmd) {
+  if (rescued && cmd.type !== 'update' && cmd.type !== 'reboot') {
+    done.push({ id: cmd.id, ok: false, error: 'It is in rescue mode: update it or restart it first.' })
+    return
+  }
   // "Ambient" commands are the robot's own fidgets: they don't count as company, so a resting robot
   // keeps resting (it only peeks out for a moment).
   const ambient = Boolean(cmd.ambient)
@@ -184,6 +189,8 @@ async function run(cmd) {
       return
     case 'reboot':
       log('Restarting (pretend).')
+      if (rescued) Object.assign(state, { mode: 'idle', expression: 'neutral' })
+      rescued = false
       break
     case 'wifi':
       if (cmd.forget) state.networks = state.networks.filter((n) => n !== cmd.forget)
@@ -194,7 +201,13 @@ async function run(cmd) {
       log(`New pins: presence ${cmd.presence_pin}, knob ${cmd.enc_clk}/${cmd.enc_dt}/${cmd.enc_sw}. Restarting (pretend).`)
       break
     case 'selftest':
-      log('Self-test: faces, chest, beep, arms.')
+      log(cmd.part ? `Self-test of the ${cmd.part}.` : 'Self-test: faces, chest, beep, arms.')
+      // Firmware from before the check-up sends no result.
+      if (firmware === 'sim') {
+        if (cmd.part === 'touch') events.push({ type: 'log', detail: 'Self-test: no touch is fitted|So says config.py, or no pins were set for it in the portal.' })
+        else if (cmd.part === 'mic') events.push({ type: 'log', detail: 'Self-test: the mic has a problem|It heard nothing at all (level 0). Check SD on its data pin and that L/R goes to ground.' })
+        else events.push({ type: 'log', detail: `Self-test|${cmd.part ? `${cmd.part} shown` : 'screen shown, chest shown, speaker played, mic heard level 41 of 100, arms moved'}` })
+      }
       break
     case 'update': {
       // Fetch every file, as the firmware does, to prove the server serves them.
@@ -216,6 +229,8 @@ async function run(cmd) {
       await sleep(4000)
       if (firmware !== 'sim') state.firmware = cmd.version
       // The new version reports more about itself.
+      if (rescued) Object.assign(state, { mode: 'idle', expression: 'neutral' })
+      rescued = false
       Object.assign(state, { resetCause: 'soft', storageFree: 1_480_000, storageTotal: 2_097_152, memoryTotal: 8_200_000, temp: 41, lag: 0 })
       started = Date.now()
       return
@@ -286,6 +301,14 @@ process.stdin.on('data', (chunk) => {
     started = Date.now()
     return
   }
+  // Rescue mode: what the firmware reports after three crashes in a row. A restart from the portal ends it.
+  if (word === 'rescue') {
+    rescued = true
+    Object.assign(state, { mode: 'rescue', expression: 'rescue' })
+    events.push({ type: 'log', detail: 'It is in rescue mode|It crashed 3 times in a row and stopped trying. Update it or press Restart; the crash report says what went wrong.' })
+    log('In rescue mode: waiting for Update or Restart.')
+    return
+  }
   if (word === 'weak' || word === 'strong') {
     state.rssi = word === 'weak' ? -86 : -52
     log(`Wi-Fi signal is now ${state.rssi} dBm.`)
@@ -310,6 +333,7 @@ async function main() {
     if ('temp' in state) Object.assign(state, { temp: 40 + Math.round(Math.sin(Date.now() / 600_000) * 30) / 10, freeMemory: 142000 - Math.round(Math.random() * 9000), rssi: state.rssi + Math.round(Math.random() * 2 - 1), lag: 40 + Math.round(Math.random() * 120) })
     try {
       const sent = done.splice(0)
+      if (rescued) Object.assign(state, { mode: 'rescue', expression: 'rescue' })
       const a = await post('/api/device/heartbeat', { state, configVersion, done: sent, events: events.splice(0) })
       if (a.config) {
         configVersion = a.config.version

@@ -12,11 +12,11 @@ export interface Report { id: number; robotId: string | null; source: 'robot' | 
 
 const recent = new Map<string, number>()
 
-/** Notes something worth knowing later. The same thing again within ten minutes is not noted twice. */
-export function report(level: Level, title: string, detail?: string | null, robotId?: string | null, source: 'robot' | 'server' = robotId ? 'robot' : 'server'): void {
+/** Notes something worth knowing later. The same thing again within ten minutes is not noted twice, unless `again` says it was asked for. */
+export function report(level: Level, title: string, detail?: string | null, robotId?: string | null, source: 'robot' | 'server' = robotId ? 'robot' : 'server', again = false): void {
   const key = `${robotId ?? ''}|${level}|${title}`
   const last = recent.get(key)
-  if (last && Date.now() - last < 600_000) return
+  if (!again && last && Date.now() - last < 600_000) return
   if (recent.size > 300) for (const [k, at] of recent) if (Date.now() - at >= 600_000) recent.delete(k)
   recent.set(key, Date.now())
   try {

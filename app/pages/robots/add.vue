@@ -36,7 +36,7 @@ const steps = [
 
 <template>
   <div>
-    <PageHeader eyebrow="Pairing" title="Add a pico-bot" subtitle="New robots appear here by themselves as soon as they're switched on." />
+    <PageHeader title="Add a robot" subtitle="New robots appear here by themselves as soon as they're switched on." />
 
     <div class="mb-10 grid gap-4 md:grid-cols-3">
       <Card v-for="(s, i) in steps" :key="i" class="gap-3 px-5 py-5">
@@ -44,13 +44,13 @@ const steps = [
           <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><component :is="s.icon" class="size-5" /></span>
           <span class="text-xs font-bold text-muted-foreground">STEP {{ i + 1 }}</span>
         </div>
-        <h3 class="font-extrabold">{{ s.title }}</h3>
+        <h2 class="font-extrabold" data-no-section>{{ s.title }}</h2>
         <p class="text-sm text-muted-foreground">{{ s.text }}</p>
         <NuxtLink v-if="i === 0" to="/firmware" class="text-sm font-bold text-primary">Go to Build & flash →</NuxtLink>
       </Card>
     </div>
 
-    <h2 class="mb-4 flex items-center gap-2 text-xl font-extrabold">
+    <h2 class="mb-4 flex items-center gap-2 text-xl font-extrabold" data-no-section>
       <span class="relative flex size-3"><span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" /><span class="relative inline-flex size-3 rounded-full bg-primary" /></span>
       Looking for robots…
     </h2>
@@ -60,7 +60,7 @@ const steps = [
         <div class="flex items-center gap-5">
           <RobotPreview :size="110" :text="['PAIR', '••••']" chest="notification" />
           <div class="min-w-0 space-y-1">
-            <h3 class="text-lg font-extrabold">{{ r.name }}</h3>
+            <h2 class="text-lg font-extrabold" data-no-section>{{ r.name }}</h2>
             <p class="text-sm text-muted-foreground">{{ boardName(r.board) ?? 'Unknown board' }} · {{ r.ip ?? 'no address' }}</p>
             <p class="text-xs text-muted-foreground">Said hello {{ ago(r.lastSeen) }}</p>
             <p v-if="r.again" class="text-xs font-semibold text-foreground">You already have this robot. Pair it again only if it was reset and is showing this code on its own face.</p>
