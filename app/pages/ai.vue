@@ -85,7 +85,7 @@ async function ask() {
 
 <template>
   <div v-if="ai">
-    <PageHeader eyebrow="Brain" title="AI" subtitle="The robot sends what it heard to an AI, which answers with words, a face, a chest animation and a little gesture.">
+    <PageHeader title="Brain (AI)" subtitle="With an AI it can chat about anything. The robot sends what it heard to an AI, which answers with words, a face, a chest animation and a little gesture.">
       <SaveBar :changed="changed" :save="saveAi" :undo="undo" />
     </PageHeader>
 

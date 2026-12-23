@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, FileText, LoaderCircle, Plus, RotateCcw, Save, ScrollText, Sparkles, Trash2, Volume2 } from '@lucide/vue'
+import { Check, FileText, LoaderCircle, Plus, RotateCcw, Save, ScrollText, Search, Sparkles, Trash2, Volume2 } from '@lucide/vue'
 import { replyPlaceholders, replyTitles, situationReplies, voiceCommands } from '~~/shared/commands'
 import type { Personality } from '~~/shared/personality'
 import { HOUSE_RULES_ID } from '~~/shared/personality'
@@ -50,6 +50,7 @@ async function saveFile() {
     await load()
     samples.value = (await api<Samples>(`/api/personalities/${r.id}`)) ?? null
   }
+  return Boolean(r)
 }
 async function resetOrDelete() {
   const p = selected.value
@@ -104,6 +105,21 @@ async function hear(text: string, key: string) {
 }
 
 const braces = (key: string) => `{${key}}`
+// A personality has a line (or several) for every one of some two hundred moments: show a dozen,
+// and let a search box or "Show all" bring up the rest.
+const lineFind = ref('')
+const allLines = ref(false)
+watch(selectedId, () => {
+  lineFind.value = ''
+  allLines.value = false
+})
+const lineList = computed(() => {
+  const words = lineFind.value.toLowerCase().split(/\s+/).filter(Boolean)
+  return Object.entries(samples.value?.replies ?? {})
+    .map(([key, r]) => ({ key, title: commandTitle(key), ...r }))
+    .filter((r) => words.every((w) => `${r.title} ${r.key} ${r.lines.join(' ')}`.toLowerCase().includes(w)))
+})
+const linesShown = computed(() => (allLines.value || lineFind.value.trim() ? lineList.value : lineList.value.slice(0, 12)))
 const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c) => c.replies.includes(key))?.title ?? situationReplies.find((s) => s.key === key)?.title ?? key
 </script>
 
@@ -167,10 +183,15 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
         <template v-if="tab === 'lines' && selected.id !== HOUSE_RULES_ID">
           <p class="text-sm text-muted-foreground">What {{ selected.name }} says to each built-in command. When there are several, one is picked at random. Lines marked "from Pico" aren't in this file yet.</p>
           <div v-if="!samples" class="flex items-center gap-2 py-6 text-sm text-muted-foreground"><LoaderCircle class="size-4 animate-spin" /> Loading…</div>
-          <div v-else class="grid gap-3 md:grid-cols-2">
-            <div v-for="(r, key) in samples.replies" :key="key" class="rounded-2xl border bg-background/40 p-3">
+          <div v-else class="relative">
+            <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input v-model="lineFind" type="search" class="h-10 pl-9" :placeholder="`Find a line: “timer”, “good morning”, “joke”… (${Object.keys(samples.replies).length} moments)`" aria-label="Find a line" />
+          </div>
+          <p v-if="samples && !lineList.length" class="rounded-2xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">No line mentions “{{ lineFind }}”.</p>
+          <div v-if="samples" class="grid gap-3 md:grid-cols-2">
+            <div v-for="{ key, title, ...r } in linesShown" :key="key" class="rounded-2xl border bg-background/40 p-3">
               <div class="mb-1.5 flex items-center justify-between gap-2">
-                <p class="text-xs font-bold tracking-wide text-muted-foreground uppercase">{{ commandTitle(String(key)) }}</p>
+                <p class="text-xs font-bold tracking-wide text-muted-foreground uppercase">{{ title }}</p>
                 <Badge v-if="r.fromPico" class="text-[10px]">from Pico</Badge>
               </div>
               <ul class="space-y-1">
@@ -182,6 +203,9 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
                 </li>
               </ul>
             </div>
+          </div>
+          <div v-if="samples && linesShown.length < lineList.length" class="flex justify-center">
+            <Button variant="outline" class="rounded-full" @click="allLines = true">Show all {{ lineList.length }} moments</Button>
           </div>
         </template>
 
@@ -197,6 +221,7 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
             </Button>
             <span v-else />
             <Button class="rounded-xl" :disabled="!dirty || saving" @click="saveFile"><LoaderCircle v-if="saving" class="animate-spin" /><Save v-else /> Save</Button>
+            <SaveBar :changed="dirty" :save="saveFile" :undo="() => (draft = selected?.source ?? '')" :what="`${selected.name}'s file`" />
           </div>
         </template>
       </Card>
@@ -204,13 +229,13 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
       <!-- Side notes -->
       <div class="space-y-6">
         <Card class="gap-3 px-5">
-          <h3 class="font-extrabold">Sounding human</h3>
+          <h2 class="font-extrabold" data-no-section>Sounding human</h2>
           <p class="text-sm text-muted-foreground">Every personality follows the house rules: short spoken sentences, contractions, opinions, no "Certainly!" or "I hope this helps", no "as an AI". The server also tidies each reply before it's spoken (dashes, symbols, markdown, chatbot sign-offs).</p>
           <Button variant="outline" class="rounded-xl" @click="(selectedId = HOUSE_RULES_ID), (tab = 'file')"><FileText /> Edit the house rules</Button>
           <p v-if="houseRules?.edited" class="text-xs text-muted-foreground">You've edited them. Reset puts back the originals.</p>
         </Card>
         <Card class="gap-3 px-5">
-          <h3 class="font-extrabold">Placeholders for lines</h3>
+          <h2 class="font-extrabold" data-no-section>Placeholders for lines</h2>
           <dl class="space-y-1.5 text-sm">
             <div v-for="(what, key) in replyPlaceholders" :key="key" class="flex gap-2">
               <dt><code class="rounded bg-muted px-1 text-xs">{{ braces(String(key)) }}</code></dt>
@@ -219,7 +244,7 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
           </dl>
         </Card>
         <Card class="gap-2 px-5">
-          <h3 class="font-extrabold">One robot, its own character</h3>
+          <h2 class="font-extrabold" data-no-section>One robot, its own character</h2>
           <p class="text-sm text-muted-foreground">Open a robot from My robots to give it a different personality, or just say "switch to Grumble" to it. See every command on the <NuxtLink to="/commands" class="font-semibold text-primary">voice commands</NuxtLink> page.</p>
         </Card>
       </div>

@@ -145,7 +145,7 @@ async function clearHistory(what: 'conversations' | 'all') {
 
 <template>
   <div>
-    <PageHeader eyebrow="System" title="About this server" :subtitle="`Pico-Bot ${version}`" />
+    <PageHeader title="System" :subtitle="`Pico-Bot ${version}. Updates, a check-up of everything, backups and the portal password.`" />
     <div class="grid gap-6 lg:grid-cols-2">
       <Card class="gap-4 px-6">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><Server class="size-5 text-primary" /> Services</h2>

@@ -36,7 +36,7 @@ const steps = [
 
 <template>
   <div>
-    <PageHeader eyebrow="Pairing" title="Add a pico-bot" subtitle="New robots appear here by themselves as soon as they're switched on." />
+    <PageHeader title="Add a robot" subtitle="New robots appear here by themselves as soon as they're switched on." />
 
     <div class="mb-10 grid gap-4 md:grid-cols-3">
       <Card v-for="(s, i) in steps" :key="i" class="gap-3 px-5 py-5">

@@ -101,7 +101,7 @@ const guideOptions = [
 
 <template>
   <div>
-    <PageHeader eyebrow="Build & flash" title="Get your robot's brain onto the board" subtitle="Pick your board, type your Wi-Fi, download. Everything the robot needs is in one zip: no libraries to hunt down." />
+    <PageHeader title="Build & flash" subtitle="Get your robot's brain onto the board. Pick your board, type your Wi-Fi, download. Everything the robot needs is in one zip: no libraries to hunt down." />
 
     <div v-if="meta" class="grid gap-6 xl:grid-cols-[1fr_minmax(0,420px)]">
       <div class="min-w-0 space-y-6">
