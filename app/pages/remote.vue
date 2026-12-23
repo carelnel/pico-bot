@@ -79,12 +79,13 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', 'What\'s on today?', '
 <template>
   <div class="mx-auto max-w-2xl">
     <PageHeader eyebrow="Everyday" title="Remote" subtitle="Your robot from your phone: type to it, make it talk, change its face. Add this page to your home screen to keep it one tap away.">
-      <Button variant="destructive" size="lg" class="rounded-xl" :disabled="!robot" @click="stop"><OctagonX /> Stop</Button>
+      <Button v-if="robots.length" variant="destructive" size="lg" class="rounded-xl" :disabled="!robot" @click="stop"><OctagonX /> Stop</Button>
     </PageHeader>
 
-    <Card v-if="!robots.length" class="px-5 py-6 text-sm text-muted-foreground">
-      No robot is paired yet. <NuxtLink to="/robots/add" class="font-semibold text-primary">Add one</NuxtLink> first.
-    </Card>
+    <EmptyState v-if="!robots.length" title="No robot to steer yet">
+      Once a robot is paired, this page is its remote: type to it, change its face, wave its arms.
+      <template #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
+    </EmptyState>
     <div v-else class="space-y-4">
       <div class="flex flex-wrap items-center gap-2">
         <button

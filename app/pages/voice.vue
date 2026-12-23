@@ -434,4 +434,5 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
       </div>
     </Card>
   </div>
+  <PageLoading v-else />
 </template>

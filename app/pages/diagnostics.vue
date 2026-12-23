@@ -123,8 +123,11 @@ const what = (name: string) => ({ 'error.log': 'crashes it wrote down', 'error.o
       <Select v-if="(diag?.robots.length ?? 0) > 1" v-model="robotId" class="w-44" aria-label="Which robot"><option v-for="r in diag!.robots" :key="r.id" :value="r.id">{{ r.name }}</option></Select>
       <a href="/api/diagnostics/bundle" class="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-muted" title="Everything somebody helping you would ask for. No passwords, keys or conversations."><Download class="size-4" /> Support file</a>
     </PageHeader>
-    <p v-if="!diag" class="text-sm text-muted-foreground">Looking…</p>
-    <Card v-else-if="!robot" class="px-6"><p class="text-sm text-muted-foreground">No robot is paired yet. <NuxtLink to="/robots/add" class="font-semibold text-primary">Add one</NuxtLink> and its health shows up here.</p></Card>
+    <div v-if="!diag" class="grid gap-6 xl:grid-cols-2" aria-busy="true"><div class="skeleton h-44 xl:col-span-2" /><div class="skeleton h-56" /><div class="skeleton h-56" /></div>
+    <EmptyState v-else-if="!robot" title="No robot to check on yet" expression="thinking" chest="scan">
+      Once a robot is paired, its Wi-Fi signal, memory, storage and temperature show up here, with anything that went wrong.
+      <template #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
+    </EmptyState>
     <div v-else class="grid gap-6 xl:grid-cols-6">
       <Card class="gap-4 px-6 xl:col-span-6">
         <div class="flex flex-wrap items-center gap-3">

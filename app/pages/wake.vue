@@ -17,6 +17,10 @@ const { settings, save } = useSettings()
 const wake = ref<Settings['wake'] | null>(null)
 watch(settings, (s) => s && !wake.value && (wake.value = clone(s.wake)), { immediate: true })
 const changed = computed(() => settings.value && wake.value && JSON.stringify(settings.value.wake) !== JSON.stringify(wake.value))
+// Robots by name, not by their id.
+const { today, refresh: refreshToday } = useToday()
+onMounted(() => !today.value && refreshToday())
+const nameOf = (id: string) => today.value?.robots.find((r) => r.id === id)?.name ?? id
 const info = ref<WakeInfo | null>(null)
 async function refresh() {
   info.value = (await $fetch<WakeInfo>('/api/wake').catch(() => null)) ?? info.value
@@ -207,7 +211,7 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
           <h2 class="text-lg font-extrabold">Robots listening now</h2>
           <div v-for="s in info.sessions" :key="s.robotId" class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border px-3 py-2 text-sm">
             <AudioLines class="size-4 text-primary" />
-            <span class="font-bold">{{ s.robotId }}</span>
+            <span class="font-bold">{{ nameOf(s.robotId) }}</span>
             <span class="text-muted-foreground">last woke {{ ago(s.lastWake) }}</span>
             <span v-if="s.lastHeard" class="text-muted-foreground">heard “{{ s.lastHeard }}”</span>
             <Badge v-if="s.error" tone="bad">{{ s.error }}</Badge>
@@ -250,4 +254,5 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
       </div>
     </div>
   </div>
+  <PageLoading v-else />
 </template>

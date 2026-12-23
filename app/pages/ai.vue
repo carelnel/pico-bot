@@ -191,4 +191,5 @@ async function ask() {
       </div>
     </div>
   </div>
+  <PageLoading v-else />
 </template>

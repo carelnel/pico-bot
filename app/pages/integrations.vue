@@ -417,4 +417,5 @@ const fmt = (e: Event) =>
       </Card>
     </div>
   </div>
+  <PageLoading v-else />
 </template>

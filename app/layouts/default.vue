@@ -27,6 +27,8 @@ const setupNeedsYou = computed(() => Boolean(unseen.value) || serverBehind.value
 // Mute, sound mode, volume and brightness: one tap away from every page.
 const { today, refresh, reachable } = useToday()
 usePoll(refresh, 8000)
+// Back after an outage: fetch what the page could not get while it was away.
+watch(reachable, (up) => up && useSettings().load())
 const quickOpen = ref(false)
 const soundIcon = computed(() => {
   const s = today.value?.sound

@@ -78,7 +78,7 @@ const tiles = computed(() => {
       <Segmented v-model="range" :options="ranges" size="sm" />
       <a href="/api/stats/export" class="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-muted"><Download class="size-4" /> Spreadsheet</a>
     </PageHeader>
-    <p v-if="!data" class="text-sm text-muted-foreground">Counting…</p>
+    <div v-if="!data" class="grid gap-6 xl:grid-cols-2" aria-busy="true"><div class="skeleton h-28 xl:col-span-2" /><div class="skeleton h-72" /><div class="skeleton h-72" /></div>
     <div v-else class="grid gap-6 xl:grid-cols-6">
       <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:col-span-6 xl:grid-cols-6">
         <Card v-for="t in tiles" :key="t.label" class="gap-1 px-5 py-4">
@@ -121,7 +121,12 @@ const tiles = computed(() => {
         <p class="text-sm text-muted-foreground">Hours the presence sensor saw somebody. {{ sum('arrivals') }} arrivals and {{ sum('breaks') }} suggested breaks taken in this period.</p>
         <ChartBars :points="series('present_s', 3600)" :format="(v: number) => `${v.toFixed(1)} h`" />
       </Card>
-      <Card class="gap-3 px-6" :class="hasPresence ? 'xl:col-span-3' : 'xl:col-span-6'">
+      <Card v-else class="justify-center gap-3 px-6 xl:col-span-3">
+        <h2 class="flex items-center gap-2 text-lg font-extrabold"><Sofa class="size-5 text-primary" /> Time at your desk</h2>
+        <p class="text-sm text-muted-foreground">With a presence sensor (a small radar board such as the RD-04) your robot knows when you are there: this chart then shows your hours at the desk, and it dozes off when you leave and says hello when you are back.</p>
+        <p class="text-sm"><NuxtLink to="/firmware#whats-fitted" class="font-semibold text-primary">How to fit one</NuxtLink></p>
+      </Card>
+      <Card class="gap-3 px-6 xl:col-span-3">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><Clock class="size-5 text-primary" /> Switched on and awake</h2>
         <p class="text-sm text-muted-foreground">Hours a day it was awake (not dozing). It was online for {{ hours(sum('online_s')) }} in this period, with {{ sum('restarts') }} restart{{ sum('restarts') === 1 ? '' : 's' }}.</p>
         <ChartBars :points="series('awake_s', 3600)" :format="(v: number) => `${v.toFixed(1)} h`" />

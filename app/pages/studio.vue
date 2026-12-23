@@ -607,5 +607,6 @@ const groups = [
 
     <SaveBar :changed="changed" :save="saveAll" :undo="reset" />
   </div>
+  <PageLoading v-else />
 </template>
 

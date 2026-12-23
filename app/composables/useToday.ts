@@ -37,6 +37,10 @@ const today = ref<Today | null>(null)
 /** False once the server has failed to answer twice in a row: the portal says so instead of showing stale things as current. */
 const reachable = ref(true)
 let misses = 0
+/** A request could not get through at all (not an error answer): say so at once. */
+export function serverSilent() {
+  reachable.value = false
+}
 
 /** What is going on right now: reminders, lists, the sound mode and each robot's state. Shared by every page. */
 export function useToday() {

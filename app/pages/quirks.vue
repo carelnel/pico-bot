@@ -254,4 +254,5 @@ const demos = [
       </Card>
     </div>
   </div>
+  <PageLoading v-else />
 </template>

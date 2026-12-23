@@ -185,4 +185,5 @@ const priorityLabel = { urgent: 'You set it', normal: 'Worth knowing', low: 'Nic
       </div>
     </div>
   </div>
+  <PageLoading v-else />
 </template>
