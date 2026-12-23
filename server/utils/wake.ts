@@ -139,7 +139,8 @@ class WakeSession {
         this.state = 'busy'
         this.send({ event: 'thinking', heard })
         try {
-          const reply = await replyToRobot(this.robotId, heard)
+          // This connection listens on by itself after a reply (the follow-up setting), so no extra "listen" is queued.
+          const reply = await replyToRobot(this.robotId, heard, undefined, undefined, { noListen: true })
           const { wake } = getSettings()
           this.followUp = wake.followUp && !!heard && !['stop', 'sleep', 'switch'].includes(reply.command ?? '')
           this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, audio: reply.audio, after: reply.after ?? null })

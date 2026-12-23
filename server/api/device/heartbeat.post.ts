@@ -6,6 +6,7 @@ import { clockTime } from '../../../shared/clock'
 import { POLL_MS, getSettings, robotConfig, timeZone, updateSection } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
 import { onMusicEnd, onMusicTouch } from '../../utils/music'
+import { interruptRobot } from '../../utils/respond'
 import { robotWeatherNow } from '../../utils/weather'
 import { checkUpdate, onHealth, report, setUpdate, updateOf } from '../../utils/diagnostics'
 import { countHeartbeat, tally } from '../../utils/stats'
@@ -47,6 +48,8 @@ export default defineEventHandler(async (event) => {
       report(/^(Self-test|Check-up)$/.test(title) ? 'info' : 'warn', `${robot.name}: ${title}`, rest.join('|') || null, robot.id, 'robot', test)
     }
     onEventHook(robot, e.type, e.detail ?? undefined)
+    // Stopped mid-sentence (the talk button, a touch, the knob): the rest of the reply is dropped.
+    if (e.type === 'interrupt') interruptRobot(robot.id)
     if (e.type === 'music_end') onMusicEnd(robot.id)
     else if (e.type === 'touch') onMusicTouch(robot.id)
     else if (e.type === 'presence') void onPresence(robot, e.detail === '1').catch((error) => console.error('[presence]', error))

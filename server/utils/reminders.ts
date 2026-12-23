@@ -1,5 +1,6 @@
 // Reminders, alarms and timers. All three are a moment in the future with something to say when it
 // comes; they live in the database, so a restart of the server doesn't forget them.
+import { keepMemory } from './memory'
 import { clockTime, zonedDate } from '../../shared/clock'
 import type { Repeat } from '../../shared/when'
 import { nextRepeat } from '../../shared/when'
@@ -205,10 +206,9 @@ export function memories(): Memory[] {
 }
 
 export function addMemory(text: string): Memory {
-  const result = useDb().prepare('INSERT INTO memories (text, created_at) VALUES (?, ?)').run(text.trim().slice(0, 300), now())
-  // Keep it to what fits in the AI's instructions: the newest 60.
-  useDb().prepare('DELETE FROM memories WHERE id NOT IN (SELECT id FROM memories ORDER BY id DESC LIMIT 60)').run()
-  return { id: Number(result.lastInsertRowid), text: text.trim(), createdAt: now() }
+  // The Memory page's rules apply (nothing twice, a limit of a few hundred): see memory.ts.
+  const kept = keepMemory(text)
+  return { id: kept?.id ?? 0, text: text.trim(), createdAt: kept?.createdAt ?? now() }
 }
 
 export function removeMemory(id: number): void {

@@ -5,7 +5,7 @@ import { kvGet, kvSet } from './db'
 
 export type Game =
   | { kind: 'guess'; at: number; answer: number; tries: number }
-  | { kind: 'quiz'; at: number; index: number }
+  | { kind: 'quiz'; at: number; index: number; of: number; asked: number; right: number }
   | { kind: 'riddle'; at: number; index: number; tries: number }
 
 const games = new Map<string, Game>()
@@ -38,7 +38,27 @@ function fresh(kind: string, count: number): number {
 }
 
 export const startGuess = (robotId: string | null) => begin(robotId, { kind: 'guess', at: Date.now(), answer: 1 + Math.floor(Math.random() * 100), tries: 0 })
-export const startQuiz = (robotId: string | null) => begin(robotId, { kind: 'quiz', at: Date.now(), index: fresh('quiz', quiz.length) })
+/** A quiz question, or the first of a round of `of` questions. */
+export const startQuiz = (robotId: string | null, of = 1) => begin(robotId, { kind: 'quiz', at: Date.now(), index: fresh('quiz', quiz.length), of, asked: 1, right: 0 })
+
+/**
+ * After an answer in a round: the next question (or null when that was the last), with the tally.
+ * Returns null for a single question, which has no round to carry on.
+ */
+export function nextQuiz(robotId: string | null, right: boolean): { next: number | null; asked: number; right: number; of: number } | null {
+  const g = activeGame(robotId)
+  if (!g || g.kind !== 'quiz' || g.of <= 1) return null
+  g.right += right ? 1 : 0
+  if (g.asked >= g.of) {
+    endGame(robotId)
+    return { next: null, asked: g.asked, right: g.right, of: g.of }
+  }
+  const asked = g.asked
+  g.asked += 1
+  g.index = fresh('quiz', quiz.length)
+  g.at = Date.now()
+  return { next: g.index, asked, right: g.right, of: g.of }
+}
 export const startRiddle = (robotId: string | null) => begin(robotId, { kind: 'riddle', at: Date.now(), index: fresh('riddle', riddles.length), tries: 0 })
 
 const scoreKey = () => `quiz-score:${new Date().toISOString().slice(0, 10)}`

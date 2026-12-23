@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { LoaderCircle, Power, Send, Sparkles, Volume2 } from '@lucide/vue'
+import { LoaderCircle, Plus, Power, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
+import { money } from '~~/shared/cost'
 import type { Settings } from '~~/shared/settings'
 import type { Personality } from '~~/shared/personality'
 import { defaultPersona, faceLook } from '~~/shared/settings'
@@ -17,12 +18,34 @@ watch(
   },
   { immediate: true },
 )
+// How it talks and listens, and what the AI may cost: the "chat" settings, saved with the same button.
+const talk = ref<Settings['chat'] | null>(null)
+watch(settings, (s) => { if (s && !talk.value) talk.value = clone(s.chat) }, { immediate: true })
+const talkChanged = computed(() => Boolean(settings.value && talk.value && JSON.stringify(settings.value.chat) !== JSON.stringify(talk.value)))
+const limitOn = computed({ get: () => (talk.value?.dailyCents ?? 0) > 0, set: (on: boolean) => { if (talk.value) talk.value.dailyCents = on ? 50 : 0 } })
+const lengths = [{ value: 'short' as const, label: 'Short' }, { value: 'normal' as const, label: 'Normal' }, { value: 'chatty' as const, label: 'Chatty' }]
+const openaiModels = [
+  { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', note: 'Quick, good value' },
+  { id: 'gpt-6-luna', label: 'GPT-6 Luna', note: 'Fastest, cheapest' },
+  { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', note: 'Smarter' },
+  { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', note: 'Smartest' },
+]
+
+// What the AI has cost.
+interface DayUse { day: string; calls: number; cents: number; input: number; output: number; cached: number; unpriced: number }
+const usage = ref<{ days: DayUse[]; today: DayUse; priced: boolean } | null>(null)
+const loadUsage = async () => (usage.value = (await $fetch<typeof usage.value>('/api/ai/usage').catch(() => null)) ?? usage.value)
+onMounted(loadUsage)
+const weekCents = computed(() => (usage.value?.days ?? []).slice(0, 7).reduce((n, d) => n + d.cents, 0))
+const busiest = computed(() => Math.max(0.01, ...(usage.value?.days ?? []).map((d) => d.cents)))
+
 const personalities = ref<Personality[]>([])
 onMounted(async () => (personalities.value = (await api<Personality[]>('/api/personalities')) ?? []))
 const keySet = computed(() => settings.value?.secretsSet ?? {})
 const changed = computed(() => settings.value && ai.value && (JSON.stringify({ ...settings.value.ai, anthropicKey: '', openaiKey: '' }) !== JSON.stringify(ai.value) || !!ai.value.anthropicKey || !!ai.value.openaiKey))
 async function saveAi() {
   if (!ai.value) return false
+  if (talkChanged.value && talk.value && !(await save('chat', talk.value, true))) return false
   const s = await save('ai', ai.value)
   if (s && ai.value) {
     ai.value.anthropicKey = ''
@@ -34,6 +57,7 @@ function undo() {
   if (!settings.value) return
   ai.value = clone(settings.value.ai)
   if (ai.value.persona === defaultPersona) ai.value.persona = ''
+  talk.value = clone(settings.value.chat)
 }
 
 const providers = [
@@ -48,7 +72,7 @@ const claudeModels = [
 ]
 
 // Chat with the robot's brain, and watch the preview react.
-interface Turn { me: string; reply?: { say: string; expression: string; chest: string; gesture: string; ms: number; source?: string; command?: string; personality?: string } }
+interface Turn { me: string; reply?: { say: string; expression: string; chest: string; gesture: string; ms: number; source?: string; command?: string; personality?: string; via?: string; problem?: string; ai?: { model: string; via: string; cents: number | null; firstMs: number } } }
 const chat = ref<Turn[]>([])
 const message = ref('')
 const thinking = ref(false)
@@ -57,7 +81,7 @@ const look = reactive({ expression: 'neutral', chest: 'heartbeat', gesture: null
 async function ask() {
   const text = message.value.trim()
   if (!text) return
-  if (changed.value) await saveAi()
+  if (changed.value || talkChanged.value) await saveAi()
   message.value = ''
   const turn: Turn = { me: text }
   chat.value.push(turn)
@@ -71,6 +95,7 @@ async function ask() {
     return
   }
   turn.reply = r
+  if (r.ai) loadUsage()
   if (r.command === 'switch' && r.personality && ai.value) ai.value.personality = r.personality
   chat.value = [...chat.value]
   Object.assign(look, { expression: r.expression, chest: 'speaking', gesture: null })
@@ -86,7 +111,7 @@ async function ask() {
 <template>
   <div v-if="ai">
     <PageHeader title="Brain (AI)" subtitle="With an AI it can chat about anything. The robot sends what it heard to an AI, which answers with words, a face, a chest animation and a little gesture.">
-      <SaveBar :changed="changed" :save="saveAi" :undo="undo" />
+      <SaveBar :changed="Boolean(changed) || talkChanged" :save="saveAi" :undo="undo" />
     </PageHeader>
 
     <div class="grid gap-6 xl:grid-cols-[1fr_minmax(0,460px)]">
@@ -130,13 +155,81 @@ async function ask() {
             </Field>
           </template>
           <template v-else-if="ai.provider === 'openai'">
-            <Field label="Model" hint="Any chat model name from your OpenAI account.">
-              <Input v-model="ai.openaiModel" placeholder="gpt-5-mini" />
+            <Field label="Model" hint="Pick one, or type any model name from your account (or from your own server, below).">
+              <div class="mb-2 grid gap-2 sm:grid-cols-4">
+                <button
+                  v-for="m in openaiModels"
+                  :key="m.id"
+                  type="button"
+                  class="rounded-xl border px-3 py-2 text-left"
+                  :class="ai.openaiModel === m.id ? 'border-primary bg-primary/10' : 'hover:border-primary/50'"
+                  @click="ai.openaiModel = m.id"
+                >
+                  <p class="text-sm font-bold">{{ m.label }}</p>
+                  <p class="text-xs text-muted-foreground">{{ m.note }}</p>
+                </button>
+              </div>
+              <Input v-model="ai.openaiModel" placeholder="gpt-6.1-terra" />
             </Field>
             <Field label="OpenAI API key" :hint="keySet['ai.openaiKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at platform.openai.com → API keys. Stored on your server only.'">
               <SecretInput v-model="ai.openaiKey" :placeholder="keySet['ai.openaiKey'] ? '•••••••••••• (saved)' : 'sk-…'" />
             </Field>
+            <Field v-if="talk" label="Your own AI server (optional)" hint="For Ollama, LM Studio and other OpenAI-compatible servers on your network, e.g. http://192.168.1.20:11434. Leave empty for OpenAI itself. No key needed.">
+              <Input v-model="talk.openaiBaseUrl" placeholder="http://192.168.1.20:11434" />
+            </Field>
           </template>
+          <Field v-if="talk && ai.provider !== 'none'" label="If it can't be reached, try the other AI" hint="Only when the other one has a key saved too." inline><Switch v-model="talk.useOtherAi" /></Field>
+        </Card>
+
+        <Card v-if="talk" class="gap-5 px-6">
+          <h2 class="text-lg font-extrabold">Conversation</h2>
+          <Field label="How much it says" hint="For answers from the AI. Built-in commands stay as short as they are.">
+            <Segmented v-model="talk.replyLength" :options="lengths" />
+          </Field>
+          <Field label="Starts talking at the first sentence" hint="It speaks while the AI is still writing the rest, so you wait less. Off: it waits for the whole answer." inline><Switch v-model="talk.sentenceBySentence" /></Field>
+          <Field label="May ask you things back" hint="Off: it answers and leaves it there." inline><Switch v-model="talk.askBack" /></Field>
+          <Field label="Listens again after a question" hint="When it asks something (or a game is on), the microphone opens by itself for your answer." inline><Switch v-model="talk.listenAfterQuestion" /></Field>
+
+          <div>
+            <p class="text-sm font-bold">Words it keeps mishearing</p>
+            <p class="mb-2 text-xs text-muted-foreground">Names and odd words the microphone gets wrong. "When you hear this, I said that." It already copes with most slips by itself.</p>
+            <div v-for="(c, i) in talk.corrections" :key="i" class="mb-2 flex items-center gap-2">
+              <Input v-model="c.heard" maxlength="60" placeholder="it hears: dune" aria-label="What it hears" />
+              <span class="text-xs text-muted-foreground">means</span>
+              <Input v-model="c.meant" maxlength="60" placeholder="I said: Toon" aria-label="What you said" />
+              <Button size="icon" variant="ghost" aria-label="Remove" @click="talk.corrections.splice(i, 1)"><Trash2 /></Button>
+            </div>
+            <Button variant="outline" size="sm" :disabled="talk.corrections.length >= 80 || talk.corrections.some((c) => !c.heard || !c.meant)" @click="talk.corrections.push({ heard: '', meant: '' })"><Plus /> Add a word</Button>
+          </div>
+          <NuxtLink to="/memory" class="text-xs font-semibold text-primary">What it remembers about you, and its diary</NuxtLink>
+        </Card>
+
+        <Card v-if="talk && ai.provider !== 'none'" class="gap-5 px-6">
+          <h2 class="text-lg font-extrabold">Cost</h2>
+          <div v-if="usage" class="grid gap-3 sm:grid-cols-3">
+            <div class="rounded-2xl bg-background/40 p-4"><p class="text-xs font-semibold text-muted-foreground">Today</p><p class="text-xl font-extrabold">{{ money(usage.today.cents) }}</p><p class="text-xs text-muted-foreground">{{ usage.today.calls }} {{ usage.today.calls === 1 ? 'answer' : 'answers' }}</p></div>
+            <div class="rounded-2xl bg-background/40 p-4"><p class="text-xs font-semibold text-muted-foreground">Last 7 days</p><p class="text-xl font-extrabold">{{ money(weekCents) }}</p><p class="text-xs text-muted-foreground">worked out from tokens</p></div>
+            <div class="rounded-2xl bg-background/40 p-4">
+              <p class="mb-2 text-xs font-semibold text-muted-foreground">Two weeks</p>
+              <div class="flex h-10 items-end gap-0.5" aria-hidden="true">
+                <div v-for="d in [...usage.days].reverse()" :key="d.day" class="flex-1 rounded-sm bg-primary/70" :style="{ height: `${Math.max(4, (d.cents / busiest) * 100)}%`, opacity: d.cents ? 1 : 0.25 }" :title="`${d.day}: ${money(d.cents)}`" />
+              </div>
+            </div>
+          </div>
+          <p v-if="usage && !usage.priced" class="text-xs text-muted-foreground">This model's price isn't known here, so its answers are counted but not costed.</p>
+          <p class="text-xs text-muted-foreground">An estimate from the tokens each answer used, at list prices in US dollars. Your bill from the AI company is what counts. Built-in commands never cost anything.</p>
+          <Field label="Daily spending limit" hint="Off: no limit." inline><Switch v-model="limitOn" /></Field>
+          <template v-if="limitOn">
+            <Field :label="`At most ${money(talk.dailyCents)} a day`">
+              <input v-model.number="talk.dailyCents" type="range" min="5" max="500" step="5" class="w-full" />
+            </Field>
+            <Field label="At the limit" hint="Built-in commands carry on either way.">
+              <Segmented v-model="talk.atLimit" :options="[{ value: 'cheaper', label: 'Carry on with the cheapest model' }, { value: 'stop', label: 'No AI until tomorrow' }]" />
+            </Field>
+          </template>
+          <Field label="Small jobs use the cheapest model" hint="The diary is written by the cheapest model instead of the one you chat with." inline>
+            <Switch :model-value="talk.helperModel === 'cheapest'" @update:model-value="(v: boolean) => (talk!.helperModel = v ? 'cheapest' : 'same')" />
+          </Field>
         </Card>
 
         <Card class="gap-5 px-6">
@@ -178,7 +271,8 @@ async function ask() {
               <div class="flex justify-end"><p class="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm text-primary-foreground">{{ t.me }}</p></div>
               <div v-if="t.reply" class="space-y-1">
                 <p class="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3.5 py-2 text-sm">{{ t.reply.say }}</p>
-                <p class="text-[11px] text-muted-foreground"><span v-if="t.reply.source === 'command'" class="font-semibold text-primary">built-in command · </span>{{ t.reply.expression }} face · {{ t.reply.chest }} chest · {{ t.reply.gesture }} · {{ (t.reply.ms / 1000).toFixed(1) }} s</p>
+                <p class="text-[11px] text-muted-foreground"><span v-if="t.reply.source === 'command'" class="font-semibold text-primary">built-in command{{ t.reply.via === 'respelled' || t.reply.via === 'sound' ? ' (worked out from a mishearing)' : t.reply.via === 'follow-up' ? ' (follow-up)' : '' }} · </span>{{ t.reply.expression }} face · {{ t.reply.chest }} chest · {{ t.reply.gesture }} · {{ (t.reply.ms / 1000).toFixed(1) }} s<span v-if="t.reply.ai"> · {{ t.reply.ai.model }}{{ t.reply.ai.via === 'other' ? ' (the other AI stepped in)' : t.reply.ai.via === 'cheaper' ? ' (over the daily limit)' : '' }}<template v-if="t.reply.ai.cents !== null"> · {{ money(t.reply.ai.cents) }}</template></span></p>
+                <p v-if="t.reply.problem" class="text-[11px] font-semibold text-destructive">{{ t.reply.problem }}</p>
               </div>
             </template>
             <div v-if="thinking" class="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle class="size-4 animate-spin" /> Thinking…</div>
