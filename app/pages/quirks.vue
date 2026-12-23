@@ -18,6 +18,18 @@ watch(settings, (s) => s && !presence.value && (presence.value = clone(s.presenc
 const presenceChanged = computed(() => settings.value && presence.value && JSON.stringify(settings.value.presence) !== JSON.stringify(presence.value))
 const sensing = computed(() => today.value?.robots.filter((r) => r.present !== null && r.present !== undefined) ?? [])
 
+async function saveAll() {
+  let ok = true
+  if (changed.value && quirks.value) ok = Boolean(await save('quirks', quirks.value, Boolean(presenceChanged.value)))
+  if (ok && presenceChanged.value && presence.value) ok = Boolean(await save('presence', presence.value))
+  return ok
+}
+function undo() {
+  if (!settings.value) return
+  quirks.value = clone(settings.value.quirks)
+  presence.value = clone(settings.value.presence)
+}
+
 // The same sum the server does (fidgetGap in server/utils/quirks.ts): how long between fidgets.
 function every(liveliness: number): string {
   if (liveliness <= 0) return 'It sits perfectly still.'
@@ -76,7 +88,7 @@ const demos = [
 <template>
   <div v-if="quirks">
     <PageHeader eyebrow="Character" title="Quirks & habits" subtitle="The little things your robot does by itself, so it feels alive on the desk. Turn it up, turn it down, or switch any of it off.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="save('quirks', quirks!)">Save changes</Button>
+      <SaveBar :changed="changed || presenceChanged" :save="saveAll" :undo="undo" />
     </PageHeader>
 
     <!-- The robots, now -->
@@ -238,7 +250,6 @@ const demos = [
             <Field label="Tells you what you missed" hint="Reminders and timers that went off while the room was empty, said again when you are back." inline><Switch v-model="presence.missed" aria-label="Tells you what you missed" /></Field>
             <Field label="Saves its fidgets and small talk for company" hint="Nothing by itself while nobody is there. Reminders and alarms still sound." inline><Switch v-model="presence.quietWhenAway" aria-label="Quiet when nobody is there" /></Field>
           </div>
-          <div v-if="presenceChanged"><Button class="rounded-xl" @click="save('presence', presence!)">Save</Button></div>
         </template>
       </Card>
     </div>

@@ -27,10 +27,16 @@ const changed = computed(() => {
   return JSON.stringify(pickEdited(s.sound)) !== JSON.stringify(sound.value) || s.day.timerOnChest !== day.value.timerOnChest || s.day.snoozeMinutes !== day.value.snoozeMinutes
 })
 async function saveAll() {
-  if (!sound.value || !day.value) return
-  await save('sound', sound.value, true)
-  await save('day', day.value)
+  if (!sound.value || !day.value) return false
+  const ok = (await save('sound', sound.value, true)) && (await save('day', day.value))
   refresh()
+  return Boolean(ok)
+}
+function undo() {
+  const s = settings.value
+  if (!s) return
+  sound.value = pickEdited(s.sound)
+  day.value = { timerOnChest: s.day.timerOnChest, snoozeMinutes: s.day.snoozeMinutes }
 }
 
 const choices = [
@@ -70,7 +76,7 @@ const priorityLabel = { urgent: 'You set it', normal: 'Worth knowing', low: 'Nic
 <template>
   <div v-if="settings && sound && day">
     <PageHeader eyebrow="Everyday" title="Sound & alerts" subtitle="How loud your robot is, how bright, and how it gets your attention when it has something to tell you.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="saveAll">Save changes</Button>
+      <SaveBar :changed="changed" :save="saveAll" :undo="undo" />
     </PageHeader>
 
     <Card class="mb-6 gap-5 px-6">

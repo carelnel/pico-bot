@@ -248,7 +248,7 @@ onMounted(() => (isMac.value = /Mac|iPhone|iPad/.test(navigator.platform)))
     </nav>
 
     <!-- Toasts -->
-    <div class="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:items-end" role="status" aria-live="polite">
+    <div class="pointer-events-none fixed inset-x-0 bottom-36 z-[70] flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:items-end lg:pr-6" role="status" aria-live="polite">
       <TransitionGroup name="toast">
         <div
           v-for="t in toasts"

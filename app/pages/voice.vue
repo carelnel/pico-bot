@@ -207,7 +207,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
 <template>
   <div v-if="voice">
     <PageHeader eyebrow="Look &amp; sound" title="Voice" subtitle="How your robots hear (Whisper), how they sound (Piper) and how robotic that sound is. All of it runs on your own server; nothing is sent to the cloud.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="save('voice', voice!)">Save changes</Button>
+      <SaveBar :changed="changed" :save="async () => Boolean(await save('voice', voice!))" :undo="() => settings && (voice = clone(settings.voice))" />
     </PageHeader>
 
     <Card class="mb-6 flex-row items-center gap-4 px-6 py-4">

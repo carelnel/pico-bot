@@ -28,7 +28,19 @@ async function saveDay() {
   if (!plans.value) return false
   const ok = await save('day', plans.value)
   if (ok) plans.value.caldavPassword = ''
+  return Boolean(ok)
+}
+// The weather and calendar cards save as you change them; the rest waits for Save.
+async function saveRest() {
+  let ok = true
+  if (dayChanged.value) ok = await saveDay()
+  if (ok && hooksChanged.value && hooks.value) ok = Boolean(await save('hooks', hooks.value))
   return ok
+}
+function undoRest() {
+  if (!settings.value) return
+  plans.value = clone(settings.value.day)
+  hooks.value = clone(settings.value.hooks)
 }
 const feedUrl = computed(() => (import.meta.client ? `${location.origin}/api/calendar/feed.ics` : '/api/calendar/feed.ics'))
 async function copyFeed() {
@@ -150,6 +162,7 @@ const fmt = (e: Event) =>
 <template>
   <div v-if="weather && calendar && plans">
     <PageHeader eyebrow="Connections" title="Weather & calendar" subtitle="Your robots can tell you what's coming: just ask &quot;what's the weather tomorrow?&quot; or &quot;what's on today?&quot;" />
+    <SaveBar :changed="dayChanged || hooksChanged" :save="saveRest" :undo="undoRest" />
 
     <div class="grid gap-6 lg:grid-cols-2">
       <!-- Weather -->
@@ -277,7 +290,6 @@ const fmt = (e: Event) =>
             <h2 class="text-lg font-extrabold">What it does with them</h2>
             <p class="text-sm text-muted-foreground">So you don't have to ask. How loudly each of these arrives is set on Sound &amp; alerts.</p>
           </div>
-          <Button :disabled="!dayChanged" @click="saveDay">Save</Button>
         </div>
         <Field label="Morning briefing" hint="The weather, what is in your calendar and your reminders for today. You can also just say “good morning”." for="briefing">
           <Select id="briefing" v-model="plans.briefing">
@@ -317,7 +329,6 @@ const fmt = (e: Event) =>
             <h2 class="text-lg font-extrabold">Adding to your calendar</h2>
             <p class="text-sm text-muted-foreground">“Put lunch with Sam in my calendar on Friday at one.” The feeds above are read-only, so new events need somewhere to go.</p>
           </div>
-          <Button :disabled="!dayChanged" @click="saveDay">Save</Button>
         </div>
         <Field label="New events go to" for="new-events">
           <Select id="new-events" v-model="plans.newEvents">
@@ -402,7 +413,6 @@ const fmt = (e: Event) =>
         <div class="flex flex-wrap items-center justify-end gap-3">
           <span v-if="hookResult" class="text-sm" :class="hookResult.ok ? 'text-good' : 'text-destructive'">{{ hookResult.ok ? 'It arrived' : 'It did not arrive' }} ({{ hookResult.status }})</span>
           <Button variant="secondary" :disabled="!hooks.url || testingHook" @click="testHook"><LoaderCircle v-if="testingHook" class="animate-spin" /><Send v-else /> Send a test</Button>
-          <Button :disabled="!hooksChanged" @click="save('hooks', hooks!)">Save</Button>
         </div>
       </Card>
     </div>

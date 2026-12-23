@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Copy, FolderOpen, LoaderCircle, Music, Play, Plus, Radio, SkipForward, Square, Trash2, Unplug } from '@lucide/vue'
+import { Copy, FolderOpen, LoaderCircle, Music, Play, Plus, Radio, SkipForward, Square, Trash2, Unplug } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
 import { clone } from '~/lib/utils'
 
@@ -22,7 +22,7 @@ async function saveMusic() {
   if (!music.value) return false
   const ok = await save('music', music.value)
   if (ok) await load()
-  return ok
+  return Boolean(ok)
 }
 
 const info = ref<MusicInfo | null>(null)
@@ -108,7 +108,7 @@ const playingNow = computed(() => info.value?.robots.find((r) => r.playing))
 <template>
   <div>
     <PageHeader eyebrow="Connections" title="Music" subtitle="Ask your robot to play something. Spotify plays on your own speakers with the robot as the remote; radio stations and your own files play on the robot's little speaker.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="saveMusic"><Check /> Save</Button>
+      <SaveBar :changed="changed" :save="saveMusic" :undo="() => settings && (music = clone(settings.music))" />
     </PageHeader>
 
     <div v-if="music && info" class="grid gap-6 lg:grid-cols-2">

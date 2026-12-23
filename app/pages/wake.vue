@@ -110,7 +110,7 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
 <template>
   <div v-if="wake">
     <PageHeader eyebrow="Listening" title="Wake word" subtitle="Call your robot by name instead of pressing a button. The robot streams its microphone to your server, and the server listens for the word. Nothing leaves your network.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="save('wake', wake!)">Save changes</Button>
+      <SaveBar :changed="changed" :save="async () => Boolean(await save('wake', wake!))" :undo="() => settings && (wake = clone(settings.wake))" />
     </PageHeader>
 
     <!-- Status -->
