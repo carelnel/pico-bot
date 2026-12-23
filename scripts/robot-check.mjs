@@ -10,7 +10,7 @@
 // against a pretend robot. This is the one place the two real halves meet.
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -186,7 +186,7 @@ async function main() {
     await api('PUT', '/api/settings/weather', { enabled: false }).catch(() => {})
     await api('PUT', '/api/settings/voice', { recordSeconds: 2 })
     robot = powerOn(micropython, await boardFrom(portal, 'Pico'), { quiet: !process.env.DEBUG })
-    const version = JSON.parse((await import('node:fs')).readFileSync(join(root, 'package.json'), 'utf8')).version
+    const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 
     console.log('\nPairing')
     const id = await pair(portal, robot, 'Pico')
@@ -262,7 +262,6 @@ async function main() {
     await until(() => robot.restarts > before, 90, 'the robot to restart with the fetched files')
     await until(() => robot.see.mode === 'idle' && robot.see.version === version, 60, 'the robot to come back')
     await until(async () => { const u = (await me()).update; return !u || u.state === 'done' || u.state === 'current' }, 60, 'the portal to see the update through').catch(() => null)
-    const { readdirSync } = await import('node:fs')
     await until(() => !readdirSync(robot.dir).some((n) => n.endsWith('.old') || n.endsWith('.new') || n === 'update.json'), 60, 'the old files to be let go').catch(() => null)
     const left = readdirSync(robot.dir).filter((n) => n.endsWith('.old') || n.endsWith('.new') || n === 'update.json')
     check('it fetched every file, restarted, and let the old files go', left.length === 0 && (await me()).online, left.join(' ') || `restarted ${robot.restarts - before} time(s)`)
@@ -276,6 +275,24 @@ async function main() {
     check('it finds the server again without a restart', robot.child.exitCode === null)
     played = await talk('what time is it')
     check('and still answers', played.ok && played.bytes > 8000)
+
+    console.log('\nA robot that was reset (it lost its secret) comes back as itself')
+    await robot.unplug()
+    const kept = { history: (await portal.api('GET', `/api/robots/${id}/conversations`)).length }
+    const state = JSON.parse(readFileSync(join(robot.dir, 'robot.json'), 'utf8'))
+    delete state.secret
+    writeFileSync(join(robot.dir, 'robot.json'), JSON.stringify(state))
+    robot = powerOn(micropython, robot.dir, { quiet: !process.env.DEBUG })
+    const asking = await until(async () => (await portal.api('GET', '/api/discovery')).pending.find((r) => r.id === id), 60, 'the reset robot to ask to be paired')
+    const still = (await portal.api('GET', '/api/robots')).find((r) => r.id === id)
+    check('it waits beside its old self, which keeps its place meanwhile', asking.again === true && still?.status === 'paired')
+    const wrong = await portal.api('POST', `/api/discovery/${id}`, { code: '0000' }).then(() => 'accepted', (e) => e.message)
+    check('a wrong code does not let it in', /400|403|429/.test(wrong), wrong.slice(0, 60))
+    await pair(portal, robot, undefined)
+    const back = (await portal.api('GET', '/api/robots')).find((r) => r.id === id)
+    check('the code on its face brings it back with its name and history', back?.status === 'paired' && back.name === 'Pico' && (await portal.api('GET', `/api/robots/${id}/conversations`)).length === kept.history, `${back?.name}, ${kept.history} conversations`)
+    played = await talk('what time is it')
+    check('and it answers', played.ok && played.bytes > 8000)
 
     console.log('\nRemoving the robot, and pairing it again')
     await portal.api('DELETE', `/api/robots/${id}`)

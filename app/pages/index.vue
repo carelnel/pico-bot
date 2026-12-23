@@ -188,6 +188,7 @@ function dismissSetup() {
         <span class="relative flex size-3 shrink-0"><span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" /><span class="relative inline-flex size-3 rounded-full bg-primary" /></span>
         <div class="min-w-0 flex-1 basis-56">
           <p class="font-bold">{{ w.name }} is switched on and waiting to be paired</p>
+          <p v-if="w.again" class="text-sm font-semibold">You already have this robot. Pair it again only if it was reset and is showing this code on its own face.</p>
           <p class="text-sm text-muted-foreground">Type the four digits on its face. That proves it is the robot in front of you.</p>
         </div>
         <div class="flex items-center gap-2">
