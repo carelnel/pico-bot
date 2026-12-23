@@ -207,11 +207,11 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
 <template>
   <div v-if="voice">
     <PageHeader eyebrow="Look &amp; sound" title="Voice" subtitle="How your robots hear (Whisper), how they sound (Piper) and how robotic that sound is. All of it runs on your own server; nothing is sent to the cloud.">
-      <Button size="lg" class="rounded-xl" :disabled="!changed" @click="save('voice', voice!)">Save changes</Button>
+      <SaveBar :changed="changed" :save="async () => Boolean(await save('voice', voice!))" :undo="() => settings && (voice = clone(settings.voice))" />
     </PageHeader>
 
     <Card class="mb-6 flex-row items-center gap-4 px-6 py-4">
-      <component :is="status?.ok ? CircleCheck : CircleAlert" class="size-8 shrink-0" :class="status?.ok ? 'text-good' : 'text-warn'" />
+      <component :is="status?.ok ? CircleCheck : CircleAlert" class="size-8 shrink-0" :class="status?.ok ? 'text-good' : 'text-warn-text'" />
       <div class="min-w-0 flex-1">
         <p class="font-bold">{{ status === null ? 'Checking the speech service…' : status.ok ? 'Speech service is running' : 'Speech service isn\'t answering' }}</p>
         <p class="text-sm text-muted-foreground">
@@ -402,7 +402,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
           <p class="text-sm text-muted-foreground">Piper has voices in dozens of languages and accents. A voice downloads (20 to 110 MB) the first time you hear it.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <Select v-model="langFilter" class="w-44">
+          <Select v-model="langFilter" class="w-44" aria-label="Language of the voices">
             <option value="">All languages</option>
             <option v-for="[code, name] in languagesAvailable" :key="code" :value="code">{{ name }}</option>
           </Select>
@@ -434,4 +434,5 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
       </div>
     </Card>
   </div>
+  <PageLoading v-else />
 </template>

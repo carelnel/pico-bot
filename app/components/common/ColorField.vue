@@ -10,7 +10,7 @@ const model = defineModel<string>({ default: '#93e3fb' })
       v-for="s in props.swatches"
       :key="s"
       type="button"
-      class="size-7 rounded-full border-2 shadow-sm transition-transform hover:scale-110"
+      class="size-7 rounded-full border-2 shadow-sm ring-1 ring-foreground/15 transition-transform hover:scale-110"
       :class="model.toLowerCase() === s ? 'border-foreground scale-110' : 'border-transparent'"
       :style="{ background: s }"
       :aria-label="`Colour ${s}`"

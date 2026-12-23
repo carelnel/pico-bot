@@ -1,0 +1,153 @@
+# Living with the robot
+
+What to do once the robot shows its eyes: the first ten minutes, talking to it, and where each
+thing is in the portal. For the full list of sentences it understands, see
+[Things to say](things-to-say.md).
+
+- [The first ten minutes](#the-first-ten-minutes)
+- [Talking to it](#talking-to-it)
+- [What it does by itself](#what-it-does-by-itself)
+- [Touch, the knob and the button](#touch-the-knob-and-the-button)
+- [Keeping it quiet](#keeping-it-quiet)
+- [Where things are in the portal](#where-things-are-in-the-portal)
+- [Moving it to another Wi-Fi](#moving-it-to-another-wi-fi)
+- [Updating the robot](#updating-the-robot)
+- [No hardware yet?](#no-hardware-yet)
+
+## The first ten minutes
+
+1. **Pair it.** The robot shows **PAIR** and four digits. In the portal open **Add a robot**,
+   type the digits and give it a name.
+2. **Tell it where you are.** On **Weather & calendar**, type your town for the weather. Check
+   the time zone on **Face & chest**, under the clock: the clock and reminders use it.
+3. **Try it without talking.** On the robot's page, press a face, a chest animation, and type
+   something into **Say**. If the screen, chest and speaker all answer, the build is good.
+4. **Talk to it.** Hold the talk button (BOOT on a FireBeetle or ESP32-S3, BOOTSEL on a Pico),
+   say "what time is it?", and let go.
+5. **Give it a brain, if you like.** Everything in [Things to say](things-to-say.md) works
+   without one. For open conversation, paste a Claude or OpenAI key on the **Brain (AI)** page.
+6. **Pick who it is.** **Personality** has six characters; **Voice** has the voice and the robot
+   effects; **Face & chest** has the looks.
+
+The **System** page has a check-up that looks at every part of the setup and links to where each
+problem is fixed.
+
+## Talking to it
+
+There are three ways to start:
+
+- **Hold the talk button** while you speak, and let go when you are done. Always works.
+- **Say the wake word.** Switch one on at **Wake word** ("Hey Jarvis" and others ready-made, or
+  any phrase you type). The robot then listens for it all the time. This needs the microphone
+  and a steady Wi-Fi connection.
+- **Keep a finger on its head** for a second, if you fitted a touch pad, or **hold the knob**, if
+  you fitted one.
+
+While it listens the face shows the listening eyes and the chest a sound wave; while it thinks,
+the thinking animation. Then it answers out loud.
+
+What you say is first matched against the built-in commands, which are answered at once and work
+without internet: the time, timers, reminders, lists, the weather, the volume and so on. Anything
+else goes to the AI, when you gave it a key. Without a key it can't answer those.
+
+Speak after the listening face appears, at arm's length, in a normal voice. If it often mishears
+you, pick a larger Whisper model on the **Voice** page (slower, more accurate) and set your
+language there instead of leaving it on automatic.
+
+You can also type to it: the box at the top of **Today** and the **Remote** page take anything
+you would say.
+
+## What it does by itself
+
+- **Rests.** After a few quiet minutes the eyes make way for a clock or weather face, dimmed at
+  night. Choose which on **Face & chest**.
+- **Tells you things.** Reminders, alarms and timers you set, meetings from your calendar, rain
+  on the way, a morning briefing. **Sound & alerts** has a table of everything it can tell you
+  about, each with a Try button and a choice of how loudly it does so.
+- **Has habits.** Hourly chimes, stretch and water reminders, a yawn at bedtime, moods. All on
+  **Quirks & habits**, each with its own switch, and two sliders for how lively and how chatty
+  it is overall.
+- **Notices you**, with a presence sensor: it dozes when you leave, wakes and says hello when
+  you return, and tells you what went off while you were out.
+
+## Touch, the knob and the button
+
+| You do | It does |
+| --- | --- |
+| Hold the talk button | Listens until you let go |
+| Tap the head (touch pad) | Wakes from resting, and it may react to the pat |
+| Keep a finger on the head | Starts listening |
+| Turn the knob | Volume, shown as a ring on the face |
+| Press the knob | Mute and unmute |
+| Hold the knob | Starts listening |
+| Hold BOOT in the first 3 seconds after power-on | Stays stopped, so Thonny can connect |
+
+## Keeping it quiet
+
+Four sound modes, on **Sound & alerts**, in the bar at the top of every portal page, or by
+voice ("quiet mode", "silent mode", "do not disturb", "back to normal"):
+
+- **Normal**: speaks and plays sounds.
+- **Soft**: quieter, and little things are shown instead of said.
+- **Visual**: nothing out loud; alerts appear on the face and chest only.
+- **Do not disturb**: holds everything back except your own timers and alarms, and tells you
+  afterwards what you missed.
+
+"Mute" and the knob's press silence it completely until you unmute it.
+
+Night mode switches to one of these, and dims the lights, between hours you choose.
+
+## Where things are in the portal
+
+| Page | For |
+| --- | --- |
+| My robots | Every robot, whether it is online, and a page each to control and set it up |
+| Today | Timers, reminders, alarms, calendar, lists, notes; a box to type to it |
+| Sound & alerts | Volume, brightness, sound modes, night mode, what it alerts you about |
+| Remote | One screen of buttons for your phone |
+| Stats | How much you talk, when, about what; badges |
+| Personality | Its character: pick one, edit one, write your own |
+| Quirks & habits | What it does unasked, and the presence sensor's behaviour |
+| Brain (AI) | Claude or OpenAI key, model, notes about you |
+| Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Every line can be edited or deleted |
+| Things to say | The built-in commands, a box to try a phrase, commands of your own |
+| Face & chest | Face theme, colours, expressions, chest animations and editor, clock faces |
+| Voice | Listening (Whisper) and speaking (Piper) settings, robot effects, your own voices |
+| Wake word | Hands-free listening |
+| Weather & calendar | Place, calendar feeds, briefing, links to other systems |
+| Music | Spotify, radio, your own files |
+| Add a robot | Pairing |
+| Build & flash | The robot's files for your board, wiring, flashing steps |
+| Diagnostics | A robot's health over time, crash reports, its files |
+| Help | What to check for each symptom, and the board tests |
+| System | Check-up, updates, backup, password, what's new |
+
+## Moving it to another Wi-Fi
+
+Before you move it, you can add the other network on the robot's page, under **Wi-Fi & update**.
+
+Otherwise just switch it on in the new place. When it finds no network it knows, it shows a QR
+code after about a minute. Scan it with your phone (or join the network **Pico-Bot-Setup** by
+hand), and a page opens where you choose the Wi-Fi and type its password. If the page doesn't
+open by itself, stay on Pico-Bot-Setup and open `http://192.168.4.1`. The same page has a
+**Server address** box, for when the server moved.
+
+The robot remembers several networks and joins the strongest one it knows.
+
+## Updating the robot
+
+Update the server first ([how](install.md#updating)). Each robot's page then shows a card with
+one **Update** button and a progress bar. Or say "update yourself". On the **System** page you
+can let robots update themselves at night.
+
+An update over Wi-Fi is safe to try: the robot checks every file it fetched, runs the new version
+on trial, and puts the old one back by itself if the new one won't start. The Diagnostics page
+says when that happened.
+
+A robot on version 0.7 or older needs a USB cable one last time, because updating over Wi-Fi
+arrived in 0.8. Its card walks you through it; the Wi-Fi settings and pairing stay.
+
+## No hardware yet?
+
+`pico-bot sim "Desk Pal"` on the server starts a pretend robot that pairs and behaves like a
+real one, so you can try the whole portal first.

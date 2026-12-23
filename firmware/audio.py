@@ -130,6 +130,7 @@ class Audio:
                     tick()
                 if stop and stop():
                     amp.deinit()        # at once: what is still waiting is not played
+                    self.cut_at = length - left     # how far it got, for the server's record
                     return False
         except Exception:
             amp.deinit()

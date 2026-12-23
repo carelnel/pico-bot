@@ -30,11 +30,14 @@ function addOwn() {
 }
 async function saveOwn() {
   const ready = own.value.filter((c) => c.phrases.length)
-  if (ready.some((c) => c.phrases.some((p) => p.length < 3))) return useToast().show('A phrase needs at least three letters.')
-  if (await save('own', { commands: ready })) {
-    own.value = ready
-    ownSaved.value = JSON.stringify(ready)
+  if (ready.some((c) => c.phrases.some((p) => p.length < 3))) {
+    useToast().show('A phrase needs at least three letters.')
+    return false
   }
+  if (!(await save('own', { commands: ready }))) return false
+  own.value = ready
+  ownSaved.value = JSON.stringify(ready)
+  return true
 }
 const drawings = computed(() => allChestAnimations(settings.value?.chest.custom ?? []).filter((a) => a.key !== 'startup'))
 const personalities = ref<Personality[]>([])
@@ -49,7 +52,10 @@ watch(who, async (id) => {
   if (id) samples.value = (await api<Samples>(`/api/personalities/${id}`)) ?? null
 })
 
-const find = ref('')
+// The portal's search links here with the command it found: /commands?q=The time
+const route = useRoute()
+const find = ref(typeof route.query.q === 'string' ? route.query.q : '')
+watch(() => route.query.q, (q) => typeof q === 'string' && (find.value = q))
 const groups = computed(() => {
   const words = find.value.toLowerCase().split(/\s+/).filter(Boolean)
   const fits = (c: VoiceCommand) => {
@@ -107,7 +113,7 @@ function example(text: string) {
       </Card>
       <Card class="justify-center gap-2 px-5">
         <p class="text-xs font-bold tracking-wide text-muted-foreground uppercase">Answering as</p>
-        <Select v-model="who" class="min-w-48">
+        <Select v-model="who" class="min-w-48" aria-label="Whose answers to show">
           <option v-for="p in personalities" :key="p.id" :value="p.id">{{ p.name }}</option>
         </Select>
       </Card>
@@ -220,10 +226,8 @@ function example(text: string) {
           <Plus class="size-4" /> Add a command of your own
         </button>
       </div>
-      <div v-if="ownChanged" class="mt-3 flex items-center gap-3">
-        <Button size="lg" class="rounded-xl" @click="saveOwn">Save your commands</Button>
-        <p class="text-sm text-muted-foreground">Then try one in the box at the top of this page.</p>
-      </div>
+      <p v-if="ownChanged" class="mt-3 text-sm text-muted-foreground">Save, then try one in the box at the top of this page.</p>
+      <SaveBar :changed="ownChanged" :save="saveOwn" :undo="() => (own = JSON.parse(ownSaved))" what="your commands" />
     </section>
 
     <p class="mt-8 text-sm text-muted-foreground print:hidden">

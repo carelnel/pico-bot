@@ -1,5 +1,6 @@
 // Reminders, alarms and timers. All three are a moment in the future with something to say when it
 // comes; they live in the database, so a restart of the server doesn't forget them.
+import { keepMemory } from './memory'
 import { clockTime, zonedDate } from '../../shared/clock'
 import type { Repeat } from '../../shared/when'
 import { nextRepeat } from '../../shared/when'
@@ -205,10 +206,9 @@ export function memories(): Memory[] {
 }
 
 export function addMemory(text: string): Memory {
-  const result = useDb().prepare('INSERT INTO memories (text, created_at) VALUES (?, ?)').run(text.trim().slice(0, 300), now())
-  // Keep it to what fits in the AI's instructions: the newest 60.
-  useDb().prepare('DELETE FROM memories WHERE id NOT IN (SELECT id FROM memories ORDER BY id DESC LIMIT 60)').run()
-  return { id: Number(result.lastInsertRowid), text: text.trim(), createdAt: now() }
+  // The Memory page's rules apply (nothing twice, a limit of a few hundred): see memory.ts.
+  const kept = keepMemory(text)
+  return { id: kept?.id ?? 0, text: text.trim(), createdAt: kept?.createdAt ?? now() }
 }
 
 export function removeMemory(id: number): void {
@@ -216,12 +216,22 @@ export function removeMemory(id: number): void {
 }
 
 /** Forgets by what was said; "everything" (or nothing said) with `all` clears the lot, otherwise the last one. */
-export function forgetMemories(said: string, all = false): Memory[] {
+export function forgetMemories(said: string, all = false, careful = false): Memory[] {
   const list = memories()
   let hit: Memory[]
   if (all) hit = list
   else if (!said) hit = list.slice(-1)
-  else {
+  else if (careful) {
+    // Asked for by the AI, in its own words, with nobody to check: the one fact that holds the
+    // most of those words (as whole words), and only if it holds most of them.
+    const words = [...new Set(said.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['the', 'and', 'that', 'their', 'they', 'his', 'her', 'your', 'you', 'has', 'have', 'was', 'are', 'for', 'with', 'about', 'name', 'called'].includes(w)))]
+    const scored = list.map((m) => {
+      const has = new Set(m.text.toLowerCase().split(/[^a-z0-9]+/))
+      return { m, n: words.filter((w) => has.has(w)).length }
+    }).sort((a, b) => b.n - a.n || b.m.id - a.m.id)
+    const best = scored[0]
+    hit = best && best.n > 0 && best.n >= Math.ceil(words.length / 2) ? [best.m] : []
+  } else {
     const words = said.toLowerCase().split(/\s+/).filter((w) => w.length > 2)
     hit = list.filter((m) => words.some((w) => m.text.toLowerCase().includes(w)))
   }

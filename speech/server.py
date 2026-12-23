@@ -77,21 +77,52 @@ def whisper(name: str):
         return _whisper[name]
 
 
+# Things Whisper writes when it is given silence or noise: lines it learned from video subtitles.
+# A recording that is only one of these was nobody talking.
+NOT_SPEECH = {
+    "thanks for watching", "thank you for watching", "thanks for watching!", "please subscribe", "subscribe",
+    "subtitles by the amara.org community", ".", "[music]", "(music)", "[applause]", "(applause)",
+    "[silence]", "(silence)", "[blank_audio]", "blank_audio",
+}
+# Whisper's guesses for noise that are also things people say to a robot ("music" plays music,
+# "silence" stops it): dropped only when Whisper itself doubted there was speech.
+MAYBE_NOT_SPEECH = {"you", "music", "applause", "silence", "so", "the"}
+
+
+def heard_text(segments) -> str:
+    """The words of a recording, without the parts Whisper itself thinks were not speech."""
+    kept = [s for s in segments if getattr(s, "no_speech_prob", 0.0) < 0.6]
+    text = " ".join(t for t in (s.text.strip() for s in kept) if t).strip()
+    bare = text.lower().strip(" .!?,")
+    if bare in NOT_SPEECH or text.lower() in NOT_SPEECH:
+        return ""
+    if bare in MAYBE_NOT_SPEECH and max((getattr(s, "no_speech_prob", 0.0) for s in kept), default=0.0) >= 0.3:
+        return ""
+    return text
+
+
 @app.post("/stt")
-async def stt(request: Request, model: str = Query("base"), language: str = Query("en")):
+async def stt(request: Request, model: str = Query("base"), language: str = Query("en"), hotwords: str = Query("")):
+    """`hotwords` are names worth listening for (the robot's, the owner's, the personalities'):
+    Whisper then spells them right more often."""
     audio = await request.body()
     if not audio:
         raise HTTPException(400, "No audio arrived.")
     started = time.time()
+    options = dict(
+        language=None if language in ("", "auto") else language,
+        beam_size=1,
+        vad_filter=True,
+        condition_on_previous_text=False,
+    )
     try:
-        segments, info = whisper(model).transcribe(
-            io.BytesIO(audio),
-            language=None if language in ("", "auto") else language,
-            beam_size=1,
-            vad_filter=True,
-            condition_on_previous_text=False,
-        )
-        text = " ".join(s.text.strip() for s in segments).strip()
+        try:
+            segments, info = whisper(model).transcribe(io.BytesIO(audio), hotwords=hotwords.strip() or None, **options)
+            segments = list(segments)
+        except TypeError:  # faster-whisper without hotwords
+            segments, info = whisper(model).transcribe(io.BytesIO(audio), **options)
+            segments = list(segments)
+        text = heard_text(segments)
     except HTTPException:
         raise
     except Exception as error:  # a broken or unknown model, an audio format Whisper can't read

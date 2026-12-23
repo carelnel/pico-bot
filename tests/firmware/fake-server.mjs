@@ -54,7 +54,7 @@ export function startFakeServer() {
       if (c.clear) { for (const k of ['heartbeats', 'announces', 'reports', 'done', 'events', 'fetched', 'converse']) s[k] = []; delete c.clear }
       Object.assign(s, c)
       const last = s.heartbeats.at(-1)
-      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse })
+      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0 })
     }
     if (s.mode === 'hang') return
     if (s.mode === 'refuse') return sock.destroy()
@@ -77,7 +77,7 @@ export function startFakeServer() {
       s.events.push(...(b.events ?? []))
       const d = new Date()
       const answer = { commands: s.queue.splice(0), pollMs: s.pollMs, time: [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), (d.getDay() + 6) % 7], utcOffset: 120, weather: null }
-      if (b.configVersion !== s.config.version) answer.config = s.config
+      if (b.configVersion !== s.config.version) { answer.config = s.config; s.configSent = (s.configSent ?? 0) + 1 }
       return send(sock, 200, answer)
     }
     if (path === '/api/device/report') { s.reports.push(json()); return send(sock, 200, { ok: true }) }
@@ -93,7 +93,7 @@ export function startFakeServer() {
     }
     if (path.startsWith('/api/device/audio/') || path.startsWith('/api/device/music/')) return send(sock, 200, s.audio)
     if (path === '/api/device/converse') {
-      s.converse.push({ bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
+      s.converse.push({ cut: headers['x-cut'] ?? null, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
       return setTimeout(() => send(sock, 200, s.reply), s.converseDelay)
     }
     send(sock, 404, { statusMessage: 'not found' })

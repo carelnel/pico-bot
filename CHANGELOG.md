@@ -1,0 +1,168 @@
+# Changes
+
+What each release brought, newest first. The portal shows the highlights of the last few under
+**System → What's new**.
+
+## Not released yet
+
+Nothing yet.
+
+## 0.11.0 (2026-12-23)
+
+Five strands of work in one release. Robots on 0.8 or later fetch it over Wi-Fi from their page;
+an older robot needs the cable once (its page walks you through it). Update the server first.
+
+Conversation:
+
+- It copes with misheard words ("set a time or for to minutes"), several requests in one sentence, and follow-ups such as "make it five", "cancel that" and "and tomorrow?". You can list your own corrections on the AI page.
+- AI answers are streamed and spoken sentence by sentence. The talk button, a touch or a push on the knob stops it mid-sentence; the rest of the answer is dropped and the history keeps what was actually said. A reminder or alarm that was waiting its turn is still said.
+- After it asks a question it listens again; if nobody answers it lets the matter rest.
+- A **Memory** page: what you told it, what it picked up, and a diary line per chat. Every line can be changed or deleted.
+- Tokens and an estimated cost per day, with an optional daily limit. OpenAI uses the Responses API; Ollama and LM Studio work through an address field.
+- When the AI can't be reached it says so in character and says what still works.
+
+The robot:
+
+- Wi-Fi updates check every file (length, SHA-256, and that it parses), run the new version on trial and put the old one back if it will not start.
+- Rescue mode after three crashes in a row: no face, no sound, only Wi-Fi, **Update it** and **Restart**.
+- A part that will not start is left out instead of stopping the robot; damaged settings are set aside; arms no longer jump at power-on.
+- `checkup.run()` in Thonny walks through each part. The portal can test one fitted part at a time and shows what the robot measured.
+- Fixed: a Wi-Fi drop could crash it, long answers from the server could be cut short, the crash counter never counted on an ESP32, beeps and the end of speech were clipped.
+- The firmware now runs on a bench in CI (`tests/firmware/`), against a server that misbehaves on purpose, and against the real server (`scripts/robot-check.mjs`): pairing, talking, interrupting, updating, resetting.
+
+The portal:
+
+- Search (`/` or Ctrl/⌘ K) over every page, card, robot and thing to say.
+- A tab bar and a "More" sheet on phones, where most pages could not be reached before.
+- One floating "Unsaved changes" bar, colour themes that tint the whole interface, two new themes (gold, graphite), a bundled font, empty states and loading outlines.
+- No accessibility violations reported by axe-core on any page, in dark and light.
+
+The server:
+
+- Security: stricter pairing, downloads only for paired robots, changes asked for by other websites are refused, request sizes are capped, web addresses only for radio and calendars. Behind an unusual reverse proxy, list the portal's address in `PICO_BOT_ALLOWED_ORIGINS`.
+- Reminders and alarms keep their time when the clocks change; "today at 8" said in the morning means this evening; a snoozed repeating reminder rings once more instead of moving the series.
+- Calendar, focus, birthdays, weather and update fixes, and tests for all of it (`tests/server/`, `tests/api/`, `tests/speech/`).
+
+Setting up and looking after it:
+
+- The installer tries a failed download again, checks the disk and the machine before it changes anything, cleans up after an update that was interrupted halfway, and says in plain words what went wrong and that nothing was lost.
+- New commands on the server: `pico-bot doctor` (checks everything and prints the fix), `pico-bot backup`, `pico-bot restore`, `pico-bot models`, `pico-bot logs update`, `pico-bot uninstall --purge`.
+- In a container that refuses systemd's sandboxing, the services are started without it instead of failing.
+- The update log is kept in `/var/log/pico-bot`.
+- Ten board tests (`boardtests/`): small programs to paste into Thonny that try one part each and name what is wrong, down to which two wires are swapped.
+- A **Help** page in the portal: what to check for each symptom, and the board tests with your board's pins filled in. Build & flash gained a soldering check, power and ground for every part, and a test after each part.
+- Documentation in `docs/`: installing, building, wiring, living with it, things to say, troubleshooting, and a contributor guide.
+
+## 0.10.0 (2026-12-22)
+
+Diagnostics (health over time, crash reports sent in by the robot, a look at its
+files), stats with charts and badges, an update card with progress and a walk-through for
+robots too old to update over Wi-Fi, automatic robot updates, a notice and a button for server
+updates, guard mode, reminders for when you are back, a lamp, webhooks and daily backups.
+Robots on 0.8 or 0.9 fetch it over Wi-Fi; older ones need the cable once.
+
+## 0.9.0 (2026-12-22)
+
+A presence sensor (it dozes off alone, wakes and greets you, tells you what you
+missed) and a volume knob (ring on the face, push to mute, hold to talk). Both can be added to
+a running robot from its page. Needs the 0.9 update, which 0.8 robots fetch over Wi-Fi.
+
+## 0.8.0 (2026-12-22)
+
+Fifty things. The robot keeps its settings on board (right way up from power-on),
+sets up Wi-Fi from a phone through its own hotspot, remembers several networks, works offline,
+updates itself over Wi-Fi and has a self-test. Music: Spotify as a voice remote, radio and your
+own files on its speaker, alarms with music, a Music page. New things to say: conversions, the
+time anywhere, the moon, umbrella and what to wear, spelling, choosing, friends' birthdays, a
+water count, a pinned countdown, snooze for as long as you say, a quiz, riddles, guess the
+number and stories. A sunrise before an alarm, six alarm tunes, a fuller good night. Commands
+of your own, which can call a web address. Nine new chest drawings and decorations for the
+time of year. A phone remote, a home-screen icon, backup and restore, an optional password
+(`pico-bot password-reset` if you lose it), a check-up, search in a robot's activity, clearing
+history, and what's new after an update. **Robots need the files copied once more with Thonny**
+for the on-board parts; everything else works on older firmware.
+
+## 0.7.0 (2026-12-22)
+
+Every face, chest drawing and arm movement now has a job in daily use (the angry
+face, drooping arms and several drawings never appeared before). Feelings: rude words make it
+sulk, sorry mends it. Its resting face follows its mood, its chest follows the day, it dresses
+up on special days, gets bored when left alone and rings more crossly the longer a timer is
+ignored. New things to say: make a face, draw on the chest, count, breathe, stopwatch, sums,
+days until, sunrise and sunset, goodbye, how was my day. Other systems can send it messages
+(`/api/notify`). Things to say has a search box, Activity says why it fidgeted, and taking
+something off a list no longer takes its neighbours too. The firmware itself is unchanged from
+0.6.0, so there is no need to re-flash.
+
+## 0.5.2 (2026-12-21)
+
+ESP32-S3 boards no longer reset the moment the robot starts. The screen's SPI bus
+left MISO unset, so MicroPython gave it SPI(2)'s default pin, GPIO37, which the octal PSRAM
+uses. The screen now has no MISO pin at all. Wi-Fi power saving is switched off with the ESP32's
+own value instead of the Pico W's.
+
+## 0.5.1 (2026-12-21)
+
+The firmware zip from an installed server holds the real .py files again (it held
+lists of byte values, since the built server reads them as bytes; only config.py was right). CI
+now checks the zip from the built server. The ESP32-S3 setup says how to put the Octal-SPIRAM
+build on with Thonny (download the SPIRAM_OCT .bin, then "Select local MicroPython image…"), and
+that `import main` in Thonny's Shell starts the robot while Thonny is connected. Safer start on
+the robot: it no longer restarts itself over and over after a crash (which on an ESP32-S3 also
+drops the USB connection and locks Thonny out). It waits 3 s first (hold BOOT to stay in the
+REPL), gives up after 3 crashes in a row, writes each crash to `error.log`, and never restarts
+the board when started by hand with `import main`.
+
+## 0.5.0 (2026-12-15)
+
+Weather on the robot. "Current weather" for the chest (animated sky, then the
+temperature), two weather faces for while it rests (Weather; Time & weather), new chest skies
+(clear night, partly cloudy, fog), the moon at night, and a simulator that rests like a robot.
+
+## 0.4.2 (2026-12-15)
+
+Servos on the arms only. The head/neck servo is gone everywhere: its pin on every
+board (on the FireBeetle 2, IO6 is now spare), the head-turn slider, and the "shake head",
+"look left" and "look right" gestures; dance and droop use the arms alone. Saved settings and
+firmware forms that still mention the neck servo are tidied up by themselves.
+
+## 0.4.1 (2026-12-14)
+
+The DFRobot FireBeetle 2 ESP32-S3 is a board choice on Build & flash, with its own
+pins, a wiring picture of the board, warnings for pins used twice or shared with its camera, and
+a flashing guide. Robot lists show the board's name.
+
+## 0.4.0 (2026-12-14)
+
+A power-on show on the face, chest and speaker, with a choice of chime and a preview
+on the Face & chest page. After it, the eyes stay awake while it joins the Wi-Fi.
+
+## 0.3.1 (2026-12-14)
+
+Three more clock faces (Skeleton, a mechanical watch with brass gears ticking round;
+Chronograph with three small dials; Flip, a retro flip clock), and the Toon/Buddy face theme is
+gone. Faces and robots saved with it go back to Classic.
+
+## 0.3.0 (2026-12-14)
+
+Clock faces while resting (six faces, settings on the Face & chest page, a clock
+face per robot, a "show the clock" button, "what time is it?" shows the clock for a moment), a
+time-zone setting used for clocks and spoken times, and Toon reworked into the friendlier
+Buddy theme (big soft pupils with shines, rosy cheeks, peach screen; faces saved in Toon's
+old colours move to the new ones by themselves).
+
+## 0.2.0 (2026-12-12)
+
+Face themes and per-robot themes, six new expressions (excited, confused, dizzy, shy,
+bored, scared), livelier faces (pupils that follow, beating hearts, Zzz, a new face "pops" in),
+seven new chest animations and a chest animation editor, body colours, quick actions on the
+robot cards, a redesigned Face & chest page with an unsaved-changes bar and a mood reel.
+Fixes: the robot now rejoins Wi-Fi and finds a moved server after any run of failed check-ins
+(it only tried once before), long face text no longer runs off the screen, servos let go after
+a move instead of humming, a "say" from the portal waits for its voice so the robot never gets
+it silent, commands a robot never answered stop showing as sent, command and conversation
+history is capped, and an AI reply that isn't clean JSON is still spoken.
+
+## 0.1.0 (2026-12-12)
+
+First release.

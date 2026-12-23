@@ -1,0 +1,41 @@
+name: Installer
+
+# Runs scripts/install.sh for real, under systemd in throwaway containers: fresh installs, updates
+# from older releases, failed downloads, a full disk, a release that doesn't start, rollback.
+# Only when the installer, the packaging or this test changes, because it takes a while.
+on:
+  pull_request:
+    paths:
+      - scripts/install.sh
+      - scripts/package.sh
+      - scripts/installer-test/**
+      - .github/workflows/installer.yml
+  workflow_dispatch:
+
+concurrency:
+  group: installer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ['ubuntu:24.04', 'debian:12', 'debian:13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install, update, break and roll back on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: scripts/installer-test/run.sh

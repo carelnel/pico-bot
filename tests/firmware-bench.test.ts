@@ -12,6 +12,8 @@ import { boot, causeAfter, fakeServer, findMicropython, has, makeRobot, programF
 import type { FakeServer, Run } from './firmware/bench'
 
 const mp = findMicropython()
+// The version the firmware in this repository calls itself (server/utils/firmware.ts).
+const VERSION = /FIRMWARE_VERSION = '([^']+)'/.exec(readFileSync('server/utils/firmware.ts', 'utf8'))![1]!
 const RESET = 42
 const PANIC = 99
 
@@ -59,6 +61,13 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(passed(await run(server, await makeRobot(server.url), 'basics:dribble')).volume).toBe(55)
     })
 
+    it('keeps its settings when new ones cannot be used, and is sent them once, not every two seconds', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:unusable'))
+      expect(r.volume).toBe(r.was)
+      expect(r.sent).toBe(1)
+      expect(r.notes).toHaveLength(1)
+    })
+
     it('plays sounds to the end before switching the speaker off', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'basics:speaker'))
       const [written, played] = r.beep
@@ -93,6 +102,10 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.spoke).toBeLessThan(64_000)
       expect(r.first.ok).toBe(true)
       expect(r.second).toMatchObject({ ok: false, error: 'interrupted' })
+      // The server is told once, with how much sound came out (about a second: 32,000 bytes).
+      expect(r.told).toHaveLength(1)
+      expect(Number(r.told[0])).toBeGreaterThan(16_000)
+      expect(Number(r.told[0])).toBeLessThan(64_000)
     })
 
     it('plays music while it keeps checking in', async ({ server }) => {
@@ -204,7 +217,7 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       const first = await run(server, dir, 'updates:update', env)
       expect(first.code, first.out.slice(-2000)).toBe(RESET)
       // On trial: the old files are still there, in case the new ones don't start.
-      expect(JSON.parse(read(dir, 'update.json'))).toMatchObject({ state: 'trial', version: '9.9.9', from: '0.10.0' })
+      expect(JSON.parse(read(dir, 'update.json'))).toMatchObject({ state: 'trial', version: '9.9.9', from: VERSION })
       expect(has(dir, 'picobot.py.old')).toBe(true)
       const r = passed(await run(server, dir, 'updates:after', { BENCH_RESET_CAUSE: '2' }))
       expect(r.version).toBe('9.9.9')
@@ -212,6 +225,16 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.unauthorised).toEqual([])
       expect(r.state.resetCause).toBe('soft')
       expect(server.state.reports.some((x: { kind: string }) => x.kind === 'progress')).toBe(true)
+    })
+
+    it('puts the changed files back when the swap itself fails (a full flash), and carries on', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const env = await newer(server)
+      const before = digest(dir)
+      const r = passed(await run(server, dir, 'updates:full', env))
+      expect(r).toMatchObject({ done_ok: false, left: [], alive: true, mode: 'idle' })
+      // Not half of each version: every file is the one it had.
+      expect(digest(dir)).toEqual(before)
     })
 
     for (const [what, fault, error] of [
@@ -251,7 +274,7 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       const { codes, last } = await restarts(server, dir, 'updates:after')
       expect(codes).toEqual([RESET, 0])                   // undo, start cleanly, run
       const r = passed(last)
-      expect(r.version).toBe('0.10.0')
+      expect(r.version).toBe(VERSION)
       expect(r.left).toEqual([])
       expect(digest(dir)).toEqual(before)
       expect(notesOf(last)).toContain('An update was interrupted')
@@ -268,10 +291,10 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
         // Two failed starts of the new version, then the undo, then the old version runs.
         expect(codes).toEqual([RESET, RESET, RESET, 0])
         const r = passed(last)
-        expect(r.version).toBe('0.10.0')
+        expect(r.version).toBe(VERSION)
         expect(r.left).toEqual([])
         expect(digest(dir)).toEqual(before)
-        expect(notesOf(last)).toContain('It went back to version 0.10.0')
+        expect(notesOf(last)).toContain(`It went back to version ${VERSION}`)
         expect(server.state.reports.some((x: { kind: string, text?: string }) => x.kind === 'crash' && x.text?.includes('this version is broken'))).toBe(true)
       })
     }

@@ -9,7 +9,14 @@ export async function api<T>(url: string, options: Parameters<typeof $fetch>[1] 
   try {
     return (await $fetch(url, options as never)) as T
   } catch (error) {
-    useToast().bad(errorText(error))
+    // No answer at all (the server is down or this device left the network): the banner at the top
+    // of the page says so, once, and one message, not a stack of them.
+    const silent = !(error as { response?: unknown }).response
+    if (silent) {
+      serverSilent()
+      useToast().bad('Can\'t reach the Pico-Bot server, so that didn\'t go through.')
+    }
+    else useToast().bad(errorText(error))
     return undefined
   }
 }

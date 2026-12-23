@@ -70,9 +70,11 @@ export function wavToPcm(wav: Buffer): { pcm: Buffer; sampleRate: number } {
   return { pcm: Buffer.alloc(0), sampleRate }
 }
 
-export async function transcribe(wav: Buffer, overrides: { model?: string; language?: string } = {}): Promise<{ text: string; language?: string }> {
+export async function transcribe(wav: Buffer, overrides: { model?: string; language?: string; hotwords?: string } = {}): Promise<{ text: string; language?: string }> {
   const { voice } = getSettings()
   const params = new URLSearchParams({ model: overrides.model ?? voice.sttModel, language: overrides.language ?? voice.language })
+  // Names worth listening for, so "Pico" isn't written "Peeko".
+  if (overrides.hotwords) params.set('hotwords', overrides.hotwords.slice(0, 300))
   const response = await speechFetch(`/stt?${params}`, { method: 'POST', body: new Uint8Array(wav), headers: { 'content-type': 'audio/wav' } })
   return (await response.json()) as { text: string; language?: string }
 }
@@ -111,6 +113,70 @@ export function keepClip(pcm: Buffer, sampleRate: number): string {
 
 export function takeClip(id: string) {
   return clips.get(id)
+}
+
+// A reply that is still being made: its sentences are added as their voice is ready, and the robot
+// plays what there is while the rest is on its way.
+export interface LiveClip {
+  id: string
+  sampleRate: number
+  chunks: Buffer[]
+  bytes: number
+  done: boolean
+  expires: number
+  waiting: (() => void)[]
+  /** When the robot began to play it (0: it has not asked for it yet). */
+  startedAt: number
+}
+const liveClips = new Map<string, LiveClip>()
+
+export function openLiveClip(sampleRate: number): LiveClip {
+  const t = Date.now()
+  for (const [key, clip] of liveClips) if (clip.expires < t) liveClips.delete(key)
+  const clip: LiveClip = { id: randomUUID(), sampleRate, chunks: [], bytes: 0, done: false, expires: t + 5 * 60_000, waiting: [], startedAt: 0 }
+  liveClips.set(clip.id, clip)
+  return clip
+}
+
+function wake(clip: LiveClip) {
+  for (const w of clip.waiting.splice(0)) w()
+}
+export function addToLiveClip(clip: LiveClip, pcm: Buffer) {
+  if (clip.done || !pcm.length) return
+  clip.chunks.push(pcm)
+  clip.bytes += pcm.length
+  wake(clip)
+}
+export function endLiveClip(clip: LiveClip) {
+  clip.done = true
+  wake(clip)
+}
+export const takeLiveClip = (id: string) => liveClips.get(id)
+
+/** The clip's sound, piece by piece, as it becomes ready. Ends when the reply has been said in full. */
+export async function* liveClipChunks(clip: LiveClip, stallMs = 25_000): AsyncGenerator<Buffer> {
+  let at = 0
+  clip.startedAt ||= Date.now()
+  for (;;) {
+    while (at < clip.chunks.length) yield clip.chunks[at++]!
+    if (clip.done) return
+    // Wait for the next sentence, but not for ever: a robot left hanging would stay busy.
+    const got = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), stallMs)
+      clip.waiting.push(() => {
+        clearTimeout(timer)
+        resolve(true)
+      })
+    })
+    if (!got) return
+  }
+}
+
+/** The whole of a live clip, once it is finished (for anything that can't play while it downloads). */
+export async function wholeLiveClip(clip: LiveClip): Promise<Buffer> {
+  const parts: Buffer[] = []
+  for await (const chunk of liveClipChunks(clip)) parts.push(chunk)
+  return Buffer.concat(parts)
 }
 
 /** The little sound before the robot speaks unasked: two rising notes ("ding") or one low one ("soft"). */
@@ -200,4 +266,69 @@ export function commandAudio(commandId: number) {
   const clip = commandClips.get(commandId)
   commandClips.delete(commandId)
   return clip
+}
+
+/**
+ * Says a reply a sentence at a time: each sentence is turned into a voice as soon as it is known and
+ * added to one live clip, so the robot is already talking while the rest is still being worked out.
+ */
+export function speakLive(voiceOverride: RobotSpeechOptions | undefined, sampleRate = 16000) {
+  const clip = openLiveClip(sampleRate)
+  let queue: Promise<void> = Promise.resolve()
+  let said = 0
+  let failed = 0
+  let firstDone: (ok: boolean) => void = () => {}
+  /** True once the first sentence can be played; false when there is no voice to be had. */
+  const first = new Promise<boolean>((resolve) => { firstDone = resolve })
+  // A short breath between sentences that were made apart.
+  const gap = Buffer.alloc(Math.round(sampleRate * 0.12) * 2)
+  // Where in the sound each sentence begins, so that a reply cut short can say how far it got.
+  const marks: { text: string; from: number }[] = []
+  const perSecond = sampleRate * 2
+  return {
+    clip,
+    first,
+    /**
+     * The sentences the robot had begun to say when it was cut short. `playedBytes` is how much
+     * sound the robot says came out; without it, the time since it began playing is used.
+     * Null when this sound is not what was cut: never asked for, or over well before now.
+     */
+    heardSoFar(playedBytes?: number): string | null {
+      if (!clip.startedAt) return null
+      const byClock = ((Date.now() - clip.startedAt) / 1000) * perSecond
+      if (clip.done && byClock > clip.bytes + 5 * perSecond) return null
+      const played = playedBytes !== undefined && Number.isFinite(playedBytes) && playedBytes >= 0 ? Math.min(playedBytes, byClock) : byClock
+      return marks.filter((m, i) => i === 0 || m.from < played).map((m) => m.text).join(' ')
+    },
+    say(sentence: string) {
+      const text = sentence.trim()
+      if (!text || clip.done) return
+      queue = queue.then(async () => {
+        try {
+          const { pcm } = wavToPcm(await synthesize(text, { ...voiceOverride, sampleRate }))
+          if (said > 0) addToLiveClip(clip, gap)
+          marks.push({ text, from: clip.bytes })
+          addToLiveClip(clip, pcm)
+          said += 1
+          firstDone(true)
+        } catch {
+          failed += 1
+          // No voice for the very first sentence means no speech service: don't keep the robot waiting.
+          if (!said) firstDone(false)
+        }
+      })
+    },
+    /** Someone cut it short: what is playing ends here, and nothing more is made. */
+    stop() {
+      endLiveClip(clip)
+      firstDone(said > 0)
+    },
+    /** Nothing more to say. Resolves when the last sentence has its voice. */
+    async finish() {
+      await queue
+      endLiveClip(clip)
+      firstDone(said > 0)
+      return { sentences: said, failed, bytes: clip.bytes }
+    },
+  }
 }

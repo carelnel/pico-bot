@@ -17,6 +17,8 @@ export default defineNuxtConfig({
   nitro: {
     serverAssets: [
       { baseName: 'firmware', dir: '../firmware' },
+      // Small test programs for one part each, handed out by the Help page with the board's pins filled in.
+      { baseName: 'boardtests', dir: '../boardtests' },
       // The built-in personalities (Markdown), editable copies of which live in DATA_DIR/personalities.
       { baseName: 'personalities', dir: '../personalities' },
     ],
@@ -24,8 +26,18 @@ export default defineNuxtConfig({
   runtimeConfig: { public: { version: pkg.version } },
   app: {
     head: {
+      htmlAttrs: { lang: 'en' },
       title: 'Pico-Bot',
+      // Before anything is drawn: the theme chosen last time, so a dark portal never flashes white.
+      script: [
+        {
+          innerHTML:
+            "try{var m=localStorage.getItem('pico-bot-theme')||'system',d=document.documentElement;if(m==='dark'||(m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches))d.classList.add('dark');d.dataset.accent=localStorage.getItem('pico-bot-accent')||'aqua'}catch(e){}",
+          tagPosition: 'head',
+        },
+      ],
       link: [
+        { rel: 'preload', as: 'font', type: 'font/woff2', href: '/fonts/nunito-latin.woff2', crossorigin: 'anonymous' },
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
         // On a phone: "Add to Home Screen" gives it its own icon and opens it without the browser's bars.
         { rel: 'manifest', href: '/manifest.webmanifest' },

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Camera, Check, Copy, Cpu, Download, FileCode, LoaderCircle, Ruler, ShoppingBasket, TriangleAlert, Wrench } from '@lucide/vue'
-import { pinName, usedPins as partsPins } from '~~/shared/boards'
+import { Camera, Check, Copy, Cpu, Download, FileCode, FlaskConical, LifeBuoy, LoaderCircle, ShoppingBasket, TriangleAlert, Wrench } from '@lucide/vue'
+import { fittedGuides, pinName, usedPins as partsPins } from '~~/shared/boards'
 import type { Board, BoardKey, FirmwareRequest, PinDef } from '~~/shared/boards'
 
 interface Meta { boards: Board[]; pinDefs: PinDef[]; files: string[]; version: string; serverUrl: string }
@@ -38,6 +38,7 @@ function setPin(key: string, value: string) {
   if (Number.isInteger(n)) form.pins = { ...form.pins, [key]: n }
 }
 const usedPins = computed(() => (meta.value ? partsPins(form) : []))
+const guides = computed(() => fittedGuides(form))
 const pinLabel = (n: number, key?: string) => (board.value ? pinName(board.value, n, key) : String(n))
 // Two fitted parts on one pin, and wires on pins the board also uses for something else (the FireBeetle's camera).
 const clashes = computed(() => {
@@ -101,7 +102,7 @@ const guideOptions = [
 
 <template>
   <div>
-    <PageHeader eyebrow="Build & flash" title="Get your robot's brain onto the board" subtitle="Pick your board, type your Wi-Fi, download. Everything the robot needs is in one zip: no libraries to hunt down." />
+    <PageHeader title="Build & flash" subtitle="Get your robot's brain onto the board. Pick your board, type your Wi-Fi, download. Everything the robot needs is in one zip: no libraries to hunt down." />
 
     <div v-if="meta" class="grid gap-6 xl:grid-cols-[1fr_minmax(0,420px)]">
       <div class="min-w-0 space-y-6">
@@ -126,7 +127,7 @@ const guideOptions = [
             </button>
           </div>
           <div class="flex gap-3 rounded-2xl bg-warn/15 px-4 py-3 text-sm">
-            <TriangleAlert class="size-5 shrink-0 text-warn" />
+            <TriangleAlert class="size-5 shrink-0 text-warn-text" />
             <p><b>A plain Raspberry Pi Pico (without the "W") has no Wi-Fi</b>, so it can't reach this server. You need a Pico W, Pico 2 W or an ESP32-S3. (The board says "Pico W" on it, and has a small metal can for the radio.)</p>
           </div>
           <ul v-if="board" class="space-y-1.5 text-sm text-muted-foreground">
@@ -178,13 +179,13 @@ const guideOptions = [
             <p><b>{{ c.pin }} is used twice:</b> {{ c.parts.join(' and ') }}. Give one of them another pin.</p>
           </div>
           <div v-if="onShared.length && board?.shared" class="flex gap-3 rounded-2xl bg-warn/15 px-4 py-3 text-sm">
-            <Camera class="size-5 shrink-0 text-warn" />
+            <Camera class="size-5 shrink-0 text-warn-text" />
             <p><b>{{ onShared.length }} of these wires use pins shared with {{ board.shared.what }}</b> (dashed rings in the picture). {{ board.shared.advice }}</p>
           </div>
           <div class="overflow-x-auto rounded-xl border">
             <table class="w-full text-sm">
               <thead class="bg-muted/60 text-left text-xs text-muted-foreground uppercase">
-                <tr><th class="px-3 py-2">Part</th><th class="px-3 py-2">Its pin</th><th class="px-3 py-2">Board pin</th><th class="px-3 py-2" /></tr>
+                <tr><th class="px-3 py-2">Part</th><th class="px-3 py-2">Its pin</th><th class="px-3 py-2">Board pin</th><th class="px-3 py-2"><span class="sr-only">Note</span></th></tr>
               </thead>
               <tbody>
                 <tr v-for="p in usedPins" :key="p.key" class="border-t">
@@ -199,15 +200,26 @@ const guideOptions = [
               </tbody>
             </table>
           </div>
-          <div class="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-            <p><b class="text-foreground">Power:</b> screen, microphone and touch on <b>3V3</b>. MAX7219 / WS2812, amplifier and servos on <b>5V</b> ({{ board?.power5v }}).</p>
-            <p><b class="text-foreground">Ground:</b> every part's GND to the board's GND. INMP441: L/R pin to GND. Servos: add a 470–1000 µF capacitor across 5V and GND.</p>
+          <div>
+            <h3 class="mb-2 text-sm font-extrabold">Power, ground and what goes wrong, part by part</h3>
+            <p class="mb-3 text-xs text-muted-foreground">On this board, <b class="text-foreground">5 V</b> is the {{ board?.power5v }}. Every part's GND goes to a GND pin of the board.</p>
+            <div class="grid gap-3 md:grid-cols-2">
+              <div v-for="g in guides" :key="g.key" class="rounded-2xl border bg-background/40 px-4 py-3 text-sm">
+                <p class="flex items-center justify-between gap-2 font-bold">{{ g.name }} <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" :class="g.power === '5V' ? 'bg-destructive/15 text-destructive' : 'bg-warn/20 text-warn'">{{ g.power === '5V' ? '5 V' : '3V3' }}</span></p>
+                <p class="mt-1 text-muted-foreground">{{ g.supply }}</p>
+                <ul class="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground"><li v-for="n in g.notes" :key="n">{{ n }}</li></ul>
+              </div>
+            </div>
+          </div>
+          <div class="flex gap-3 rounded-2xl bg-primary/10 px-4 py-3 text-sm">
+            <FlaskConical class="size-5 shrink-0 text-primary" />
+            <p><b>Wire one part, test it, then wire the next.</b> The <NuxtLink to="/help#board-tests" class="font-semibold text-primary">board tests on the Help page</NuxtLink> try each part by itself, with these pins filled in, and find swapped wires for you. A fault is easy to find in the part you just added, and hard to find in six at once.</p>
           </div>
         </Card>
       </div>
 
       <!-- Download -->
-      <div class="space-y-6 xl:sticky xl:top-8 xl:self-start">
+      <div class="space-y-6 xl:sticky xl:top-16 xl:self-start">
         <Card class="hero-gradient gap-4 px-6">
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">5</span> Download</h2>
           <p class="text-sm text-muted-foreground">Firmware {{ meta.version }} for {{ board?.short }}: {{ meta.files.length }} files, about 60 KB. Works with MicroPython 1.22 or newer.</p>
@@ -247,10 +259,18 @@ const guideOptions = [
 
       <ol class="space-y-5">
         <li class="flex gap-4">
+          <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-warn font-bold text-background">!</span>
+          <div class="space-y-1 text-sm">
+            <p class="font-bold">First: are the header pins soldered?</p>
+            <p class="text-muted-foreground">Boards, screens, microphones and amplifiers often come with their rows of pins loose in the bag, or pushed through the holes without solder. Pins that are only pushed through touch now and then at best, and everything on them stays dark or silent. Each pin needs its own small, shiny cone of solder, on the board and on every part.</p>
+            <p class="text-muted-foreground">Not sure? <NuxtLink to="/help#board-tests" class="font-semibold text-primary">Board test 9 (find a pin)</NuxtLink> proves each pin and wire in a minute, once step 3 below works.</p>
+          </div>
+        </li>
+        <li class="flex gap-4">
           <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">1</span>
           <div class="space-y-1 text-sm">
             <p class="font-bold">Install Thonny</p>
-            <p class="text-muted-foreground">Download it from <a href="https://thonny.org" target="_blank" rel="noopener" class="font-semibold text-primary">thonny.org</a> (Windows, Mac or Linux) and open it.</p>
+            <p class="text-muted-foreground">Download it from <a href="https://thonny.org" target="_blank" rel="noopener" class="font-semibold text-primary">thonny.org</a> (Windows, Mac or Linux) and open it. You need version 4.1 or newer; <b>Help → About Thonny</b> shows which you have.</p>
           </div>
         </li>
         <li class="flex gap-4">
@@ -267,7 +287,8 @@ const guideOptions = [
             <p class="text-muted-foreground"><b>Put it in download mode:</b> hold the <b>BOOT</b> button, tap <b>RST</b>, then let go of BOOT. (A brand-new board, or one running Arduino code, may need this; once MicroPython is on it, Thonny finds it by itself.)</p>
             <p class="text-muted-foreground"><b>Download MicroPython first.</b> On <a href="https://micropython.org/download/ESP32_GENERIC_S3/" target="_blank" rel="noopener" class="font-semibold text-primary">micropython.org/download/ESP32_GENERIC_S3</a>, under <i>Support for Octal-SPIRAM</i>, download the newest <code class="rounded bg-muted px-1">ESP32_GENERIC_S3-SPIRAM_OCT-….bin</code>. Thonny's own list has no Octal-SPIRAM build, and the plain one only sees 512 KB of the board's 8 MB PSRAM.</p>
             <p class="text-muted-foreground">In Thonny: <b>Tools → Options → Interpreter</b>, choose <i>MicroPython (ESP32)</i>, then click <b>Install or update MicroPython (esptool)</b>. Pick the board's port, then open the <b>≡</b> menu next to the Install button and choose <b>Select local MicroPython image…</b>. Pick the SPIRAM_OCT .bin you downloaded; when Thonny asks for the family, choose <i>ESP32-S3</i>. Press <b>Install</b>.</p>
-            <p class="text-muted-foreground"><b>When it says Done, press RST.</b> The board comes back as a new port (another COM number on Windows); choose that one in Thonny.</p>
+            <p class="text-muted-foreground"><b>When it says Done, close the window and press RST on the board.</b> The board comes back as a new port (another COM number on Windows). Back in <b>Tools → Options → Interpreter</b>, leave the port on <i>Try to detect port automatically</i>, or pick the new one.</p>
+            <p class="text-muted-foreground"><b>"Failed to connect" or it stops halfway?</b> Put the board in download mode again right before pressing Install, and try another USB cable. More under <NuxtLink to="/help#flash-fails" class="font-semibold text-primary">Help</NuxtLink>.</p>
             <details class="rounded-xl bg-muted/50 px-3 py-2 text-muted-foreground">
               <summary class="cursor-pointer font-semibold text-foreground">Rather use the command line?</summary>
               <p class="mt-2">Download the <b>SPIRAM_OCT</b> .bin from <a :href="guideBoard?.micropython" target="_blank" rel="noopener" class="font-semibold text-primary">micropython.org</a>, put the board in download mode as above, then:</p>
@@ -290,25 +311,37 @@ esptool --chip esp32s3 --baud 460800 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-*
           <div class="space-y-1 text-sm">
             <p class="font-bold">Check that it talks</p>
             <p class="text-muted-foreground">In Thonny's bottom-right corner pick the board's port. The Shell at the bottom shows <code class="rounded bg-muted px-1">&gt;&gt;&gt;</code>. Type <code class="rounded bg-muted px-1">print('hello')</code> and press Enter: it answers hello.</p>
+            <p class="text-muted-foreground">No <code class="rounded bg-muted px-1">&gt;&gt;&gt;</code>? Press the red <b>Stop</b> button once. Still none: <NuxtLink to="/help#no-port" class="font-semibold text-primary">Thonny doesn't find the board</NuxtLink>.</p>
+            <p v-if="guideBoard?.family === 'esp32s3'" class="text-muted-foreground"><b>Check the memory:</b> type <code class="rounded bg-muted px-1">import gc; gc.mem_free()</code>. About 8 000 000 is right. Around 300 000 means the plain build went on instead of SPIRAM_OCT: do step 2 again with the right file, or the robot runs out of memory.</p>
           </div>
         </li>
         <li class="flex gap-4">
           <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">4</span>
           <div class="space-y-1 text-sm">
-            <p class="font-bold">Copy the robot's files</p>
-            <p class="text-muted-foreground">Unzip the download. In Thonny, open <b>View → Files</b>. In the top half (This computer) go to the unzipped folder, select every .py file, right-click and choose <b>Upload to /</b>.</p>
-            <p class="text-muted-foreground"><b>Already have a robot running?</b> Copy the files over like this once more to get to this version. From then on it updates itself: open the robot's page, <i>Wi-Fi & update</i>, and press <i>Update over Wi-Fi</i>.</p>
-            <p class="text-muted-foreground"><b>Libraries:</b> nothing else to install. The screen driver (gc9a01.py) and the MAX7219 driver (in chest.py) are in the zip; framebuf, neopixel, I2S (sound), PWM (servos) and asyncio are built into MicroPython.</p>
+            <p class="font-bold">Wire the parts, and test each one</p>
+            <p class="text-muted-foreground">Unplug the board while you wire. Connect one part as the Wiring table above shows, plug the board back in, and run that part's <NuxtLink to="/help#board-tests" class="font-semibold text-primary">board test</NuxtLink>: paste it into Thonny, press Run, answer its questions. Then the next part. Start with the screen (test 3) and the chest matrix (test 4).</p>
+            <p class="text-muted-foreground">The tests need nothing on the board but MicroPython, so a part can be proven before the robot's own files are there. If two wires are swapped, the test names them, and tells you the two numbers to type in the Wiring table instead of re-soldering.</p>
           </div>
         </li>
         <li class="flex gap-4">
           <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">5</span>
           <div class="space-y-1 text-sm">
+            <p class="font-bold">Copy the robot's files</p>
+            <p class="text-muted-foreground">Press <b>Download</b> above and unzip the file (on Windows: right-click, <i>Extract all</i>; opening the zip is not enough). In Thonny, open <b>View → Files</b>. The top half is your computer, the bottom half the board. In the top half go into the unzipped folder, select every .py file in it (click the first, shift-click the last), right-click and choose <b>Upload to /</b>.</p>
+            <p class="text-muted-foreground">When it finishes, the bottom half lists {{ (meta?.files.length ?? 21) + 1 }} files, loose, not inside a folder. Thonny greys the upload out while the robot's program runs: press <b>Stop</b> first.</p>
+            <p class="text-muted-foreground"><b>Already have a robot running?</b> Copy the files over like this once more to get to this version. From then on it updates itself: open the robot's page, <i>Wi-Fi & update</i>, and press <i>Update over Wi-Fi</i>.</p>
+            <p class="text-muted-foreground"><b>Libraries:</b> nothing else to install. The screen driver (gc9a01.py) and the MAX7219 driver (in chest.py) are in the zip; framebuf, neopixel, I2S (sound), PWM (servos) and asyncio are built into MicroPython.</p>
+          </div>
+        </li>
+        <li class="flex gap-4">
+          <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">6</span>
+          <div class="space-y-1 text-sm">
             <p class="font-bold">Start it and pair it</p>
-            <p class="text-muted-foreground">Press Thonny's <b>Stop/Restart</b> button (or unplug and plug in). The face shows sleepy eyes and the chest the Wi-Fi animation while it connects; then a 4-digit code appears. Type it in on <NuxtLink to="/robots/add" class="font-semibold text-primary">Add a robot</NuxtLink>.</p>
+            <p class="text-muted-foreground">Unplug the robot from the computer and plug it into its power supply. (Thonny pauses the robot's program whenever it connects, so it won't start by itself while Thonny has it. To watch it start with Thonny connected, type <code class="rounded bg-muted px-1">import main</code> in the Shell and press Enter.)</p>
+            <p class="text-muted-foreground">It plays a three-second show with a chime, then its eyes open and the chest shows the Wi-Fi animation while it connects, which can take half a minute. Then <b>PAIR</b> and a 4-digit code appear on its face. Type the code in on <NuxtLink to="/robots/add" class="font-semibold text-primary">Add a robot</NuxtLink>.</p>
             <p class="text-muted-foreground"><b>A QR code and “Pico-Bot-Setup” on its face?</b> It couldn't find a Wi-Fi it knows. Join the Wi-Fi network called <b>Pico-Bot-Setup</b> with your phone (scan the code, or pick it in your phone's Wi-Fi list), and a page opens where you choose the network and type its password. It remembers every network you give it, so it works at home and at the office.</p>
             <p class="text-muted-foreground">To stop the robot (to change files), press Thonny's red Stop button. From then on it starts by itself whenever it gets power, even without a computer.</p>
-            <p class="text-muted-foreground"><b>Nothing happens while Thonny is connected?</b> Thonny stops <code class="rounded bg-muted px-1">main.py</code> when it connects to the board. Type <code class="rounded bg-muted px-1">import main</code> in Thonny's Shell and press Enter to start the robot there; its log then shows in the Shell.</p>
+            <p class="text-muted-foreground"><b>"WI-FI ?" or "NO SRV" on its face, or nothing at all?</b> Each has its own entry on the <NuxtLink to="/help" class="font-semibold text-primary">Help page</NuxtLink>.</p>
             <p class="text-muted-foreground"><b>Keeps restarting?</b> Press and hold <b>BOOT</b> during the first 3 seconds after it starts (not while pressing RST) and it stays put so Thonny can connect. After 3 crashes in a row it stops trying by itself. Either way, <code class="rounded bg-muted px-1">error.log</code> on the board says what went wrong.</p>
           </div>
         </li>
@@ -327,15 +360,15 @@ esptool --chip esp32s3 --baud 460800 write_flash 0 ESP32_GENERIC_S3-SPIRAM_OCT-*
           </ul>
         </div>
         <div class="space-y-2 text-sm">
-          <p class="flex items-center gap-2 font-bold"><Ruler class="size-4 text-primary" /> If something's off</p>
+          <p class="flex items-center gap-2 font-bold"><LifeBuoy class="size-4 text-primary" /> If something's off</p>
           <ul class="list-disc space-y-1 pl-5 text-muted-foreground">
-            <li><b>Screen stays dark:</b> check BL and RST; try a lower <code>LCD_BAUD</code> (20_000_000) in config.py.</li>
-            <li><b>Red and blue swapped:</b> set <code>LCD_MADCTL = 0x00</code> in config.py.</li>
-            <li><b>"WI-FI ?" on the face:</b> wrong Wi-Fi name or password, or a 5 GHz-only network.</li>
-            <li><b>"NO SRV":</b> the server address isn't reachable; the robot also searches the network for it by itself.</li>
-            <li><b>MemoryError on a Pico W:</b> precompile with <code>mpy-cross</code>, or use a Pico 2 W.</li>
-            <li><b>Too quiet / too loud microphone:</b> change <code>MIC_SHIFT</code> (13 louder, 15 quieter).</li>
+            <li><NuxtLink to="/help#screen-dark" class="font-semibold text-primary">The screen stays dark</NuxtLink>, or <NuxtLink to="/help#screen-glow" class="font-semibold text-primary">glows without a picture</NuxtLink></li>
+            <li><NuxtLink to="/help#matrix-dark" class="font-semibold text-primary">The chest matrix stays dark</NuxtLink></li>
+            <li><NuxtLink to="/help#face-wifi" class="font-semibold text-primary">"WI-FI ?"</NuxtLink> or <NuxtLink to="/help#face-nosrv" class="font-semibold text-primary">"NO SRV"</NuxtLink> on the face</li>
+            <li><NuxtLink to="/help#no-sound" class="font-semibold text-primary">No sound</NuxtLink>, or <NuxtLink to="/help#not-hearing" class="font-semibold text-primary">it doesn't hear you</NuxtLink></li>
+            <li><NuxtLink to="/help#restarts" class="font-semibold text-primary">It keeps restarting</NuxtLink></li>
           </ul>
+          <p class="text-muted-foreground">The <NuxtLink to="/help" class="font-semibold text-primary">Help page</NuxtLink> has the full list, and ten small tests that check one part each.</p>
         </div>
       </div>
     </Card>

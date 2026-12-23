@@ -392,6 +392,36 @@ export const hookSettings = z.object({
   events: z.array(z.string().max(20)).max(20),
 })
 
+/** How it talks and listens: what it does with the words, apart from which AI answers. */
+export const chatSettings = z.object({
+  /** "When you hear X, I said Y": names and words the microphone keeps getting wrong. */
+  corrections: z.array(z.object({ heard: z.string().min(1).max(60), meant: z.string().min(1).max(60) })).max(80),
+  /** How much it says in an answer from the AI. */
+  replyLength: z.enum(['short', 'normal', 'chatty']),
+  /** Starts talking as soon as the first sentence is ready, instead of waiting for the whole answer. */
+  sentenceBySentence: z.boolean(),
+  /** After it asks you something, it listens again without the wake word. */
+  listenAfterQuestion: z.boolean(),
+  /** Lets it ask a question back now and then. Off: it answers and stops. */
+  askBack: z.boolean(),
+  /** What it keeps about you: only what you ask it to ("asked"), or also what it picks up ("auto"). */
+  learn: z.enum(['asked', 'auto']),
+  /** Keeps a short diary of what you talked about, so yesterday's chat isn't gone today. */
+  diary: z.boolean(),
+  /** Days a diary line is kept. */
+  diaryDays: z.number().int().min(1).max(365),
+  /** A day's spending limit for the AI, in US cents. 0 is no limit. */
+  dailyCents: z.number().min(0).max(100_000),
+  /** What happens at the limit: carry on with the cheapest model, or stop asking the AI until tomorrow. */
+  atLimit: z.enum(['cheaper', 'stop']),
+  /** Small jobs (the diary) use the same model as conversation, or the cheapest one. */
+  helperModel: z.enum(['same', 'cheapest']),
+  /** When the chosen AI can't be reached, try the other one if it has a key. */
+  useOtherAi: z.boolean(),
+  /** For OpenAI-compatible servers on your own network (Ollama, LM Studio): their address. Empty for OpenAI itself. */
+  openaiBaseUrl: z.string().max(300),
+})
+
 export const settingsSchema = z.object({
   face: faceSettings,
   chest: chestSettings,
@@ -411,6 +441,7 @@ export const settingsSchema = z.object({
   presence: presenceSettings,
   system: systemSettings,
   hooks: hookSettings,
+  chat: chatSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -442,7 +473,7 @@ export const defaultSettings: Settings = {
   ai: {
     provider: 'anthropic',
     anthropicModel: 'claude-opus-5-6',
-    openaiModel: 'gpt-5-mini',
+    openaiModel: 'gpt-6.1-terra',
     anthropicKey: '',
     openaiKey: '',
     robotName: 'Pico',
@@ -529,6 +560,7 @@ export const defaultSettings: Settings = {
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
+  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '' },
   quirks: {
     enabled: true,
     liveliness: 50,

@@ -7,6 +7,7 @@ import type { Personality } from '../../shared/personality'
 import { fillTemplate, speechify } from '../../shared/personality'
 import { defaultReplies } from '../../shared/replies'
 import { gestureKeys } from '../../shared/face'
+import { pickFresh } from '../../shared/look'
 import { getPersonality } from './personality'
 import { conversations, robotOverrides } from './robots'
 import { getSettings, timeZone } from './settings'
@@ -52,8 +53,14 @@ export async function line(p: Personality, key: string, vars: Vars): Promise<str
   if (!options?.length) options = defaultReplies[key]
   if (!options?.length) options = (await getPersonality('pico')).replies[key]
   if (!options?.length) return ''
-  return fillTemplate(pick(options), vars)
+  // Not the line it said the last time or two: the same joke twice in a row gives the game away.
+  const id = `${p.id}:${key}`
+  const recent = saidLately.get(id) ?? []
+  const chosen = pickFresh(options, recent)
+  saidLately.set(id, [...recent, chosen].slice(-Math.min(4, Math.max(1, options.length - 1))))
+  return fillTemplate(chosen, vars)
 }
+const saidLately = new Map<string, string[]>()
 
 /** A line, tidied for the speaker, with any *gesture* in it taken out. */
 export async function spoken(p: Personality, key: string, vars: Vars, maxSentences = 6): Promise<{ text: string; gesture?: string }> {

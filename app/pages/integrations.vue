@@ -28,7 +28,19 @@ async function saveDay() {
   if (!plans.value) return false
   const ok = await save('day', plans.value)
   if (ok) plans.value.caldavPassword = ''
+  return Boolean(ok)
+}
+// The weather and calendar cards save as you change them; the rest waits for Save.
+async function saveRest() {
+  let ok = true
+  if (dayChanged.value) ok = await saveDay()
+  if (ok && hooksChanged.value && hooks.value) ok = Boolean(await save('hooks', hooks.value))
   return ok
+}
+function undoRest() {
+  if (!settings.value) return
+  plans.value = clone(settings.value.day)
+  hooks.value = clone(settings.value.hooks)
 }
 const feedUrl = computed(() => (import.meta.client ? `${location.origin}/api/calendar/feed.ics` : '/api/calendar/feed.ics'))
 async function copyFeed() {
@@ -150,6 +162,7 @@ const fmt = (e: Event) =>
 <template>
   <div v-if="weather && calendar && plans">
     <PageHeader eyebrow="Connections" title="Weather & calendar" subtitle="Your robots can tell you what's coming: just ask &quot;what's the weather tomorrow?&quot; or &quot;what's on today?&quot;" />
+    <SaveBar :changed="dayChanged || hooksChanged" :save="saveRest" :undo="undoRest" />
 
     <div class="grid gap-6 lg:grid-cols-2">
       <!-- Weather -->
@@ -162,7 +175,7 @@ const fmt = (e: Event) =>
               <p class="text-sm text-muted-foreground">From Open-Meteo. Free, no account needed.</p>
             </div>
           </div>
-          <Switch v-model="weather.enabled" @update:model-value="saveWeather" />
+          <Switch v-model="weather.enabled" aria-label="Weather" @update:model-value="saveWeather" />
         </div>
 
         <div v-if="report" class="hero-gradient rounded-2xl border p-5">
@@ -219,7 +232,7 @@ const fmt = (e: Event) =>
               <p class="text-sm text-muted-foreground">Read-only, through a private calendar link (iCal).</p>
             </div>
           </div>
-          <Switch v-model="calendar.enabled" @update:model-value="saveCalendar" />
+          <Switch v-model="calendar.enabled" aria-label="Calendar" @update:model-value="saveCalendar" />
         </div>
 
         <div class="space-y-2">
@@ -277,7 +290,6 @@ const fmt = (e: Event) =>
             <h2 class="text-lg font-extrabold">What it does with them</h2>
             <p class="text-sm text-muted-foreground">So you don't have to ask. How loudly each of these arrives is set on Sound &amp; alerts.</p>
           </div>
-          <Button :disabled="!dayChanged" @click="saveDay">Save</Button>
         </div>
         <Field label="Morning briefing" hint="The weather, what is in your calendar and your reminders for today. You can also just say “good morning”." for="briefing">
           <Select id="briefing" v-model="plans.briefing">
@@ -317,7 +329,6 @@ const fmt = (e: Event) =>
             <h2 class="text-lg font-extrabold">Adding to your calendar</h2>
             <p class="text-sm text-muted-foreground">“Put lunch with Sam in my calendar on Friday at one.” The feeds above are read-only, so new events need somewhere to go.</p>
           </div>
-          <Button :disabled="!dayChanged" @click="saveDay">Save</Button>
         </div>
         <Field label="New events go to" for="new-events">
           <Select id="new-events" v-model="plans.newEvents">
@@ -372,7 +383,7 @@ const fmt = (e: Event) =>
               <p class="text-sm font-bold">{{ s.title }}</p>
               <Button variant="ghost" size="sm" @click="copyText(s.code, 'Copied.')"><Copy /> Copy</Button>
             </div>
-            <pre class="mt-2 overflow-x-auto text-xs leading-relaxed"><code>{{ s.code }}</code></pre>
+            <pre class="mt-2 overflow-x-auto text-xs leading-relaxed" tabindex="0"><code>{{ s.code }}</code></pre>
           </div>
         </div>
         <p class="text-xs text-muted-foreground">
@@ -387,7 +398,7 @@ const fmt = (e: Event) =>
             <h2 class="flex items-center gap-2 text-lg font-extrabold"><Webhook class="size-5 text-primary" /> Tell another system</h2>
             <p class="text-sm text-muted-foreground">The other direction: when something happens here, the server posts it to an address of yours. Switch the lights on when you sit down, get a phone message when somebody is at your desk.</p>
           </div>
-          <Switch v-model="hooks.enabled" />
+          <Switch v-model="hooks.enabled" aria-label="Tell another system" />
         </div>
         <Field label="Address" hint="Anything that takes a JSON POST: a Home Assistant webhook (http://homeassistant.local:8123/api/webhook/pico-bot), Node-RED, ntfy.">
           <Input v-model="hooks.url" placeholder="http://homeassistant.local:8123/api/webhook/pico-bot" maxlength="400" />
@@ -402,9 +413,9 @@ const fmt = (e: Event) =>
         <div class="flex flex-wrap items-center justify-end gap-3">
           <span v-if="hookResult" class="text-sm" :class="hookResult.ok ? 'text-good' : 'text-destructive'">{{ hookResult.ok ? 'It arrived' : 'It did not arrive' }} ({{ hookResult.status }})</span>
           <Button variant="secondary" :disabled="!hooks.url || testingHook" @click="testHook"><LoaderCircle v-if="testingHook" class="animate-spin" /><Send v-else /> Send a test</Button>
-          <Button :disabled="!hooksChanged" @click="save('hooks', hooks!)">Save</Button>
         </div>
       </Card>
     </div>
   </div>
+  <PageLoading v-else />
 </template>

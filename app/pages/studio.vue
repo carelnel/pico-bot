@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, CloudSun, Palette, Pause, Play, Power, RotateCcw, Save, Smile, Sparkles, Undo2, VolumeX } from '@lucide/vue'
+import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, CloudSun, Palette, Pause, Play, Power, RotateCcw, Smile, Sparkles, VolumeX } from '@lucide/vue'
 import { chimes, startupTimeline } from '~~/shared/startup'
 import { playChime } from '~/lib/chime'
 import { allChestAnimations } from '~~/shared/chest'
@@ -55,6 +55,7 @@ async function saveAll() {
     (await save('startup', startup.value, true))
   saving.value = false
   if (ok) useToast().good('Saved. Your robots change their look within a few seconds.')
+  return Boolean(ok)
 }
 
 function pickTheme(key: FaceThemeKey) {
@@ -201,7 +202,7 @@ const groups = [
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,400px)_1fr]">
       <!-- Preview -->
-      <div class="space-y-4 xl:sticky xl:top-8 xl:self-start">
+      <div class="space-y-4 xl:sticky xl:top-16 xl:self-start">
         <Card class="hero-gradient items-center gap-4 px-6">
           <RobotPreview
             :size="300"
@@ -604,27 +605,8 @@ const groups = [
       </div>
     </div>
 
-    <!-- Unsaved changes -->
-    <Transition name="savebar">
-      <div v-if="changed" class="fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 lg:bottom-6 lg:pl-64">
-        <div class="glass flex items-center gap-3 rounded-2xl border py-2 pr-2 pl-4 shadow-2xl">
-          <span class="text-sm font-semibold">Unsaved changes</span>
-          <Button variant="ghost" size="sm" @click="reset"><Undo2 /> Undo</Button>
-          <Button size="sm" class="rounded-xl" :disabled="saving" @click="saveAll"><Save /> Save</Button>
-        </div>
-      </div>
-    </Transition>
+    <SaveBar :changed="changed" :save="saveAll" :undo="reset" />
   </div>
+  <PageLoading v-else />
 </template>
 
-<style scoped>
-.savebar-enter-active,
-.savebar-leave-active {
-  transition: all 0.25s ease;
-}
-.savebar-enter-from,
-.savebar-leave-to {
-  opacity: 0;
-  transform: translateY(16px);
-}
-</style>

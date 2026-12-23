@@ -197,8 +197,12 @@ export const heartbeatSchema = z.object({
   configVersion: z.number().nullish(),
   /** Results of commands since the last heartbeat. */
   done: z.array(z.object({ id: z.number().int(), ok: z.boolean(), error: z.string().max(200).nullish() })).max(100).optional(),
-  /** Things that happened on the robot: a touch, a button press. */
-  events: z.array(z.object({ type: z.string().max(20), detail: z.string().max(200).nullish() })).max(100).optional(),
+  /**
+   * Things that happened on the robot: a touch, a button press. Only the newest 100 are looked at.
+   * A longer list is not refused: firmware up to 0.10 keeps everything that happened while the
+   * server was away and sends it again until it is taken, so a refusal would lock that robot out.
+   */
+  events: z.array(z.object({ type: z.string().max(20), detail: z.string().max(200).nullish() })).max(5000).transform((list) => list.slice(-100)).optional(),
 })
 
 export interface RobotSummary {

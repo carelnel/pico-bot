@@ -303,3 +303,43 @@ export const firmwareRequest = z.object({
   pins: z.record(z.string(), z.number().int().min(-1).max(48)),
 })
 export type FirmwareRequest = z.infer<typeof firmwareRequest>
+
+/** Everything a part needs besides its signal wires: power, ground, and the mistakes people make with it. */
+export interface PartGuide {
+  key: 'screen' | 'max7219' | 'ws2812' | 'mic' | 'amp' | 'servos' | 'touch' | 'touchscreen' | 'presence' | 'knob'
+  name: string
+  /** Which pins from pinDefs are this part's signal wires. */
+  pins: string[]
+  power: '3V3' | '5V'
+  /** Power and ground, pin by pin as printed on the part. */
+  supply: string
+  /** Worth knowing before soldering. */
+  notes: string[]
+}
+
+export const partGuides: PartGuide[] = [
+  { key: 'screen', name: 'Face screen (GC9A01, 1.28" round)', pins: ['lcd_sck', 'lcd_mosi', 'lcd_cs', 'lcd_dc', 'lcd_rst', 'lcd_bl'], power: '3V3', supply: 'VCC to 3V3, GND to GND.', notes: ['Screens print different names for the same pins: SCL is also SCK or CLK, SDA is also MOSI or DIN, RES is RST, BLK is BL.', 'Keep its wires under 15 cm. Longer ones need a lower LCD_BAUD in config.py.'] },
+  { key: 'max7219', name: 'Chest matrix (MAX7219 8x8 module)', pins: ['mx_clk', 'mx_din', 'mx_cs'], power: '5V', supply: 'VCC to 5 V, GND to GND.', notes: ['Use the row of pins on the IN side (its middle pin says DIN), not the OUT side (DOUT).', 'CLK and CS sit next to each other and are the pair most often swapped. Board test 4 finds that.', 'It needs 5 V: on 3V3 it stays dark or flickers.', 'If you put a level shifter (74HCT125 or 74AHCT125) between the board and the module, the chip needs power too: pin 14 to 5 V, pin 7 to GND, enable pins 1, 4, 10 and 13 to GND.'] },
+  { key: 'ws2812', name: 'Chest matrix (WS2812 8x8 colour panel)', pins: ['np_pin'], power: '5V', supply: '5V to 5 V, GND to GND.', notes: ['The wire goes to the DIN (data in) corner, not DOUT.', 'At full white the panel can draw over 2 A; the robot keeps it to about a third.'] },
+  { key: 'mic', name: 'Microphone (INMP441)', pins: ['mic_sck', 'mic_ws', 'mic_sd'], power: '3V3', supply: 'VDD to 3V3, GND to GND, L/R to GND.', notes: ['Never 5 V: it destroys the microphone.', 'L/R must go to GND; left loose, it may send nothing.', 'Mount it away from the speaker, with its small hole facing out.'] },
+  { key: 'amp', name: 'Speaker amplifier (MAX98357A) and speaker', pins: ['amp_bclk', 'amp_lrc', 'amp_din'], power: '5V', supply: 'Vin to 5 V, GND to GND. Speaker on the two output terminals (+ and -).', notes: ['Neither speaker wire goes to GND.', 'Leave SD and GAIN unconnected.', 'A 4 or 8 ohm speaker of 2 to 3 W, 28 to 40 mm across.'] },
+  { key: 'servos', name: 'Arm servos (2x SG90 or MG90S)', pins: ['servo_left', 'servo_right'], power: '5V', supply: 'Red to 5 V, brown (or black) to GND, orange (or yellow) to the pin.', notes: ['Put a 470 to 1000 µF capacitor across 5 V and GND close to the servos (the leg by the stripe goes to GND).', 'Use a 5 V 2 A supply. A computer\'s USB socket dips when the arms move, and the board restarts.'] },
+  { key: 'touch', name: 'Touch pad (TTP223)', pins: ['touch_pin'], power: '3V3', supply: 'VCC to 3V3, GND to GND, I/O (or SIG, OUT) to the pin.', notes: ['It works through 2 to 3 mm of plastic, so it can sit inside the head.'] },
+  { key: 'touchscreen', name: 'Touch screen (CST816S, on screens sold as "touch")', pins: ['touch_sda', 'touch_scl'], power: '3V3', supply: 'Shares the screen\'s VCC and GND.', notes: ['Its INT and RST pins stay unconnected.'] },
+  { key: 'presence', name: 'Presence sensor (Ai-Thinker RD-04)', pins: ['presence_pin'], power: '3V3', supply: 'VIN to 3V3, GND to GND, OUT to the pin.', notes: ['SDA, SCL and IIC_EN stay unconnected.', 'Radar sees through plastic, thin wood and desks: aim it at your chair.'] },
+  { key: 'knob', name: 'Volume knob (KY-040 rotary encoder)', pins: ['enc_clk', 'enc_dt', 'enc_sw'], power: '3V3', supply: '+ to 3V3 (not 5 V), GND to GND.', notes: ['Turning the wrong way is a switch on the robot\'s page, not a re-solder.'] },
+]
+
+/** The part guides for what is fitted. */
+export function fittedGuides(parts: FittedParts): PartGuide[] {
+  return partGuides.filter((g) => {
+    if (g.key === 'screen') return true
+    if (g.key === 'max7219' || g.key === 'ws2812') return parts.matrix === g.key
+    if (g.key === 'mic' || g.key === 'amp') return parts.audio
+    if (g.key === 'servos') return parts.servos
+    if (g.key === 'touch') return parts.touch === 'pad'
+    if (g.key === 'touchscreen') return parts.touch === 'cst816s'
+    if (g.key === 'presence') return Boolean(parts.presence)
+    return Boolean(parts.knob)
+  })
+}

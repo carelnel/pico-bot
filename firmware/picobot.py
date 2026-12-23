@@ -297,13 +297,14 @@ class Robot:
         try:
             self._use_config(cfg)
         except Exception as e:
-            # Not asked for again (the server would send the same ones every two seconds).
-            self.config_version = cfg.get('version')
             self.note('New settings could not be used', repr(e))
             try:
                 self._use_config(old)
             except Exception:
                 pass
+            # Not asked for again (the server would send the same ones every two seconds). Set last:
+            # putting the old settings back also puts their version back.
+            self.config_version = cfg.get('version')
             return
         if cfg.get('version') != old.get('version'):
             net.save_settings(cfg)
@@ -749,6 +750,9 @@ class Robot:
                 net.restart()
             elif kind == 'selftest':
                 self.busy = True
+                # The wake word may be listening: it lets go of the microphone when it sees "busy".
+                if self.wake:
+                    await asyncio.sleep_ms(400)
                 try:
                     import checkup
                     found = checkup.quick(self, cmd.get('part'))
@@ -896,6 +900,12 @@ class Robot:
             ota.swap(names, cmd.get('version'), self.version)
             self._keep('firmware', cmd.get('version') or self.version)
         except Exception:
+            # Failed while the files were changing places (a full flash): the ones already changed
+            # go back, so it is never left running half of each version.
+            try:
+                ota.rollback()
+            except Exception as e:
+                print('update: could not undo:', e)
             ota.discard(names)
             self.busy = False
             self.idle()
@@ -979,7 +989,7 @@ class Robot:
                 # Cut short by a person. The server hears of it, and whatever else it had
                 # lined up to say in this go is dropped.
                 self.interrupted = True
-                self.event('interrupt')
+                self.event('interrupt', str(getattr(self.audio, 'cut_at', 0)))
             return True
         finally:
             self.busy = False
@@ -1031,10 +1041,16 @@ class Robot:
         self.chest.play('listening')
         seconds = self.cfg['voice'].get('recordSeconds', 5)
         total = int(seconds * 16000) * 2
+        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\n'
+        # Cut short a moment ago to say this: the server hears of it with the recording, not from a
+        # check-in that could arrive while it is already working on the new answer.
+        cut = [e for e in self.events if e['type'] == 'interrupt']
+        if cut:
+            self.events = [e for e in self.events if e['type'] != 'interrupt']
+            headers += 'X-Cut: %s\r\n' % (cut[-1].get('detail') or '0')
         s = None
         try:
-            s = self.server.open_stream('POST', '/api/device/converse', total,
-                                        'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\n')
+            s = self.server.open_stream('POST', '/api/device/converse', total, headers)
             self.busy = True
             self.audio.record_to(s, seconds, keep_going, self.tick)
             self.busy = False

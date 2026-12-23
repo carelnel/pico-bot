@@ -25,6 +25,24 @@ async def day(b):
     b.finish(state=b.ctl()['last'], screen_errors=machine.screen.errors, lit=machine.screen.lit())
 
 
+async def unusable(b):
+    """Settings this robot can't put to use: it keeps the ones it had, says so once, and doesn't ask again."""
+    r = await up(b)
+    volume = r.cfg['voice']['volume']
+    sent = b.ctl()['configSent']
+    bad = b.ctl()['config']
+    bad['version'] = 2
+    bad['voice']['volume'] = 5
+    del bad['motion']
+    b.ctl(config=bad)
+    await b.wait(lambda: r.config_version == 2, 15, 'it to stop asking for settings it cannot use')
+    beats = b.ctl()['heartbeats']
+    await b.wait(lambda: b.ctl()['heartbeats'] >= beats + 3, 20, 'a few more check-ins')
+    c = b.ctl()
+    b.finish(volume=r.cfg['voice']['volume'], was=volume, sent=c['configSent'] - sent,
+             notes=[e['detail'] for e in c['events'] if e['type'] == 'log' and 'settings' in e['detail']])
+
+
 async def dribble(b):
     """A long answer (new settings) arrives in several pieces, as it does over real Wi-Fi."""
     r = await up(b)
@@ -205,6 +223,7 @@ async def cut_in(b):
     d1 = await b.done(first, 20)
     d2 = await b.done(second, 20)
     spoke = s.played - p0
-    await b.wait(lambda: any(e['type'] == 'interrupt' for e in b.ctl()['events']), 10, 'the server to hear it was cut short')
-    await b.wait(lambda: b.ctl()['converse'], 20, 'it to listen after being cut short')
-    b.finish(spoke=spoke, first=d1, second=d2)
+    heard = await b.wait(lambda: b.ctl()['converse'], 20, 'it to listen after being cut short')
+    # The server hears of the cut once: from a check-in, or with the new recording if that goes first.
+    told = [e.get('detail') for e in b.ctl()['events'] if e['type'] == 'interrupt'] + [c['cut'] for c in heard if c['cut'] is not None]
+    b.finish(spoke=spoke, first=d1, second=d2, told=told)
