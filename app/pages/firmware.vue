@@ -184,7 +184,7 @@ const guideOptions = [
           <div class="overflow-x-auto rounded-xl border">
             <table class="w-full text-sm">
               <thead class="bg-muted/60 text-left text-xs text-muted-foreground uppercase">
-                <tr><th class="px-3 py-2">Part</th><th class="px-3 py-2">Its pin</th><th class="px-3 py-2">Board pin</th><th class="px-3 py-2" /></tr>
+                <tr><th class="px-3 py-2">Part</th><th class="px-3 py-2">Its pin</th><th class="px-3 py-2">Board pin</th><th class="px-3 py-2"><span class="sr-only">Note</span></th></tr>
               </thead>
               <tbody>
                 <tr v-for="p in usedPins" :key="p.key" class="border-t">

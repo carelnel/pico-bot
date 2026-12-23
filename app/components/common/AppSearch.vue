@@ -48,6 +48,15 @@ const actions = computed<Omit<Result, 'score'>[]>(() => {
 })
 const actionWords: Record<string, string> = { 'a-mute': 'silence quiet sound off on', 'a-light': 'bright white appearance', 'a-dark': 'night black appearance', 'a-auto': 'system automatic appearance' }
 
+const robotCorners: [title: string, to: string, words: string][] = [
+  ['Wi-Fi networks and firmware update', '?tab=wifi', 'ota version new network ssid password self-test parts pins presence knob add'],
+  ['Make it say something', '?tab=speak', 'speak talk text words'],
+  ['Move its arms', '?tab=move', 'servo gesture wave flap dance'],
+  ['Its own eye colour, voice and personality', '#just-for', 'override only this robot face theme body colour resting clock notes'],
+  ['Activity and conversations', '#activity', 'history commands log what it did said heard'],
+  ['Remove this robot', '#just-for', 'delete unpair forget'],
+]
+
 const results = computed<Result[]>(() => {
   const q = query.value.trim()
   if (!q) {
@@ -64,6 +73,11 @@ const results = computed<Result[]>(() => {
     for (const r of today.value?.robots ?? []) {
       const s = score(q, r.name, 'robot', loose)
       if (s) found.push({ key: `r-${r.id}`, group: 'Robots', title: r.name, detail: r.online ? 'Online' : 'Offline', icon: Bot, to: `/robots/${r.id}`, score: s + 2 })
+      // The corners of a robot's own page.
+      for (const [title, to, words] of robotCorners) {
+        const c = score(q, title, words, loose)
+        if (c) found.push({ key: `r-${r.id}-${to}`, group: 'Robots', title: `${r.name}: ${title}`, detail: 'On its own page', icon: Bot, to: `/robots/${r.id}${to}`, score: c - 0.5 })
+      }
     }
     for (const a of actions.value) {
       const s = score(q, a.title, actionWords[a.key] ?? 'sound alerts', loose)

@@ -107,7 +107,7 @@ onMounted(() => (isMac.value = /Mac|iPhone|iPad/.test(navigator.platform)))
               >
                 <component :is="item.icon" class="size-[18px]" />
                 {{ item.label }}
-                <span v-if="badge(item.to) === 'count'" class="ml-auto rounded-full bg-destructive px-1.5 text-[11px] font-bold text-white" :title="`${unseen} new problem${unseen === 1 ? '' : 's'}`">{{ unseen }}<span class="sr-only"> new problems</span></span>
+                <span v-if="badge(item.to) === 'count'" class="ml-auto rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground" :title="`${unseen} new problem${unseen === 1 ? '' : 's'}`">{{ unseen }}<span class="sr-only"> new problems</span></span>
                 <span v-else-if="badge(item.to) === 'dot'" class="ml-auto size-2 rounded-full bg-primary" title="A newer version of the server is out"><span class="sr-only">A newer version is out</span></span>
               </NuxtLink>
             </div>
@@ -175,6 +175,7 @@ onMounted(() => (isMac.value = /Mac|iPhone|iPad/.test(navigator.platform)))
     </main>
 
     <AppSearch />
+    <ConfirmDialog />
 
     <Dialog v-model:open="quickOpen">
       <DialogContent>
@@ -213,7 +214,7 @@ onMounted(() => (isMac.value = /Mac|iPhone|iPad/.test(navigator.platform)))
               >
                 <component :is="item.icon" class="size-5 shrink-0" :class="!isActive(item.to) && 'text-primary'" />
                 <span class="min-w-0 leading-tight">{{ item.label }}</span>
-                <span v-if="badge(item.to) === 'count'" class="ml-auto rounded-full bg-destructive px-1.5 text-[11px] font-bold text-white">{{ unseen }}</span>
+                <span v-if="badge(item.to) === 'count'" class="ml-auto rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground">{{ unseen }}</span>
                 <span v-else-if="badge(item.to) === 'dot'" class="ml-auto size-2 shrink-0 rounded-full bg-primary" />
               </NuxtLink>
             </div>

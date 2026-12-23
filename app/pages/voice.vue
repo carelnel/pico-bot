@@ -402,7 +402,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
           <p class="text-sm text-muted-foreground">Piper has voices in dozens of languages and accents. A voice downloads (20 to 110 MB) the first time you hear it.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <Select v-model="langFilter" class="w-44">
+          <Select v-model="langFilter" class="w-44" aria-label="Language of the voices">
             <option value="">All languages</option>
             <option v-for="[code, name] in languagesAvailable" :key="code" :value="code">{{ name }}</option>
           </Select>

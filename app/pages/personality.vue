@@ -54,8 +54,10 @@ async function saveFile() {
 async function resetOrDelete() {
   const p = selected.value
   if (!p) return
-  const what = p.builtIn ? `Put ${p.name} back the way it came?` : `Delete ${p.name}? Robots using it go back to the shared personality.`
-  if (!confirm(what)) return
+  const what = p.builtIn
+    ? { title: `Put ${p.name} back the way it came?`, text: 'Your changes to this personality are thrown away.', yes: 'Put it back', danger: true }
+    : { title: `Delete ${p.name}?`, text: 'Robots using it go back to the shared personality.', yes: 'Delete', danger: true }
+  if (!(await confirmIt(what))) return
   if (await api(`/api/personalities/${p.id}`, { method: 'DELETE' })) {
     if (!p.builtIn) selectedId.value = inUse.value === p.id ? 'pico' : inUse.value
     await load()

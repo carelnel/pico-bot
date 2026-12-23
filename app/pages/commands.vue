@@ -113,7 +113,7 @@ function example(text: string) {
       </Card>
       <Card class="justify-center gap-2 px-5">
         <p class="text-xs font-bold tracking-wide text-muted-foreground uppercase">Answering as</p>
-        <Select v-model="who" class="min-w-48">
+        <Select v-model="who" class="min-w-48" aria-label="Whose answers to show">
           <option v-for="p in personalities" :key="p.id" :value="p.id">{{ p.name }}</option>
         </Select>
       </Card>

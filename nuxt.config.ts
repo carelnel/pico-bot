@@ -24,6 +24,7 @@ export default defineNuxtConfig({
   runtimeConfig: { public: { version: pkg.version } },
   app: {
     head: {
+      htmlAttrs: { lang: 'en' },
       title: 'Pico-Bot',
       // Before anything is drawn: the theme chosen last time, so a dark portal never flashes white.
       script: [

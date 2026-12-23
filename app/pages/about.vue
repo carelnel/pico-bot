@@ -47,7 +47,7 @@ async function lookForRelease() {
 const serverUpdate = ref<{ asked: boolean; log: string } | null>(null)
 const updatingServer = ref(false)
 async function updateServer() {
-  if (!confirm('The server downloads the newest version, backs up your data and restarts. The portal is away for a minute or two. Go ahead?')) return
+  if (!(await confirmIt({ title: 'Update the server now?', text: 'It downloads the newest version, backs up your data and restarts. The portal is away for a minute or two.', yes: 'Update' }))) return
   if (!(await api('/api/system/update', { method: 'POST' }))) return
   updatingServer.value = true
   // The page keeps asking until the server is back with another version.
@@ -73,7 +73,7 @@ const picker = ref<HTMLInputElement | null>(null)
 async function restore(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
-  if (!confirm(`Put back "${file.name}"? Your settings, robots, reminders, lists and notes are replaced by what is in the file.`)) return
+  if (!(await confirmIt({ title: `Put back “${file.name}”?`, text: 'Your settings, robots, reminders, lists and notes are replaced by what is in the file.', yes: 'Restore', danger: true }))) return
   restoring.value = true
   try {
     const r = await api<{ rows: number }>('/api/backup', { method: 'POST', body: JSON.parse(await file.text()) })
@@ -137,7 +137,7 @@ const numbers = computed(() => {
 
 // History
 async function clearHistory(what: 'conversations' | 'all') {
-  if (!confirm(what === 'all' ? 'Clear all history: conversations, the list of commands, and old alerts? Reminders, lists and notes stay.' : 'Clear every conversation? The AI also forgets what you were just talking about.')) return
+  if (!(await confirmIt(what === 'all' ? { title: 'Clear all history?', text: 'Conversations, the list of commands and old alerts are removed. Reminders, lists and notes stay.', yes: 'Clear it all', danger: true } : { title: 'Clear every conversation?', text: 'The AI also forgets what you were just talking about.', yes: 'Clear them', danger: true }))) return
   const r = await api<{ removed: number }>(`/api/history?what=${what}`, { method: 'DELETE' })
   if (r) useToast().good(`Cleared ${r.removed} ${r.removed === 1 ? 'entry' : 'entries'}.`)
 }
@@ -177,7 +177,7 @@ async function clearHistory(what: 'conversations' | 'all') {
             <p v-else class="flex items-center gap-2 rounded-2xl bg-background/40 px-4 py-3 text-sm"><CircleCheck class="size-5 text-good" /> {{ looked || `Version ${version}. No newer one is known.` }}</p>
             <div class="flex flex-wrap items-center gap-3">
               <Button variant="outline" size="sm" :disabled="looking" @click="lookForRelease"><RefreshCw :class="looking ? 'animate-spin' : ''" /> Look for a newer version</Button>
-              <label class="flex items-center gap-2 text-sm"><Switch :model-value="settings.system.checkReleases" @update:model-value="(v: boolean) => setSystem({ checkReleases: v })" /> Look once a day</label>
+              <label class="flex items-center gap-2 text-sm"><Switch aria-label="Look for a newer version once a day" :model-value="settings.system.checkReleases" @update:model-value="(v: boolean) => setSystem({ checkReleases: v })" /> Look once a day</label>
             </div>
             <p class="text-xs text-muted-foreground">Looking asks GitHub for the newest release; nothing about you is sent.</p>
           </div>
@@ -190,15 +190,15 @@ async function clearHistory(what: 'conversations' | 'all') {
             </div>
             <p v-if="!updates?.robots.length" class="text-sm text-muted-foreground">No robots paired yet.</p>
             <div class="flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3">
-              <Switch :model-value="settings.system.autoUpdate" @update:model-value="(v: boolean) => setSystem({ autoUpdate: v })" />
+              <Switch aria-label="Robots update themselves" :model-value="settings.system.autoUpdate" @update:model-value="(v: boolean) => setSystem({ autoUpdate: v })" />
               <div class="min-w-0 flex-1"><p class="text-sm font-bold">Robots update themselves</p><p class="text-xs text-muted-foreground">At night, when a newer version is on this server and nobody is using the robot.</p></div>
-              <Select :model-value="settings.system.updateHour" class="w-28" :disabled="!settings.system.autoUpdate" @update:model-value="(v: unknown) => setSystem({ updateHour: Number(v) })"><option v-for="h in hoursOfDay" :key="h" :value="h">{{ String(h).padStart(2, '0') }}:00</option></Select>
+              <Select :model-value="settings.system.updateHour" class="w-28" aria-label="Hour of the night to update" :disabled="!settings.system.autoUpdate" @update:model-value="(v: unknown) => setSystem({ updateHour: Number(v) })"><option v-for="h in hoursOfDay" :key="h" :value="h">{{ String(h).padStart(2, '0') }}:00</option></Select>
             </div>
           </div>
         </div>
         <div class="grid gap-3 border-t pt-4 sm:grid-cols-3">
           <label v-for="[key, label, hint] in [['weeklyRecap', 'Weekly recap', 'On Monday morning: last week in a sentence.'], ['cheerBadges', 'Cheer for badges', 'A little dance when a badge is earned.'], ['tellProblems', 'Own up to crashes', 'It says so once, when it had to restart after a crash.']] as const" :key="key" class="flex items-start gap-3 rounded-2xl bg-background/40 px-4 py-3">
-            <Switch :model-value="settings.system[key]" @update:model-value="(v: boolean) => setSystem({ [key]: v })" />
+            <Switch :aria-label="label" :model-value="settings.system[key]" @update:model-value="(v: boolean) => setSystem({ [key]: v })" />
             <span><span class="block text-sm font-bold">{{ label }}</span><span class="text-xs text-muted-foreground">{{ hint }}</span></span>
           </label>
         </div>
@@ -243,7 +243,7 @@ async function clearHistory(what: 'conversations' | 'all') {
         </div>
         <div v-if="settings" class="rounded-2xl border px-4 py-3">
           <div class="flex flex-wrap items-center gap-3">
-            <Switch :model-value="settings.system.autoBackup" @update:model-value="(v: boolean) => setSystem({ autoBackup: v })" />
+            <Switch aria-label="A backup every day" :model-value="settings.system.autoBackup" @update:model-value="(v: boolean) => setSystem({ autoBackup: v })" />
             <div class="min-w-0 flex-1"><p class="text-sm font-bold">A backup every day</p><p class="text-xs text-muted-foreground">Kept on the server, in its data folder under <code class="font-mono">backups</code>. The newest {{ settings.system.keepBackups }} stay.</p></div>
             <Button variant="ghost" size="sm" @click="backupNow">Back up now</Button>
           </div>

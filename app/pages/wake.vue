@@ -48,7 +48,7 @@ async function upload(e: Event) {
   useToast().good('Model uploaded. Save to start using it.')
 }
 async function removeModel(key: string) {
-  if (!confirm('Delete this wake word model?')) return
+  if (!(await confirmIt({ title: 'Delete this wake word model?', text: 'The file is removed from the server. You can upload it again later.', yes: 'Delete', danger: true }))) return
   if (await api(`/api/wake/models/custom/${encodeURIComponent(key.slice(7))}`, { method: 'DELETE' })) {
     await refresh()
     if (wake.value?.model === key) wake.value.model = 'hey_jarvis'

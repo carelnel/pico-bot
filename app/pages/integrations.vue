@@ -175,7 +175,7 @@ const fmt = (e: Event) =>
               <p class="text-sm text-muted-foreground">From Open-Meteo. Free, no account needed.</p>
             </div>
           </div>
-          <Switch v-model="weather.enabled" @update:model-value="saveWeather" />
+          <Switch v-model="weather.enabled" aria-label="Weather" @update:model-value="saveWeather" />
         </div>
 
         <div v-if="report" class="hero-gradient rounded-2xl border p-5">
@@ -232,7 +232,7 @@ const fmt = (e: Event) =>
               <p class="text-sm text-muted-foreground">Read-only, through a private calendar link (iCal).</p>
             </div>
           </div>
-          <Switch v-model="calendar.enabled" @update:model-value="saveCalendar" />
+          <Switch v-model="calendar.enabled" aria-label="Calendar" @update:model-value="saveCalendar" />
         </div>
 
         <div class="space-y-2">
@@ -383,7 +383,7 @@ const fmt = (e: Event) =>
               <p class="text-sm font-bold">{{ s.title }}</p>
               <Button variant="ghost" size="sm" @click="copyText(s.code, 'Copied.')"><Copy /> Copy</Button>
             </div>
-            <pre class="mt-2 overflow-x-auto text-xs leading-relaxed"><code>{{ s.code }}</code></pre>
+            <pre class="mt-2 overflow-x-auto text-xs leading-relaxed" tabindex="0"><code>{{ s.code }}</code></pre>
           </div>
         </div>
         <p class="text-xs text-muted-foreground">
@@ -398,7 +398,7 @@ const fmt = (e: Event) =>
             <h2 class="flex items-center gap-2 text-lg font-extrabold"><Webhook class="size-5 text-primary" /> Tell another system</h2>
             <p class="text-sm text-muted-foreground">The other direction: when something happens here, the server posts it to an address of yours. Switch the lights on when you sit down, get a phone message when somebody is at your desk.</p>
           </div>
-          <Switch v-model="hooks.enabled" />
+          <Switch v-model="hooks.enabled" aria-label="Tell another system" />
         </div>
         <Field label="Address" hint="Anything that takes a JSON POST: a Home Assistant webhook (http://homeassistant.local:8123/api/webhook/pico-bot), Node-RED, ntfy.">
           <Input v-model="hooks.url" placeholder="http://homeassistant.local:8123/api/webhook/pico-bot" maxlength="400" />

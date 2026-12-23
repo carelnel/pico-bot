@@ -16,9 +16,14 @@ const { settings } = useSettings()
 const personalities = ref<{ id: string; name: string }[]>([])
 onMounted(async () => (personalities.value = (await api<{ id: string; name: string }[]>('/api/personalities')) ?? []))
 const robot = ref<RobotSummary | null>(null)
+useHead({ title: () => `${robot.value?.name ?? 'Robot'} · Pico-Bot` })
 const history = ref<CommandRecord[]>([])
 const chats = ref<ConversationRecord[]>([])
-const tab = ref<'face' | 'chest' | 'speak' | 'move' | 'more' | 'wifi'>('face')
+type Tab = 'face' | 'chest' | 'speak' | 'move' | 'more' | 'wifi'
+const tabKeys: Tab[] = ['face', 'chest', 'speak', 'move', 'more', 'wifi']
+// A link can open a tab: /robots/pb-1?tab=wifi
+const tab = ref<Tab>(tabKeys.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'face')
+watch(() => route.query.tab, (t) => tabKeys.includes(t as Tab) && (tab.value = t as Tab))
 const activity = ref<'commands' | 'conversations'>('commands')
 // Search in what it did and what was said.
 const find = ref('')
@@ -82,7 +87,7 @@ usePoll(refreshToday, 4000)
 watch([activity, fidgets], load)
 watch(findQuery, load)
 async function clearChats() {
-  if (!confirm(`Clear every conversation with ${robot.value?.name}? The AI also forgets what you were just talking about.`)) return
+  if (!(await confirmIt({ title: `Clear every conversation with ${robot.value?.name}?`, text: 'The AI also forgets what you were just talking about.', yes: 'Clear them', danger: true }))) return
   const r = await api<{ removed: number }>(`/api/history?what=conversations&robotId=${id.value}`, { method: 'DELETE' })
   if (r) {
     chats.value = []
@@ -144,7 +149,7 @@ watch(robot, (r) => {
 }, { immediate: true })
 const fitting = ref(false)
 async function saveParts() {
-  if (!confirm(`${robot.value?.name} restarts to use the new pins. Go ahead?`)) return
+  if (!(await confirmIt({ title: `Restart ${robot.value?.name} with the new pins?`, text: 'It is back in about half a minute.', yes: 'Send and restart' }))) return
   fitting.value = true
   const r = await api(`/api/robots/${id.value}/parts`, { method: 'POST', body: { presence_pin: fit.presence ? fit.presence_pin : -1, enc_clk: fit.knob ? fit.enc_clk : -1, enc_dt: fit.knob ? fit.enc_dt : -1, enc_sw: fit.knob ? fit.enc_sw : -1, enc_reverse: fit.enc_reverse } })
   fitting.value = false
@@ -214,6 +219,7 @@ async function remove() {
   }
 }
 
+const modeWords: Record<string, string> = { idle: 'awake', listening: 'listening', thinking: 'thinking', speaking: 'talking', sleeping: 'asleep', clock: 'resting' }
 const tabs = [
   { value: 'face' as const, label: 'Face' },
   { value: 'chest' as const, label: 'Chest' },
@@ -232,13 +238,20 @@ watch(robot, (r) => {
 </script>
 
 <template>
-  <div v-if="notFound" class="py-20 text-center">
-    <p class="text-5xl">🔍</p>
-    <h1 class="mt-4 text-2xl font-extrabold">That robot isn't here</h1>
-    <p class="text-muted-foreground">It may have been removed.</p>
-    <Button as-child class="mt-6"><NuxtLink to="/">Back to my robots</NuxtLink></Button>
+  <div v-if="notFound" class="mx-auto max-w-md py-16 text-center">
+    <div class="mx-auto w-fit"><RobotPreview :size="150" expression="confused" chest="thinking" /></div>
+    <h1 class="mt-6 text-2xl font-extrabold">That robot isn't here</h1>
+    <p class="mt-1 text-muted-foreground">It may have been removed. If it is still switched on, it shows a new code and waits to be paired again.</p>
+    <div class="mt-6 flex justify-center gap-3">
+      <Button as-child class="rounded-xl"><NuxtLink to="/">Back to my robots</NuxtLink></Button>
+      <Button as-child variant="outline" class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button>
+    </div>
   </div>
-  <div v-else-if="robot">
+  <div v-else-if="!robot" class="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]" aria-busy="true" aria-label="Loading the robot">
+    <div class="skeleton h-96" />
+    <div class="space-y-6"><div class="skeleton h-64" /><div class="skeleton h-72" /></div>
+  </div>
+  <div v-else>
     <NuxtLink to="/" class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> My robots</NuxtLink>
     <RobotUpdateCard v-if="tab !== 'wifi'" :robot-id="robot.id" class="mb-5" />
 
@@ -270,7 +283,7 @@ watch(robot, (r) => {
             :clock="clockShown"
           />
           <p class="text-center text-xs text-muted-foreground">
-            {{ robot.online ? `Live: ${robot.state.mode ?? 'idle'}` : `Offline since ${ago(robot.lastSeen)}` }}<template v-if="mine"> · feeling {{ mine.mood.label }} {{ mine.mood.emoji }}</template>
+            {{ robot.online ? `Live · ${modeWords[robot.state.mode ?? 'idle'] ?? robot.state.mode}` : `Offline · last seen ${ago(robot.lastSeen)}` }}<template v-if="mine"> · feeling {{ mine.mood.label }} {{ mine.mood.emoji }}</template>
           </p>
           <Button v-if="mine?.ringing" variant="destructive" class="w-full rounded-xl" @click="stopRinging"><BellOff /> Stop ringing</Button>
           <div v-if="mine?.focus" class="flex w-full items-center gap-3 rounded-2xl bg-background/60 px-4 py-2.5 text-sm">
@@ -580,9 +593,5 @@ watch(robot, (r) => {
         </Card>
       </div>
     </div>
-  </div>
-  <div v-else class="grid gap-6 lg:grid-cols-[380px_1fr]">
-    <div class="h-[28rem] animate-pulse rounded-2xl bg-muted/60" />
-    <div class="h-[28rem] animate-pulse rounded-2xl bg-muted/60" />
   </div>
 </template>
