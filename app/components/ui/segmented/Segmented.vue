@@ -4,16 +4,40 @@ import { cn } from '@/lib/utils'
 /** A row of choices where one is picked, like the tabs on a phone's settings page. */
 const props = defineProps<{ options: { value: T; label: string; icon?: unknown }[]; size?: 'sm' | 'md'; class?: string }>()
 const model = defineModel<T>()
+const root = ref<HTMLElement | null>(null)
+
+// A radio group is one stop for Tab; the arrow keys move the choice, as they do for real radio buttons.
+function move(step: number | 'first' | 'last') {
+  const at = props.options.findIndex(o => o.value === model.value)
+  const n = props.options.length
+  const next = step === 'first' ? 0 : step === 'last' ? n - 1 : (Math.max(at, 0) + step + n) % n
+  model.value = props.options[next]!.value
+  nextTick(() => (root.value?.children[next] as HTMLElement | undefined)?.focus())
+}
+function tabStop(value: T, index: number) {
+  const picked = props.options.some(o => o.value === model.value)
+  return model.value === value || (!picked && index === 0) ? 0 : -1
+}
 </script>
 
 <template>
-  <div role="radiogroup" :class="cn('inline-flex flex-wrap gap-1 rounded-xl bg-muted p-1', props.class)">
+  <div
+    ref="root"
+    role="radiogroup"
+    :class="cn('inline-flex flex-wrap gap-1 rounded-xl bg-muted p-1', props.class)"
+    @keydown.right.prevent="move(1)"
+    @keydown.down.prevent="move(1)"
+    @keydown.left.prevent="move(-1)"
+    @keydown.up.prevent="move(-1)"
+    @keydown.home.prevent="move('first')"
+    @keydown.end.prevent="move('last')">
     <button
-      v-for="o in props.options"
+      v-for="(o, i) in props.options"
       :key="String(o.value)"
       type="button"
       role="radio"
       :aria-checked="model === o.value"
+      :tabindex="tabStop(o.value, i)"
       :class="
         cn(
           'inline-flex items-center gap-1.5 rounded-lg font-medium transition-all',
