@@ -28,9 +28,18 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: The built server answers as it should (sign-in, robots, other sites, bad input)
+        run: pnpm test:api
       - name: Firmware zip from the built server holds real source
         run: node scripts/check-firmware-zip.mjs
       - name: Firmware and speech service compile
         run: python3 -m py_compile firmware/*.py speech/*.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Speech service checks (names, download links, limits)
+        run: |
+          python -m pip install --quiet fastapi httpx numpy requests pytest
+          python -m pytest tests/speech -q
       - name: Installer parses
         run: bash -n scripts/install.sh && bash -n scripts/package.sh

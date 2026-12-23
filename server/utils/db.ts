@@ -12,7 +12,7 @@ export function dataDir(): string {
 }
 
 /** Each entry runs once, in order; never edit one that has shipped, add a new one. */
-const migrations = [
+export const migrations = [
   `CREATE TABLE robots (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

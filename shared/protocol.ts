@@ -196,9 +196,9 @@ export const heartbeatSchema = z.object({
   state: robotStateSchema.optional(),
   configVersion: z.number().nullish(),
   /** Results of commands since the last heartbeat. */
-  done: z.array(z.object({ id: z.number(), ok: z.boolean(), error: z.string().max(200).nullish() })).optional(),
+  done: z.array(z.object({ id: z.number().int(), ok: z.boolean(), error: z.string().max(200).nullish() })).max(100).optional(),
   /** Things that happened on the robot: a touch, a button press. */
-  events: z.array(z.object({ type: z.string().max(20), detail: z.string().max(200).nullish() })).optional(),
+  events: z.array(z.object({ type: z.string().max(20), detail: z.string().max(200).nullish() })).max(100).optional(),
 })
 
 export interface RobotSummary {
@@ -215,6 +215,8 @@ export interface RobotSummary {
   state: RobotState
   overrides: Record<string, unknown>
   capabilities: Record<string, unknown>
+  /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
+  again?: boolean
 }
 
 export interface CommandRecord {

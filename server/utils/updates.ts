@@ -1,6 +1,6 @@
 // Keeping things current: a robot's update over Wi-Fi (started by hand or by itself at night), and
 // whether a newer version of this server is out.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CommandRecord, RobotSummary } from '../../shared/protocol'
 import { dataDir, kvGet, kvSet, now } from './db'
@@ -27,6 +27,7 @@ export function updateState(robot: Pick<RobotSummary, 'firmware' | 'online'>): '
 }
 
 export function startUpdate(robot: RobotSummary, auto = false): CommandRecord {
+  if (robot.status !== 'paired') throw createError({ statusCode: 400, statusMessage: 'Pair this robot first.' })
   if (!robot.online) throw createError({ statusCode: 409, statusMessage: 'The robot is not switched on, so it can\'t fetch the update.' })
   if (updateState(robot) === 'cable') throw createError({ statusCode: 409, statusMessage: 'This robot\'s firmware is from before 0.8, which can\'t update itself yet. Copy the files over once by cable; after that it can.' })
   const u = updateOf(robot.id)
@@ -94,7 +95,27 @@ export function requestServerUpdate(): void {
   writeFileSync(requestFile(), now())
 }
 
+/** The helper picks a request up within seconds. One still lying there after this long was never seen. */
+const REQUEST_STALE_MS = 15 * 60_000
+
+/**
+ * A request nobody picked up (the helper isn't installed or isn't running) is taken back, with a
+ * line in the log saying what to do. Left lying, it would start an update out of the blue the day
+ * the helper does come up, long after anyone asked.
+ */
+export function dropStaleUpdateRequest(): boolean {
+  try {
+    if (Date.now() - statSync(requestFile()).mtimeMs < REQUEST_STALE_MS) return false
+    rmSync(requestFile(), { force: true })
+    appendFileSync(logFile(), `The update helper on the server never picked this up (${now()}). On the server, run: pico-bot update\n`)
+    return true
+  } catch {
+    return false // no request waiting
+  }
+}
+
 export function serverUpdateStatus(): { asked: boolean; log: string } {
+  dropStaleUpdateRequest()
   let log = ''
   try {
     const text = readFileSync(logFile(), 'utf8')
