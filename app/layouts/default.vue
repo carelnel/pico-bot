@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChartColumn, Stethoscope, AudioLines, Gamepad2, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX, Music } from '@lucide/vue'
+import { ChartColumn, LifeBuoy, Stethoscope, AudioLines, Gamepad2, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX, Music } from '@lucide/vue'
 import { accents, useTheme } from '~/composables/useTheme'
 import { soundModes } from '~~/shared/settings'
 
@@ -49,6 +49,7 @@ const groups = [
       { to: '/robots/add', label: 'Add a robot', icon: Plus },
       { to: '/firmware', label: 'Build & flash', icon: Cpu },
       { to: '/diagnostics', label: 'Diagnostics', icon: Stethoscope },
+      { to: '/help', label: 'Help', icon: LifeBuoy },
       { to: '/about', label: 'System', icon: Info },
     ],
   },

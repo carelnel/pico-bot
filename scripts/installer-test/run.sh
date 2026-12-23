@@ -7,7 +7,7 @@
 #   scripts/installer-test/run.sh fresh upgrade   # only these
 #
 # Scenarios: fresh, upgrade, downloads, broken, disk, interrupted, choices, button, sandbox.
-# Needs Docker, Node.js and pnpm. Takes about five minutes.
+# Needs Docker, Node.js and pnpm. Takes about fifteen minutes for everything.
 #
 # Settings:
 #   BASE=debian:12       the system to test on (default ubuntu:24.04; debian:12 and debian:13 work too)

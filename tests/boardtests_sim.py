@@ -702,8 +702,6 @@ def main():
             else:
                 import traceback
                 traceback.print_exc()
-        if verbose and WORLD is not None:
-            pass
     if failed:
         print('%d failed' % failed)
         sys.exit(1)
