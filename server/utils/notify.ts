@@ -112,6 +112,11 @@ function record(robotId: string | null, a: Alert, delivery: NotificationRecord['
   return Number(result.lastInsertRowid)
 }
 
+/** Something that could not be said when it was due (the server was off): kept for "what did I miss?". */
+export function noteMissed(robotId: string | null, kind: AlertKind, text: string): void {
+  record(robotId, { kind, text }, 'missed', false)
+}
+
 /** Sends one alert to one robot in the way that was decided. */
 async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'visual', source: 'system' | 'quirk' = 'system'): Promise<void> {
   const { sound } = getSettings()

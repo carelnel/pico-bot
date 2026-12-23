@@ -5,7 +5,7 @@ import { spokenDuration, spokenTime } from '../../shared/commands'
 import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor } from './character'
 import { tickBirthdays, tickBriefing, tickWakeLight, tickCountdown, tickFocus, tickMeetings, tickWeather } from './day'
-import { alert, tickRinging, tickSound } from './notify'
+import { alert, noteMissed, tickRinging, tickSound } from './notify'
 import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
 import { takeDue, toWallClock } from './reminders'
@@ -27,7 +27,11 @@ export async function fire(r: Reminder): Promise<void> {
   const robots = r.robotId ? [r.robotId] : listRobots('paired').map((x) => x.id)
   // A reminder the server slept through (it was off) still gets said, as long as it isn't ancient.
   const late = Date.now() - Date.parse(r.dueAt)
-  if (late > 12 * 3600_000) return
+  if (late > 12 * 3600_000) {
+    // Too old to say out loud, but not to be lost: it shows under what was missed. (A timer that old is no use.)
+    if (r.kind !== 'timer') noteMissed(r.robotId, r.kind, r.text ? `${r.kind === 'alarm' ? 'An alarm' : 'A reminder'}: ${r.text}` : r.kind === 'alarm' ? 'An alarm' : 'A reminder')
+    return
+  }
   for (const robotId of robots) {
     tally(robotId, `${r.kind}s`)
     const p = await personalityFor(robotId)
