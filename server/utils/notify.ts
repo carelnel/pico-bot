@@ -30,6 +30,8 @@ export interface Alert {
   robotId?: string | null
   /** Goes off again until someone taps the robot, talks to it or presses Stop (timers and alarms). */
   ring?: boolean
+  /** The same for every robot one alarm rings on, so that noticing it on one robot stops it on all. */
+  group?: string
 }
 
 export interface NotificationRecord {
@@ -112,6 +114,11 @@ function record(robotId: string | null, a: Alert, delivery: NotificationRecord['
   return Number(result.lastInsertRowid)
 }
 
+/** Something that could not be said when it was due (the server was off): kept for "what did I miss?". */
+export function noteMissed(robotId: string | null, kind: AlertKind, text: string): void {
+  record(robotId, { kind, text }, 'missed', false)
+}
+
 /** Sends one alert to one robot in the way that was decided. */
 async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'visual', source: 'system' | 'quirk' = 'system'): Promise<void> {
   const { sound } = getSettings()
@@ -139,7 +146,9 @@ async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'v
 // --- ringing ----------------------------------------------------------------------------------------
 // Timers and alarms go off again every half minute until someone shows they noticed.
 
-const ringing = new Map<string, { alert: Alert; left: number; nextAt: number; rung: number }>()
+// `group` is shared by the robots one house-wide alarm is ringing on: noticed on one, it stops on all.
+const ringing = new Map<string, { alert: Alert; left: number; nextAt: number; rung: number; group: string }>()
+let ringGroups = 0
 const RING_EVERY_MS = 30_000
 
 export function isRinging(robotId: string): boolean {
@@ -148,7 +157,10 @@ export function isRinging(robotId: string): boolean {
 
 /** Someone tapped the robot, talked to it or pressed Stop: whatever was ringing stops. */
 export function acknowledge(robotId: string): boolean {
-  return ringing.delete(robotId)
+  const ring = ringing.get(robotId)
+  if (!ring) return false
+  for (const [id, other] of ringing) if (other.group === ring.group) ringing.delete(id)
+  return true
 }
 
 export async function tickRinging(): Promise<void> {
@@ -185,6 +197,7 @@ export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Pr
   const how = deliveryFor(settings.sound, a.kind, isNight(settings))
   const robots = a.robotId ? [safeRobot(a.robotId)].filter((r): r is RobotSummary => Boolean(r)) : listRobots('paired')
   const out: Delivery[] = []
+  const group = a.group ?? `alert-${++ringGroups}`
   for (const robot of robots) {
     if (how === 'drop') {
       out.push('drop')
@@ -199,7 +212,7 @@ export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Pr
     record(robot.id, a, how, true)
     out.push(how)
     await deliver(robot, a, how, source).catch((error) => console.error('[alert]', error))
-    if (a.ring && settings.sound.repeatUrgent > 0) ringing.set(robot.id, { alert: a, left: settings.sound.repeatUrgent, nextAt: Date.now() + RING_EVERY_MS, rung: 0 })
+    if (a.ring && settings.sound.repeatUrgent > 0) ringing.set(robot.id, { alert: a, left: settings.sound.repeatUrgent, nextAt: Date.now() + RING_EVERY_MS, rung: 0, group })
   }
   if (!robots.length && how !== 'drop' && a.kind !== 'chatter' && a.kind !== 'chime') record(null, a, 'missed', false)
   return out

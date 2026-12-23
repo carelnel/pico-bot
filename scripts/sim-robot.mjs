@@ -215,7 +215,7 @@ async function run(cmd) {
       for (const [i, f] of cmd.files.entries()) {
         if (i % 3 === 2) await post('/api/device/report', { kind: 'progress', step: i + 1, total: cmd.files.length }).catch(() => {})
         await sleep(unitMs === 1000 ? 150 : 400)
-        const r = await fetch(`${server}/api/device/firmware/${f}`)
+        const r = await fetch(`${server}/api/device/firmware/${f}`, { headers: { 'x-robot-id': me.id, authorization: `Bearer ${me.secret}` } })
         if (!r.ok) {
           done.push({ id: cmd.id, ok: false, error: `${f}: HTTP ${r.status}` })
           return

@@ -15,6 +15,7 @@
     "typecheck": "nuxt typecheck",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:api": "vitest run --config vitest.api.config.ts",
     "sim": "node scripts/sim-robot.mjs"
   },
   "dependencies": {

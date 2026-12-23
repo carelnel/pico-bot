@@ -30,6 +30,31 @@ def scale(buf: ptr16, n: int, vol: int):
         buf[i] = (v * vol) >> 8
 
 
+@micropython.viper
+def peak(buf: ptr16, n: int) -> int:
+    # The loudest sample (0..32767): for the check-up's microphone meter.
+    top = 0
+    for i in range(n):
+        v = int(buf[i])
+        if v & 0x8000:
+            v = 0x10000 - v
+        if v > top:
+            top = v
+    return top
+
+
+def finish(amp, ibuf_bytes=CHUNK * 8):
+    """Lets the last of a sound come out before the speaker is switched off: write() comes back as
+    soon as the samples are in the speaker's buffer, and deinit() throws away what is still in
+    there. A buffer's worth of quiet pushes the real sound out first."""
+    try:
+        quiet = bytes(1024)
+        for _ in range(ibuf_bytes // 1024 + 1):
+            amp.write(quiet)
+    finally:
+        amp.deinit()
+
+
 class Audio:
     def __init__(self, pins, mic_shift=14):
         self.p = pins
@@ -78,8 +103,9 @@ class Audio:
         finally:
             mic.deinit()
 
-    def play_from(self, sock, length, tick=None):
-        """Plays `length` bytes of 16-bit samples read from `sock`."""
+    def play_from(self, sock, length, tick=None, stop=None):
+        """Plays `length` bytes of 16-bit samples read from `sock`. If stop() turns true on the
+        way (someone pressed the button to cut in), it falls silent at once and returns False."""
         amp = self._amp()
         buf = bytearray(CHUNK * 2)
         mv = memoryview(buf)
@@ -102,20 +128,41 @@ class Audio:
                 left -= want
                 if tick:
                     tick()
-        finally:
+                if stop and stop():
+                    amp.deinit()        # at once: what is still waiting is not played
+                    return False
+        except Exception:
             amp.deinit()
+            raise
+        finish(amp)
+        return True
 
-    def beep(self, freq=880, ms=120):
+    def tone(self, freq=880, ms=120):
+        """A beep as 16-bit samples, with soft edges so it doesn't click."""
         import math
-        amp = self._amp()
         n = RATE * ms // 1000
         buf = bytearray(n * 2)
         vol = 6000 * self.volume // 100
+        edge = min(n // 4, RATE // 200)
+        step = 2 * math.pi * freq / RATE
         for i in range(n):
-            v = int(vol * math.sin(2 * math.pi * freq * i / RATE))
+            k = i if i < edge else n - 1 - i if i >= n - edge else edge
+            v = int(vol * k / edge * math.sin(step * i))
             buf[2 * i] = v & 0xFF
             buf[2 * i + 1] = (v >> 8) & 0xFF
+        return buf
+
+    def beep(self, freq=880, ms=120):
+        self.beeps(((freq, ms),))
+
+    def beeps(self, notes):
+        """A few beeps one after the other, (Hz, ms) each, through one opening of the speaker."""
+        sounds = [self.tone(f, ms) for f, ms in notes]
+        amp = self._amp()
         try:
-            amp.write(buf)
-        finally:
+            for s in sounds:
+                amp.write(s)
+        except Exception:
             amp.deinit()
+            raise
+        finish(amp)

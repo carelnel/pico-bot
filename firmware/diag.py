@@ -32,16 +32,37 @@ def temperature():
 
 
 def reset_cause():
+    """Why the board last started, in the server's words: 'power' (plugged in or the reset button),
+    'soft' (it restarted itself: an update, new pins, or after a crash), 'watchdog', 'deepsleep'."""
     try:
         import machine
         c = machine.reset_cause()
-        for name, word in (('PWRON_RESET', 'power'), ('HARD_RESET', 'button'), ('WDT_RESET', 'watchdog'),
-                           ('DEEPSLEEP_RESET', 'deepsleep'), ('SOFT_RESET', 'soft'), ('BROWNOUT_RESET', 'brownout')):
-            if c == getattr(machine, name, None):
-                return word
+        if c == machine.PWRON_RESET:
+            return 'power'
+        if c == getattr(machine, 'DEEPSLEEP_RESET', None):
+            return 'deepsleep'
+        if hasattr(machine, 'HARD_RESET'):
+            # ESP32: HARD_RESET is machine.reset() or a crash of the chip, not a button.
+            if c in (machine.HARD_RESET, getattr(machine, 'SOFT_RESET', None)):
+                return 'soft'
+            if c == machine.WDT_RESET:
+                return 'watchdog'
+        elif c == machine.WDT_RESET:
+            return 'soft'       # a Pico restarts itself through its watchdog
     except Exception:
         pass
     return None
+
+
+def log_error(e, where=''):
+    """Adds an error to error.log, as main.py does for a crash (the server gets it at the next start)."""
+    try:
+        import time
+        with open('error.log', 'a') as f:
+            f.write('--- %d s after start%s\n' % (time.ticks_ms() // 1000, (', in ' + where) if where else ''))
+            sys.print_exception(e, f)
+    except Exception:
+        pass
 
 
 def files():

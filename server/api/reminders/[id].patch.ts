@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { getReminder, updateReminder } from '../../utils/reminders'
+import { addReminder, getReminder, updateReminder } from '../../utils/reminders'
 
 const body = z.object({
   text: z.string().trim().max(200).optional(),
@@ -14,6 +14,11 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success || !getReminder(id)) throw createError({ statusCode: 404, statusMessage: 'That reminder is gone.' })
   const { text, at, repeat, snoozeMinutes } = parsed.data
+  // Snoozing one that repeats ("every day at 8") rings once more in a while; the series stays at 8.
+  const series = getReminder(id)!
+  if (snoozeMinutes && series.repeat && series.status === 'pending') {
+    return addReminder({ robotId: series.robotId, kind: series.kind, text: text ?? series.text, dueAt: new Date(Date.now() + snoozeMinutes * 60_000), source: 'portal' })
+  }
   const dueAt = snoozeMinutes ? new Date(Date.now() + snoozeMinutes * 60_000) : at && !Number.isNaN(Date.parse(at)) ? new Date(at) : undefined
   return updateReminder(id, { text, dueAt, repeat })
 })

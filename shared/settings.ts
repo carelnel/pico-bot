@@ -95,7 +95,7 @@ export const weatherSettings = z.object({
 
 export const calendarSettings = z.object({
   enabled: z.boolean(),
-  feeds: z.array(z.object({ name: z.string(), url: z.string().url() })),
+  feeds: z.array(z.object({ name: z.string(), url: z.string().url().regex(/^(https?|webcal):\/\//i, 'A calendar link starts with https://, http:// or webcal://') })),
   lookAheadDays: z.number().int().min(1).max(30),
 })
 
@@ -237,7 +237,7 @@ export const musicSettings = z.object({
   /** The Spotify device to play on, by name. Empty: whichever is active, else the first one found. */
   spotifyDevice: z.string().max(80),
   /** Internet radio stations the robot can play itself. */
-  stations: z.array(z.object({ name: z.string().min(1).max(40), url: z.string().url().max(300) })).max(30),
+  stations: z.array(z.object({ name: z.string().min(1).max(40), url: z.string().url().max(300).regex(/^https?:\/\//i, 'A station\'s address starts with http:// or https://') })).max(30),
   /** A folder of your own music on the server. Empty: the "music" folder in the server's data folder. */
   folder: z.string().max(300),
   /** What plain "play music" starts. auto: Spotify when connected, else your folder, else the radio. */

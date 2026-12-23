@@ -17,6 +17,7 @@ export function report(level: Level, title: string, detail?: string | null, robo
   const key = `${robotId ?? ''}|${level}|${title}`
   const last = recent.get(key)
   if (!again && last && Date.now() - last < 600_000) return
+  if (recent.size > 300) for (const [k, at] of recent) if (Date.now() - at >= 600_000) recent.delete(k)
   recent.set(key, Date.now())
   try {
     const db = useDb()

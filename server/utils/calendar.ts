@@ -4,6 +4,7 @@ import ical from 'node-ical'
 import type { VEvent } from 'node-ical'
 import { randomUUID } from 'node:crypto'
 import { now, useDb } from './db'
+import { fromWallClock, toWallClock } from './reminders'
 import { getSettings, timeZone } from './settings'
 
 export interface CalendarEvent {
@@ -20,16 +21,54 @@ export interface CalendarEvent {
 const text = (value: unknown): string =>
   typeof value === 'string' ? value : value && typeof value === 'object' && 'val' in value ? String((value as { val: unknown }).val) : ''
 
+/**
+ * An all-day event as real moments: from midnight to midnight on the robots' own clock. `date` holds
+ * the calendar date in its local fields. Without this an all-day event read on a server in another
+ * time zone straddles two days, and the robot announces a birthday a day early or a day late too.
+ */
+function wholeDays(date: Date, days = 1): { start: string; end: string } {
+  const y = date.getFullYear()
+  const m = date.getMonth()
+  const d = date.getDate()
+  return { start: fromWallClock(new Date(y, m, d)).toISOString(), end: fromWallClock(new Date(y, m, d + Math.max(1, days))).toISOString() }
+}
+
+/** The start of today on the robots' clock. */
+function dayStart(): Date {
+  const wall = toWallClock(new Date())
+  return fromWallClock(new Date(wall.getFullYear(), wall.getMonth(), wall.getDate()))
+}
+
+const MAX_FEED_BYTES = 8 * 1024 * 1024
+
+/** A feed's text, given up on when it is far bigger than any calendar. */
+async function feedText(response: Response): Promise<string> {
+  if (Number(response.headers.get('content-length')) > MAX_FEED_BYTES) throw new Error('is too big to be a calendar')
+  if (!response.body) return response.text()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length
+    if (size > MAX_FEED_BYTES) throw new Error('is too big to be a calendar')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+const cacheKey = () => JSON.stringify([getSettings().calendar, timeZone() ?? ''])
+
 let cache: { key: string; at: number; events: CalendarEvent[]; errors: string[] } | undefined
 
 export async function upcomingEvents(force = false): Promise<{ events: CalendarEvent[]; errors: string[] }> {
   const { calendar } = getSettings()
-  const from = new Date()
-  from.setHours(0, 0, 0, 0)
+  const from = dayStart()
   const to = new Date(from.getTime() + calendar.lookAheadDays * 86400_000)
   const own = localEvents(from, to)
-  if (!calendar.enabled || !calendar.feeds.length) return { events: own, errors: [] }
-  const key = JSON.stringify(calendar)
+  if (!calendar.enabled || !calendar.feeds.length) {
+    cache = undefined
+    return { events: own, errors: [] }
+  }
+  const key = cacheKey()
   if (!force && cache && cache.key === key && Date.now() - cache.at < 5 * 60_000) return { events: merge(cache.events, own), errors: cache.errors }
   const events: CalendarEvent[] = []
   const errors: string[] = []
@@ -37,18 +76,19 @@ export async function upcomingEvents(force = false): Promise<{ events: CalendarE
     try {
       const response = await fetch(feed.url.replace(/^webcal:/i, 'https:'), { signal: AbortSignal.timeout(15_000) })
       if (!response.ok) throw new Error(`answered ${response.status}`)
-      const parsed = ical.sync.parseICS(await response.text())
+      const parsed = ical.sync.parseICS(await feedText(response))
       for (const component of Object.values(parsed)) {
         if (!component || component.type !== 'VEVENT') continue
         const event = component as VEvent
         for (const instance of ical.expandRecurringEvent(event, { from, to, expandOngoing: true })) {
+          const start = new Date(instance.start)
+          const end = new Date(instance.end ?? instance.start)
           events.push({
             calendar: feed.name || 'Calendar',
-            title: text(instance.summary) || 'Busy',
-            start: new Date(instance.start).toISOString(),
-            end: new Date(instance.end ?? instance.start).toISOString(),
+            title: (text(instance.summary) || 'Busy').slice(0, 200),
+            ...(instance.isFullDay ? wholeDays(start, Math.round((end.getTime() - start.getTime()) / 86400_000)) : { start: start.toISOString(), end: end.toISOString() }),
             allDay: instance.isFullDay,
-            location: text(event.location) || undefined,
+            location: text(event.location).slice(0, 200) || undefined,
           })
         }
       }
@@ -65,10 +105,12 @@ const merge = (a: CalendarEvent[], b: CalendarEvent[]) => [...a, ...b].sort((x, 
 
 /** What the feeds held the last time they were read, plus the robot's own calendar: never waits on the network. */
 export function knownEvents(): CalendarEvent[] {
-  const from = new Date()
-  from.setHours(0, 0, 0, 0)
+  const from = dayStart()
   const own = localEvents(from, new Date(from.getTime() + 30 * 86400_000))
-  return merge(cache?.events ?? [], own)
+  // Links that were taken out or switched off since the last read are not announced any more.
+  const { calendar } = getSettings()
+  const fed = cache && calendar.enabled && cache.key === cacheKey() ? cache.events : []
+  return merge(fed, own)
 }
 
 // --- the robot's own calendar ---------------------------------------------------------------------
@@ -82,7 +124,13 @@ export const OWN_CALENDAR = 'Pico-Bot'
 
 function localEvents(from: Date, to: Date): CalendarEvent[] {
   const rows = useDb().prepare('SELECT * FROM local_events WHERE end_at >= ? AND start_at <= ? ORDER BY start_at').all(from.toISOString(), to.toISOString()) as unknown as LocalRow[]
-  return rows.map((r) => ({ calendar: OWN_CALENDAR, title: r.title, start: r.start_at, end: r.end_at, allDay: Boolean(r.all_day), location: r.location ?? undefined, localId: r.id }))
+  return rows.map((r) => ({ calendar: OWN_CALENDAR, title: r.title, ...ownSpan(r), allDay: Boolean(r.all_day), location: r.location ?? undefined, localId: r.id }))
+}
+
+/** "On Friday" with no time is kept as nine that morning; as an all-day event it is that one day, whole. */
+function ownSpan(r: LocalRow): { start: string; end: string } {
+  if (!r.all_day) return { start: r.start_at, end: r.end_at }
+  return wholeDays(toWallClock(new Date(r.start_at)), Math.round((Date.parse(r.end_at) - Date.parse(r.start_at)) / 86400_000))
 }
 
 export function allLocalEvents(): LocalRow[] {

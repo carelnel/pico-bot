@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { parseWhen } from '../../../shared/when'
 import { parseDuration } from '../../../shared/commands'
 import { zonedDate } from '../../../shared/clock'
-import { addReminder, fromWallClock } from '../../utils/reminders'
+import { addReminder, whenToDate } from '../../utils/reminders'
 import { getRobot } from '../../utils/robots'
 
 const body = z.object({
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
     } else {
       const when = parseWhen(b.say, zonedDate(timeZone()))
       if (!when) throw createError({ statusCode: 400, statusMessage: 'When? Try "call mum at 3pm" or "stretch in 20 minutes".' })
-      due = fromWallClock(when.at)
+      due = whenToDate(when)
       repeat = when.repeat
       text = when.rest
     }
