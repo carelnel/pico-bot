@@ -16,7 +16,7 @@ import { assetText } from './assetText'
 export const FIRMWARE_VERSION = '0.10.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'checkup.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'

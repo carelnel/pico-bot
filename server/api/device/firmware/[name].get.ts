@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { programFile } from '../../../utils/firmware'
 import { authenticateRobot } from '../../../utils/robots'
 
@@ -10,5 +11,7 @@ export default defineEventHandler(async (event) => {
   const bytes = new TextEncoder().encode(content)
   setHeader(event, 'content-type', 'text/x-python; charset=utf-8')
   setHeader(event, 'content-length', bytes.length)
+  // The robot checks what arrived against this before it replaces anything (firmware/ota.py).
+  setHeader(event, 'x-sha256', createHash('sha256').update(bytes).digest('hex'))
   return bytes
 })

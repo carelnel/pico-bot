@@ -1,0 +1,380 @@
+// Runs the robot's real firmware under MicroPython's unix port against pretend hardware and a
+// pretend server (tests/firmware; README.md there says how). Each test is a situation the robot
+// has to get through on a real desk: the Wi-Fi dropping, the server away, an update cut short,
+// a crash at every start. Skipped where there is no `micropython` to run it with.
+import { createHash } from 'node:crypto'
+import dgram from 'node:dgram'
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
+import { join } from 'node:path'
+import { describe, expect, it as base } from 'vitest'
+import { boot, causeAfter, fakeServer, findMicropython, has, makeRobot, programFiles, read } from './firmware/bench'
+import type { FakeServer, Run } from './firmware/bench'
+
+const mp = findMicropython()
+const RESET = 42
+const PANIC = 99
+
+/** Every test gets a pretend server of its own, so they can run side by side. */
+const it = base.extend<{ server: FakeServer }>({
+  server: async ({}, use) => { // eslint-disable-line no-empty-pattern
+    const server = await fakeServer()
+    await use(server)
+    await server.stop()
+  },
+})
+const run = (server: FakeServer, dir: string, scenario: string, env: Record<string, string> = {}) => boot(mp!, dir, scenario, server.port, env)
+const passed = (r: Run) => { expect(r.result, r.out.slice(-3000)).toMatchObject({ ok: true }); return r.result! }
+
+describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, () => {
+  /** Starts again and again, as a board does after machine.reset() or a crash, until a run ends another way. */
+  async function restarts(server: FakeServer, dir: string, scenario: string, env: Record<string, string> = {}, platform = 'esp32', first = '1') {
+    const codes: (number | null)[] = []
+    let cause = first
+    let last: Run
+    do {
+      last = await run(server, dir, scenario, { ...env, BENCH_PLATFORM: platform, BENCH_RESET_CAUSE: cause })
+      codes.push(last.code)
+      cause = causeAfter(last.code, platform)
+    } while ((last.code === RESET || last.code === PANIC) && codes.length < 12)
+    return { codes, last }
+  }
+  const notesOf = (r: Run) => (r.result?.notes as string[]).join('\n')
+  const digest = (dir: string) => Object.fromEntries(readdirSync(dir).filter((n) => n.endsWith('.py')).sort().map((n) => [n, createHash('sha1').update(readFileSync(join(dir, n))).digest('hex')]))
+
+  describe('an ordinary day', () => {
+    it('starts, pairs, takes its settings and runs commands', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:day'))
+      expect(r.screen_errors).toEqual([])
+      expect(r.lit).toBeGreaterThan(500)
+      expect(r.state).toMatchObject({ mode: 'idle', resetCause: 'power', rssi: -55 })
+    })
+
+    it('shows its pairing code until someone pairs it', async ({ server }) => {
+      server.state.paired = false
+      passed(await run(server, await makeRobot(server.url), 'nets:pairing'))
+    })
+
+    it('takes new settings that arrive in pieces, as long answers do over Wi-Fi', async ({ server }) => {
+      expect(passed(await run(server, await makeRobot(server.url), 'basics:dribble')).volume).toBe(55)
+    })
+
+    it('plays sounds to the end before switching the speaker off', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:speaker'))
+      const [written, played] = r.beep
+      // Two beeps, 120 + 160 ms of 16-bit sound at 16 kHz: all of it must have come out.
+      expect(played).toBeGreaterThanOrEqual(0.28 * 32000)
+      expect(written).toBeGreaterThan(played)
+      expect(r.said).toBeGreaterThanOrEqual(16000)
+      expect(r.say_ok).toBe(true)
+    })
+
+    it('refuses or ignores commands that make no sense, without stopping', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:nonsense'))
+      expect(r.screen_errors).toEqual([])
+      expect(r.refused).toBeGreaterThan(5)
+    })
+
+    it('records a question, sends it and plays the answer; a failed one ends with a sad face', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:talk'))
+      expect(r.bytes).toBe(32000)
+      expect(r.peak).toBeGreaterThan(1000)
+    })
+
+    it('turns the knob into volume and the sensor into comings and goings', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:knob_and_sensor'))
+      expect(r.turned).toBeGreaterThan(0)
+      expect(r.screen_errors).toEqual([])
+    })
+
+    it('stops talking at once when the talk button is pressed, drops the rest and listens', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:cut_in'))
+      // Six seconds of speech (192,000 bytes) were on their way; it was cut after about one.
+      expect(r.spoke).toBeLessThan(64_000)
+      expect(r.first.ok).toBe(true)
+      expect(r.second).toMatchObject({ ok: false, error: 'interrupted' })
+    })
+
+    it('plays music while it keeps checking in', async ({ server }) => {
+      passed(await run(server, await makeRobot(server.url), 'basics:music'))
+    })
+
+    it('self-test looks at every part and says what the microphone hears', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:selftest'))
+      expect(r.note).toMatch(/^Self-test\|screen shown, chest shown, speaker played, mic hears sound \(\d+%\), arms moved, sensor saw nobody, knob not touched$/)
+      expect(r.dead).toMatch(/^Self-test: the mic has a problem\|no signal at all/)
+    })
+
+    it('half a minute of everything at once: memory stays put, drawing stays on the screen', async ({ server }) => {
+      const { clockFaceKeys } = await import('../shared/clock')
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:soak', { BENCH_CLOCKS: clockFaceKeys.join(',') }))
+      expect(r.screen_errors).toEqual([])
+      expect(r.notes).toEqual([])
+      expect(r.grew).toBeLessThan(40_000)
+    })
+  })
+
+  describe('the network misbehaves', () => {
+    it('gets through the router going away and coming back', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'nets:wifi_drop'))
+      expect(r.notes.join()).toContain('Wi-Fi dropped and was joined again')
+      expect(r.screen_errors).toEqual([])
+    })
+
+    it('gets through Wi-Fi that keeps dropping for a moment', async ({ server }) => {
+      passed(await run(server, await makeRobot(server.url), 'nets:wifi_flaps'))
+    })
+
+    it('carries on alone while the server is off, and finds it again', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'nets:server_away'))
+      expect(r.notes.join()).toContain('Back in touch with the server')
+    })
+
+    it('keeps its eyes moving while the server hangs, and gives up on a sound it cannot fetch', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'nets:server_hangs'))
+      expect(r.lag).toBeLessThan(1000)
+      expect(r.held).toBeLessThan(45_000)
+    })
+
+    it('starts a new pairing when the server no longer knows it', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const first = await run(server, dir, 'nets:forgotten')
+      expect(first.code, first.out).toBe(RESET)
+      expect(JSON.parse(read(dir, 'robot.json')).secret).toBeUndefined()
+      // A restart on purpose is not a crash.
+      expect(read(dir, 'boot_fails').split(' ')[0]).toBe('0')
+    })
+
+    it('finds the server at a new address by asking the network', async ({ server }) => {
+      const udp = dgram.createSocket('udp4')
+      await new Promise<void>((resolve) => udp.bind(0, '127.0.0.1', resolve))
+      udp.on('message', (msg, from) => {
+        if (JSON.parse(msg.toString()).type === 'picobot.hello') udp.send(JSON.stringify({ type: 'picobot.server', url: server.url }), from.port, from.address)
+      })
+      try {
+        const r = passed(await run(server, await makeRobot(server.url), 'nets:moved', { BENCH_UDP: String(udp.address().port) }))
+        expect(r.saved).toBe(server.url)
+      } finally { udp.close() }
+    })
+
+    it('opens its own hotspot when no known Wi-Fi is there, and joins the one typed into its page', async ({ server }) => {
+      const dir = await makeRobot(server.url, { wifiSsid: 'gone' })
+      const web = 18000 + Math.floor(Math.random() * 2000)
+      const going = run(server, dir, 'starts:healthy', { BENCH_AIR: JSON.stringify({ cafe: ['latte', -60], other: ['x', -80] }), BENCH_WEB_PORT: String(web), BENCH_DNS_PORT: String(web + 1) })
+      const http = (request: string) => new Promise<string>((resolve, reject) => {
+        const sock = net.connect(web, '127.0.0.1', () => sock.write(request))
+        let data = ''
+        sock.on('data', (d) => { data += d })
+        sock.on('end', () => resolve(data))
+        sock.on('error', reject)
+      })
+      let page = ''
+      for (let i = 0; i < 150 && !page; i++) {
+        await new Promise((r) => setTimeout(r, 400))
+        page = await http('GET / HTTP/1.1\r\nHost: x\r\n\r\n').catch(() => '')
+      }
+      expect(page).toContain('<option>cafe</option>')
+      // A phone asking "am I online?" is sent to the page, and every name resolves to the robot.
+      expect(await http('GET /generate_204 HTTP/1.1\r\nHost: connectivitycheck.gstatic.com\r\n\r\n')).toContain('302 Found')
+      const udp = dgram.createSocket('udp4')
+      const answer = await new Promise<Buffer>((resolve) => {
+        udp.on('message', resolve)
+        udp.send(Buffer.from('abcd01000001000000000000076578616d706c6503636f6d0000010001', 'hex'), web + 1, '127.0.0.1')
+      })
+      udp.close()
+      expect([...answer.subarray(-4)]).toEqual([192, 168, 4, 1])
+      const form = 'ssid=cafe&other=&password=latte&server='
+      expect(await http(`POST /save HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${form.length}\r\n\r\n${form}`)).toContain('Saved')
+      const r = passed(await going)
+      expect(JSON.parse(read(dir, 'robot.json')).networks).toEqual([{ ssid: 'cafe', password: 'latte' }])
+      expect(r.state.ssid).toBe('cafe')
+    })
+  })
+
+  describe('updating over Wi-Fi', () => {
+    const newer = async (server: FakeServer, change: Record<string, string> = {}) => {
+      const files = { ...(await programFiles()), 'version.py': 'VERSION = "9.9.9"\n', ...change }
+      server.state.files = files
+      return { BENCH_FILES: Object.keys(files).join(',') }
+    }
+
+    it('fetches every file, restarts with the new version and then lets the old files go', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const env = await newer(server)
+      const first = await run(server, dir, 'updates:update', env)
+      expect(first.code, first.out.slice(-2000)).toBe(RESET)
+      // On trial: the old files are still there, in case the new ones don't start.
+      expect(JSON.parse(read(dir, 'update.json'))).toMatchObject({ state: 'trial', version: '9.9.9', from: '0.10.0' })
+      expect(has(dir, 'picobot.py.old')).toBe(true)
+      const r = passed(await run(server, dir, 'updates:after', { BENCH_RESET_CAUSE: '2' }))
+      expect(r.version).toBe('9.9.9')
+      expect(r.left).toEqual([])
+      expect(r.unauthorised).toEqual([])
+      expect(r.state.resetCause).toBe('soft')
+      expect(server.state.reports.some((x: { kind: string }) => x.kind === 'progress')).toBe(true)
+    })
+
+    for (const [what, fault, error] of [
+      ['a download that stops half way', { cut: { 'picobot.py': 2000 } }, /picobot\.py: got 2000 of/],
+      ['a file that arrives damaged', { corrupt: { 'face.py': true } }, /face\.py arrived damaged/],
+      ['a file that is missing on the server', { missing: 'clock.py' }, /clock\.py: HTTP 404/],
+    ] as const) {
+      it(`refuses ${what}, keeps the version it has and carries on`, async ({ server }) => {
+        const dir = await makeRobot(server.url)
+        const env = await newer(server)
+        const before = digest(dir)
+        if ('missing' in fault) server.state.files = Object.fromEntries(Object.entries(server.state.files).filter(([name]) => name !== fault.missing))
+        else Object.assign(server.state, fault)
+        const r = passed(await run(server, dir, 'updates:update', env))
+        expect(r).toMatchObject({ done_ok: false, left: [], alive: true, mode: 'idle' })
+        expect(r.error).toMatch(error)
+        expect(digest(dir)).toEqual(before)
+      })
+    }
+
+    it('refuses a file that is not a program (a server sending byte values instead of text)', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const env = await newer(server, { 'chest.py': '35,32,84,104,101,32,56,120,56\n' })
+      server.state.noHash = true
+      const r = passed(await run(server, dir, 'updates:update', env))
+      expect(r.error).toMatch(/chest\.py is not a whole program file/)
+      expect(r.left).toEqual([])
+    })
+
+    it('puts the old files back when the power goes in the middle of the swap', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const before = digest(dir)
+      const first = await run(server, dir, 'updates:interrupted', await newer(server))
+      expect(first.code, first.out.slice(-2000)).toBe(PANIC)
+      expect(JSON.parse(read(dir, 'update.json')).state).toBe('swap')
+      expect(digest(dir)).not.toEqual(before)             // half old, half new
+      const { codes, last } = await restarts(server, dir, 'updates:after')
+      expect(codes).toEqual([RESET, 0])                   // undo, start cleanly, run
+      const r = passed(last)
+      expect(r.version).toBe('0.10.0')
+      expect(r.left).toEqual([])
+      expect(digest(dir)).toEqual(before)
+      expect(notesOf(last)).toContain('An update was interrupted')
+    })
+
+    for (const platform of ['esp32', 'rp2']) {
+      it(`goes back to the old version when the new one will not start (${platform})`, async ({ server }) => {
+        const dir = await makeRobot(server.url)
+        const before = digest(dir)
+        const env = { ...(await newer(server, { 'face.py': 'raise RuntimeError("this version is broken")\n' })), BENCH_PLATFORM: platform }
+        const first = await run(server, dir, 'updates:update', env)
+        expect(first.code, first.out.slice(-2000)).toBe(RESET)
+        const { codes, last } = await restarts(server, dir, 'updates:after', {}, platform, causeAfter(RESET, platform))
+        // Two failed starts of the new version, then the undo, then the old version runs.
+        expect(codes).toEqual([RESET, RESET, RESET, 0])
+        const r = passed(last)
+        expect(r.version).toBe('0.10.0')
+        expect(r.left).toEqual([])
+        expect(digest(dir)).toEqual(before)
+        expect(notesOf(last)).toContain('It went back to version 0.10.0')
+        expect(server.state.reports.some((x: { kind: string, text?: string }) => x.kind === 'crash' && x.text?.includes('this version is broken'))).toBe(true)
+      })
+    }
+  })
+
+  describe('starting when something is wrong', () => {
+    it('restarts its animation after a passing error, and writes the error down', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'starts:stumbles'))
+      expect(r.notes.join()).toContain('Its face and chest animation stopped and was started again')
+      expect(r.logged).toBe(true)
+    })
+
+    it('restarts cleanly when its animation cannot be saved', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const first = await run(server, dir, 'starts:freezes')
+      expect(first.code, first.out.slice(-2000)).toBe(RESET)
+      expect(read(dir, 'error.log')).toContain('a face that cannot be drawn')
+    })
+
+    for (const platform of ['esp32', 'rp2']) {
+      it(`after three crashes in a row it stops restarting and waits in rescue mode (${platform})`, async ({ server }) => {
+        const dir = await makeRobot(server.url, { files: { 'chest.py': 'raise RuntimeError("broken on purpose")\n' } })
+        const { codes, last } = await restarts(server, dir, 'starts:in_rescue', { BENCH_WATCH: '0' }, platform)
+        // Crash and restart twice; the third crash goes straight into rescue mode, with no restart.
+        expect(codes, last.out.slice(-3000)).toEqual([RESET, RESET, 0])
+        expect(passed(last).error).toContain('rescue mode')
+        expect(server.state.heartbeats.some((h: { mode: string }) => h.mode === 'rescue')).toBe(true)
+        expect(server.state.events.some((e: { detail?: string }) => e.detail?.startsWith('It is in rescue mode'))).toBe(true)
+        expect(server.state.reports.some((x: { kind: string, text?: string }) => x.kind === 'crash' && x.text?.includes('broken on purpose'))).toBe(true)
+      })
+    }
+
+    it('a robot in rescue mode can be updated from the portal and then runs again', async ({ server }) => {
+      const dir = await makeRobot(server.url, { files: { 'chest.py': 'raise RuntimeError("broken on purpose")\n' } })
+      const files = { ...(await programFiles()), 'version.py': 'VERSION = "9.9.9"\n' }
+      server.state.files = files
+      const env = { BENCH_WATCH: '0', BENCH_FILES: Object.keys(files).join(','), BENCH_RESET_CAUSE: '2' }
+      // Two crashes; the third start ends in rescue mode, takes the update and restarts with it.
+      for (let i = 0; i < 3; i++) {
+        const r = await run(server, dir, 'starts:rescued', env)
+        expect(r.code, r.out.slice(-3000)).toBe(RESET)
+      }
+      expect(server.state.heartbeats.some((h: { mode: string }) => h.mode === 'rescue')).toBe(true)
+      server.state.heartbeats = []
+      // boot_fails says 0 again (a restart on purpose), so the fixed version gets its three tries.
+      const r = passed(await run(server, dir, 'updates:after', { BENCH_RESET_CAUSE: '2' }))
+      expect(r.version).toBe('9.9.9')
+      expect(r.left).toEqual([])
+    })
+
+    it('unplugging it starts the count afresh', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      writeFileSync(join(dir, 'boot_fails'), '3 0')
+      const r = passed(await run(server, dir, 'starts:healthy', { BENCH_RESET_CAUSE: '1' }))
+      expect(r.state.mode).toBe('idle')
+    })
+
+    it('sets saved settings aside when they make it crash at every start', async ({ server }) => {
+      const dir = await makeRobot(server.url, { files: { 'settings.json': JSON.stringify({ version: 7, face: { brightness: 'very' }, chest: 5 }) } })
+      const { codes, last } = await restarts(server, dir, 'starts:healthy')
+      expect(codes, last.out.slice(-3000)).toEqual([RESET, RESET, 0])
+      const r = passed(last)
+      expect(r.notes.join()).toContain('Its saved settings were set aside')
+      expect(r.files).toContain('settings.bad.json')
+    })
+
+    it('leaves out a sensor whose pin belongs to the board itself, instead of dying on it', async ({ server }) => {
+      const dir = await makeRobot(server.url, { presence: false, knob: false, files: { 'robot.json': JSON.stringify({ parts: { presence_pin: 35, enc_clk: 17, enc_dt: 47, enc_sw: -1 } }) } })
+      const r = passed(await run(server, dir, 'starts:healthy'))
+      expect(r.presence).toBe(false)
+      expect(r.knob).toBe(false)
+      expect(r.notes.join('\n')).toMatch(/Its presence sensor did not start\|pin 35 belongs to the board's own memory/)
+      expect(r.notes.join('\n')).toMatch(/Its volume knob did not start\|pin 17 is already used by the screen/)
+    })
+
+    it('forgets pins that were just added from the portal when the board cannot start with them', async ({ server }) => {
+      const dir = await makeRobot(server.url, { presence: false, knob: false, files: { 'robot.json': JSON.stringify({ partsNew: true, parts: { presence_pin: 45 } }) } })
+      const { codes, last } = await restarts(server, dir, 'starts:healthy', { BENCH_BAD_PINS: '45' }, 'esp32', '2')
+      expect(codes, last.out.slice(-3000)).toEqual([PANIC, PANIC, 0])
+      const r = passed(last)
+      expect(r.presence).toBe(false)
+      expect(r.notes.join()).toContain('The pins just added were forgotten')
+    })
+
+    it('carries on without a part that will not start', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const r = passed(await run(server, dir, 'starts:healthy', { BENCH_PWM_FAILS: '7,8' }))
+      expect(r.notes.join('\n')).toMatch(/Its arms did not start/)
+      expect(r.state.mode).toBe('idle')
+    })
+
+    it('moves its arms one at a time at start, and not at all when the power keeps dipping', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const normal = passed(await run(server, dir, 'starts:healthy'))
+      expect(normal.arms_moved).toBeGreaterThan(0)
+      expect(normal.chime).toBeGreaterThan(0)
+      rmSync(join(dir, 'boot_fails'), { force: true })
+      // Four starts in a row that lose power in their first minute. On an ESP32 that reads as "plugged in".
+      for (let i = 0; i < 4; i++) expect((await run(server, dir, 'starts:dies', { BENCH_RESET_CAUSE: '1' })).code).toBe(PANIC)
+      const r = passed(await run(server, dir, 'starts:healthy', { BENCH_RESET_CAUSE: '1' }))
+      expect(r.arms_moved).toBe(0)
+      expect(r.chime).toBe(0)
+      expect(r.notes.join()).toContain('It keeps losing power just after starting')
+    })
+  })
+})
