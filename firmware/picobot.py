@@ -130,6 +130,7 @@ class Robot:
         self.reset_cause = diag.reset_cause()
         self.mode = 'idle'
         self.done = []
+        self.interrupted = False            # someone cut in while it spoke: the rest of what it had to say is dropped
         self.fatal = None                   # an error a background job couldn't get past: restart
         self.trial = ota.journal() is not None      # just updated: the old files are still there
         self.config_version = None
@@ -630,6 +631,7 @@ class Robot:
                 if 'weather' in answer:
                     self.chest.set_weather(answer['weather'])
                     self.face.weather = answer['weather']
+                self.interrupted = False
                 for cmd in answer.get('commands', []):
                     await self.run(cmd)
             except net.HttpError as e:
@@ -703,6 +705,8 @@ class Robot:
                     self.motion.set(cmd.get('left'), cmd.get('right'))
                 else:
                     ok, error = False, 'no servos fitted'
+            elif kind == 'say' and self.interrupted:
+                ok, error = False, 'interrupted'
             elif kind == 'say':
                 await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'))
             elif kind == 'sleep':
@@ -971,11 +975,27 @@ class Robot:
             if status != 200:
                 return False
             self.busy = True
-            self.audio.play_from(s, length, self.tick)
+            if not self.audio.play_from(s, length, self.tick, self._cut_in):
+                # Cut short by a person. The server hears of it, and whatever else it had
+                # lined up to say in this go is dropped.
+                self.interrupted = True
+                self.event('interrupt')
             return True
         finally:
             self.busy = False
             s.close()
+
+    def _cut_in(self):
+        """While it speaks: the talk button, a touch on the head or a push on the knob stops it."""
+        if self.talk():
+            return True         # (and the input loop then starts listening: "wait, I meant...")
+        if self.knob and self.knob.sw and self.knob.sw.value() == 0:
+            self.knob._down_at = -1     # this push was "be quiet", not "mute"
+            return True
+        if self.touch and self.touch._pressed():
+            self.touch.down_at = -1     # and this touch isn't a pat
+            return True
+        return False
 
     async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None):
         await self.stop_music()     # one thing at a time on the speaker

@@ -103,8 +103,9 @@ class Audio:
         finally:
             mic.deinit()
 
-    def play_from(self, sock, length, tick=None):
-        """Plays `length` bytes of 16-bit samples read from `sock`."""
+    def play_from(self, sock, length, tick=None, stop=None):
+        """Plays `length` bytes of 16-bit samples read from `sock`. If stop() turns true on the
+        way (someone pressed the button to cut in), it falls silent at once and returns False."""
         amp = self._amp()
         buf = bytearray(CHUNK * 2)
         mv = memoryview(buf)
@@ -127,10 +128,14 @@ class Audio:
                 left -= want
                 if tick:
                     tick()
+                if stop and stop():
+                    amp.deinit()        # at once: what is still waiting is not played
+                    return False
         except Exception:
             amp.deinit()
             raise
         finish(amp)
+        return True
 
     def tone(self, freq=880, ms=120):
         """A beep as 16-bit samples, with soft edges so it doesn't click."""

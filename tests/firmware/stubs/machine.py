@@ -113,6 +113,21 @@ class Pin:
 held = {}   # what the outside world puts on an input pin: {pin number: level}
 
 
+plan = []   # [(when in ticks_ms, pin, level)]: presses that happen while the robot is busy speaking
+
+
+def later(ms, n, level):
+    plan.append((time.ticks_add(time.ticks_ms(), ms), n, level))
+
+
+def _due():
+    now = time.ticks_ms()
+    for item in plan[:]:
+        if time.ticks_diff(now, item[0]) >= 0:
+            plan.remove(item)
+            set_pin(item[1], item[2])
+
+
 def set_pin(n, level):
     """The test presses a button, turns the knob, walks past the sensor."""
     held[n] = level
@@ -330,6 +345,7 @@ class I2S(io.IOBase):
 
     # speaker: plays in real time; write() only waits while the buffer is full
     def write(self, buf):
+        _due()
         n = len(buf)
         ms = n * 1000 // (self.rate * self.width)
         now = time.ticks_ms()

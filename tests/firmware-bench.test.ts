@@ -87,6 +87,14 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.screen_errors).toEqual([])
     })
 
+    it('stops talking at once when the talk button is pressed, drops the rest and listens', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:cut_in'))
+      // Six seconds of speech (192,000 bytes) were on their way; it was cut after about one.
+      expect(r.spoke).toBeLessThan(64_000)
+      expect(r.first.ok).toBe(true)
+      expect(r.second).toMatchObject({ ok: false, error: 'interrupted' })
+    })
+
     it('plays music while it keeps checking in', async ({ server }) => {
       passed(await run(server, await makeRobot(server.url), 'basics:music'))
     })

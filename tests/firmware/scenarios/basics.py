@@ -189,3 +189,22 @@ async def soak(b):
     b.finish(first=samples[3], last=samples[-1], grew=samples[-1] - samples[3], screen_errors=machine.screen.errors,
              notes=[e['detail'] for e in b.ctl()['events'] if e['type'] == 'log'])
 LIMITS['soak'] = 90
+
+
+async def cut_in(b):
+    """Press the talk button while it speaks: it stops at once, drops the rest, and listens."""
+    r = await up(b)
+    r.cfg['voice']['recordSeconds'] = 1
+    b.ctl(audio_seconds=6)
+    s = machine.sound
+    p0 = s.played
+    machine.later(1000, 0, 0)       # BOOT pressed a second into the sentence
+    machine.later(1400, 0, 1)
+    first = b.command(type='say', text='a long sentence', audio={'id': 'a1'})
+    second = b.command(type='say', text='and another', audio={'id': 'a2'})
+    d1 = await b.done(first, 20)
+    d2 = await b.done(second, 20)
+    spoke = s.played - p0
+    await b.wait(lambda: any(e['type'] == 'interrupt' for e in b.ctl()['events']), 10, 'the server to hear it was cut short')
+    await b.wait(lambda: b.ctl()['converse'], 20, 'it to listen after being cut short')
+    b.finish(spoke=spoke, first=d1, second=d2)
