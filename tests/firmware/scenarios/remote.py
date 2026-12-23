@@ -32,7 +32,7 @@ def listen_in(r):
             ok = play(audio)
             return ok
         finally:
-            print('PLAY ' + json.dumps({'bytes': machine.sound.written - before, 'ok': ok, 'cut': r.interrupted}))
+            print('PLAY ' + json.dumps({'bytes': machine.sound.written - before, 'ok': ok, 'cut': getattr(r, 'interrupted', False)}))
     r._play = _play
 
 
