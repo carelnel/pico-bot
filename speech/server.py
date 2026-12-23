@@ -59,7 +59,13 @@ _catalog = {"at": 0.0, "voices": None}
 
 # --- Whisper -----------------------------------------------------------------------------------
 
+MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
 def whisper(name: str):
+    # A model is one of Whisper's sizes by name: never a path on this machine or somebody's repository.
+    if not MODEL_NAME.match(name or ""):
+        raise HTTPException(400, "That isn't a Whisper model name.")
     with _whisper_lock:
         if name not in _whisper:
             from faster_whisper import WhisperModel
@@ -86,6 +92,8 @@ async def stt(request: Request, model: str = Query("base"), language: str = Quer
             condition_on_previous_text=False,
         )
         text = " ".join(s.text.strip() for s in segments).strip()
+    except HTTPException:
+        raise
     except Exception as error:  # a broken or unknown model, an audio format Whisper can't read
         log.exception("Transcription failed")
         raise HTTPException(500, f"Whisper couldn't transcribe that: {error}")
@@ -97,6 +105,8 @@ def stt_preload(model: str = Query("base")):
     started = time.time()
     try:
         whisper(model)
+    except HTTPException:
+        raise
     except Exception as error:
         raise HTTPException(500, f"Couldn't load Whisper model {model}: {error}")
     return {"model": model, "seconds": round(time.time() - started, 1)}
@@ -108,7 +118,13 @@ def installed_voices():
     return sorted(p.name[: -len(".onnx")] for p in VOICES_DIR.glob("*.onnx") if Path(str(p) + ".json").exists())
 
 
+VOICE_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_+\-.]{0,79}$")
+
+
 def voice(key: str):
+    # The name becomes a file name in the voices folder, so it may not climb out of it.
+    if not VOICE_KEY.match(key or "") or ".." in key:
+        raise HTTPException(400, "That isn't a voice name.")
     with _voices_lock:
         if key not in _voices:
             model = VOICES_DIR / f"{key}.onnx"
@@ -257,13 +273,30 @@ def public_https(url: str) -> str:
     return parsed.geturl()
 
 
+def open_public(url: str):
+    """A GET that follows redirects itself, so each address on the way is checked like the first one:
+    a public site must not be able to send this server to an address inside the home network."""
+    import requests
+    from urllib.parse import urljoin
+
+    for _ in range(6):
+        response = requests.get(public_https(url), stream=True, timeout=30, allow_redirects=False)
+        if response.status_code not in (301, 302, 303, 307, 308):
+            return response
+        target = response.headers.get("location")
+        response.close()
+        if not target:
+            break
+        url = urljoin(url, target)
+    raise HTTPException(400, "That link redirects too many times.")
+
+
 def download(url: str, target: Path, limit: int) -> int:
     import requests
-
     size = 0
     part = target.with_name(target.name + ".part")
     try:
-        with requests.get(url, stream=True, timeout=30, allow_redirects=True) as response:
+        with open_public(url) as response:
             if response.status_code != 200:
                 raise HTTPException(400, f"{urlparse(url).hostname} answered {response.status_code} for {url.rsplit('/', 1)[-1].split('?')[0]}.")
             with open(part, "wb") as out:
@@ -330,6 +363,8 @@ def tts_download(key: str):
     started = time.time()
     try:
         voice(key)
+    except HTTPException:
+        raise
     except Exception as error:
         raise HTTPException(500, f"Couldn't get voice {key}: {error}")
     return {"key": key, "seconds": round(time.time() - started, 1)}
@@ -380,8 +415,16 @@ def tts(req: SayRequest):
     text = req.text.strip()
     if not text:
         raise HTTPException(400, "Nothing to say.")
+    if len(text) > 4000:
+        raise HTTPException(400, "That is too much to say in one go.")
+    if req.sample_rate is not None and not 8000 <= req.sample_rate <= 48000:
+        raise HTTPException(400, "The sample rate has to be between 8000 and 48000.")
+    if not 0.3 <= req.length_scale <= 3:
+        raise HTTPException(400, "The speed has to be between 0.3 and 3.")
     try:
         v = voice(req.voice)
+    except HTTPException:
+        raise
     except Exception as error:
         raise HTTPException(500, f"Couldn't load voice {req.voice}: {error}")
     speaker = req.speaker if v.config.num_speakers > 1 and req.speaker < v.config.num_speakers else None
@@ -431,15 +474,23 @@ def transcribe_samples(samples: np.ndarray, model: str, language: str, hotwords:
     return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.6).strip()
 
 
+def _number(value, fallback: float, low: float, high: float) -> float:
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return min(high, max(low, n)) if n == n else fallback
+
+
 def wake_options(params) -> dict:
     return {
         "engine": params.get("engine", "openwakeword"),
         "model": params.get("model", "hey_jarvis"),
         "phrase": params.get("phrase", ""),
-        "sensitivity": float(params.get("sensitivity", 0.5)),
+        "sensitivity": _number(params.get("sensitivity"), 0.5, 0.0, 1.0),
         "stt_model": params.get("stt_model", "base"),
         "language": params.get("language", "en"),
-        "max_seconds": float(params.get("max_seconds", 8)),
+        "max_seconds": _number(params.get("max_seconds"), 8, 1, 30),
     }
 
 

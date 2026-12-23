@@ -5,7 +5,7 @@ import { spokenDuration, spokenTime } from '../../shared/commands'
 import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor } from './character'
 import { tickBirthdays, tickBriefing, tickWakeLight, tickCountdown, tickFocus, tickMeetings, tickWeather } from './day'
-import { alert, tickRinging, tickSound } from './notify'
+import { alert, noteMissed, tickRinging, tickSound } from './notify'
 import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
 import { takeDue, toWallClock } from './reminders'
@@ -16,7 +16,7 @@ import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './ca
 import { problem } from './diagnostics'
 import { timeZone } from './settings'
 import { tally } from './stats'
-import { checkRelease, tickAutoUpdate } from './updates'
+import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate } from './updates'
 
 let timer: ReturnType<typeof setInterval> | undefined
 let ticks = 0
@@ -27,22 +27,28 @@ export async function fire(r: Reminder): Promise<void> {
   const robots = r.robotId ? [r.robotId] : listRobots('paired').map((x) => x.id)
   // A reminder the server slept through (it was off) still gets said, as long as it isn't ancient.
   const late = Date.now() - Date.parse(r.dueAt)
-  if (late > 12 * 3600_000) return
+  if (late > 12 * 3600_000) {
+    // Too old to say out loud, but not to be lost: it shows under what was missed. (A timer that old is no use.)
+    if (r.kind !== 'timer') noteMissed(r.robotId, r.kind, r.text ? `${r.kind === 'alarm' ? 'An alarm' : 'A reminder'}: ${r.text}` : r.kind === 'alarm' ? 'An alarm' : 'A reminder')
+    return
+  }
+  // One for the whole house rings on every robot, and stops on all of them when one is tapped.
+  const group = `reminder-${r.id}-${r.dueAt}`
   for (const robotId of robots) {
     tally(robotId, `${r.kind}s`)
     const p = await personalityFor(robotId)
     const vars = { ...baseVars(p, robotId), what: r.text, time: spokenTime(toWallClock(new Date(r.dueAt))), duration: spokenDuration(r.seconds ?? 0) }
     if (r.kind === 'timer') {
       const text = speechify(await line(p, r.text ? 'timer_named_done' : 'timer_done', vars)).text || 'Your timer is done!'
-      await alert({ kind: 'timer', text, scroll: r.text ? `${r.text} done` : 'Timer done', expression: 'surprised', chest: 'timer', gesture: 'flap', robotId, ring: true })
+      await alert({ kind: 'timer', text, scroll: r.text ? `${r.text} done` : 'Timer done', expression: 'surprised', chest: 'timer', gesture: 'flap', robotId, ring: true, group })
     } else if (r.kind === 'alarm') {
       const wakeWithMusic = Boolean(getSettings().music.alarm)
       const text = speechify(await line(p, 'alarm_due', vars)).text
-      await alert({ kind: 'alarm', text: r.text ? `${text} ${r.text.replace(/^./, (c) => c.toUpperCase())}.` : text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: !wakeWithMusic })
+      await alert({ kind: 'alarm', text: r.text ? `${text} ${r.text.replace(/^./, (c) => c.toUpperCase())}.` : text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: !wakeWithMusic, group })
       // Music instead of ringing: it starts once the robot has said its piece, and plays until someone stops it.
       if (wakeWithMusic) setTimeout(() => {
           // No music after all (no player on, the station is down): ring the ordinary way, so the alarm still wakes someone.
-          void alarmMusic(robotId).catch(() => alert({ kind: 'alarm', text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: true }))
+          void alarmMusic(robotId).catch(() => alert({ kind: 'alarm', text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: true, group }))
         }, 9000)
     } else {
       const text = speechify(await line(p, 'reminder_due', vars)).text
@@ -77,6 +83,7 @@ async function tick(): Promise<void> {
     if (ticks % 300 === 45) {
       const wall = zonedDate(timeZone())
       tickAutoUpdate()
+      dropStaleUpdateRequest()
       tickAutoBackup()
       await tickBadges()
       await tickRecap(wall.getHours(), wall.getDay())

@@ -54,8 +54,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   // Which pins a presence sensor and a volume knob are on (-1: not fitted). The robot restarts to use them.
   z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional() }),
   z.object({ type: z.literal('wifi'), ssid: z.string().min(1).max(32).optional(), password: z.string().max(64).optional(), forget: z.string().min(1).max(32).optional() }),
-  /** A quick look at every part: faces, the whole chest, a beep, both arms. */
-  z.object({ type: z.literal('selftest') }),
+  /** A look at every fitted part in turn, or at one of them (firmware/checkup.py). What it measured comes back as a note. */
+  z.object({ type: z.literal('selftest'), part: z.enum(['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'button']).optional() }),
   /** Fetch the program files from the server and restart with them. */
   z.object({ type: z.literal('update'), files: z.array(z.string().regex(/^[a-z0-9_]+\.py$/)).min(1).max(40), version: z.string().max(20) }),
   /** Play a stream of sound from the server (a path under /api/device/) until it ends or is stopped. */
@@ -196,9 +196,9 @@ export const heartbeatSchema = z.object({
   state: robotStateSchema.optional(),
   configVersion: z.number().nullish(),
   /** Results of commands since the last heartbeat. */
-  done: z.array(z.object({ id: z.number(), ok: z.boolean(), error: z.string().max(200).nullish() })).optional(),
+  done: z.array(z.object({ id: z.number().int(), ok: z.boolean(), error: z.string().max(200).nullish() })).max(100).optional(),
   /** Things that happened on the robot: a touch, a button press. */
-  events: z.array(z.object({ type: z.string().max(20), detail: z.string().max(200).nullish() })).optional(),
+  events: z.array(z.object({ type: z.string().max(20), detail: z.string().max(200).nullish() })).max(100).optional(),
 })
 
 export interface RobotSummary {
@@ -215,6 +215,8 @@ export interface RobotSummary {
   state: RobotState
   overrides: Record<string, unknown>
   capabilities: Record<string, unknown>
+  /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
+  again?: boolean
 }
 
 export interface CommandRecord {

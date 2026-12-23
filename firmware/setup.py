@@ -10,6 +10,8 @@ import network
 
 AP_NAME = 'Pico-Bot-Setup'
 AP_IP = '192.168.4.1'
+DNS_PORT = 53
+WEB_PORT = 80
 
 PAGE = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Pico-Bot Wi-Fi</title><style>
@@ -154,9 +156,9 @@ def run(robot_name, state, default_server, save, tick=None, try_again=None, retr
         web.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     except Exception:
         pass
-    dns.bind(('0.0.0.0', 53))
+    dns.bind(socket.getaddrinfo('0.0.0.0', DNS_PORT)[0][-1])
     dns.setblocking(False)
-    web.bind(('0.0.0.0', 80))
+    web.bind(socket.getaddrinfo('0.0.0.0', WEB_PORT)[0][-1])
     web.listen(2)
     web.setblocking(False)
     last_used = time.ticks_ms()

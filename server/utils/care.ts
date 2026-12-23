@@ -71,7 +71,12 @@ export function lamp(robotId: string, on: boolean): void {
   if (on) queueCommand(robotId, { type: 'matrix', frames: 'ffffffffffffffff', ms: 1000, loops: 0, seconds: 600, label: 'Lamp' }, 'system')
   else queueCommand(robotId, { type: 'chest', name: getSettings().chest.idleAnimation }, 'system')
   kvSet(`lamp:${robotId}`, on ? Date.now() : null)
+  lampSent.delete(robotId)
 }
+
+// When each robot's lamp was last sent again. Going by the time since then (not by the clock's
+// seconds) means a late or skipped tick can't leave the lamp dark for nine minutes.
+const lampSent = new Map<string, number>()
 
 /** The lamp stays on for as long as it is wanted: the drawing is sent again before it runs out. */
 export function tickLamp(): void {
@@ -80,7 +85,7 @@ export function tickLamp(): void {
     if (!since || !robot.online) continue
     // Four hours is long enough to have been forgotten.
     if (Date.now() - since > 4 * 3600_000) lamp(robot.id, false)
-    else if (Math.floor((Date.now() - since) / 1000) % 540 < 15) queueCommand(robot.id, { type: 'matrix', frames: 'ffffffffffffffff', ms: 1000, loops: 0, seconds: 600, label: 'Lamp', ambient: true }, 'system')
+    else if (Date.now() - Math.max(since, lampSent.get(robot.id) ?? 0) >= 540_000 && lampSent.set(robot.id, Date.now())) queueCommand(robot.id, { type: 'matrix', frames: 'ffffffffffffffff', ms: 1000, loops: 0, seconds: 600, label: 'Lamp', ambient: true }, 'system')
   }
 }
 

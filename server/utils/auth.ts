@@ -1,7 +1,7 @@
 // An optional password for the portal. Off by default (it is a home-network tool); with one set,
 // every page asks for it once per browser. Robots are never asked: they have their own secrets.
 
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { kvGet, kvSet } from './db'
 
@@ -37,7 +37,9 @@ export function signIn(event: H3Event): void {
   const all = Object.fromEntries(Object.entries(sessions()).filter(([, until]) => until > Date.now()))
   all[token] = Date.now() + 90 * 86400_000
   kvSet('portal-sessions', all)
-  setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 90 * 86400 })
+  // Reached over https (a reverse proxy in front): the browser then never sends the cookie over plain http.
+  const secure = getRequestProtocol(event, { xForwardedProto: true }) === 'https'
+  setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 90 * 86400, secure })
 }
 
 export function signOut(event: H3Event): void {
@@ -50,6 +52,13 @@ export function signedIn(event: H3Event): boolean {
   if (!passwordSet()) return true
   const token = getCookie(event, COOKIE)
   return Boolean(token && (sessions()[token] ?? 0) > Date.now())
+}
+
+/** Compares two secrets without the time it takes giving away how much of a guess was right. */
+export function sameText(a: string, b: string): boolean {
+  const x = createHash('sha256').update(a).digest()
+  const y = createHash('sha256').update(b).digest()
+  return timingSafeEqual(x, y)
 }
 
 /** The key other systems put on /api/notify when a password is set (made the first time it is asked for). */
@@ -69,6 +78,8 @@ export function tooManyTries(who: string): boolean {
   return Boolean(t && t.n >= 8 && t.until > Date.now())
 }
 export function wrongTry(who: string): void {
+  // Old entries go, so the list can't grow without end.
+  if (tries.size > 500) for (const [k, v] of tries) if (v.until < Date.now()) tries.delete(k)
   const t = tries.get(who)
   if (!t || t.until < Date.now()) tries.set(who, { n: 1, until: Date.now() + 10 * 60_000 })
   else t.n++

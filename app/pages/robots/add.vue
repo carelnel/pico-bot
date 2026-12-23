@@ -63,6 +63,7 @@ const steps = [
             <h3 class="text-lg font-extrabold">{{ r.name }}</h3>
             <p class="text-sm text-muted-foreground">{{ boardName(r.board) ?? 'Unknown board' }} · {{ r.ip ?? 'no address' }}</p>
             <p class="text-xs text-muted-foreground">Said hello {{ ago(r.lastSeen) }}</p>
+            <p v-if="r.again" class="text-xs font-semibold text-foreground">You already have this robot. Pair it again only if it was reset and is showing this code on its own face.</p>
           </div>
         </div>
         <form class="space-y-3" @submit.prevent="pair(r)">

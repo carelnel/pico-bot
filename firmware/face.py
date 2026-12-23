@@ -123,6 +123,8 @@ class Face:
         self._clock = None
         self.weather = None                 # the server's latest weather, for the weather faces
         self.clock_cfg = None
+        self.trouble = None                 # why the clock face could not be drawn, until the robot has passed it on
+        self._bad_clock = None              # the clock settings that failed: not tried again as they are
         self.gaze = [0.0, 0.0]
         self.gaze_target = [0, 0]
         self.open = 1.0
@@ -194,6 +196,8 @@ class Face:
         if self._clock is None:
             from clock import Clock
             self._clock = Clock(self.d, self.buf, rgb565)
+        if ccfg is self._bad_clock:
+            return
         if self.mode != 'clock' or ccfg is not self.clock_cfg:
             self._clock.drawn = None
         self.clock_cfg = ccfg
@@ -312,7 +316,13 @@ class Face:
             self._nn_frame()
             return
         if self.mode == 'clock':
-            self._clock.tick(self.clock_cfg, time.localtime(), self.weather)
+            try:
+                self._clock.tick(self.clock_cfg, time.localtime(), self.weather)
+            except Exception as e:
+                # Settings this clock can't draw (from a newer or an older server): back to the eyes.
+                self._bad_clock = self.clock_cfg
+                self.trouble = repr(e)
+                self.set(self.expression)
             return
         if self.mode != 'eyes':
             return
