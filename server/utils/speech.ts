@@ -299,6 +299,11 @@ export function speakLive(voiceOverride: RobotSpeechOptions | undefined, sampleR
         }
       })
     },
+    /** Someone cut it short: what is playing ends here, and nothing more is made. */
+    stop() {
+      endLiveClip(clip)
+      firstDone(said > 0)
+    },
     /** Nothing more to say. Resolves when the last sentence has its voice. */
     async finish() {
       await queue

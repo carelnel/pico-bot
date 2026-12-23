@@ -313,6 +313,7 @@ interface Call {
   json: boolean
   maxTokens: number
   onText?: (delta: string) => void
+  signal?: AbortSignal
 }
 
 interface Raw {
@@ -352,6 +353,9 @@ async function callAnthropic(model: string, call: Call, settings: Settings): Pro
       ...(fallbackModels.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     })
     if (call.onText) stream.on('text', call.onText)
+    // Interrupted: stop paying for words nobody will hear.
+    call.signal?.addEventListener('abort', () => stream.abort(), { once: true })
+    if (call.signal?.aborted) stream.abort()
     const final = await stream.finalMessage()
     const u = final.usage
     const stopReason = final.stop_reason as string | null
@@ -396,14 +400,14 @@ async function* sse(response: Response): AsyncGenerator<Record<string, unknown>>
   }
 }
 
-async function openaiFetch(url: string, apiKey: string, body: Record<string, unknown>): Promise<Response> {
+async function openaiFetch(url: string, apiKey: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
   let response: Response
   try {
     response = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(apiKey && apiKey !== 'none' ? { authorization: `Bearer ${apiKey}` } : {}) },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(45_000),
+      signal: signal ? AbortSignal.any([AbortSignal.timeout(45_000), signal]) : AbortSignal.timeout(45_000),
     })
   } catch {
     throw new AiDown('offline', 'openai')
@@ -449,8 +453,8 @@ async function callOpenai(model: string, call: Call, settings: Settings): Promis
       })
       const url = `${/\/v\d+$/.test(own) ? own : `${own}/v1`}/chat/completions`
       // A small local model may not know reply formats: ask again without, and read what it writes.
-      const response = await openaiFetch(url, apiKey, body(true)).catch((error) => {
-        if (error instanceof AiDown && error.reason === 'error' && call.json) return openaiFetch(url, apiKey, body(false))
+      const response = await openaiFetch(url, apiKey, body(true), call.signal).catch((error) => {
+        if (error instanceof AiDown && error.reason === 'error' && call.json) return openaiFetch(url, apiKey, body(false), call.signal)
         throw error
       })
       for await (const event of sse(response)) {
@@ -482,8 +486,8 @@ async function callOpenai(model: string, call: Call, settings: Settings): Promis
       ...(call.json ? { text: { format: { type: 'json_schema', name: 'robot_reply', schema: jsonSchema, strict: true } } } : {}),
     })
     // A model that doesn't take a thinking effort says so; it is asked again without one.
-    const response = await openaiFetch(`${base}/responses`, apiKey, body(true)).catch((error) => {
-      if (error instanceof AiDown && error.reason === 'error' && /reasoning|effort/i.test(error.message)) return openaiFetch(`${base}/responses`, apiKey, body(false))
+    const response = await openaiFetch(`${base}/responses`, apiKey, body(true), call.signal).catch((error) => {
+      if (error instanceof AiDown && error.reason === 'error' && /reasoning|effort/i.test(error.message)) return openaiFetch(`${base}/responses`, apiKey, body(false), call.signal)
       throw error
     })
     for await (const event of sse(response)) {
@@ -540,6 +544,8 @@ export interface AskOptions {
   onLook?: (look: { expression?: string; chest?: string; gesture?: string }) => void
   /** Each sentence as it is finished, already tidied for speaking. */
   onSentence?: (sentence: string) => void
+  /** Aborted when the robot is interrupted: the AI is told to stop writing. */
+  signal?: AbortSignal
 }
 
 export interface AiAnswer extends AiReply {
@@ -605,7 +611,7 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
       if (reader.started) sendLook()
       if (words) emit(cutter.push(words))
     }
-    const attempt = () => callers[target.provider](target.model, { prompt, messages, json: true, maxTokens: 2000, onText }, settings)
+    const attempt = () => callers[target.provider](target.model, { prompt, messages, json: true, maxTokens: 2000, onText, signal: opts.signal }, settings)
     try {
       let raw = await attempt()
       // Now and then the newest models stop without matching the reply format; asking again usually
@@ -647,7 +653,8 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
         return { ...reply, say: spoken.join(' '), provider: target.provider, model: target.model, via: target.via, usage: noUsage(), cents: null, firstMs, totalMs: Date.now() - started }
       }
       lastError ??= down
-      if (!worthAnother(down.reason)) break
+      // Interrupted before a word was said: there is nothing to try again for.
+      if (opts.signal?.aborted || !worthAnother(down.reason)) break
     }
   }
   throw lastError ?? new AiDown('error', ai.provider)

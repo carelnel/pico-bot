@@ -266,6 +266,23 @@ async function main() {
     const bitMs = bit.replyMs + (bit.sound?.firstMs ?? 0)
     check('sentence by sentence starts talking sooner', bitMs < wholeMs, `first sound after ${bitMs} ms instead of ${wholeMs} ms`)
 
+    console.log('\nInterrupting')
+    {
+      const pcm = Buffer.alloc(6400)
+      pcm.write('Tell me a story, slowly', 0, 'utf8')
+      const answer = await raw10(port, 'POST', '/api/device/converse', { ...robotHeaders, 'Content-Type': 'application/octet-stream', 'X-Sample-Rate': 16000, 'X-Play-Rate': 16000 }, pcm)
+      const reply = JSON.parse(answer.body.toString())
+      const playing = raw10(port, 'GET', `/api/device/audio/${reply.audio.id}`, robotHeaders)
+      await sleep(150)
+      const t0 = Date.now()
+      await api('POST', '/api/device/heartbeat', { state: { mode: 'idle' }, events: [{ type: 'interrupt' }] }, { 'x-robot-id': me.id, authorization: `Bearer ${me.secret}` })
+      const sound = await playing
+      await sleep(400)
+      const kept = (await history())[0]
+      check('an interrupt ends the sound and the rest of the reply', Date.now() - t0 < 2500 && !/proud ever since/.test(kept.reply) && kept.reply.length > 10, `sound closed ${Date.now() - t0 - 400} ms after the interrupt, ${sound.body.length} bytes; kept "${kept.reply.slice(0, 60)}"`)
+      check('nothing is queued after an interrupt', !(await queued()).some((c) => c.type === 'say' || c.type === 'listen'))
+    }
+
     console.log('\nMuted')
     await api('PUT', '/api/settings/sound', { muted: true })
     r = await sayToRobot('what time is it')

@@ -71,6 +71,8 @@ export interface RobotReply {
 export interface ReplyHooks {
   onLook?: (look: { expression?: string; chest?: string; gesture?: string }) => void
   onSentence?: (sentence: string) => void
+  /** Aborted when the robot is interrupted while it answers. */
+  signal?: AbortSignal
 }
 
 type Outcome = Omit<RobotReply, 'heard' | 'source' | 'personality'> & {
@@ -1053,7 +1055,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   try {
     // A conversation that ended before a restart still gets its diary line.
     if (robotId) void writeDiary(robotId).catch(() => {})
-    const { actions, ...answer } = await askAi(robotId, text, { personality: p, notes, onLook: hooks.onLook, onSentence: hooks.onSentence })
+    const { actions, ...answer } = await askAi(robotId, text, { personality: p, notes, onLook: hooks.onLook, onSentence: hooks.onSentence, signal: hooks.signal })
     const did = await runActions(robotId, actions, heard, p)
     // What a skill has to say comes after the AI's own words.
     const extra = did.outcomes.map((r) => speechify(r.say, { gestures: gestureKeys, maxSentences: 6 }).text).filter(Boolean)
@@ -1092,6 +1094,8 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
       ai: { provider: answer.provider, model: answer.model, via: answer.via, cents: answer.cents, firstMs: answer.firstMs, totalMs: answer.totalMs, usage: answer.usage },
     }
   } catch (error) {
+    // Cut off before it had said a word: nothing went wrong, and there is nothing to say.
+    if (hooks.signal?.aborted) return { heard, say: '', expression: 'neutral', chest: 'off', gesture: 'none', source: 'system', personality: p.id }
     const down = error instanceof AiDown ? error : new AiDown('error', settings.ai.provider, error instanceof Error ? error.message : String(error))
     if (down.reason === 'error') console.error('[ai]', down.message)
     // Said in character, with what still works; the portal gets the plain reason as well.
@@ -1166,6 +1170,26 @@ export async function sampleReplies(personalityId: string) {
   return { personality: p, replies: out }
 }
 
+// The reply each robot is in the middle of, so that it can be cut short.
+const talking = new Map<string, { abort: AbortController; stop: () => void }>()
+
+/**
+ * Someone stopped the robot while it was talking (the talk button, a touch, the knob). The rest of
+ * the reply is dropped: the AI is told to stop, no more sentences are voiced, and anything still
+ * waiting to be said is taken off its list.
+ */
+export function interruptRobot(robotId: string): boolean {
+  const now = talking.get(robotId)
+  if (now) {
+    now.abort.abort()
+    now.stop()
+    talking.delete(robotId)
+  }
+  listenRuns.delete(robotId)
+  const dropped = useDb().prepare("UPDATE commands SET status = 'expired', error = 'Interrupted' WHERE robot_id = ? AND status = 'queued' AND type IN ('say', 'listen')").run(robotId).changes
+  return Boolean(now) || Number(dropped) > 0
+}
+
 // How many times in a row a robot has listened again by itself, so an empty room can't keep it going.
 const listenRuns = new Map<string, number>()
 /** Opens the microphone again after a question, unless this has gone on too long. */
@@ -1214,15 +1238,20 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
   }
 
   const speaker = speakLive(await voiceFor(robotId), playRate)
+  const abort = new AbortController()
+  const mine = { abort, stop: () => speaker.stop() }
+  talking.set(robotId, mine)
   let look: { expression?: string; chest?: string; gesture?: string } = {}
   const sentences: string[] = []
   const pending = respond(robotId, heard, {
+    signal: abort.signal,
     onLook: (l) => { look = { ...l } },
     onSentence: (s) => {
+      if (abort.signal.aborted) return
       sentences.push(s)
       speaker.say(s)
     },
-  })
+  }).finally(() => { if (talking.get(robotId) === mine) setTimeout(() => { if (talking.get(robotId) === mine) talking.delete(robotId) }, 60_000).unref?.() })
   // Whatever happens to the reply, the sound is closed off, so the robot isn't left waiting for more.
   const closed = pending.then(() => speaker.finish(), () => speaker.finish())
   const audioOf = () => ({ id: speaker.clip.id, bytes: speaker.clip.bytes, sampleRate: speaker.clip.sampleRate, live: !speaker.clip.done })
@@ -1234,6 +1263,11 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
     const p = await personalityFor(robotId)
     void pending.then(async (reply) => {
       await closed
+      // Cut short: what it got to say is what was said, and nothing follows.
+      if (abort.signal.aborted) {
+        if (sentences.length) saveConversation(robotId, heard, sentences.join(' '), reply.expression, firstMs, reply.command ?? 'ai')
+        return
+      }
       saveConversation(robotId, heard, reply.say, reply.expression, firstMs, reply.command ?? 'ai')
       // The robot already has its answer, so what comes after the words is sent as commands.
       if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
@@ -1247,8 +1281,8 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
   const reply = await pending
   // The whole reply is known (a built-in command answers at once); its voice may still be in the making.
   const voiced = winner === 'no-voice' ? false : await speaker.first
-  saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
-  if (!opts.noListen) listenAgain(robotId, reply, heard)
+  if (reply.say) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
+  if (!opts.noListen && !abort.signal.aborted) listenAgain(robotId, reply, heard)
   return { ...reply, audio: voiced ? audioOf() : null }
 }
 
