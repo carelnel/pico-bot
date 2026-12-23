@@ -1,3 +1,3 @@
-import { anthropicModels } from '../../utils/ai'
+import { anthropicModels, openaiModels } from '../../utils/ai'
 
-export default defineEventHandler(() => ({ anthropic: anthropicModels }))
+export default defineEventHandler(() => ({ anthropic: anthropicModels, openai: openaiModels }))

@@ -123,8 +123,9 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'umbrella', title: 'What to wear', group: 'Everyday', examples: ['Do I need an umbrella?', 'Should I take a jacket?', 'What should I wear today?'], does: 'Looks at today\'s forecast and says what to take.', replies: ['wear', 'weather_off'], needs: 'weather', expression: 'thinking', chest: 'weather' },
   { key: 'spell', title: 'Spell a word', group: 'Everyday', examples: ['How do you spell necessary?', 'Spell rhythm'], does: 'Letter by letter, and the word scrolls across its chest.', replies: ['spell'], expression: 'thinking', chest: 'off' },
   { key: 'choose', title: 'Choose for me', group: 'Fun', examples: ['Choose between pizza and pasta', 'Pick tea, coffee or juice'], does: 'Picks one, fair and square.', replies: ['choose'], expression: 'wink', chest: 'sparkle' },
+  { key: 'games', title: 'What can we play?', group: 'Fun', examples: ['Let\'s play a game', 'What games do you know?'], does: 'Says which games it knows and waits for you to pick one.', replies: ['games'], expression: 'excited', chest: 'sparkle' },
   { key: 'guess_start', title: 'Guess the number', group: 'Fun', examples: ['Let\'s play guess the number'], does: 'It thinks of a number from 1 to 100; you guess and it says higher or lower, with an arrow on its chest.', replies: ['guess_start', 'guess_higher', 'guess_lower', 'guess_right'], expression: 'excited', chest: 'sparkle' },
-  { key: 'quiz_start', title: 'Quiz', group: 'Fun', examples: ['Quiz me', 'Ask me a question', 'Another question'], does: 'A question with three answers. Say A, B or C, or the answer itself. It keeps your score for the day.', replies: ['quiz_ask', 'quiz_right', 'quiz_wrong'], expression: 'excited', chest: 'sparkle' },
+  { key: 'quiz_start', title: 'Quiz', group: 'Fun', examples: ['Quiz me', 'Ask me a question', 'Another question'], does: '"Quiz me" is a round of five questions with a score at the end; "ask me a question" is just one. Say A, B or C, or the answer itself. "Stop" ends a round.', replies: ['quiz_ask', 'quiz_right', 'quiz_wrong'], expression: 'excited', chest: 'sparkle' },
   { key: 'riddle', title: 'Riddles', group: 'Fun', examples: ['Tell me a riddle', 'I give up'], does: 'Asks a riddle and waits for your guess. "I give up" gets you the answer.', replies: ['riddle_ask', 'riddle_right', 'riddle_wrong', 'riddle_answer'], expression: 'wink', chest: 'thinking' },
   { key: 'story', title: 'A short story', group: 'Fun', examples: ['Tell me a story', 'Story time'], does: 'One of a handful of very short stories, about a minute long.', replies: ['story'], expression: 'happy', chest: 'sparkle' },
   { key: 'birthday_add', title: 'Someone\'s birthday', group: 'Your day', examples: ['Sam\'s birthday is on the 3rd of March', 'When is Sam\'s birthday?'], does: 'Remembers birthdays and tells you on the morning of the day.', replies: ['birthday_add', 'birthday_bad'], expression: 'happy', chest: 'cake' },
@@ -290,7 +291,7 @@ const wordNumbers: Record<string, number> = Object.fromEntries([
   ['a few', 3],
 ])
 
-function parseNumber(text: string): number | null {
+export function parseNumber(text: string): number | null {
   const t = text.trim().replace(/-/g, ' ')
   if (/^\d+(\.\d+)?$/.test(t)) return Number(t)
   if (t in wordNumbers) return wordNumbers[t]!
@@ -333,6 +334,17 @@ export function parseDuration(text: string): number | null {
   return found && total > 0 ? Math.round(total) : null
 }
 
+/** How many single-letter changes apart two words are (only ever asked about short ones). */
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i]
+    for (let j = 1; j <= b.length; j++) row.push(Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)))
+    prev = row
+  }
+  return prev[b.length]!
+}
+
 /** Lowercase, no punctuation, without "hey Pico" in front or "please" at the end. */
 export function normalizeHeard(text: string, robotName = '', otherNames: string[] = [], stripTrailingName = true): string {
   let t = text
@@ -344,7 +356,7 @@ export function normalizeHeard(text: string, robotName = '', otherNames: string[
     .trim()
   const name = robotName.toLowerCase().trim()
   const names = [name, ...otherNames.map((n) => n.toLowerCase().trim())].map((n) => n.replace(/[^\w ]/g, '')).filter(Boolean)
-  const lead = new RegExp(`^(?:(?:hey|hi|okay|ok|oi|so|um|uh|erm|right|${names.map((n) => `${n}|`).join('')}please|can you|could you|would you|will you|can you please|could you please)\\s+)+`)
+  const lead = new RegExp(`^(?:(?:hey(?! there| again$)|hi(?! there| again$)|okay|ok|oi|so|um|uh|erm|right(?! i'?m off)|well|oh|${names.map((n) => `${n}|`).join('')}please|can you|could you|would you|will you|can you please|could you please)\\s+)+`)
   const stripped = t.replace(lead, '')
   if (stripped) t = stripped
   t = t.replace(/\s+(please|for me|now|right now|thanks|thank you|mate|buddy)$/, (all, _w, offset: number) => (offset > 0 ? '' : all)).trim()
@@ -370,7 +382,7 @@ export interface CommandMatch {
   numbers?: number[]
 }
 
-const rules: [string, RegExp][] = [
+export const rules: [string, RegExp][] = [
   ['time', /^(what'?s the time|what is the time|what time is it|what time's it|the time|time|do you know the time|have you got the time|got the time|tell me the time|what's the time now)$/],
   ['date', /^(what'?s the date|what is the date|what'?s today'?s date|what is today'?s date|what'?s the date today|what day is it|what day is it today|what day is today|what'?s today|which day is it|today'?s date|tell me the date)$/],
   ['weather', /^((what'?s|what is|how'?s|how is) the weather( like)?( today| outside| now| out there)?|weather|the weather|weather report|(is it|will it|is it going to|it's going to) (rain|be cold|be hot|be sunny|be warm|snow)( today| later)?|how (hot|cold|warm) is it( outside| today)?|what'?s it like outside|(do i need|should i take|will i need) an umbrella( today)?)$/],
@@ -434,6 +446,35 @@ const rules: [string, RegExp][] = [
   ['version', /^(are you up to date|what version are you( running| on)?|which version are you( running| on)?|what'?s your (version|firmware|software)( version)?|(is there|do you have) (an |a new )?update( for you| available)?|do you need (an |to )?update|what firmware are you (on|running))$/],
   ['update_self', /^(update yourself|(install|get|fetch|do|run|start) (the |your |an )?(new |latest )?(update|firmware|version)|update (your )?(firmware|software|program)|go update( yourself)?|upgrade yourself)$/],
   ['days_together', /^(how old are you|how long have (we known each other|you been (here|on my desk|with me|alive))|when (were you born|is your birthday|'?s your birthday)|how many days have (we|you) been (together|here)|how long have we been (friends|together))$/],
+  // More ways of saying the same things, from the test phrases (tests/phrases.ts).
+  ['time', /^(what time it is|what the time is|(do you )?know the time|time check|what time have you got|what time do you make it)$/],
+  ['date', /^(what the date is|what date is it|what date it is|what'?s the day today|what is the day today|what day of the week is it)$/],
+  ['weather', /^((what'?s|how'?s|what is|how is) the weather (doing|looking)|is it (gonna|going to) (rain|snow|be cold|be hot|be sunny|be warm|be windy|be nice)( today| later| this afternoon| tonight)?|what'?s it like out|is it (raining|snowing|cold|hot|warm|sunny|windy|wet|nice|freezing|chilly)( out| outside| today| right now| out there)*|what'?s the temp(erature)?( outside| today| right now| like)?|how many degrees is it( outside)?|how (hot|cold|warm) (is it going to|will it|does it|is it gonna) (get|be)( today| later| outside)?|what'?s it doing outside|how'?s it looking outside|what'?s the weather report)$/],
+  ['weather_tomorrow', /^(what will the weather be( like)? tomorrow|what'?s the weather (going to|gonna) be( like)? tomorrow|how'?s tomorrow looking( weather[ -]?wise)?|what'?s tomorrow (looking|going to be) like|tomorrow'?s weather report|is it (raining|cold|hot|warm|sunny) tomorrow|what'?s it (going to|gonna) be like tomorrow)$/],
+  ['weather_week', /^((what'?s|what is|how'?s) the weather (going to|gonna) be( like)? (this week|this weekend|at the weekend|for the weekend|for the week|over the next few days)|what will the weather be( like)? (this week|this weekend|at the weekend)|how'?s the (week|weekend) looking( weather[ -]?wise)?|(what'?s )?the weather (for|over) the (week|weekend|next few days)|weekend weather)$/],
+  ['timer_left', /^(how much longer( on the timer| is left| have i got| to go)?|how long have i got( left)?|how'?s (my|the) timer( doing| going)?|is (the|my) timer (still )?(going|running|on)|is there a timer (going|running|on|set))$/],
+  ['remind_list', /^(what (have|did) i (asked|ask|told|tell) you to remind me (about|of)|what are you (going to remind|reminding) me (about|of)|what reminders have i got|show me my reminders|any reminders( for me| today)?)$/],
+  ['agenda_today', /^((is there |do i have |have i got |i have )?anything (in|on) (my|the) (calendar|diary|schedule|agenda)( (for )?today)?|(do i have|have i got|is there) anything on( today)?|anything on today|what'?s today looking like|what'?s in (my|the) (calendar|diary)( (for )?today)?|what am i doing today)$/],
+  ['agenda_tomorrow', /^((is there |do i have |have i got )?anything (in|on) (my|the) (calendar|diary|schedule|agenda) (for )?tomorrow|(do i have|have i got|is there) anything on tomorrow|anything on tomorrow|what'?s tomorrow looking like|what'?s in (my|the) (calendar|diary) (for )?tomorrow|what am i doing tomorrow)$/],
+  ['briefing', /^(give me (the|my|a) (morning|daily|day'?s) (rundown|briefing|summary|update)|(the |my )?morning (rundown|update|report)|what do i need to know( today)?|what have i got to know today)$/],
+  ['stop', /^(that'?s enough|enough|that'?ll do|that will do|okay that'?s enough|you can stop( now)?|stop now|leave it|drop it|skip it)$/],
+  ['volume_up', /^(make (it|yourself|your voice) louder|(turn|put) (it|yourself|the volume|your volume) up( a (bit|notch|little|touch|tad))?|(a )?(bit|little|touch|notch) louder|speak (louder|up a bit)|i can (hardly|barely) hear you|you'?re (too|very|a bit|so) quiet)$/],
+  ['volume_down', /^(make (it|yourself|your voice) (quieter|softer|less loud)|(turn|put) (it|yourself|the volume|your volume) down( a (bit|notch|little|touch|tad))?|(a )?(bit|little|touch|notch) quieter|you'?re (a bit|a little|very|so|way too|rather) loud|that'?s (too|very|a bit) loud|not so loud please|pipe down)$/],
+  ['dimmer', /^(make (it|yourself|the screen|your screen|your face) (dimmer|darker|less bright)|(your|the) (screen|face|light|chest) is (too|very|so|a bit) bright|(that'?s|you'?re) (very|so|a bit|way too) bright|dim down( a (bit|little))?|dim (it|yourself) down( a (bit|little))?|(a )?(bit|little) (dimmer|darker)|tone it down)$/],
+  ['brighter', /^(make (it|yourself|the screen|your screen|your face) (brighter|lighter)|(your|the) (screen|face|light|chest) is (too|very|so|a bit) (dark|dim)|(that'?s|you'?re) (very|so|a bit|way too) (dark|dim)|(a )?(bit|little) brighter|brighten up|light yourself up)$/],
+  ['repeat', /^(one more time|once more|sorry what did you say|what was that again|i didn'?t (catch|hear|get) that|i missed that|could you repeat that|can you repeat that|say that (one more time|once more)|huh|eh|what)$/],
+  ['help', /^(what can i (say|ask) (to )?you|what (sort|kind) of things can (i|you) (ask|say|do)( you)?|what (else )?can i ask you|what are you (able to|good at)( do)?|what do you do|show me what you can do|what (are|were) the commands( again)?|how do you work|what'?s your job)$/],
+  ['joke', /^(tell me another( one)?|another joke|one more joke|(do you )?know any (good |funny )?jokes|make me (smile|giggle)|i need a laugh|got any jokes|have you got any jokes)$/],
+  ['hello', /^(hi there|hey there|hello there|hello again|hi again|hey again|heya|hello hello|good day to you|top of the morning|greetings|sup|wassup|what'?s up)$/],
+  ['how_are_you', /^(you alright|you all right|are you alright|are you all right|alright|how (are|have) you (been|keeping|holding up)|how'?s (life|things|everything|your day)( going)?|how are you doing today|how do you do|you good|are you good|how was your (day|night))$/],
+  ['who_are_you', /^(what'?s your name again|what (are|were) you called( again)?|what do (i|they) call you|who am i (talking|speaking) to|remind me (of )?your name)$/],
+  ['praise', /^(you'?re (a |such a |a very |a really )?(clever|good|smart|lovely|cute|nice|great|brilliant|funny|sweet|wonderful|helpful|cool)( little)? (robot|bot|thing|boy|girl|one|guy|fellow|friend)|(what a )?(clever|good|smart|lovely|cute|brilliant) (little )?(robot|bot|thing)|you'?re (so )?(funny|helpful|sweet|kind|cool|adorable|lovely)|i like you|good one|nice one|that was (good|great|funny|helpful|brilliant)|(that'?s )?(perfect|brilliant|excellent|lovely)|you did (well|good|great))$/],
+  ['goodbye', /^(i'?m (heading|going) (off|home|out now)|right i'?m off|okay i'?m off|i have to go|i'?ve got to go|got to go|gotta go|talk (to you )?later|laters?|until (next time|tomorrow|later)|farewell|have a good (day|night|one|evening))$/],
+  ['thanks', /^(thanks (very|so) much|thank you (pico )?that'?s (great|perfect|all)|that'?s great thanks|great thanks|perfect thanks|lovely thanks|okay thanks|ok thanks|thanks for that|thank you for that|nice thanks|cheers for that)$/],
+  ['mood', /^(are you (alright|feeling ok(ay)?|in a good mood|in a bad mood|grumpy|cross|excited)|how are you feeling today|what'?s the mood)$/],
+  ['mode_normal', /^(you can (talk|speak|make noise|chat) (again|now)|i'?m not busy (any ?more|now)|okay you can talk|disturb me again)$/],
+  ['music_stop', /^(stop (it|that) playing|that'?s enough music|no more music|turn (that|it) off|switch (that|it) off|silence the music)$/],
+  ['sleep', /^(off to bed|i'?m going to (bed|sleep)|i'?m off to bed|sleep (well|tight)|sweet dreams|lights out|you can (go to )?sleep( now)?|have a (nap|sleep|rest)|rest now|shut ?down for the night)$/],
 ]
 
 const listOf = (said: string | undefined): string => (/to ?do|task|chore|jobs?/.test(said ?? '') ? 'todo' : 'shopping')
@@ -532,7 +573,13 @@ export function trySum(heard: string): number | null {
     return a === null ? null : a * { half: 0.5, double: 2, twice: 2, 'a third': 1 / 3, 'a quarter': 0.25 }[m[1]!]!
   }
   m = /^(.+?) ?(percent of|per cent of|% of|plus|add|added to|\+|minus|take away|subtract|less|-|times|multiplied by|x|\*|divided by|over|\/|to the power of) ?(.+)$/.exec(t)
-  if (!m) return null
+  if (!m) {
+    // "What's five and five?"
+    const and = asked ? /^(.+) and (.+)$/.exec(t) : null
+    const x = and ? sumNumber(and[1]!) : null
+    const y = and ? sumNumber(and[2]!) : null
+    return x !== null && y !== null && !/hundred|thousand/.test(and![1]!) ? x + y : null
+  }
   const a = sumNumber(m[1]!)
   const b = sumNumber(m[3]!)
   if (a === null || b === null) return null
@@ -557,7 +604,7 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   if (m) return { key: 'remind_back', text: m[1]!.trim() }
 
   // Reminders: "remind me to call mum at three", "remind me in ten minutes" (that one is a timer).
-  m = /^(?:remind me|set (?:me )?a reminder|add a reminder|make a reminder|create a reminder|reminder|don'?t let me forget|do not let me forget|make sure i remember|i need (?:a reminder|reminding))(?: (.+))?$/.exec(t)
+  m = /^(?:remind me|set (?:me )?a reminder|add a reminder|make a reminder|create a reminder|reminder|don'?t let me forget|do not let me forget|make sure i remember|i need (?:a reminder|reminding)|i (?:need|have|want|ought|must) (?:to )?remember|i mustn'?t forget|i must not forget|help me (?:to )?remember|give me a (?:nudge|reminder|shout))(?: (.+))?$/.exec(t)
   if (m && !/^(?:again )?(?:later|in a bit|in a while)$/.test(m[1] ?? '')) {
     const said = (m[1] ?? '').replace(/^(?:to |that |about |for )/, '')
     const when = said ? parseWhen(said, now) : null
@@ -565,17 +612,20 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
     if (when && !text && !when.repeat && when.at.getTime() - now.getTime() <= 24 * 3600_000 && /\bin\b/.test(said)) return { key: 'timer_set', seconds: Math.round((when.at.getTime() - now.getTime()) / 1000) }
     return { key: 'remind_set', text, when: when ?? undefined }
   }
-  m = /^(?:cancel|delete|remove|clear|forget|stop|drop|scrap) (all |every |each )?(?:of )?(?:my |the |that |those |this )?(?:next |last )?reminders?(?: (?:about|to|for|that says?|called) (.+))?$/.exec(t)
+  m = /^(?:cancel|delete|remove|clear|forget|stop|drop|scrap|get rid of|lose|bin) (all |every |each )?(?:of )?(?:my |the |that |those |this )?(?:next |last )?reminders?(?: (?:about|to|for|that says?|called) (.+))?$/.exec(t)
   if (m) return { key: 'remind_cancel', target: m[1] || /reminders$/.test(t) ? 'all' : m[2] ?? 'next' }
+  // "Get rid of the oven reminder".
+  m = /^(?:cancel|delete|remove|clear|forget|stop|drop|scrap|get rid of|lose|bin) (?:my |the |that )?(.+?) reminder$/.exec(t)
+  if (m && m[1]!.split(' ').length <= 5) return { key: 'remind_cancel', target: m[1]! }
 
   // Alarms: "set an alarm for seven", "wake me up at half past six".
-  m = /^(?:set |make |put on |add |create )?(?:an? |the |my )?alarm (?:for |at |on |every |each |tomorrow|today|tonight|in )(.*)$/.exec(t) ?? /^wake me(?: up)? (.+)$/.exec(t)
+  m = /^(?:set |make |put on |add |create )?(?:an? |the |my )?alarm (?:for |at |on |every |each |tomorrow|today|tonight|in )(.*)$/.exec(t) ?? /^wake me(?: up)? (.+)$/.exec(t) ?? /^i (?:need|have|want|ought|must)(?: to)? (?:be|get|wake) up ((?:at|by|around) .+)$/.exec(t)
   if (m) {
-    const said = /^wake me/.test(t) ? m[1]! : t.replace(/^(?:set |make |put on |add |create )?(?:an? |the |my )?alarm (?:for )?/, '')
+    const said = /^wake me|^i /.test(t) ? m[1]!.replace(/^(?:by|around) /, 'at ') : t.replace(/^(?:set |make |put on |add |create )?(?:an? |the |my )?alarm (?:for )?/, '')
     const when = parseWhen(/^(?:at|in|on|every|each|tomorrow|today|tonight|this|next)\b/.test(said) ? said : `at ${said}`, now)
     if (when) return { key: 'alarm_set', when, text: when.rest.replace(/^(?:called|named|labell?ed|for|to) /, '') }
   }
-  m = /^(?:cancel|delete|remove|clear|stop|turn off|switch off|kill) (all |every )?(?:of )?(?:my |the |that )?(?:next )?alarms?$/.exec(t)
+  m = /^(?:cancel|delete|remove|clear|stop|turn off|switch off|kill|get rid of) (all |every )?(?:of )?(?:my |the |that )?(?:next )?alarms?$/.exec(t) ?? /^(?:turn|switch) (all |every )?(?:of )?(?:my |the |that )?alarms? off$/.exec(t)
   if (m) return { key: 'alarm_cancel', target: m[1] || /alarms$/.test(t) ? 'all' : 'next' }
 
   // Timers: "set a timer for five minutes", "a pasta timer for ten minutes", "ten minute timer for the eggs".
@@ -583,9 +633,17 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   if (m) return { key: 'timer_cancel', target: m[1] || /timers$/.test(t) ? 'all' : m[2] ?? 'next' }
   const timer =
     /^(?:set |start |make |put on |give me |i need )?(?:a |an |the |another )?(?:(?!\d)([a-z' ]+?) )?(?:timer|countdown) (?:for|of|on) (.+)$/.exec(t) ??
-    /^(?:set |start |make |put on |give me |i need )?(?:a |an |the |another )?()(.+?) (?:timer|countdown)$/.exec(t)
+    /^(?:set |start |make |put on |give me |i need )?(?:a |an |the |another )?()(.+?) (?:timer|countdown)$/.exec(t) ??
+    /^(?:set |start |make |put on |put |give me |i need )?(?:a |an |the |another )?()(.+? (?:seconds?|minutes?|hours?)) (?:timer|countdown) (?:on )?((?:for|called|named) .+)$/.exec(t) ??
+    /^(?:put|stick) (?:a |the )?()timer on (?:for )?(.+)$/.exec(t)
+  // "Five minutes on the clock", "give me ten minutes", "time thirty seconds".
+  m = /^(.+?) on the (?:clock|timer)$/.exec(t) ?? /^(?:give me|time|count|i need|start|(?:set |start )?(?:a |the )?timer) (.+)$/.exec(t)
+  if (m && !timer && m[1]!.split(' ').length <= 6 && !/\b(?:to|for|more|of|until|in)\b/.test(m[1]!)) {
+    const seconds = /\b(?:seconds?|minutes?|mins?|hours?|half)$/.test(m[1]!) ? parseDuration(m[1]!) : null
+    if (seconds && seconds <= 24 * 3600) return { key: 'timer_set', seconds }
+  }
   if (timer) {
-    let what = timer[2] ?? ''
+    let what = timer[3] ? `${timer[2]} ${timer[3]}` : timer[2] ?? ''
     let label = (timer[1] ?? '').trim()
     // "ten minutes for the pasta", "ten minutes called pasta"
     const named = / (?:for|called|named|labelled) (?:the |my )?([a-z' ]+)$/.exec(what)
@@ -594,7 +652,13 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
       what = what.slice(0, named.index)
     }
     what = what.replace(/\b(\w+)-(minute|second|hour)\b/g, '$1 $2')
-    const seconds = parseDuration(what)
+    let seconds = parseDuration(what)
+    // "A two minute timer for the tea": the length came first and the name after.
+    if (!seconds && label && parseDuration(label.replace(/\b(\w+)-(minute|second|hour)\b/g, '$1 $2'))) {
+      seconds = parseDuration(label.replace(/\b(\w+)-(minute|second|hour)\b/g, '$1 $2'))
+      label = what.replace(/^(?:the |my |some )/, '').trim()
+      if (label.split(' ').length > 3) seconds = null
+    }
     if (label && (parseDuration(label) !== null || /^(new|quick|short|long|little|another|second)$/.test(label))) label = ''
     if (seconds && seconds <= 24 * 3600) return { key: 'timer_set', seconds, text: label || undefined }
   }
@@ -603,6 +667,8 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
     const seconds = parseDuration(m[1]!)
     if (seconds && seconds <= 24 * 3600) return { key: 'timer_set', seconds }
   }
+  m = /^how (?:long|much longer) (?:has|does|have) (?:the |my )?(.+?) (?:got|have|need)(?: left| to go)?$/.exec(t)
+  if (m && !/^(?:i|we|it|you|he|she|they)$/.test(m[1]!)) return { key: 'timer_left', text: m[1] }
   m = /^(?:how (?:long|much time)(?:'?s| is)? (?:left|remaining|to go)|how'?s|check)(?: (?:on|for))? (?:the |my )?(?:(.+?) )?timer(?: doing| going)?$|^(?:how (?:long|much time)(?:'?s| is)? (?:left|remaining|to go)|time left|how long to go|timer status|how long until the timer(?: goes off)?|how much longer)$/.exec(t)
   if (m) return { key: 'timer_left', text: m[1] }
 
@@ -616,14 +682,14 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   }
 
   // Lists.
-  m = /^(?:add|put|stick|pop|write) (.+?) (?:to|on|onto|in|into) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:i need to (?:buy|get)|we need(?: to buy| to get)?|we'?re out of|i'?m out of|buy|get) ()(.+)$/.exec(t)
+  m = /^(?:add|put|stick|pop|write) (.+?) (?:to|on|onto|in|into) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:i need to (?:buy|get)|we need(?: to buy| to get)?(?: more| some more)?|we'?re (?:out of|low on|running low on)|i'?m (?:out of|low on)|buy|get) ()(?!rid of|out|up|lost|ready|going|me\b|a life|well|better|on with|back)(.+)$/.exec(t)
   if (m) {
     const first = /^(?:add|put|stick|pop|write)/.test(t)
     const text = first ? m[1]! : m[2]!
-    if (first || text.split(' ').length <= 6) return { key: 'list_add', text, list: first ? listOf(m[2]) : 'shopping' }
+    if ((first || text.split(' ').length <= 6) && !/ (?:one day|some ?day|eventually|at some point|soon|next year|when i can)$/.test(text)) return { key: 'list_add', text, list: first ? listOf(m[2]) : 'shopping' }
   }
   m = /^(?:add|put) (.+?) (?:to|on) (?:my |the )?to ?dos?$/.exec(t) ?? /^(?:add (?:a )?(?:task|to ?do)|new task|i need to do|i (?:have|need) to)(?::)? (.+)$/.exec(t)
-  if (m && m[1]!.split(' ').length <= 10 && !/\b(leave|go|sleep|pee|sneeze)\b/.test(m[1]!)) return { key: 'list_add', text: m[1]!, list: 'todo' }
+  if (m && m[1]!.split(' ').length <= 10 && !/\b(leave|go|sleep|pee|sneeze|focus|concentrate|relax|calm down|breathe|think|be up|wake up|get up|remember)\b/.test(m[1]!) && !/ (?:one day|some ?day|eventually|at some point|soon|next year|when i can)$/.test(m[1]!)) return { key: 'list_add', text: m[1]!, list: 'todo' }
   m = /^(?:what'?s|what is|what do i have|what have i got|read(?: me| out)?|tell me what'?s|show me|check) (?:on |in )?(?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:my |the )?((?:shopping|grocery|to ?do|todo|task) )list$/.exec(t) ?? /^what do (?:i|we) need(?: to buy| to get| from the shops?)?()$/.exec(t) ?? /^what(?:'?s| is) (?:on )?my (to ?dos?)$/.exec(t)
   if (m) return { key: 'list_read', list: listOf(m[1]) }
   m = /^(?:clear|empty|wipe|delete|reset) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t)
@@ -633,17 +699,19 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
 
   // Things to remember.
   m = /^(?:remember|note|make a note|take a note|write down|keep in mind|don'?t forget)(?: that| this|:)? (.+)$/.exec(t)
-  if (m && !/^(?:to remind|me)\b/.test(m[1]!)) return { key: 'remember', text: m[1]! }
+  if (m && !/^(?:to remind|me|when|how|the time|that time|the day|what)\b/.test(m[1]!)) return { key: 'remember', text: m[1]! }
   m = /^forget (everything|all of it|it all|all that|everything i (?:told|said to) you|all (?:my|your) notes)$/.exec(t)
   if (m) return { key: 'forget', target: 'all' }
   m = /^forget (?:about )?(that|it|the last one|what i (?:just )?said|.+)$/.exec(t)
   if (m && t !== 'forget it') return { key: 'forget', target: /^(that|it|the last one|what i (just )?said)$/.test(m[1]!) ? '' : m[1]! }
 
   // Do not disturb, with or without a length.
-  m = /^(?:do not disturb|don'?t disturb me|d n d|dnd|leave me alone|i'?m busy|i'?m in a meeting|i need (?:some )?(?:quiet|peace)|(?:be|stay) quiet|shush|hush|quiet)(?: (?:for|until) (.+))?$/.exec(t)
+  m = /^(?:do not disturb|don'?t (?:disturb|bother|interrupt|talk to) me|do not (?:bother|interrupt) me|no interruptions|d n d|dnd|leave me alone|i'?m busy|i'?m in a meeting|i need (?:some )?(?:quiet|peace)|(?:be|stay) quiet|shush|hush|quiet)(?: (?:for|until) (.+))?$/.exec(t)
   if (m && (m[1] || !/^(be quiet|shush|hush|quiet|stay quiet)$/.test(t))) {
-    const seconds = m[1] ? parseDuration(m[1]) : null
-    if (!m[1] || seconds) return { key: 'mode_dnd', seconds: seconds ?? undefined }
+    const vague = /^(?:a bit|a while|a little while|a little bit|a moment|now|a sec|a second)$/.test(m[1] ?? '')
+    const open = /^(?:i say(?: so)?|i tell you|i'?m (?:done|finished|back|free)|further notice|later)$/.test(m[1] ?? '')
+    const seconds = m[1] ? (vague ? 30 * 60 : parseDuration(m[1])) : null
+    if (!m[1] || seconds || open) return { key: 'mode_dnd', seconds: seconds ?? undefined }
   }
 
   // Focus: "focus for 45 minutes", "start a pomodoro".
@@ -704,6 +772,9 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   if (converted) return { key: 'convert', text: JSON.stringify(converted) }
   m = /^(?:what(?:'s| is) the time|what time is it|what time(?:'s| is) it|time|the time)(?: right now| now)? (?:in|over in|at) (.+?)(?: right now| now)?$/.exec(t)
   if (m && cityZones[m[1]!.replace(/^the /, 'the ')]) return { key: 'time_in', target: m[1]! }
+  // A city spelled the way it sounded: "Tokio", "Jo'burg".
+  const city = m && m[1]!.length >= 4 ? Object.keys(cityZones).find((c) => Math.abs(c.length - m![1]!.length) <= 1 && c[0] === m![1]![0] && editDistance(c, m![1]!) === 1) : undefined
+  if (city) return { key: 'time_in', target: city }
   if (/^(what'?s|how'?s|what is|how is) the moon( doing| like| looking| up to)?( tonight| today| now)?$|^(what(?:'s| is) the )?(moon phase|phase of the moon)( is it)?( tonight| today)?$|^is (it|there) a (full|new) moon( tonight| today)?$|^when(?:'s| is) the next (full|new) moon$|^what (?:phase is the moon|is the moon doing)( tonight)?$/.test(t)) return { key: 'moon', target: /next new|a new moon/.test(t) ? 'new' : 'full' }
   m = /^(?:do|will|should|would) i (?:need|take|bring|pack|wear|want)(?: to (?:take|bring|wear|pack))? (?:an? |my |some )?(umbrella|raincoat|rain jacket|jacket|coat|jersey|jumper|sweater|hoodie|sunscreen|sunblock|hat|shorts|scarf|gloves)( today| tomorrow| tonight)?$/.exec(t) ?? /^what (?:should|shall|do) i (wear|put on)( today| tomorrow| tonight)?$/.exec(t) ?? /^(?:is it|will it be) (jacket|shorts|jersey|t-?shirt|coat|umbrella) weather( today| tomorrow)?$/.exec(t)
   if (m) return { key: 'umbrella', target: m[1]!, text: /tomorrow/.test(m[2] ?? '') ? 'tomorrow' : 'today' }
@@ -716,9 +787,10 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   }
 
   // Little games and stories.
+  if (/^(?:(?:let'?s|can we|shall we|i want to|i'?d like to|do you want to|want to|wanna) play(?: a| some)?(?: games?| something)?(?: with me| together)?|play (?:a game|something|with me)|what (?:games )?(?:can|could|shall|do) (?:we|you|i) (?:play|know)|what games (?:do you (?:know|have|play)|have you got|are there)|(?:do you )?know any games|games|entertain me)$/.test(t)) return { key: 'games' }
   if (/^(?:let'?s |can we |i want to )?(?:play )?(?:a |the )?(?:guess(?:ing)? (?:the|a|my) number|number guessing|higher or lower)(?: game)?$/.test(t)) return { key: 'guess_start' }
   if (/^(?:quiz me|test me|ask me (?:a|another|some) (?:quiz |trivia |general knowledge )?questions?|(?:let'?s |can we )?(?:play |do |have )?(?:a |some )?(?:quiz|trivia)(?: game| question)?|another (?:question|one)|next question)$/.test(t)) return { key: 'quiz_start' }
-  if (/^(?:tell me |give me |ask me |do you know |got )?(?:a|another|any) riddles?$|^riddle me(?: this)?$|^riddle$/.test(t)) return { key: 'riddle' }
+  if (/^(?:tell me |give me |ask me |do you know |got )?(?:a|another|any) riddles?$|^riddle me(?: this)?$|^(?:the )?riddles?$/.test(t)) return { key: 'riddle' }
   if (/^(?:tell|read) (?:me|us) (?:a|another) (?:short |bedtime |little |quick )?story$|^(?:a |another )?story(?: time)?$|^story time$/.test(t)) return { key: 'story' }
 
   // Birthdays, water, snooze, a pinned countdown.
@@ -742,9 +814,11 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   m = /^(?:turn|make|put) (?:the |that |this )?(?:music|song|radio|spotify) (up|down|louder|quieter|softer|lower|higher)$/.exec(t) ?? /^(?:music|song|radio) (up|down|louder|quieter|softer)$/.exec(t) ?? /^turn (up|down) the (?:music|song|radio)$/.exec(t)
   if (m) return { key: 'music_volume', target: /up|louder|higher/.test(m[1]!) ? 'up' : 'down' }
   m = /^(?:can you |could you |will you )?(?:play|put on|start playing|shuffle|i want to (?:hear|listen to)|i'?d like to (?:hear|listen to)|let'?s (?:hear|listen to)|listen to)(?: me| us)?(?: (.+?))?(?: on (?:spotify|the speakers?|my speakers?))?(?: for me| please)?$/.exec(t)
-  if (m && !/^(a |me a |us a )?(little )?(song|tune)$|game|quiz|trivia|rock paper|guess|riddle|hide and seek|dead|with me|simon|twenty questions|i spy|chest|a joke|a trick|a story/.test(m[1] ?? '')) {
+  if (m && !/^(a |me a |us a )?(little )?(song|tune)$|game|quiz|trivia|rock paper|guess|riddle|hide and seek|dead|with me|simon says|twenty questions|^it (?:cool|safe|by ear|again)$|^(?:along|nice|fair|ball|safe|around)$|i spy|chest|a joke|a trick|a story/.test(m[1] ?? '')) {
     return { key: 'music_play', text: (m[1] ?? '').replace(/^(some |a bit of |a little |the song |the album |the artist |the band |the station |the playlist |songs by |music by |something by |anything by )/, '').trim() }
   }
+  m = /^(?:put|stick|pop|get|chuck) (?:some |a bit of |the )?(.+?) on$/.exec(t)
+  if (m && /^(?:music|tunes|jazz|rock|pop|classical|the radio|radio|a song|something)$/.test(m[1]!)) return { key: 'music_play', text: /^(music|tunes|a song|something)$/.test(m[1]!) ? '' : m[1]!.replace(/^the /, '') }
   if (/^(music|music please|some music|radio|the radio|some tunes)$/.test(t)) return { key: 'music_play', text: /radio/.test(t) ? 'radio' : '' }
 
   // "When is sunset?", "what time does the sun come up tomorrow?", "how long is the day?"
@@ -771,6 +845,8 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
 
   // Personalities: "switch to grumble", "change personality to captain nova", "next personality", "be reginald".
   const sw = /^(?:switch|change|swap|turn)(?: (?:your|the))?(?: personality| voice| character| mode)?(?: (?:to|into|over to)) (.+)$/.exec(full) ?? /^(?:be|become|talk like|switch personalities?|change personalities?|change (?:your )?personality|switch (?:your )?personality)(?: (.+))?$/.exec(full) ?? /^(next|another|different|new|random) personality$/.exec(t)
+  const ask = /^(?:(?:can|could|may) i (?:talk|speak|chat) (?:to|with)|let me (?:talk|speak|chat) (?:to|with)|i want(?: to (?:talk|speak) to)?|bring (?:back|out|me)|get me|give me|put) (.+?)(?: again| on| back)?$/.exec(full)
+  if (ask && personalityNames.some((n) => samePersonality(n, ask[1]!))) return { key: 'switch', target: ask[1]! }
   if (sw) {
     const raw = (sw[1] ?? '').replace(/^(?:the |a )/, '').replace(/ (?:personality|one|please|mode)$/, '').trim()
     const target = raw || 'next'
@@ -806,6 +882,11 @@ export function matchCommand(heard: string, robotName = '', personalityNames: st
   }
   if (t.split(' ').length > 12) return null
   for (const [key, re] of rules) if (re.test(t)) return { key }
+  // "Tea or coffee?": two short things and nothing else is a choice to make.
+  const or = /^([a-z']+(?: [a-z']+)?) or ([a-z']+(?: [a-z']+)?)$/.exec(t)
+  if (or && !/^(?:more|sooner|now|rain|one|two|either|this|that|him|her|a minute|an hour|a day|five|ten|make|do|take it|like it|believe it|ready|win|trick|truth|sink|all|something|whether|is it|was it|will it)$/.test(or[1]!) && !/^(?:less|later|never|shine|not|no|so|two|three|other|another|die|leave it|lump it|lose|treat|dare|swim|nothing|whatever|something|what|anything)$/.test(or[2]!)) {
+    return { key: 'choose', text: `${or[1]!.replace(/^(?:a |an |the |some )/, '')}|${or[2]!.replace(/^(?:a |an |the |some )/, '')}` }
+  }
   return null
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChartColumn, Stethoscope, AudioLines, Gamepad2, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX, Music } from '@lucide/vue'
+import { BookHeart, ChartColumn, Stethoscope, AudioLines, Gamepad2, BellOff, BellRing, Bot, CalendarCheck, CloudSun, Cpu, Eye, House, Info, MessageSquareQuote, Mic, Monitor, Moon, Palette, PartyPopper, Plus, SlidersHorizontal, Smile, Sparkles, Sun, Volume1, Volume2, VolumeX, Music } from '@lucide/vue'
 import { accents, useTheme } from '~/composables/useTheme'
 import { soundModes } from '~~/shared/settings'
 
@@ -25,6 +25,7 @@ const groups = [
       { to: '/personality', label: 'Personality', icon: Smile },
       { to: '/quirks', label: 'Quirks & habits', icon: PartyPopper },
       { to: '/ai', label: 'Brain (AI)', icon: Sparkles },
+      { to: '/memory', label: 'Memory', icon: BookHeart },
       { to: '/commands', label: 'Things to say', icon: MessageSquareQuote },
     ],
   },

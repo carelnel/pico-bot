@@ -1,5 +1,8 @@
 // The robot's brain: Claude (Anthropic) or OpenAI. Every reply comes back as JSON with what to say
 // and how to look while saying it, so the face, chest and arms can match the words.
+//
+// The answer is read while it is still being written: the look comes first, then the words, which are
+// handed on a sentence at a time so the robot can start talking before the AI has finished.
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { chestKeys } from '../../shared/chest'
@@ -9,26 +12,32 @@ import type { Personality } from '../../shared/personality'
 import { fillTemplate, speechify } from '../../shared/personality'
 import type { Settings } from '../../shared/settings'
 import { defaultPersona } from '../../shared/settings'
+import { voiceCommands } from '../../shared/commands'
+import type { Usage } from '../../shared/cost'
+import { cheapest, costCents, noUsage } from '../../shared/cost'
+import { ReplyReader, SentenceCutter } from '../../shared/stream'
 import { agendaForPrompt, upcomingEvents } from './calendar'
 import { zonedDate } from '../../shared/clock'
 import { spokenWhen } from '../../shared/when'
+import { kvGet, kvSet, useDb } from './db'
+import { addDiary, diaryLines, memoriesFor } from './memory'
 import { getPersonality, houseRules } from './personality'
 import { moodFor } from './quirks'
-import { listItems, memories, pendingReminders, toWallClock } from './reminders'
+import { listItems, pendingReminders, toWallClock } from './reminders'
 import { conversations, getRobot } from './robots'
 import { getSettings, timeZone } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
 
-export const actionTypes = ['reminder', 'alarm', 'timer', 'calendar_event', 'shopping_add', 'todo_add', 'remember'] as const
+export const actionTypes = ['reminder', 'alarm', 'timer', 'calendar_event', 'shopping_add', 'todo_add', 'remember', 'forget', 'do'] as const
 
 /** Something the AI does besides talking: it can set a reminder or jot a note when that is what was asked. */
 export const actionSchema = z.object({
   type: z.enum(actionTypes),
   text: z.string(),
   /** Local date and time, like 2026-12-24T15:30, or empty. */
-  when: z.string(),
+  when: z.string().default(''),
   /** Minutes from now (reminder, alarm, timer), or how long an event lasts. 0 when not used. */
-  minutes: z.number(),
+  minutes: z.number().default(0),
 })
 export type AiAction = z.infer<typeof actionSchema>
 
@@ -41,15 +50,16 @@ export const replySchema = z.object({
 })
 export type AiReply = z.infer<typeof replySchema>
 
+// The look comes before the words on purpose: the face can change while the first sentence is still
+// on its way, and anything to do is known before the robot says it did it.
 const jsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['say', 'expression', 'chest', 'gesture', 'actions'],
+  required: ['expression', 'gesture', 'chest', 'actions', 'say'],
   properties: {
-    say: { type: 'string', description: 'What the robot says out loud. Short, spoken style, no markdown or emoji.' },
     expression: { type: 'string', enum: [...expressionKeys], description: `The face to show while speaking: ${expressions.map((e) => `${e.key} (${e.use})`).join(', ')}.` },
-    chest: { type: 'string', enum: [...chestKeys], description: `The 8x8 chest drawing to show after speaking. Pick one that fits what you said: ${chestKeys.filter((k) => !['listening', 'speaking', 'startup', 'wifi'].includes(k)).map((k) => `${k} (${(chestWhen[k] ?? '').replace(/\.$/, '').toLowerCase()})`).join('; ')}.` },
     gesture: { type: 'string', enum: [...gestureKeys], description: 'A small arm movement that fits the mood: wave (hello, goodbye), flap (pleased), cheer (celebrating), dance, droop (sad, sorry, tired). Use none for plain answers.' },
+    chest: { type: 'string', enum: [...chestKeys], description: `The 8x8 chest drawing to show after speaking. Pick one that fits what you said: ${chestKeys.filter((k) => !['listening', 'speaking', 'startup', 'wifi'].includes(k)).map((k) => `${k} (${(chestWhen[k] ?? '').replace(/\.$/, '').toLowerCase()})`).join('; ')}.` },
     actions: {
       type: 'array',
       description: 'Things to actually do, only when the person asked for them. Usually empty.',
@@ -59,12 +69,13 @@ const jsonSchema = {
         required: ['type', 'text', 'when', 'minutes'],
         properties: {
           type: { type: 'string', enum: [...actionTypes] },
-          text: { type: 'string', description: 'What to be reminded of, the timer or alarm name, the event title, the item(s) for the list, or the fact to remember.' },
+          text: { type: 'string', description: 'What to be reminded of, the timer or alarm name, the event title, the item(s) for the list, the fact to remember, a word or two of the fact to forget, or for "do" the sentence to act on.' },
           when: { type: 'string', description: 'Local date and time as YYYY-MM-DDTHH:MM for a reminder, alarm or event at a set time. Empty otherwise.' },
           minutes: { type: 'number', description: 'Minutes from now for a reminder or timer given as a delay; for an event, how long it lasts. 0 when not used.' },
         },
       },
     },
+    say: { type: 'string', description: 'What the robot says out loud. Short, spoken style, no markdown or emoji.' },
   },
 } as const
 
@@ -79,12 +90,101 @@ export const anthropicModels = [
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (previous)' },
 ]
 
+export const openaiModels = [
+  { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra (quick, good value)' },
+  { id: 'gpt-6-luna', label: 'GPT-6 Luna (fastest, cheapest)' },
+  { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (smarter)' },
+  { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra (smartest)' },
+]
+
+// --- when the AI can't answer ---------------------------------------------------------------------
+
+export type DownReason = 'off' | 'no_key' | 'bad_key' | 'offline' | 'busy' | 'budget' | 'error'
+
+/** The AI could not be asked, and why, so the robot can say something that helps. */
+export class AiDown extends Error {
+  reason: DownReason
+  provider: string
+  constructor(reason: DownReason, provider: string, detail = '') {
+    super(detail || reason)
+    this.reason = reason
+    this.provider = provider
+  }
+}
+
+/** The same problem as a sentence for the portal. */
+export function downMessage(error: AiDown): string {
+  const who = error.provider === 'openai' ? 'OpenAI' : 'Claude'
+  switch (error.reason) {
+    case 'off': return 'The AI is switched off. Turn it on at the top of the AI page.'
+    case 'no_key': return `No ${who} API key yet. Add one on the AI page of the portal.`
+    case 'bad_key': return `${who} didn't accept the API key. Check it on the AI page.`
+    case 'offline': return `${who} can't be reached. Is the server online?`
+    case 'busy': return `${who} is busy or says we're asking too often. Try again in a minute.`
+    case 'budget': return 'Today\'s spending limit for the AI is reached. It starts again tomorrow, or raise the limit on the AI page.'
+    default: return `${who} couldn't answer: ${error.message}`
+  }
+}
+
+// --- what it costs --------------------------------------------------------------------------------
+
+export interface DayUsage {
+  day: string
+  calls: number
+  cents: number
+  input: number
+  output: number
+  cached: number
+  /** Calls to a model whose price isn't known; they are counted in tokens only. */
+  unpriced: number
+  models: Record<string, { calls: number; cents: number }>
+}
+
+const dayKey = (at = new Date()) => {
+  const d = zonedDate(timeZone(), at)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const emptyDay = (day: string): DayUsage => ({ day, calls: 0, cents: 0, input: 0, output: 0, cached: 0, unpriced: 0, models: {} })
+
+export function usageOn(day = dayKey()): DayUsage {
+  return { ...emptyDay(day), ...kvGet<Partial<DayUsage>>(`usage:${day}`, {}) }
+}
+
+/** The last days' use of the AI, today first. */
+export function usageHistory(days = 14): DayUsage[] {
+  return Array.from({ length: days }, (_, i) => usageOn(dayKey(new Date(Date.now() - i * 86_400_000))))
+}
+
+function recordUsage(model: string, usage: Usage): number | null {
+  const cents = costCents(model, usage)
+  const day = usageOn()
+  day.calls += 1
+  day.input += usage.input + usage.cacheWrite
+  day.cached += usage.cacheRead
+  day.output += usage.output
+  if (cents === null) day.unpriced += 1
+  else day.cents += cents
+  const m = (day.models[model] ??= { calls: 0, cents: 0 })
+  m.calls += 1
+  m.cents += cents ?? 0
+  kvSet(`usage:${day.day}`, day)
+  // Three months of days is plenty.
+  if (day.calls === 1) useDb().prepare("DELETE FROM kv WHERE key LIKE 'usage:%' AND key < ?").run(`usage:${dayKey(new Date(Date.now() - 92 * 86_400_000))}`)
+  return cents
+}
+
+// --- what it is told ------------------------------------------------------------------------------
+
 /** What the robot is keeping track of, so the AI can answer "what did I ask you to remind me about?". */
-function ownNotes(robotId: string | null): string[] {
+function ownNotes(robotId: string | null, heard: string, settings: Settings): string[] {
   const parts: string[] = []
   const now = zonedDate(timeZone())
-  const facts = memories().slice(0, 30)
-  if (facts.length) parts.push(`# Things you were asked to remember\n${facts.map((m) => `- ${m.text}`).join('\n')}`)
+  const facts = memoriesFor(heard)
+  if (facts.length) parts.push(`# What you know about your owner (your memory)\n${facts.map((m) => `- ${m.text}`).join('\n')}`)
+  if (settings.chat.diary) {
+    const diary = diaryLines(settings.chat.diaryDays, 12).reverse()
+    if (diary.length) parts.push(`# Your diary of earlier conversations (oldest first)\n${diary.map((d) => `- ${d.day}: ${d.text}`).join('\n')}`)
+  }
   const pending = pendingReminders().filter((r) => !r.robotId || r.robotId === robotId).slice(0, 12)
   if (pending.length) {
     parts.push(`# Reminders, alarms and timers you are keeping\n${pending.map((r) => `- ${r.kind}${r.text ? ` "${r.text}"` : ''}: ${spokenWhen(toWallClock(new Date(r.dueAt)), now)}${r.repeat ? ` (${r.repeat})` : ''}`).join('\n')}`)
@@ -96,26 +196,58 @@ function ownNotes(robotId: string | null): string[] {
   return parts
 }
 
-async function systemPrompt(settings: Settings, personality: Personality, notes: string[], robotId: string | null): Promise<string> {
-  const { ai } = settings
+/** One line per built-in skill, so the AI knows what a "do" action can ask for. */
+const skills = () => voiceCommands.filter((c) => !['hello', 'thanks', 'praise', 'sorry', 'insult', 'how_are_you', 'who_are_you', 'goodbye', 'repeat', 'help'].includes(c.key)).map((c) => `- ${c.examples[0]}`).join('\n')
+
+const lengthRule = {
+  short: 'Keep it very short: one sentence, two at the most.',
+  normal: 'One to three short sentences is right for most answers.',
+  chatty: 'You may talk a little longer when there is something to say: up to five short sentences. Still spoken, never a lecture.',
+} as const
+
+export interface Prompt {
+  /** The part that is the same from one sentence to the next, so it can be cached. */
+  stable: string
+  /** The part that changes: the time, the weather, what it is keeping track of. */
+  live: string
+}
+
+async function systemPrompt(settings: Settings, personality: Personality, notes: string[], robotId: string | null, heard: string): Promise<Prompt> {
+  const { ai, chat } = settings
   const vars = { name: ai.robotName, owner: ai.ownerName || `your owner (call them "${personality.owner}")` }
   const extra = notes.map((n) => n.trim()).filter((n) => n && n !== defaultPersona)
-  const parts = [
+  const stable = [
     `You are a character, not an assistant: ${ai.robotName}, a small desk robot with a round screen face, an LED heart on its chest and little arms. Here is who you are and how you talk. Stay in character in every reply.`,
     fillTemplate(personality.prompt, vars),
     `# Rules for talking (they apply to every character)\n${await houseRules()}`,
     ...(extra.length ? [`# Notes from your owner\n${extra.join('\n\n')}`] : []),
     `Your name is ${ai.robotName}.${ai.ownerName ? ` Your owner is called ${ai.ownerName}.` : ''}`,
-    `It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`,
-    'You hear people through a microphone, so the text you get may have small transcription mistakes; guess sensibly.',
-    'Reply with JSON only: "say" (what you speak), "expression" (your face), "chest" (your chest LEDs), "gesture" (a little movement) and "actions".',
-    'You can really do a few things, through "actions": set a reminder, an alarm or a timer, put an event in your own calendar, add to the shopping or to-do list, and remember a fact about your owner. Add an action only when the person clearly asks for it, and say in your own words that you did it. For a time of day use "when" in local time; for "in twenty minutes" use "minutes". If a time is needed and you can\'t tell which, ask instead of guessing. Leave "actions" empty otherwise. You cannot cancel or change things this way; tell them to say "cancel my reminder" or use the portal.',
-    ...ownNotes(robotId),
-  ]
+    `# How long to talk\n${lengthRule[chat.replyLength]}`,
+    chat.askBack
+      ? 'Now and then, when you are curious, you may end with one short question back. Not every time. When your reply ends with a question, your microphone opens again for the answer, so only end on a question you want answered.'
+      : 'Don\'t end your reply with a question, unless you need the answer to do what was asked.',
+    '# What you hear\nYou hear people through a microphone and a speech recogniser, so the words you get can be wrong: a name spelt oddly, a word swapped for one that sounds like it, a sentence cut short. Work out what was most likely said and answer that. If you really can\'t tell, ask in a few words. A short sentence often leans on what was just said; look at the conversation so far.',
+    '# How to answer\nReply with JSON only: "expression" (your face), "gesture" (a little movement), "chest" (your chest LEDs), "actions" and "say" (what you speak). Choose a face and a chest drawing that fit this reply; don\'t wear the same face every time.',
+    [
+      '# What you can really do',
+      'Through "actions" you can: set a reminder, an alarm or a timer; put an event in your own calendar; add to the shopping or to-do list; remember a fact about your owner; forget one.',
+      'For a time of day use "when" in local time; for "in twenty minutes" use "minutes". If a time is needed and you can\'t tell which, ask instead of guessing.',
+      'There is also "do": it hands a sentence to your built-in skills, exactly as if your owner had said it. Use it when what they want is one of the skills below but they said it in a roundabout way, or to cancel or change something. Put the plain sentence in "text" ("cancel the reminder about the dentist", "play some jazz", "what\'s the weather tomorrow"). The skill says its own answer after yours, so keep "say" to a word or two, or leave it empty.',
+      'Add an action only when it was asked for or clearly wanted, and never claim to have done something you have no action for. Leave "actions" empty otherwise.',
+      chat.learn === 'auto'
+        ? 'Memory: when your owner tells you something lasting about themselves (a name, a person or a pet, a like or a dislike, a plan, a date), add a "remember" action with the fact as one plain sentence, so you still know it next week. Do it quietly, without announcing it. Don\'t save passing remarks, moods or anything already in your memory.'
+        : 'Memory: only add a "remember" action when your owner asks you to remember something.',
+      'If your owner says something you remembered is wrong or should be forgotten, add a "forget" action with a word or two that pick it out.',
+    ].join('\n'),
+    `# Your built-in skills (for "do")\n${skills()}`,
+  ].join('\n\n')
+
+  const live: string[] = [`It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`]
+  live.push(...ownNotes(robotId, heard, settings))
   if (robotId && settings.quirks.enabled) {
     try {
       const mood = moodFor(getRobot(robotId), settings)
-      parts.push(`Your mood right now: ${mood.label} (${mood.why}). Let it colour how you talk a little; don't announce it unless asked.`)
+      live.push(`Your mood right now: ${mood.label} (${mood.why}). Let it colour how you talk a little; don't announce it unless asked.`)
     } catch {
       // A robot that was just removed has no mood.
     }
@@ -123,16 +255,20 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
   if (ai.useWeather) {
     try {
       const report = await getWeather()
-      if (report) parts.push(weatherForPrompt(report))
+      if (report) live.push(weatherForPrompt(report))
     } catch {
-      parts.push('The weather service is not answering right now.')
+      live.push('The weather service is not answering right now.')
     }
   }
   if (ai.useCalendar && settings.calendar.enabled) {
-    const { events } = await upcomingEvents()
-    parts.push(agendaForPrompt(events))
+    try {
+      const { events } = await upcomingEvents()
+      live.push(agendaForPrompt(events))
+    } catch {
+      // No calendar today; it can still talk.
+    }
   }
-  return parts.join('\n\n')
+  return { stable, live: live.join('\n\n') }
 }
 
 /** Reads the model's JSON reply. A reply that isn't quite right still has words worth saying. */
@@ -147,96 +283,443 @@ export function parseReply(text: string): AiReply {
   }
   const parsed = replySchema.safeParse(data)
   if (parsed.success) return parsed.data
-  const actions = z.array(actionSchema).safeParse((data as { actions?: unknown } | null)?.actions)
   const loose = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
-  const say = typeof loose.say === 'string' && loose.say.trim() ? loose.say : text.replace(/[{}"]/g, '').trim() || 'Hmm, I lost my words there.'
+  // One odd action doesn't lose the others.
+  const actions = (Array.isArray(loose.actions) ? loose.actions : []).flatMap((a) => {
+    const one = actionSchema.safeParse(a)
+    return one.success ? [one.data] : []
+  })
+  // Words outside any JSON are still words; JSON without a "say" has nothing to say.
+  const bare = data === null ? text.replace(/[{}"]/g, '').trim() : ''
+  const say = typeof loose.say === 'string' ? loose.say : bare
   const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback)
   return {
     say,
     expression: pick(loose.expression, expressionKeys, 'neutral'),
     chest: pick(loose.chest, chestKeys, 'speaking'),
     gesture: pick(loose.gesture, gestureKeys, 'none'),
-    actions: actions.success ? actions.data : [],
+    actions,
   }
 }
 
 type Turn = { role: 'user' | 'assistant'; content: string }
 
+// --- asking ---------------------------------------------------------------------------------------
+
+interface Call {
+  prompt: Prompt
+  messages: Turn[]
+  /** The reply format; without it the answer is plain text. */
+  json: boolean
+  maxTokens: number
+  onText?: (delta: string) => void
+}
+
+interface Raw {
+  text: string
+  model: string
+  usage: Usage
+  stop: 'ok' | 'refusal' | 'format' | 'cut'
+}
+
+type Provider = 'anthropic' | 'openai'
+
+function keyFor(provider: Provider, settings: Settings): string {
+  const { ai, chat } = settings
+  if (provider === 'anthropic') return ai.anthropicKey || process.env.ANTHROPIC_API_KEY || ''
+  // A server on your own network usually wants no key at all.
+  return ai.openaiKey || process.env.OPENAI_API_KEY || (chat.openaiBaseUrl ? 'none' : '')
+}
+
+async function callAnthropic(model: string, call: Call, settings: Settings): Promise<Raw> {
+  const apiKey = keyFor('anthropic', settings)
+  if (!apiKey) throw new AiDown('no_key', 'anthropic')
+  // A companion that takes a minute to answer is broken: give up after half a minute, try once more at most.
+  const client = new Anthropic({ apiKey, timeout: 30_000, maxRetries: 1 })
+  try {
+    const stream = client.beta.messages.stream({
+      model,
+      max_tokens: call.maxTokens,
+      // The character, the rules and the skills don't change between sentences, so they are cached;
+      // the time and the day's details come after and are read fresh.
+      system: [
+        { type: 'text', text: call.prompt.stable, cache_control: { type: 'ephemeral' } },
+        ...(call.prompt.live ? [{ type: 'text' as const, text: call.prompt.live }] : []),
+      ],
+      messages: call.messages,
+      // A desk companion should answer quickly; low effort keeps the wait short.
+      output_config: { effort: 'low', ...(call.json ? { format: { type: 'json_schema' as const, schema: jsonSchema } } : {}) },
+      ...(fallbackModels.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+    })
+    if (call.onText) stream.on('text', call.onText)
+    const final = await stream.finalMessage()
+    const u = final.usage
+    const stopReason = final.stop_reason as string | null
+    return {
+      text: final.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''),
+      model: final.model || model,
+      usage: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 },
+      stop: stopReason === 'refusal' ? 'refusal' : stopReason === 'schema_enforcement_failed' ? 'format' : stopReason === 'max_tokens' ? 'cut' : 'ok',
+    }
+  } catch (error) {
+    if (error instanceof AiDown) throw error
+    if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new AiDown('bad_key', 'anthropic')
+    if (error instanceof Anthropic.RateLimitError) throw new AiDown('busy', 'anthropic')
+    if (error instanceof Anthropic.APIConnectionError) throw new AiDown('offline', 'anthropic')
+    if (error instanceof Anthropic.APIError) throw new AiDown(typeof error.status === 'number' && error.status >= 500 ? 'busy' : 'error', 'anthropic', error.message)
+    throw new AiDown('error', 'anthropic', error instanceof Error ? error.message : String(error))
+  }
+}
+
+/** Reads a stream of server-sent events: each `data:` line, parsed. */
+async function* sse(response: Response): AsyncGenerator<Record<string, unknown>> {
+  const reader = response.body!.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let at: number
+    while ((at = buffer.search(/\r?\n/)) >= 0) {
+      const lineText = buffer.slice(0, at).trim()
+      buffer = buffer.slice(at).replace(/^\r?\n/, '')
+      if (!lineText.startsWith('data:')) continue
+      const data = lineText.slice(5).trim()
+      if (!data || data === '[DONE]') continue
+      try {
+        yield JSON.parse(data) as Record<string, unknown>
+      } catch {
+        // A line that isn't JSON is a comment or a keep-alive.
+      }
+    }
+  }
+}
+
+async function openaiFetch(url: string, apiKey: string, body: Record<string, unknown>): Promise<Response> {
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(apiKey && apiKey !== 'none' ? { authorization: `Bearer ${apiKey}` } : {}) },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    })
+  } catch {
+    throw new AiDown('offline', 'openai')
+  }
+  if (response.ok && response.body) return response
+  let message = `error ${response.status}`
+  try {
+    const data = (await response.json()) as { error?: { message?: string } | string }
+    message = (typeof data.error === 'string' ? data.error : data.error?.message) ?? message
+  } catch {
+    /* not JSON */
+  }
+  if (response.status === 401 || response.status === 403) throw new AiDown('bad_key', 'openai', message)
+  if (response.status === 429 || response.status >= 500) throw new AiDown('busy', 'openai', message)
+  throw new AiDown('error', 'openai', message)
+}
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+
+async function callOpenai(model: string, call: Call, settings: Settings): Promise<Raw> {
+  const apiKey = keyFor('openai', settings)
+  if (!apiKey) throw new AiDown('no_key', 'openai')
+  const system = call.prompt.live ? `${call.prompt.stable}\n\n${call.prompt.live}` : call.prompt.stable
+  const own = settings.chat.openaiBaseUrl.trim().replace(/\/+$/, '')
+  let text = ''
+  let stop: Raw['stop'] = 'ok'
+  let used = model
+  const usage = noUsage()
+  const got = (delta: unknown) => {
+    if (typeof delta !== 'string' || !delta) return
+    text += delta
+    call.onText?.(delta)
+  }
+  try {
+    if (own) {
+      // An OpenAI-compatible server (Ollama, LM Studio and friends) speaks the older chat format.
+      const body = (format: boolean): Record<string, unknown> => ({
+        model,
+        messages: [{ role: 'system', content: system }, ...call.messages],
+        stream: true,
+        stream_options: { include_usage: true },
+        ...(call.json && format ? { response_format: { type: 'json_schema', json_schema: { name: 'robot_reply', strict: true, schema: jsonSchema } } } : {}),
+      })
+      const url = `${/\/v\d+$/.test(own) ? own : `${own}/v1`}/chat/completions`
+      // A small local model may not know reply formats: ask again without, and read what it writes.
+      const response = await openaiFetch(url, apiKey, body(true)).catch((error) => {
+        if (error instanceof AiDown && error.reason === 'error' && call.json) return openaiFetch(url, apiKey, body(false))
+        throw error
+      })
+      for await (const event of sse(response)) {
+        const choice = (event.choices as { delta?: { content?: string }; finish_reason?: string }[] | undefined)?.[0]
+        got(choice?.delta?.content)
+        if (choice?.finish_reason === 'length') stop = 'cut'
+        if (typeof event.model === 'string') used = event.model
+        const u = event.usage as { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } | undefined
+        if (u) {
+          usage.cacheRead = num(u.prompt_tokens_details?.cached_tokens)
+          usage.input = Math.max(0, num(u.prompt_tokens) - usage.cacheRead)
+          usage.output = num(u.completion_tokens)
+        }
+      }
+      return { text, model: used, usage, stop }
+    }
+
+    const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '')
+    const body = (effort: boolean): Record<string, unknown> => ({
+      model,
+      instructions: system,
+      input: call.messages.map((m) => ({ role: m.role, content: m.content })),
+      max_output_tokens: call.maxTokens,
+      stream: true,
+      store: false,
+      // The long first part of the instructions is the same every time; this keeps it cached.
+      prompt_cache_key: 'pico-bot',
+      ...(effort ? { reasoning: { effort: 'low' } } : {}),
+      ...(call.json ? { text: { format: { type: 'json_schema', name: 'robot_reply', schema: jsonSchema, strict: true } } } : {}),
+    })
+    // A model that doesn't take a thinking effort says so; it is asked again without one.
+    const response = await openaiFetch(`${base}/responses`, apiKey, body(true)).catch((error) => {
+      if (error instanceof AiDown && error.reason === 'error' && /reasoning|effort/i.test(error.message)) return openaiFetch(`${base}/responses`, apiKey, body(false))
+      throw error
+    })
+    for await (const event of sse(response)) {
+      const type = String(event.type ?? '')
+      if (type === 'response.output_text.delta') got(event.delta)
+      else if (type === 'response.refusal.delta' || type === 'response.refusal.done') stop = 'refusal'
+      else if (type === 'response.completed' || type === 'response.incomplete') {
+        const r = (event.response ?? {}) as { model?: string; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } }
+        if (r.model) used = r.model
+        usage.cacheRead = num(r.usage?.input_tokens_details?.cached_tokens)
+        usage.input = Math.max(0, num(r.usage?.input_tokens) - usage.cacheRead)
+        usage.output = num(r.usage?.output_tokens)
+        if (type === 'response.incomplete' && stop === 'ok') stop = 'cut'
+      } else if (type === 'response.failed' || type === 'error') {
+        const e = ((event.response as { error?: { message?: string } } | undefined)?.error ?? event.error ?? event) as { message?: string }
+        throw new AiDown('error', 'openai', e.message ?? 'the answer failed part way')
+      }
+    }
+    return { text, model: used, usage, stop }
+  } catch (error) {
+    if (error instanceof AiDown) throw error
+    // The connection dropped part way through the answer.
+    throw new AiDown('offline', 'openai', error instanceof Error ? error.message : String(error))
+  }
+}
+
+const callers = { anthropic: callAnthropic, openai: callOpenai }
+
+/** Which AI to ask, and which to try when that one can't be reached. */
+function route(settings: Settings, helper = false): { provider: Provider; model: string; via: 'main' | 'cheaper' }[] {
+  const { ai, chat } = settings
+  if (ai.provider === 'none') throw new AiDown('off', 'none')
+  const main = ai.provider as Provider
+  const other: Provider = main === 'anthropic' ? 'openai' : 'anthropic'
+  const chosen = (p: Provider) => (p === 'anthropic' ? ai.anthropicModel || 'claude-opus-5-6' : ai.openaiModel || 'gpt-6.1-terra')
+  // A server of your own has its own model names, and costs nothing: no cheaper one to switch to.
+  const cheap = (p: Provider) => (p === 'openai' && chat.openaiBaseUrl ? chosen(p) : cheapest[p])
+  const over = chat.dailyCents > 0 && usageOn().cents >= chat.dailyCents
+  if (over && chat.atLimit === 'stop') throw new AiDown('budget', main)
+  const saving = over || (helper && chat.helperModel === 'cheapest')
+  const pick = (p: Provider) => ({ provider: p, model: saving ? cheap(p) : chosen(p), via: (over ? 'cheaper' : 'main') as 'main' | 'cheaper' })
+  const order = [pick(main)]
+  if (chat.useOtherAi && keyFor(other, settings)) order.push(pick(other))
+  return order
+}
+
+/** Problems another AI might not have. A refused key or no key is worth trying the other for, too. */
+const worthAnother = (reason: DownReason) => reason !== 'budget' && reason !== 'off'
+
+export interface AskOptions {
+  personality?: Personality
+  notes?: string[]
+  /** The face, chest and gesture, as soon as they are known (before the words). */
+  onLook?: (look: { expression?: string; chest?: string; gesture?: string }) => void
+  /** Each sentence as it is finished, already tidied for speaking. */
+  onSentence?: (sentence: string) => void
+}
+
+export interface AiAnswer extends AiReply {
+  provider: string
+  model: string
+  /** "other" when the usual AI couldn't be reached and the second one answered. */
+  via: 'main' | 'cheaper' | 'other'
+  usage: Usage
+  cents: number | null
+  /** Milliseconds until the first sentence was ready, and until the end. */
+  firstMs: number
+  totalMs: number
+}
+
 /**
  * Asks the AI, in character. `personality` defaults to the shared one; `notes` are extra notes from
  * the owner (the Brain page, and a robot's own). The words come back tidied for speaking.
  */
-export async function askAi(robotId: string | null, heard: string, opts: { personality?: Personality; notes?: string[] } = {}): Promise<AiReply> {
-  const reply = await askAiRaw(robotId, heard, opts)
-  const spoken = speechify(reply.say, { gestures: gestureKeys })
-  return { ...reply, say: spoken.text, gesture: reply.gesture === 'none' && spoken.gesture ? (spoken.gesture as AiReply['gesture']) : reply.gesture }
-}
-
-async function askAiRaw(robotId: string | null, heard: string, opts: { personality?: Personality; notes?: string[] }): Promise<AiReply> {
+export async function askAi(robotId: string | null, heard: string, opts: AskOptions = {}): Promise<AiAnswer> {
   const settings = getSettings()
-  const { ai } = settings
+  const { ai, chat } = settings
+  const order = route(settings)
+  const started = Date.now()
   const history: Turn[] = []
   if (robotId && ai.rememberTurns > 0) {
-    for (const c of conversations(robotId, ai.rememberTurns).reverse()) {
-      history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ say: c.reply, expression: c.expression ?? 'neutral', chest: 'speaking', gesture: 'none', actions: [] }) })
+    // Only what was said in this sitting: yesterday's chat is the diary's job.
+    const recent = conversations(robotId, ai.rememberTurns).filter((c) => Date.now() - Date.parse(c.createdAt) < 2 * 3600_000)
+    for (const c of recent.reverse()) {
+      history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ expression: c.expression ?? 'neutral', gesture: 'none', chest: 'speaking', actions: [], say: c.reply }) })
     }
   }
   const personality = opts.personality ?? (await getPersonality(ai.personality))
-  const system = await systemPrompt(settings, personality, opts.notes ?? [ai.persona], robotId)
+  const prompt = await systemPrompt(settings, personality, opts.notes ?? [ai.persona], robotId, heard)
   const messages: Turn[] = [...history, { role: 'user', content: heard }]
+  const maxSentences = chat.replyLength === 'chatty' ? 6 : chat.replyLength === 'short' ? 3 : 4
 
-  if (ai.provider === 'none') {
-    return { say: 'My AI brain is switched off. You can turn it on in the portal under AI.', expression: 'sleepy', chest: 'warning', gesture: 'none', actions: [] }
-  }
-
-  if (ai.provider === 'anthropic') {
-    const apiKey = ai.anthropicKey || process.env.ANTHROPIC_API_KEY
-    if (!apiKey) throw createError({ statusCode: 400, statusMessage: 'No Claude API key yet. Add one on the AI page of the portal.' })
-    const client = new Anthropic({ apiKey })
-    const model = ai.anthropicModel || 'claude-opus-5-6'
+  let lastError: AiDown | null = null
+  for (const [index, target] of order.entries()) {
+    let reader = new ReplyReader()
+    let cutter = new SentenceCutter()
+    let spoken: string[] = []
+    let firstMs = 0
+    let lookSent = false
+    const sendLook = () => {
+      if (lookSent || !opts.onLook) return
+      lookSent = true
+      opts.onLook(reader.parts)
+    }
+    const emit = (pieces: string[]) => {
+      for (const piece of pieces) {
+        if (spoken.length >= maxSentences) return
+        // A sentence at a time goes through the same tidying as a whole reply would.
+        const tidy = speechify(piece, { gestures: gestureKeys, maxSentences: 3 }).text
+        if (!tidy) continue
+        if (!spoken.length) firstMs = Date.now() - started
+        spoken.push(tidy)
+        sendLook()
+        opts.onSentence?.(tidy)
+      }
+    }
+    const onText = (delta: string) => {
+      const words = reader.push(delta)
+      if (reader.started) sendLook()
+      if (words) emit(cutter.push(words))
+    }
+    const attempt = () => callers[target.provider](target.model, { prompt, messages, json: true, maxTokens: 2000, onText }, settings)
     try {
-      const ask = () => client.beta.messages.create({
-        model,
-        max_tokens: 2000,
-        system,
-        messages,
-        // A desk companion should answer quickly; low effort keeps the wait short.
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: jsonSchema } },
-        ...(fallbackModels.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
-      })
-      let response = await ask()
-      // Now and then the newest models stop without matching the reply format; asking again usually works.
-      if ((response.stop_reason as string) === 'schema_enforcement_failed') response = await ask()
-      if ((response.stop_reason as string) === 'schema_enforcement_failed') {
-        return { say: 'Hmm, I lost my words there. Say that again?', expression: 'confused', chest: 'warning', gesture: 'none', actions: [] }
+      let raw = await attempt()
+      // Now and then the newest models stop without matching the reply format; asking again usually
+      // works. Only when nothing has been said yet, because words can't be taken back.
+      if (raw.stop === 'format' && !spoken.length) {
+        recordUsage(raw.model, raw.usage)
+        reader = new ReplyReader()
+        cutter = new SentenceCutter()
+        spoken = []
+        raw = await attempt()
       }
-      if (response.stop_reason === 'refusal') {
-        return { say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none', actions: [] }
+      const cents = recordUsage(raw.model, raw.usage)
+      const base = { provider: target.provider, model: raw.model, via: index > 0 ? ('other' as const) : target.via, usage: raw.usage, cents, totalMs: Date.now() - started }
+      if (raw.stop === 'refusal') {
+        return { ...base, firstMs: base.totalMs, say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none', actions: [] }
       }
-      const text = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
-      return parseReply(text)
+      if (raw.stop === 'format' && !spoken.length) {
+        return { ...base, firstMs: base.totalMs, say: 'Hmm, I lost my words there. Say that again?', expression: 'confused', chest: 'warning', gesture: 'none', actions: [] }
+      }
+      // An AI that doesn't stream (or answers outside the format) arrives here in one piece.
+      if (!reader.raw) onText(raw.text)
+      const reply = parseReply(raw.text || reader.raw)
+      if (!reader.started && reply.say) emit(cutter.push(`${reply.say} `))
+      emit(cutter.flush())
+      const tidy = speechify(reply.say, { gestures: gestureKeys, maxSentences })
+      return {
+        ...base,
+        ...reply,
+        // What was said aloud is what counts; it is the same words unless the answer was cut short.
+        say: spoken.length ? spoken.join(' ') : tidy.text,
+        gesture: reply.gesture === 'none' && tidy.gesture ? (tidy.gesture as AiReply['gesture']) : reply.gesture,
+        firstMs: firstMs || base.totalMs,
+      }
     } catch (error) {
-      if (error instanceof Anthropic.AuthenticationError) throw createError({ statusCode: 400, statusMessage: 'Claude didn\'t accept the API key. Check it on the AI page.' })
-      if (error instanceof Anthropic.RateLimitError) throw createError({ statusCode: 429, statusMessage: 'Claude says we\'re asking too often. Try again in a minute.' })
-      if (error instanceof Anthropic.APIError) throw createError({ statusCode: 502, statusMessage: `Claude couldn't answer: ${error.message}` })
-      throw error
+      const down = error instanceof AiDown ? error : new AiDown('error', target.provider, error instanceof Error ? error.message : String(error))
+      // Half an answer was already spoken: finish with what there is rather than start over in another voice.
+      if (spoken.length) {
+        const reply = parseReply(reader.raw)
+        return { ...reply, say: spoken.join(' '), provider: target.provider, model: target.model, via: target.via, usage: noUsage(), cents: null, firstMs, totalMs: Date.now() - started }
+      }
+      lastError ??= down
+      if (!worthAnother(down.reason)) break
     }
   }
+  throw lastError ?? new AiDown('error', ai.provider)
+}
 
-  const apiKey = ai.openaiKey || process.env.OPENAI_API_KEY
-  if (!apiKey) throw createError({ statusCode: 400, statusMessage: 'No OpenAI API key yet. Add one on the AI page of the portal.' })
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: ai.openaiModel || 'gpt-5-mini',
-      messages: [{ role: 'system', content: system }, ...messages],
-      response_format: { type: 'json_schema', json_schema: { name: 'robot_reply', strict: true, schema: jsonSchema } },
-    }),
-    signal: AbortSignal.timeout(60_000),
-  }).catch(() => null)
-  if (!response) throw createError({ statusCode: 502, statusMessage: 'OpenAI didn\'t answer. Is the server online?' })
-  const data = (await response.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } }
-  if (!response.ok) throw createError({ statusCode: 502, statusMessage: `OpenAI couldn't answer: ${data.error?.message ?? response.status}` })
-  return parseReply(data.choices?.[0]?.message?.content ?? '{}')
+/** A small job in plain words (the diary). Uses the cheapest model when that is chosen on the AI page. */
+export async function askPlain(instructions: string, text: string, maxTokens = 300): Promise<string> {
+  const settings = getSettings()
+  let lastError: unknown = null
+  for (const target of route(settings, true)) {
+    try {
+      const raw = await callers[target.provider](target.model, { prompt: { stable: instructions, live: '' }, messages: [{ role: 'user', content: text }], json: false, maxTokens }, settings)
+      recordUsage(raw.model, raw.usage)
+      if (raw.stop === 'ok' || raw.stop === 'cut') return raw.text.trim()
+      return ''
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError
+}
+
+// --- the diary ------------------------------------------------------------------------------------
+
+const diaryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const QUIET_MS = 8 * 60_000
+
+/**
+ * Once a conversation has gone quiet, a line or two about it goes in the diary. Called after each
+ * AI turn (the timer starts over), and again when the next conversation begins, in case the server
+ * was restarted in between.
+ */
+export function diaryLater(robotId: string): void {
+  if (!getSettings().chat.diary) return
+  clearTimeout(diaryTimers.get(robotId))
+  const timer = setTimeout(() => void writeDiary(robotId).catch((error) => console.error('[diary]', error instanceof Error ? error.message : error)), QUIET_MS)
+  timer.unref?.()
+  diaryTimers.set(robotId, timer)
+}
+
+const writing = new Set<string>()
+
+/** Writes the diary line for whatever was said since the last one. Returns the line, or null. */
+export async function writeDiary(robotId: string, force = false): Promise<string | null> {
+  const settings = getSettings()
+  if (!settings.chat.diary || settings.ai.provider === 'none' || writing.has(robotId)) return null
+  const mark = kvGet<number>(`diary-mark:${robotId}`, 0)
+  const turns = conversations(robotId, 40).filter((c) => c.id > mark).reverse()
+  if (!turns.length) return null
+  const newest = turns.at(-1)!
+  // Still talking: wait for the quiet.
+  if (!force && Date.now() - Date.parse(newest.createdAt) < QUIET_MS - 5000) return null
+  // A timer and the time of day aren't a conversation worth a diary line.
+  const chatty = turns.filter((c) => c.heard.split(/\s+/).length >= 4).length
+  if (turns.length < 3 || chatty < 2) {
+    if (Date.now() - Date.parse(newest.createdAt) > 2 * 3600_000) kvSet(`diary-mark:${robotId}`, newest.id)
+    return null
+  }
+  writing.add(robotId)
+  try {
+    const owner = settings.ai.ownerName || 'the owner'
+    const name = settings.ai.robotName
+    const text = await askPlain(
+      `You keep the diary of ${name}, a small desk robot. Below is a conversation between ${name} and ${owner}. Write one or two short, plain sentences about what ${owner} talked about, was doing, planned or felt, so that ${name} can pick it up again another day ("${owner} was nervous about a job interview on Friday."). Leave out timers, the time, the weather and other small requests. If nothing in it is worth knowing another day, answer with the single word: nothing.`,
+      turns.map((c) => `${owner}: ${c.heard}\n${name}: ${c.reply}`).join('\n').slice(-6000),
+    )
+    kvSet(`diary-mark:${robotId}`, newest.id)
+    if (!text || /^nothing\.?$/i.test(text)) return null
+    const d = zonedDate(timeZone(), new Date(newest.createdAt))
+    addDiary(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, text)
+    return text
+  } finally {
+    writing.delete(robotId)
+  }
 }

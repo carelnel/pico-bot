@@ -1,11 +1,29 @@
-import { takeClip } from '../../../utils/speech'
+import { Readable } from 'node:stream'
+import { liveClipChunks, takeClip, takeLiveClip, wholeLiveClip } from '../../../utils/speech'
 
 // A reply's voice, as raw 16-bit mono samples the robot can pour straight into its speaker.
-export default defineEventHandler((event) => {
-  const clip = takeClip(getRouterParam(event, 'id') ?? '')
-  if (!clip) throw createError({ statusCode: 404, statusMessage: 'That sound has expired.' })
+export default defineEventHandler(async (event) => {
+  const id = getRouterParam(event, 'id') ?? ''
+  const clip = takeClip(id)
   setHeader(event, 'content-type', 'application/octet-stream')
-  setHeader(event, 'content-length', clip.pcm.length)
-  setHeader(event, 'x-sample-rate', clip.sampleRate)
-  return clip.pcm
+  if (clip) {
+    setHeader(event, 'content-length', clip.pcm.length)
+    setHeader(event, 'x-sample-rate', clip.sampleRate)
+    return clip.pcm
+  }
+  // A reply that is still being made, sentence by sentence.
+  const live = takeLiveClip(id)
+  if (!live) throw createError({ statusCode: 404, statusMessage: 'That sound has expired.' })
+  setHeader(event, 'x-sample-rate', live.sampleRate)
+  // Robots ask the simple way (HTTP/1.0) and play until the connection closes, so the sound can be
+  // sent while it is made. They want a length up front, so they are given one that is never reached.
+  if (!live.done && event.node.req.httpVersion === '1.0') {
+    setHeader(event, 'content-length', 64 * 1024 * 1024)
+    setHeader(event, 'connection', 'close')
+    setHeader(event, 'x-streaming', '1')
+    return sendStream(event, Readable.from(liveClipChunks(live)))
+  }
+  const pcm = await wholeLiveClip(live)
+  setHeader(event, 'content-length', pcm.length)
+  return pcm
 })
