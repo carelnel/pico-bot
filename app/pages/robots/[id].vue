@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { boardName, boards } from '~~/shared/boards'
-import { AlarmClock, ArrowLeft, BellOff, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
+import { AlarmClock, ArrowLeft, BellOff, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
 import { effectPresets } from '~~/shared/effects'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
@@ -137,6 +137,52 @@ const canFit = computed(() => {
   const [major = 0, minor = 0] = (robot.value?.firmware ?? '0').split('.').map(Number)
   return robot.value?.firmware === 'sim' || major > 0 || minor >= 9
 })
+// Three crashes in a row: it reports mode "rescue" and does nothing but update or restart.
+const rescue = computed(() => Boolean(robot.value?.online && robot.value.state.mode === 'rescue'))
+// Testing one part at a time, with what it measured sent back, came after 0.10.0. An older robot
+// would run the whole self-test whichever part was asked for, and say nothing afterwards.
+const canTestParts = computed(() => {
+  const [major = 0, minor = 0, patch = 0] = (robot.value?.firmware ?? '0').split('.').map(Number)
+  return robot.value?.firmware === 'sim' || major > 0 || minor > 10 || (minor === 10 && patch > 0)
+})
+const testParts = computed(() => {
+  const c = caps.value
+  const has = (key: string) => c[key] === undefined || (Boolean(c[key]) && c[key] !== 'none')
+  return [
+    { part: 'screen' as const, label: 'Screen', show: true },
+    { part: 'chest' as const, label: 'Chest lights', show: has('matrix') },
+    { part: 'speaker' as const, label: 'Speaker', show: has('audio') },
+    { part: 'mic' as const, label: 'Microphone', show: has('audio') },
+    { part: 'arms' as const, label: 'Arms', show: has('servos') },
+    { part: 'sensor' as const, label: 'Presence sensor', show: has('presence') },
+    { part: 'knob' as const, label: 'Volume knob', show: has('knob') },
+    { part: 'touch' as const, label: 'Touch', show: has('touch') },
+    { part: 'button' as const, label: 'Talk button', show: has('button') },
+  ].filter((x) => x.show)
+})
+interface TestNote { id: number; robotId: string | null; level: string; title: string; detail: string | null; createdAt: string }
+const testing = ref<{ what: string; since: number } | null>(null)
+const testNotes = ref<TestNote[]>([])
+async function selftest(part?: (typeof testParts.value)[number]['part'], label = 'everything') {
+  if (!(await send(part ? { type: 'selftest', part } : { type: 'selftest' }))) return
+  if (!canTestParts.value || !robot.value?.online) return
+  testing.value = { what: label, since: Date.now() }
+  testNotes.value = []
+}
+// What it found lands with the robot's other notes; the ones from this test are shown here.
+usePoll(async () => {
+  const t = testing.value
+  if (!t) return
+  // A minute and a half is plenty: after that, what is shown stays and the looking stops.
+  if (Date.now() - t.since > 90_000) {
+    if (!testNotes.value.length) testing.value = null
+    return
+  }
+  const d = await $fetch<{ reports: TestNote[] }>('/api/diagnostics').catch(() => null)
+  const found = (d?.reports ?? []).filter((r) => r.robotId === id.value && /: (Self-test|Check-up)/.test(r.title) && Date.parse(r.createdAt) >= t.since - 2000)
+  if (found.length) testNotes.value = found.map((r) => ({ ...r, title: r.title.replace(/^.*?: (Self-test|Check-up)(: )?/, '') }))
+}, 2000)
+const testWaiting = computed(() => Boolean(testing.value && !testNotes.value.length))
 const fit = reactive({ presence: false, knob: false, presence_pin: 1, enc_clk: 6, enc_dt: 47, enc_sw: 2, enc_reverse: false })
 const fitReady = ref(false)
 watch(robot, (r) => {
@@ -219,7 +265,7 @@ async function remove() {
   }
 }
 
-const modeWords: Record<string, string> = { idle: 'awake', listening: 'listening', thinking: 'thinking', speaking: 'talking', sleeping: 'asleep', clock: 'resting' }
+const modeWords: Record<string, string> = { idle: 'awake', listening: 'listening', thinking: 'thinking', speaking: 'talking', sleeping: 'asleep', clock: 'resting', rescue: 'in rescue mode' }
 const tabs = [
   { value: 'face' as const, label: 'Face' },
   { value: 'chest' as const, label: 'Chest' },
@@ -253,7 +299,8 @@ watch(robot, (r) => {
   </div>
   <div v-else>
     <NuxtLink to="/" class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> My robots</NuxtLink>
-    <RobotUpdateCard v-if="tab !== 'wifi'" :robot-id="robot.id" class="mb-5" />
+    <RobotRescueCard v-if="rescue" :robot-id="robot.id" :name="robot.name" class="mb-5" />
+    <RobotUpdateCard v-else-if="tab !== 'wifi'" :robot-id="robot.id" class="mb-5" />
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
       <!-- Live robot -->
@@ -280,10 +327,11 @@ watch(robot, (r) => {
             :shell="(robot.overrides.shell as string) ?? face?.shell"
             :mono="mono"
             :offline="!robot.online"
-            :clock="clockShown"
+            :clock="rescue ? null : clockShown"
+            :text="rescue ? ['RESCUE', 'MODE'] : null"
           />
           <p class="text-center text-xs text-muted-foreground">
-            {{ robot.online ? `Live · ${modeWords[robot.state.mode ?? 'idle'] ?? robot.state.mode}` : `Offline · last seen ${ago(robot.lastSeen)}` }}<template v-if="mine"> · feeling {{ mine.mood.label }} {{ mine.mood.emoji }}</template>
+            {{ robot.online ? `Live · ${modeWords[robot.state.mode ?? 'idle'] ?? robot.state.mode}` : `Offline · last seen ${ago(robot.lastSeen)}` }}<template v-if="mine && !rescue"> · feeling {{ mine.mood.label }} {{ mine.mood.emoji }}</template>
           </p>
           <Button v-if="mine?.ringing" variant="destructive" class="w-full rounded-xl" @click="stopRinging"><BellOff /> Stop ringing</Button>
           <div v-if="mine?.focus" class="flex w-full items-center gap-3 rounded-2xl bg-background/60 px-4 py-2.5 text-sm">
@@ -421,10 +469,28 @@ watch(robot, (r) => {
               </ol>
               <p class="mt-2 text-xs text-muted-foreground">Away from this server it keeps its face, its clock and its settings; talking and everything else comes back when it can reach the server again. The same page can point it at a server at another address.</p>
             </div>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <Button variant="outline" class="h-12 justify-start rounded-xl" :disabled="!canManage" @click="send({ type: 'selftest' })"><Stethoscope /> Run a self-test</Button>
+            <div class="rounded-2xl border px-4 py-4">
+              <p class="flex items-center gap-2 font-bold"><Stethoscope class="size-4 text-primary" /> Test its parts</p>
+              <p class="mt-1 text-sm text-muted-foreground">It shows or plays something on each part in turn: colours on the screen, the whole chest, a few notes, both arms. Watch the robot while it runs.</p>
+              <div class="mt-3 flex flex-wrap items-center gap-2">
+                <Button variant="secondary" class="rounded-xl" :disabled="!canManage || rescue || testWaiting" @click="selftest()"><LoaderCircle v-if="testWaiting && testing?.what === 'everything'" class="animate-spin" /><Stethoscope v-else /> Test everything</Button>
+                <template v-if="canTestParts">
+                  <span class="text-xs text-muted-foreground">or just one:</span>
+                  <Button v-for="t in testParts" :key="t.part" variant="outline" size="sm" class="rounded-full" :disabled="rescue || testWaiting" @click="selftest(t.part, t.label)"><LoaderCircle v-if="testWaiting && testing?.what === t.label" class="animate-spin" />{{ t.label }}</Button>
+                </template>
+              </div>
+              <p v-if="canManage && !canTestParts" class="mt-2 text-xs text-muted-foreground">After its next update it can test one part at a time and tell you what it measured.</p>
+              <div v-if="testing" class="mt-3 rounded-xl bg-muted/50 px-3 py-2.5 text-sm" role="status">
+                <p v-if="testWaiting" class="text-muted-foreground">Testing {{ testing.what === 'everything' ? 'every part' : `the ${testing.what.toLowerCase()}` }}. What it finds shows up here in a moment.</p>
+                <ul v-else class="space-y-1.5">
+                  <li v-for="n in testNotes" :key="n.id" class="flex items-start gap-2">
+                    <CircleAlert v-if="n.level !== 'info'" class="mt-0.5 size-4 shrink-0 text-warn-text" /><CircleCheck v-else class="mt-0.5 size-4 shrink-0 text-good" />
+                    <span><b v-if="n.title" class="first-letter:uppercase">{{ n.title }}. </b><b v-else>Done. </b><span class="inline-block first-letter:uppercase">{{ n.detail }}</span></span>
+                  </li>
+                </ul>
+              </div>
+              <p class="mt-3 text-xs text-muted-foreground">Only you can tell whether the screen, lights and sound looked right. For memory, signal and its files, see <NuxtLink to="/diagnostics" class="font-semibold text-primary">Diagnostics</NuxtLink>.</p>
             </div>
-            <p class="text-xs text-muted-foreground">The self-test shows a few faces, lights the whole chest, beeps and moves both arms. For memory, signal and its files, see <NuxtLink to="/diagnostics" class="font-semibold text-primary">Diagnostics</NuxtLink>.</p>
 
             <div class="rounded-2xl border px-4 py-4">
               <p class="flex items-center gap-2 font-bold"><Radar class="size-4 text-primary" /> Presence sensor and volume knob</p>

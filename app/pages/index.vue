@@ -104,7 +104,7 @@ async function send(r: RobotSummary, q: (typeof quick)[number]) {
   if (q.look.chest) api(`/api/robots/${r.id}/commands`, { method: 'POST', body: { type: 'chest', name: q.look.chest, seconds: 6 } })
   if (await api(`/api/robots/${r.id}/commands`, { method: 'POST', body: q.command })) useToast().good(r.online ? `${q.label}: sent to ${r.name}.` : `${r.name} is offline; it will ${q.label.toLowerCase()} when it's back.`)
 }
-const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting' }
+const modeLabel: Record<string, string> = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting', rescue: 'Rescue mode' }
 /** Signal strength in a word; the number itself is on the robot's page and under Diagnostics. */
 const signalWord = (rssi: number) => (rssi >= -60 ? 'strong' : rssi >= -72 ? 'good' : rssi >= -80 ? 'weak' : 'very weak')
 const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
@@ -112,6 +112,7 @@ const version = (v: string | null) => (v && /^\d/.test(v) ? `v${v}` : v ?? '?')
 // Robots that are behind on firmware (or in the middle of catching up) get a card at the top.
 const { updates, refresh: refreshUpdates } = useUpdates()
 usePoll(refreshUpdates, 10_000)
+const rescued = computed(() => (robots.value ?? []).filter((r) => r.online && r.state.mode === 'rescue'))
 const behind = computed(() => updates.value?.robots.filter((r) => r.state === 'wifi' || r.state === 'cable' || (r.progress && r.progress.state !== 'done')) ?? [])
 
 // What's new, shown once per version in this browser.
@@ -197,6 +198,7 @@ function dismissSetup() {
     </div>
 
     <!-- A robot that is behind on firmware, or catching up right now -->
+    <div v-if="rescued.length" class="mb-6 space-y-3"><RobotRescueCard v-for="r in rescued" :key="r.id" :robot-id="r.id" :name="r.name" /></div>
     <div v-if="behind.length" class="mb-6 space-y-3"><RobotUpdateCard v-for="b in behind" :key="b.id" :robot-id="b.id" /></div>
 
     <!-- Robots -->
@@ -225,6 +227,7 @@ function dismissSetup() {
               :mono="mono"
               :offline="!r.online"
               :clock="!flash.has(r.id) && r.online && r.state.expression === 'clock' ? clockFor(r) : null"
+              :text="r.online && r.state.mode === 'rescue' ? ['RESCUE', 'MODE'] : null"
             />
           </div>
           <div class="flex justify-center gap-1.5 px-5">

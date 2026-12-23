@@ -88,3 +88,12 @@ describe('the menu', () => {
     expect(tabBar).toHaveLength(4)
   })
 })
+
+describe('the self-test command', () => {
+  it('takes one part, or none for all of them', async () => {
+    const { commandSchema } = await import('../shared/protocol')
+    expect(commandSchema.safeParse({ type: 'selftest' }).success).toBe(true)
+    expect(commandSchema.safeParse({ type: 'selftest', part: 'mic' }).success).toBe(true)
+    expect(commandSchema.safeParse({ type: 'selftest', part: 'antenna' }).success).toBe(false)
+  })
+})
