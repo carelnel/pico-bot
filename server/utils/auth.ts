@@ -37,7 +37,9 @@ export function signIn(event: H3Event): void {
   const all = Object.fromEntries(Object.entries(sessions()).filter(([, until]) => until > Date.now()))
   all[token] = Date.now() + 90 * 86400_000
   kvSet('portal-sessions', all)
-  setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 90 * 86400 })
+  // Reached over https (a reverse proxy in front): the browser then never sends the cookie over plain http.
+  const secure = getRequestProtocol(event, { xForwardedProto: true }) === 'https'
+  setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 90 * 86400, secure })
 }
 
 export function signOut(event: H3Event): void {

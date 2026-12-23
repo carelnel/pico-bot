@@ -1,0 +1,149 @@
+import { unzipSync, strFromU8 } from 'fflate'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { robot, startServer } from './server'
+import type { TestServer } from './server'
+
+describe('the portal\'s everyday API', () => {
+  let s: TestServer
+  beforeAll(async () => {
+    s = await startServer()
+    await s.api('/api/settings/clock', { method: 'PUT', body: { timeZone: 'Africa/Johannesburg' } })
+  })
+  afterAll(() => s.stop())
+
+  it('answers every page\'s first request on an empty server', async () => {
+    for (const path of ['/api/health', '/api/settings', '/api/robots', '/api/discovery', '/api/today', '/api/stats', '/api/stats/charts?days=30', '/api/stats/export', '/api/diagnostics', '/api/diagnostics/unseen', '/api/diagnostics/bundle', '/api/updates', '/api/checkup', '/api/personalities', '/api/calendar', '/api/calendar/events', '/api/calendar/feed.ics', '/api/presence', '/api/backup', '/api/backup/list', '/api/firmware/meta', '/api/ai/models', '/api/auth', '/api/wake', '/api/system/update']) {
+      expect([path, (await s.api(path)).status]).toEqual([path, 200])
+    }
+    expect(s.log()).not.toMatch(/uncaughtException|unhandledRejection/)
+  })
+
+  it('saves settings, keeps secrets to itself, and refuses what doesn\'t fit', async () => {
+    const saved = await s.api('/api/settings/ai', { method: 'PUT', body: { anthropicKey: 'sk-ant-secret-key', robotName: 'Bolt' } })
+    expect(saved.status).toBe(200)
+    expect(saved.text).not.toContain('sk-ant-secret-key')
+    const all = await s.api('/api/settings')
+    expect(all.json.ai.robotName).toBe('Bolt')
+    expect(all.json.ai.anthropicKey).toBe('')
+    expect(all.json.secretsSet['ai.anthropicKey']).toBe(true)
+    expect((await s.api('/api/settings/voice', { method: 'PUT', body: { volume: 'loud' } })).status).toBe(400)
+    expect((await s.api('/api/settings/music', { method: 'PUT', body: { stations: [{ name: 'x', url: 'file:///etc/passwd' }] } })).status).toBe(400)
+    // The diagnostics file is for sharing: no key, no name of the owner.
+    expect((await s.api('/api/diagnostics/bundle')).text).not.toContain('sk-ant-secret-key')
+  })
+
+  it('takes reminders the way they are said, on the robots\' clock', async () => {
+    const r = await s.api('/api/reminders', { body: { say: 'call mum tomorrow at 3pm' } })
+    expect(r.status).toBe(200)
+    expect(r.json.text).toBe('call mum')
+    // 3 in the afternoon in Johannesburg is 13:00 UTC, whatever zone the server itself is in.
+    expect(r.json.dueAt).toMatch(/T13:00:00\.000Z$/)
+    const daily = await s.api('/api/reminders', { body: { kind: 'alarm', say: 'every day at 7 am' } })
+    expect(daily.json.repeat).toBe('daily')
+    expect(daily.json.dueAt).toMatch(/T05:00:00\.000Z$/)
+    const timer = await s.api('/api/reminders', { body: { kind: 'timer', say: 'pasta 10 minutes' } })
+    expect(timer.json.seconds).toBe(600)
+    expect(Math.abs(Date.parse(timer.json.dueAt) - Date.now() - 600_000)).toBeLessThan(5000)
+    expect((await s.api('/api/reminders', { body: { at: '2001-01-01T00:00:00Z', text: 'long gone' } })).status).toBe(400)
+    expect((await s.api('/api/reminders', { body: { say: 'something with no time in it' } })).status).toBe(400)
+
+    // Snoozing the daily alarm rings once more soon; tomorrow's 7 o'clock stays where it is.
+    const snoozed = await s.api(`/api/reminders/${daily.json.id}`, { method: 'PATCH', body: { snoozeMinutes: 10 } })
+    expect(snoozed.json.id).not.toBe(daily.json.id)
+    expect(snoozed.json.repeat).toBe('')
+    const pending = (await s.api('/api/today')).json.reminders as { id: number; dueAt: string; repeat: string }[]
+    expect(pending.find((p) => p.id === daily.json.id)!.dueAt).toBe(daily.json.dueAt)
+    expect(pending).toHaveLength(4)
+    expect((await s.api(`/api/reminders/${timer.json.id}`, { method: 'DELETE' })).json.ok).toBe(true)
+    expect((await s.api(`/api/reminders/${timer.json.id}`, { method: 'DELETE' })).json.ok).toBe(false)
+  })
+
+  it('keeps lists, notes and its own calendar', async () => {
+    expect((await s.api('/api/lists/shopping', { body: { text: 'milk, eggs and bread' } })).json).toHaveLength(3)
+    const today = (await s.api('/api/today')).json
+    expect(today.lists.shopping.map((i: { text: string }) => i.text)).toEqual(['milk', 'eggs', 'bread'])
+    await s.api(`/api/lists/items/${today.lists.shopping[0].id}`, { method: 'PATCH', body: { done: true } })
+    expect((await s.api('/api/lists/shopping?done=1', { method: 'DELETE' })).json.removed).toBe(1)
+    expect((await s.api('/api/memories', { body: { text: 'likes rooibos tea' } })).status).toBe(200)
+
+    const event = await s.api('/api/calendar/events', { body: { say: 'lunch with Sam on friday at 1pm' } })
+    expect(event.status).toBe(200)
+    expect(event.json.event.title.toLowerCase()).toContain('lunch with sam')
+    expect(event.json.event.start).toMatch(/T11:00:00\.000Z$/)
+    const ics = await s.api('/api/calendar/feed.ics')
+    expect(ics.headers.get('content-type')).toContain('text/calendar')
+    expect(ics.text).toMatch(/SUMMARY:lunch with sam/i)
+  })
+
+  it('makes the firmware bundle with the Wi-Fi in config.py, and the program-only bundle without it', async () => {
+    const meta = (await s.api('/api/firmware/meta')).json
+    const board = meta.boards.find((b: { key: string }) => b.key === 'firebeetle2_s3') ?? meta.boards[0]
+    const request = { board: board.key, robotName: 'Pico "the" Bot', wifiSsid: 'Home\'s "Wi-Fi"\nx', wifiPassword: 'pa"ss\\word', serverUrl: 'http://192.168.1.20:8095', matrix: 'max7219', audio: true, servos: true, touch: 'none', pins: {} }
+    const zip = await fetch(`${s.url}/api/firmware`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) })
+    expect(zip.status).toBe(200)
+    const files = unzipSync(new Uint8Array(await zip.arrayBuffer()))
+    const config = strFromU8(Object.entries(files).find(([name]) => name.endsWith('/config.py'))![1])
+    // Quotes, backslashes and a line break in a name stay inside the string: nothing becomes code.
+    expect(config).toContain('WIFI_SSID = "Home\'s \\"Wi-Fi\\"\\nx"')
+    expect(config).toContain('WIFI_PASSWORD = "pa\\"ss\\\\word"')
+    expect(config.split('\n').filter((l) => l.startsWith('WIFI_'))).toHaveLength(2)
+    expect(Object.keys(files).some((n) => n.endsWith('/main.py'))).toBe(true)
+
+    const program = await fetch(`${s.url}/api/firmware/program`)
+    const names = Object.keys(unzipSync(new Uint8Array(await program.arrayBuffer())))
+    expect(names.some((n) => n.endsWith('/main.py'))).toBe(true)
+    expect(names.some((n) => n.endsWith('/config.py'))).toBe(false)
+    expect((await s.api('/api/firmware', { body: { ...request, pins: { lcd_dc: '5; import os' } } })).status).toBe(400)
+  })
+
+  it('writes personalities only under names that are names', async () => {
+    const made = await s.api('/api/personalities', { body: { name: 'Grumpy Gus' } })
+    expect(made.status).toBe(200)
+    expect(made.json.id).toBe('grumpy-gus')
+    for (const id of ['..%2f..%2fetc%2fpasswd', 'UPPER', 'a%2fb', '.hidden', 'x'.repeat(60)]) {
+      const r = await s.api(`/api/personalities/${id}`, { method: 'PUT', body: { source: '---\nname: X\n---\n## Who you are\nx' } })
+      expect([id, r.status >= 400]).toEqual([id, true])
+    }
+    expect((await s.api('/api/personalities/grumpy-gus', { method: 'DELETE' })).status).toBe(200)
+    expect((await s.api('/api/personalities/grumpy-gus', { method: 'DELETE' })).status).toBe(404)
+  })
+
+  it('sends what other systems ask for to the robot, and forgets a removed robot completely', async () => {
+    const pico = robot(s, 'pb-pico')
+    await pico.pair()
+    await pico.beat()
+    // Shown rather than said, so this doesn't wait for a speech service that isn't there.
+    await s.api('/api/sound', { body: { mode: 'visual' } })
+    const sent = await s.api('/api/notify', { body: { text: 'The washing is done', robot: 'pb-pico' } })
+    expect(sent.json.delivered).toEqual(['visual'])
+    const commands = (await pico.beat()).json.commands as { type: string }[]
+    expect(commands.map((c) => c.type)).toContain('expression')
+    expect((await s.api('/api/notify', { body: { text: 'x', robot: 'nobody' } })).status).toBe(404)
+
+    await s.api('/api/reminders', { body: { text: 'only for pico', at: new Date(Date.now() + 3600_000).toISOString(), robotId: 'pb-pico' } })
+    expect((await s.api('/api/robots/pb-pico', { method: 'DELETE' })).status).toBe(200)
+    expect((await s.api('/api/robots/pb-pico')).status).toBe(404)
+    expect((await pico.beat()).status).toBe(401)
+    const left = (await s.api('/api/today')).json.reminders as { text: string }[]
+    expect(left.some((r) => r.text === 'only for pico')).toBe(false)
+  })
+
+  it('makes a backup that brings another server to the same state', async () => {
+    const backup = await s.api('/api/backup')
+    expect(backup.headers.get('content-disposition')).toContain('attachment')
+    const other = await startServer()
+    try {
+      const restored = await other.api('/api/backup', { body: backup.json })
+      expect(restored.status).toBe(200)
+      const a = (await s.api('/api/today')).json
+      const b = (await other.api('/api/today')).json
+      expect(b.reminders.map((r: { text: string; dueAt: string }) => [r.text, r.dueAt])).toEqual(a.reminders.map((r: { text: string; dueAt: string }) => [r.text, r.dueAt]))
+      expect(b.lists).toEqual(a.lists)
+      expect(b.memories.map((m: { text: string }) => m.text)).toEqual(['likes rooibos tea'])
+      expect((await other.api('/api/settings')).json.ai.robotName).toBe('Bolt')
+      expect((await other.api('/api/settings')).json.secretsSet['ai.anthropicKey']).toBe(true)
+    } finally {
+      await other.stop()
+    }
+  })
+})
