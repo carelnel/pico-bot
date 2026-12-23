@@ -231,7 +231,7 @@ describe('the portal password', () => {
     expect((await s.api(`/api/notify?text=hi&key=${key}`)).status).toBe(200)
     expect((await s.api('/api/presence', { headers: { 'x-pico-key': key } })).status).toBe(200)
     expect((await s.api('/api/calendar/feed.ics', { headers: { authorization: `Bearer ${key}` } })).status).toBe(200)
-    expect((await s.api(`/api/notify?text=hi&key=${key.slice(0, -1)}0`)).status).toBe(401)
+    expect((await s.api(`/api/notify?text=hi&key=${key.slice(0, -1)}${key.endsWith('0') ? '1' : '0'}`)).status).toBe(401)
     expect((await s.api(`/api/settings?key=${key}`)).status).toBe(401)
     expect((await s.api(`/api/backup?key=${key}`)).status).toBe(401)
   })
