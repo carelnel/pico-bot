@@ -16,7 +16,7 @@ import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './ca
 import { problem } from './diagnostics'
 import { timeZone } from './settings'
 import { tally } from './stats'
-import { checkRelease, tickAutoUpdate } from './updates'
+import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate } from './updates'
 
 let timer: ReturnType<typeof setInterval> | undefined
 let ticks = 0
@@ -83,6 +83,7 @@ async function tick(): Promise<void> {
     if (ticks % 300 === 45) {
       const wall = zonedDate(timeZone())
       tickAutoUpdate()
+      dropStaleUpdateRequest()
       tickAutoBackup()
       await tickBadges()
       await tickRecap(wall.getHours(), wall.getDay())

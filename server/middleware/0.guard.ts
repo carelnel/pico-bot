@@ -5,6 +5,8 @@
 // spot: any web page you visit can ask your browser to send a request to an address on your
 // network. Browsers say where such a request comes from; one that comes from another site is refused.
 
+import type { H3Event } from 'h3'
+
 const MB = 1024 * 1024
 /** The few places that take more than a little JSON, and how much. */
 const bigBodies: [RegExp, number][] = [
@@ -27,6 +29,27 @@ const hostOf = (value: string | undefined): string => {
   }
 }
 
+/** Addresses the portal is known to be opened at, besides the one the request itself names. */
+const ownHosts = () => [process.env.PUBLIC_URL, ...(process.env.PICO_BOT_ALLOWED_ORIGINS ?? '').split(',')].map((v) => hostOf(v?.trim())).filter(Boolean)
+
+/**
+ * Whether a browser is sending this on behalf of some other website. Scripts, Home Assistant and
+ * curl send none of these headers and are let through: they are not what this guards against.
+ */
+function fromAnotherSite(event: H3Event): boolean {
+  // Over https (and on localhost) browsers say it outright, and a page can't fake this header.
+  // It is also right behind a reverse proxy that changes the Host header on the way.
+  const site = (getHeader(event, 'sec-fetch-site') ?? '').toLowerCase()
+  if (site) return site !== 'same-origin' && site !== 'none'
+  // Over plain http on the home network they don't, so compare where it came from with where it went.
+  const here = [getHeader(event, 'host'), getHeader(event, 'x-forwarded-host')].map(hostOf).filter(Boolean).concat(ownHosts())
+  const origin = getHeader(event, 'origin')
+  if (origin !== undefined) return origin === 'null' || !here.includes(hostOf(origin))
+  // A picture or link on another page (the only way to reach /api/notify without an Origin).
+  const referer = getHeader(event, 'referer')
+  return Boolean(referer) && !here.includes(hostOf(referer))
+}
+
 export default defineEventHandler((event) => {
   const path = (event.path.split('?')[0] ?? '').replace(/\/+$/, '')
   if (!path.startsWith('/api/')) return
@@ -35,18 +58,9 @@ export default defineEventHandler((event) => {
   const changes = !['GET', 'HEAD', 'OPTIONS'].includes(method)
 
   // Robots are not browsers and prove who they are with their own secret.
-  if (!path.startsWith('/api/device/')) {
-    const site = (getHeader(event, 'sec-fetch-site') ?? '').toLowerCase()
-    const origin = getHeader(event, 'origin')
-    // /api/notify also works as a plain link (GET), so that one is checked as well.
-    if (changes || path === '/api/notify') {
-      const here = [getHeader(event, 'host'), getHeader(event, 'x-forwarded-host')].map(hostOf).filter(Boolean)
-      const foreign = origin !== undefined && (origin === 'null' || !here.includes(hostOf(origin)))
-      // Scripts, Home Assistant and curl send neither header and are let through.
-      if (foreign || (origin === undefined && site === 'cross-site')) {
-        throw createError({ statusCode: 403, statusMessage: 'That request came from another website, so it was refused.' })
-      }
-    }
+  // /api/notify also works as a plain link (GET), so that one is checked as well.
+  if (!path.startsWith('/api/device/') && (changes || path === '/api/notify') && fromAnotherSite(event)) {
+    throw createError({ statusCode: 403, statusMessage: 'That request came from another website, so it was refused.' })
   }
 
   if (changes) {

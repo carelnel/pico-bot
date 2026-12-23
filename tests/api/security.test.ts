@@ -119,11 +119,28 @@ describe('requests that come from another website', () => {
     // Behind a reverse proxy the browser's address is the forwarded host.
     expect((await s.api('/api/lists/todo', { body: { text: 'through a proxy' }, headers: { origin: 'https://pico.home.example', 'x-forwarded-host': 'pico.home.example' } })).status).toBe(200)
     expect((await s.api('/api/notify?text=hello')).status).toBe(200)
+    // A proxy that changes the Host header on the way: over https the browser itself vouches for the page.
+    expect((await s.api('/api/lists/todo', { body: { text: 'https, plain proxy' }, headers: { origin: 'https://pico.home.example', 'sec-fetch-site': 'same-origin' } })).status).toBe(200)
+  })
+
+  it('knows the addresses it was told it lives at', async () => {
+    const named = await startServer({ PUBLIC_URL: 'https://pico.home.example', PICO_BOT_ALLOWED_ORIGINS: 'http://pico.lan:8095, https://other.example' })
+    try {
+      for (const origin of ['https://pico.home.example', 'http://pico.lan:8095', 'https://other.example']) {
+        expect([origin, (await named.api('/api/lists/todo', { body: { text: 'x' }, headers: { origin } })).status]).toEqual([origin, 200])
+      }
+      expect((await named.api('/api/lists/todo', { body: { text: 'x' }, headers: { origin: 'https://evil.example' } })).status).toBe(403)
+    } finally {
+      await named.stop()
+    }
   })
 
   it('does not let a picture or link on another site make the robot speak', async () => {
     expect((await s.api('/api/notify?text=boo', { headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(403)
     expect((await s.api('/api/notify?text=boo', { headers: { origin: 'http://evil.example' } })).status).toBe(403)
+    expect((await s.api('/api/notify?text=boo', { headers: { referer: 'http://evil.example/page.html' } })).status).toBe(403)
+    expect((await s.api('/api/notify?text=typed+in+the+address+bar', { headers: { 'sec-fetch-site': 'none' } })).status).toBe(200)
+    expect((await s.api('/api/lists/todo', { body: { text: 'x' }, headers: { 'sec-fetch-site': 'same-site', origin: `http://${host().replace(/:\d+$/, ':3000')}` } })).status).toBe(403)
   })
 
   it('refuses a body far too big for what it is', async () => {
