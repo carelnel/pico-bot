@@ -38,11 +38,13 @@ export async function getWeather(): Promise<WeatherReport | null> {
   }
   const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null)
   if (!response?.ok) throw createError({ statusCode: 502, statusMessage: 'The weather service (open-meteo.com) didn\'t answer. Is the server online?' })
-  const data = (await response.json()) as {
+  const data = (await response.json().catch(() => null)) as {
     current: Record<string, number>
     daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: (number | null)[] }
     hourly?: { time: string[]; precipitation_probability?: (number | null)[]; weather_code?: number[] }
-  }
+  } | null
+  // An answer that isn't a forecast (an error page, a changed service) is the service not answering.
+  if (!data || typeof data.current?.temperature_2m !== 'number' || !Array.isArray(data.daily?.time)) throw createError({ statusCode: 502, statusMessage: 'The weather service (open-meteo.com) sent something that isn\'t a forecast.' })
   const report: WeatherReport = {
     place: weather.place,
     units: weather.units,
@@ -69,6 +71,10 @@ export async function getWeather(): Promise<WeatherReport | null> {
 }
 
 let refreshing = false
+let triedAt = 0
+/** While the weather service is down it is asked once a minute, not on every robot's every heartbeat. */
+const RETRY_MS = 60_000
+let triedKey = ''
 
 /**
  * The weather robots show, without waiting: the last report (as long as the place hasn't changed),
@@ -78,8 +84,12 @@ export function robotWeatherNow(): RobotWeather | null {
   const { weather } = getSettings()
   if (!weather.enabled || weather.latitude === null || weather.longitude === null) return null
   const key = `${weather.latitude},${weather.longitude},${weather.units}`
-  if ((!cache || cache.key !== key || Date.now() - cache.at >= 10 * 60_000) && !refreshing) {
+  const stale = !cache || cache.key !== key || Date.now() - cache.at >= 10 * 60_000
+  // A new place is fetched at once; a failed try for the same place waits a minute.
+  if (stale && !refreshing && (Date.now() - triedAt >= RETRY_MS || triedKey !== key)) {
     refreshing = true
+    triedAt = Date.now()
+    triedKey = key
     getWeather()
       .catch(() => null)
       .finally(() => (refreshing = false))

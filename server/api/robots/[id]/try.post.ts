@@ -7,6 +7,7 @@ import { getRobot } from '../../../utils/robots'
 // "Show me" buttons: a fidget, a greeting, the morning briefing or one of its unprompted lines, now.
 export default defineEventHandler(async (event) => {
   const robot = getRobot(getRouterParam(event, 'id')!)
+  if (robot.status !== 'paired') throw createError({ statusCode: 400, statusMessage: 'Pair this robot first.' })
   const parsed = z.object({ what: z.string().max(30) }).safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Try what?' })
   if (parsed.data.what === 'briefing') {

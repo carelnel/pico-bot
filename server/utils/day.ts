@@ -278,13 +278,20 @@ export interface Focus {
 
 export const focusFor = (robotId: string): Focus | null => kvGet<Focus | null>(`focus:${robotId}`, null)
 
+/** Do not disturb is one setting for the whole house: it stays on while any other robot's session is still running. */
+const othersFocusing = (robotId: string): boolean => listRobots('paired').some((r) => r.id !== robotId && focusFor(r.id)?.phase === 'focus')
+
 export async function startFocus(robotId: string, seconds?: number): Promise<Focus> {
   const settings = getSettings()
   const length = Math.min(4 * 3600, seconds ?? settings.day.focusMinutes * 60)
   const running = focusFor(robotId)
-  const focus: Focus = { phase: 'focus', endsAt: new Date(Date.now() + length * 1000).toISOString(), seconds: length, before: running?.before ?? settings.sound.mode }
+  // A second robot starting while the first is still going takes over the first one's "before", not the do not disturb it put on.
+  const other = listRobots('paired').map((r) => (r.id === robotId ? null : focusFor(r.id))).find((f) => f?.phase === 'focus')
+  const focus: Focus = { phase: 'focus', endsAt: new Date(Date.now() + length * 1000).toISOString(), seconds: length, before: running?.before ?? other?.before ?? settings.sound.mode }
   kvSet(`focus:${robotId}`, focus)
-  await setSoundMode('dnd', length + 30)
+  // Do not disturb lasts until the last session ends.
+  const until = Math.max(length, ...listRobots('paired').map((r) => (r.id === robotId ? 0 : focusFor(r.id)?.phase === 'focus' ? (Date.parse(focusFor(r.id)!.endsAt) - Date.now()) / 1000 : 0)))
+  await setSoundMode('dnd', Math.ceil(until) + 30)
   return focus
 }
 
@@ -292,7 +299,7 @@ export async function stopFocus(robotId: string): Promise<boolean> {
   const focus = focusFor(robotId)
   if (!focus) return false
   kvSet(`focus:${robotId}`, null)
-  if (focus.phase === 'focus') await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
+  if (focus.phase === 'focus' && !othersFocusing(robotId)) await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
   return true
 }
 
@@ -304,7 +311,7 @@ export async function tickFocus(): Promise<void> {
     const { day } = getSettings()
     if (focus.phase === 'focus') {
       // Out of do not disturb first, so the "take a break" can be heard.
-      await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
+      if (!othersFocusing(robot.id)) await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
       kvSet(`focus:${robot.id}`, { ...focus, phase: 'break', endsAt: new Date(Date.now() + day.breakMinutes * 60_000).toISOString() } satisfies Focus)
       const text = speechify(await line(p, 'focus_done', { ...baseVars(p, robot.id), duration: spokenDuration(day.breakMinutes * 60) })).text
       await alert({ kind: 'timer', text, scroll: `Break: ${day.breakMinutes} min`, expression: 'excited', chest: 'cup', gesture: 'cheer', robotId: robot.id })

@@ -283,3 +283,17 @@ describe('feelings, faces and sums by voice', () => {
     expect(hit('the')).toEqual([])
   })
 })
+
+describe('"today" and "tonight" with a time', () => {
+  it('means the one still to come', () => {
+    // Said at nine in the morning.
+    expect(at(parseWhen('today at 8 call the bank', now)!.at)).toEqual([2026, 12, 22, 20, 0])
+    expect(at(parseWhen('today at 3', now)!.at)).toEqual([2026, 12, 22, 15, 0])
+    expect(at(parseWhen('today at 10', now)!.at)).toEqual([2026, 12, 22, 10, 0])
+    expect(at(parseWhen('tonight at 8', now)!.at)).toEqual([2026, 12, 22, 20, 0])
+    // Midnight tonight is the one coming, not the one that started today.
+    expect(at(parseWhen('at midnight tonight', now)!.at)).toEqual([2026, 12, 23, 0, 0])
+    // Said with am, it can only be tomorrow's.
+    expect(at(parseWhen('today at 8 am', now)!.at)).toEqual([2026, 12, 23, 8, 0])
+  })
+})

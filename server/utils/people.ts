@@ -23,7 +23,9 @@ export function daysUntil(at: Date): number {
 
 export function birthdaysToday(): Birthday[] {
   const now = zonedDate(timeZone())
-  return birthdays().filter((b) => b.month === now.getMonth() + 1 && b.day === now.getDate())
+  const leap = new Date(now.getFullYear(), 1, 29).getDate() === 29
+  // Somebody born on the 29th of February has their day on the 28th in the years without one.
+  return birthdays().filter((b) => b.month === now.getMonth() + 1 && (b.day === now.getDate() || (!leap && b.month === 2 && b.day === 29 && now.getDate() === 28)))
 }
 
 /** The pinned countdown, with the days left (null when none is pinned or it is over). */

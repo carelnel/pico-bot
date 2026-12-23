@@ -3,6 +3,7 @@
 //     the robot itself (its Web API only steers devices that are already Spotify players).
 //   - Radio stations and your own files, on the robot's little speaker: this server turns them
 //     into the plain 16 kHz sound the robot plays, with ffmpeg, and the robot streams that.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
@@ -250,18 +251,19 @@ const robotCanPlay = (robotId: string): string | null => {
 }
 
 /** Commands a voice answer holds back until the robot has finished speaking (speaking stops its own music). */
-let held: Command[] | null = null
-const send = (robotId: string, command: Command) => (held ? held.push(command) : queueCommand(robotId, command, 'system'))
+// Kept per request: with two robots asking at once, one must never collect (and later play) the other's commands.
+const holding = new AsyncLocalStorage<Command[]>()
+const send = (robotId: string, command: Command) => {
+  const held = holding.getStore()
+  if (held) held.push(command)
+  else queueCommand(robotId, command, 'system')
+}
 
 /** Runs `job` with its robot commands collected instead of sent: the caller sends them after the reply is said. */
 export async function holdingCommands<T>(job: () => Promise<T>): Promise<{ result: T; commands: Command[] }> {
-  held = []
-  try {
-    const result = await job()
-    return { result, commands: held }
-  } finally {
-    held = null
-  }
+  const commands: Command[] = []
+  const result = await holding.run(commands, job)
+  return { result, commands }
 }
 
 function announce(robotId: string, title: string): void {
@@ -454,8 +456,17 @@ export async function alarmMusic(robotId: string): Promise<void> {
 /** Any sound ffmpeg can read, as the robot wants it: 16-bit, one channel, 16 kHz, a little louder for a tiny speaker. */
 export function pcmStream(input: string, live: boolean): { stream: Readable; stop: () => void } {
   if (!hasFfmpeg()) throw new MusicError('ffmpeg is not installed on the server.')
-  const args = ['-hide_banner', '-loglevel', 'error', ...(live ? ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5'] : []), '-i', input, '-vn', '-ac', '1', '-ar', '16000', '-af', 'highpass=f=180,dynaudnorm=f=250:g=15', '-f', 's16le', 'pipe:1']
+  // A station is a web address and nothing else: ffmpeg would also open files, pipes and other
+  // protocols if handed them, and a playlist on the web must not be able to point it at local files.
+  if (live && !/^https?:\/\//i.test(input)) throw new MusicError('A radio station needs an address that starts with http:// or https://.')
+  const protocols = live ? 'http,https,tcp,tls,crypto,httpproxy' : 'file'
+  const args = ['-hide_banner', '-loglevel', 'error', '-protocol_whitelist', protocols, ...(live ? ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5'] : []), '-i', live ? input : `file:${input}`, '-vn', '-ac', '1', '-ar', '16000', '-af', 'highpass=f=180,dynaudnorm=f=250:g=15', '-f', 's16le', 'pipe:1']
   const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'ignore'] })
+  // ffmpeg that can't be started (taken off the server since the last check) ends the sound, not the server.
+  child.on('error', () => {
+    ffmpegOk = null
+    child.stdout.destroy()
+  })
   return { stream: child.stdout, stop: () => child.kill('SIGKILL') }
 }
 

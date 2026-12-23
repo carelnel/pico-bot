@@ -11,3 +11,4 @@ __pycache__/
 *.pyc
 .venv
 speech/.models
+.pytest_cache
