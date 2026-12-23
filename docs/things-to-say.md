@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 110 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 111 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -145,8 +145,9 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Show a heart on your chest"<br>"Draw the rain"<br>"Show me your chest animations" | Plays the chest animation you name (your own drawings too), or a tour of them. |  |
 | "Count to ten"<br>"Count down from five" | Counts on its chest, one number a second. Up to 99. |  |
 | "Choose between pizza and pasta"<br>"Pick tea, coffee or juice" | Picks one, fair and square. |  |
+| "Let's play a game"<br>"What games do you know?" | Says which games it knows and waits for you to pick one. |  |
 | "Let's play guess the number" | It thinks of a number from 1 to 100; you guess and it says higher or lower, with an arrow on its chest. |  |
-| "Quiz me"<br>"Ask me a question"<br>"Another question" | A question with three answers. Say A, B or C, or the answer itself. It keeps your score for the day. |  |
+| "Quiz me"<br>"Ask me a question"<br>"Another question" | "Quiz me" is a round of five questions with a score at the end; "ask me a question" is just one. Say A, B or C, or the answer itself. "Stop" ends a round. |  |
 | "Tell me a riddle"<br>"I give up" | Asks a riddle and waits for your guess. "I give up" gets you the answer. |  |
 | "Tell me a story"<br>"Story time" | One of a handful of very short stories, about a minute long. |  |
 

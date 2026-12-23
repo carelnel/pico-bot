@@ -5,6 +5,20 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.11.0',
+    title: 'Better conversation, a robot that looks after itself, and a tidier portal',
+    note: 'Robots on 0.8 or later fetch this over Wi-Fi from their page, and from now on an update that will not start undoes itself. An older robot needs a cable one last time: its page walks you through it.',
+    items: [
+      { what: 'Conversation: it copes with misheard words, several requests in one sentence and follow-ups like "make it five". AI answers are spoken sentence by sentence as they arrive, and you can stop it mid-sentence with the talk button, a touch or the knob.', to: '/ai' },
+      { what: 'Memory: everything it knows about you and a diary line per chat, all of it yours to change or wipe. The AI page shows what it costs, with an optional daily limit.', to: '/memory' },
+      { what: 'Search (press / or Ctrl K), every page reachable on a phone, one "unsaved changes" bar, colour themes that tint the whole portal, and two new themes.' },
+      { what: 'Safer robot updates: every file is checked, and the old version comes back by itself if the new one will not start. After three crashes in a row it waits in rescue mode to be updated or restarted.', to: '/diagnostics' },
+      { what: 'Help: what to check for each symptom, ten small board tests with your pins filled in, and "Test its parts" on a robot\'s page.', to: '/help' },
+      { what: 'Security and correctness: stricter pairing, robot-only downloads, reminders that keep their time when the clocks change, and many smaller fixes.' },
+      { what: 'On the server: "pico-bot doctor" checks everything and prints the fix; "pico-bot backup" and "pico-bot restore".', to: '/about' },
+    ],
+  },
+  {
     version: '0.10.0',
     title: 'Diagnostics, stats and updates that explain themselves',
     note: 'Robots on 0.8 or 0.9 fetch this over Wi-Fi from their page. An older robot needs a cable one last time: its page walks you through it.',

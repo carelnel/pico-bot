@@ -35,7 +35,7 @@ import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSo
 import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
 import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling, presenceOf } from './quirks'
-import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock } from './reminders'
+import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
 import { getRobot, queueCommand, robotOverrides, saveConversation, updateRobot } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
@@ -226,7 +226,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (!match.when) return { ...look, expression: 'confused', chest: 'off', say: await say('remind_when') }
       const what = match.text || 'it\'s time'
       if (!dry && match.target === 'replace' && made) cancelReminder(made)
-      const created = dry ? undefined : addReminder({ robotId, kind: 'reminder', text: what, dueAt: fromWallClock(match.when.at), repeat: match.when.repeat }).id
+      const created = dry ? undefined : addReminder({ robotId, kind: 'reminder', text: what, dueAt: whenToDate(match.when), repeat: match.when.repeat }).id
       // "In ten minutes" is answered the way it was asked, not as a time of day.
       const soon = match.when.inSeconds && match.when.inSeconds <= 3 * 3600 ? `in ${spokenDuration(match.when.inSeconds)}` : null
       return { ...look, created, say: await say('remind_set', { what, when: soon ?? whenWords(match.when.at, match.when.repeat) }) }
@@ -254,7 +254,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     }
     case 'alarm_set': {
       if (!dry && match.target === 'replace' && made) cancelReminder(made)
-      const created = dry ? undefined : addReminder({ robotId, kind: 'alarm', text: match.text ?? '', dueAt: fromWallClock(match.when!.at), repeat: match.when!.repeat }).id
+      const created = dry ? undefined : addReminder({ robotId, kind: 'alarm', text: match.text ?? '', dueAt: whenToDate(match.when!), repeat: match.when!.repeat }).id
       return { ...look, created, say: await say('alarm_set', { when: whenWords(match.when!.at, match.when!.repeat).replace(/^at /, '') }) }
     }
     case 'alarm_list': {
@@ -302,7 +302,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const when = match.when.assumedTime ? spokenWhen(match.when.at, wallNow()).replace(/ at .*$/, '').replace(/^at .*$/, 'today') : spokenWhen(match.when.at, wallNow())
       if (dry) return { ...look, say: await say('event_add', { what, when }) }
       if (match.target === 'replace' && made && ctx.last?.match.key === 'event_add') removeLocalEvent(made)
-      const result = await addLocalEvent({ title: what.replace(/^./, (c) => c.toUpperCase()), start: fromWallClock(match.when.at), allDay: match.when.assumedTime })
+      const result = await addLocalEvent({ title: what.replace(/^./, (c) => c.toUpperCase()), start: whenToDate(match.when), allDay: match.when.assumedTime })
       if (result.caldav !== 'off' && result.caldav !== 'ok') return { ...look, expression: 'confused', chest: 'warning', say: await say('event_failed', { what, when }) }
       return { ...look, created: result.event.localId, say: await say('event_add', { what, when }) }
     }

@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, Music, Palette, PartyPopper, Plus, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, Music, Palette, PartyPopper, Plus, Smile, Sparkles, Stethoscope } from '@lucide/vue'
 import type { Component } from 'vue'
 
 export interface NavItem {
@@ -29,6 +29,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/personality', label: 'Personality', icon: Smile, about: 'Who it is and how it talks' },
       { to: '/quirks', label: 'Quirks & habits', icon: PartyPopper, about: 'Fidgets, moods, greetings and little routines' },
       { to: '/ai', label: 'Brain (AI)', icon: Sparkles, about: 'Claude or OpenAI, for real conversation' },
+      { to: '/memory', label: 'Memory', icon: BookHeart, about: 'What it knows about you, and its diary' },
       { to: '/commands', label: 'Things to say', icon: MessageSquareQuote, about: 'Everything it answers, and your own commands' },
     ],
   },
@@ -53,6 +54,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/robots/add', label: 'Add a robot', icon: Plus, about: 'Pair a robot that has just been switched on' },
       { to: '/firmware', label: 'Build & flash', icon: Cpu, about: 'Wiring, and the files to copy onto the board' },
       { to: '/diagnostics', label: 'Diagnostics', icon: Stethoscope, about: 'Health over time, problems and its files' },
+      { to: '/help', label: 'Help', icon: LifeBuoy, about: 'What to check when something doesn\'t work' },
       { to: '/about', label: 'System', icon: Info, about: 'Updates, check-up, backup and password' },
     ],
   },

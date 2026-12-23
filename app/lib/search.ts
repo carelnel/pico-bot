@@ -72,7 +72,17 @@ export const searchEntries: SearchEntry[] = [
     ['Robot\'s name and your name', 'Personality', 'owner call me'],
     ['Notes for every personality', 'Personality', 'instructions prompt'],
     ['How much of the conversation it remembers', 'Personality', 'memory turns context history'],
+    ['How long its answers are', 'Conversation', 'short chatty length replies'],
+    ['Words it mishears', 'Conversation', 'corrections misheard names wrong word whisper'],
+    ['What the AI costs, and a daily limit', 'Cost', 'tokens money price spend budget usage'],
+    ['Ollama or LM Studio address', 'Which AI', 'local model own server base url'],
     ['Try a conversation', 'Talk to it', 'test chat'],
+  ]),
+  ...on('Memory', '/memory', [
+    ['Things it knows about you', 'Things it knows', 'facts remember remembers told learned'],
+    ['Diary', 'Diary', 'yesterday conversations journal notes'],
+    ['Learn as we chat, or only when asked', 'What it keeps', 'privacy picks up learns diary days'],
+    ['Forget everything', 'Forget', 'wipe erase delete memory privacy'],
   ]),
   ...on('Things to say', '/commands', [
     ['The list of voice commands', undefined, 'cheat sheet print phrases what can i say'],
@@ -141,6 +151,11 @@ export const searchEntries: SearchEntry[] = [
     ['Wiring and pins', 'Wiring', 'gpio connect diagram pinout'],
     ['Download the firmware', 'Download', 'zip files micropython'],
     ['Step by step: setting up the board', 'Step by step', 'thonny install flash copy guide instructions'],
+  ]),
+  ...on('Help', '/help', [
+    ['When something doesn\'t work', undefined, 'troubleshooting problem fault broken fix dark screen no sound stuck'],
+    ['Board tests for Thonny', 'Board tests', 'test wiring swapped wires pins screen matrix speaker microphone servo'],
+    ['The server checks itself', 'The server checks itself', 'doctor services speech port'],
   ]),
   ...on('Diagnostics', '/diagnostics', [
     ['Wi-Fi signal, memory, storage and temperature', 'Over time', 'health rssi charts'],

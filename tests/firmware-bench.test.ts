@@ -12,6 +12,8 @@ import { boot, causeAfter, fakeServer, findMicropython, has, makeRobot, programF
 import type { FakeServer, Run } from './firmware/bench'
 
 const mp = findMicropython()
+// The version the firmware in this repository calls itself (server/utils/firmware.ts).
+const VERSION = /FIRMWARE_VERSION = '([^']+)'/.exec(readFileSync('server/utils/firmware.ts', 'utf8'))![1]!
 const RESET = 42
 const PANIC = 99
 
@@ -204,7 +206,7 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       const first = await run(server, dir, 'updates:update', env)
       expect(first.code, first.out.slice(-2000)).toBe(RESET)
       // On trial: the old files are still there, in case the new ones don't start.
-      expect(JSON.parse(read(dir, 'update.json'))).toMatchObject({ state: 'trial', version: '9.9.9', from: '0.10.0' })
+      expect(JSON.parse(read(dir, 'update.json'))).toMatchObject({ state: 'trial', version: '9.9.9', from: VERSION })
       expect(has(dir, 'picobot.py.old')).toBe(true)
       const r = passed(await run(server, dir, 'updates:after', { BENCH_RESET_CAUSE: '2' }))
       expect(r.version).toBe('9.9.9')
@@ -251,7 +253,7 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       const { codes, last } = await restarts(server, dir, 'updates:after')
       expect(codes).toEqual([RESET, 0])                   // undo, start cleanly, run
       const r = passed(last)
-      expect(r.version).toBe('0.10.0')
+      expect(r.version).toBe(VERSION)
       expect(r.left).toEqual([])
       expect(digest(dir)).toEqual(before)
       expect(notesOf(last)).toContain('An update was interrupted')
@@ -268,10 +270,10 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
         // Two failed starts of the new version, then the undo, then the old version runs.
         expect(codes).toEqual([RESET, RESET, RESET, 0])
         const r = passed(last)
-        expect(r.version).toBe('0.10.0')
+        expect(r.version).toBe(VERSION)
         expect(r.left).toEqual([])
         expect(digest(dir)).toEqual(before)
-        expect(notesOf(last)).toContain('It went back to version 0.10.0')
+        expect(notesOf(last)).toContain(`It went back to version ${VERSION}`)
         expect(server.state.reports.some((x: { kind: string, text?: string }) => x.kind === 'crash' && x.text?.includes('this version is broken'))).toBe(true)
       })
     }

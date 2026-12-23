@@ -5,6 +5,43 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
+Nothing yet.
+
+## 0.11.0 (2026-12-23)
+
+Five strands of work in one release. Robots on 0.8 or later fetch it over Wi-Fi from their page;
+an older robot needs the cable once (its page walks you through it). Update the server first.
+
+Conversation:
+
+- It copes with misheard words ("set a time or for to minutes"), several requests in one sentence, and follow-ups such as "make it five", "cancel that" and "and tomorrow?". You can list your own corrections on the AI page.
+- AI answers are streamed and spoken sentence by sentence. The talk button, a touch or a push on the knob stops it mid-sentence, and the rest of the answer is dropped.
+- A **Memory** page: what you told it, what it picked up, and a diary line per chat. Every line can be changed or deleted.
+- Tokens and an estimated cost per day, with an optional daily limit. OpenAI uses the Responses API; Ollama and LM Studio work through an address field.
+- When the AI can't be reached it says so in character and says what still works.
+
+The robot:
+
+- Wi-Fi updates check every file (length, SHA-256, and that it parses), run the new version on trial and put the old one back if it will not start.
+- Rescue mode after three crashes in a row: no face, no sound, only Wi-Fi, **Update it** and **Restart**.
+- A part that will not start is left out instead of stopping the robot; damaged settings are set aside; arms no longer jump at power-on.
+- `checkup.run()` in Thonny walks through each part. The portal can test one fitted part at a time and shows what the robot measured.
+- Fixed: a Wi-Fi drop could crash it, long answers from the server could be cut short, the crash counter never counted on an ESP32, beeps and the end of speech were clipped.
+- The firmware now runs on a bench in CI (`tests/firmware/`), against a server that misbehaves on purpose.
+
+The portal:
+
+- Search (`/` or Ctrl/⌘ K) over every page, card, robot and thing to say.
+- A tab bar and a "More" sheet on phones, where most pages could not be reached before.
+- One floating "Unsaved changes" bar, colour themes that tint the whole interface, two new themes (gold, graphite), a bundled font, empty states and loading outlines.
+- No accessibility violations reported by axe-core on any page, in dark and light.
+
+The server:
+
+- Security: stricter pairing, downloads only for paired robots, changes asked for by other websites are refused, request sizes are capped, web addresses only for radio and calendars. Behind an unusual reverse proxy, list the portal's address in `PICO_BOT_ALLOWED_ORIGINS`.
+- Reminders and alarms keep their time when the clocks change; "today at 8" said in the morning means this evening; a snoozed repeating reminder rings once more instead of moving the series.
+- Calendar, focus, birthdays, weather and update fixes, and tests for all of it (`tests/server/`, `tests/api/`, `tests/speech/`).
+
 Setting up and looking after it:
 
 - The installer tries a failed download again, checks the disk and the machine before it changes anything, cleans up after an update that was interrupted halfway, and says in plain words what went wrong and that nothing was lost.
