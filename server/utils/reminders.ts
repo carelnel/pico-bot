@@ -1,6 +1,6 @@
 // Reminders, alarms and timers. All three are a moment in the future with something to say when it
 // comes; they live in the database, so a restart of the server doesn't forget them.
-import { zonedDate } from '../../shared/clock'
+import { clockTime, zonedDate } from '../../shared/clock'
 import type { Repeat } from '../../shared/when'
 import { nextRepeat } from '../../shared/when'
 import { now, useDb } from './db'
@@ -39,15 +39,28 @@ interface Row {
 
 const record = (r: Row): Reminder => ({ id: r.id, robotId: r.robot_id, kind: r.kind, text: r.text, dueAt: r.due_at, repeat: r.repeat, seconds: r.seconds, status: r.status, source: r.source, createdAt: r.created_at, firedAt: r.fired_at })
 
-/** How far the robots' wall clock is from the real one, in milliseconds. */
-function zoneShift(at = new Date()): number {
-  const real = new Date(at)
-  real.setMilliseconds(0)
-  return zonedDate(timeZone(), real).getTime() - real.getTime()
+/** How far ahead of UTC the robots' time zone is at one real moment, in milliseconds. */
+function zoneOffset(real: number): number {
+  const t = clockTime(timeZone(), new Date(real))
+  return Date.UTC(t.y, t.mo - 1, t.d, t.h, t.m, t.s) - Math.floor(real / 1000) * 1000
 }
 
-/** A wall-clock date (as parseWhen gives it) as a real moment. */
-export const fromWallClock = (wall: Date): Date => new Date(wall.getTime() - zoneShift())
+/**
+ * A wall-clock date (as parseWhen gives it) as a real moment. The zone's distance from UTC is taken
+ * at that date, not today's: "next Monday at 8" said the week before the clocks change is still 8.
+ * (A time the clocks skip, 02:30 on the night they go forward, lands an hour later.)
+ */
+export function fromWallClock(wall: Date): Date {
+  const fields = Date.UTC(wall.getFullYear(), wall.getMonth(), wall.getDate(), wall.getHours(), wall.getMinutes(), wall.getSeconds(), wall.getMilliseconds())
+  // Twice: the first guess can sit on the other side of a clock change from the answer.
+  const guess = fields - zoneOffset(fields)
+  return new Date(fields - zoneOffset(guess))
+}
+
+/** The moment a spoken time means: a delay ("in ten minutes") counts from now, whatever the clocks do. */
+export function whenToDate(when: { at: Date; inSeconds?: number }): Date {
+  return when.inSeconds ? new Date(Date.now() + when.inSeconds * 1000) : fromWallClock(when.at)
+}
 /** A real moment as a wall-clock date in the robots' time zone. */
 export const toWallClock = (real: Date): Date => zonedDate(timeZone(), real)
 

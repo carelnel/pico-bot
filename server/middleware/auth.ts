@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { notifyKey, passwordSet, setPassword, signedIn } from '../utils/auth'
+import { notifyKey, passwordSet, sameText, setPassword, signedIn } from '../utils/auth'
 import { dataDir } from '../utils/db'
 
 const resetFile = () => join(dataDir(), 'reset-password')
@@ -15,12 +15,12 @@ export default defineEventHandler((event) => {
     rmSync(resetFile(), { force: true })
   }
   if (!path.startsWith('/api/') || !passwordSet()) return
-  if (path.startsWith('/api/device/') || path === '/api/health' || path.startsWith('/api/auth')) return
+  if (path.startsWith('/api/device/') || path === '/api/health' || path === '/api/auth' || path.startsWith('/api/auth/')) return
   if (signedIn(event)) return
   // Other systems and calendar apps can't sign in: they send the key from the System page instead.
   if (path === '/api/notify' || path === '/api/presence' || path === '/api/calendar/feed.ics') {
     const key = (getQuery(event).key as string | undefined) ?? getHeader(event, 'x-pico-key') ?? (getHeader(event, 'authorization') ?? '').replace(/^Bearer /i, '')
-    if (key && key === notifyKey()) return
+    if (key && sameText(key, notifyKey())) return
   }
   throw createError({ statusCode: 401, statusMessage: 'Sign in to the portal first.' })
 })

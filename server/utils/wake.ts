@@ -38,7 +38,7 @@ function checkRobot(id: string, secret: string): boolean {
   const row = useDb().prepare('SELECT secret_hash, status FROM robots WHERE id = ?').get(id) as { secret_hash: string; status: string } | undefined
   if (!row || row.status !== 'paired' || !secret) return false
   const hash = createHash('sha256').update(secret).digest('hex')
-  return timingSafeEqual(Buffer.from(row.secret_hash), Buffer.from(hash))
+  return row.secret_hash.length === hash.length && timingSafeEqual(Buffer.from(row.secret_hash), Buffer.from(hash))
 }
 
 class WakeSession {
@@ -86,7 +86,13 @@ class WakeSession {
     this.info.upstream = 'connecting'
     ws.addEventListener('message', (m) => {
       if (ws !== this.upstream || typeof m.data !== 'string') return
-      void this.onUpstream(JSON.parse(m.data) as Record<string, unknown>).catch((error) => console.error('[wake]', error))
+      let message: Record<string, unknown>
+      try {
+        message = JSON.parse(m.data) as Record<string, unknown>
+      } catch {
+        return
+      }
+      void this.onUpstream(message).catch((error) => console.error('[wake]', error))
     })
     ws.addEventListener('close', () => {
       if (ws !== this.upstream) return
@@ -214,17 +220,20 @@ function accept(socket: Socket) {
     if (session) return session.onData(chunk)
     hello = Buffer.concat([hello, chunk])
     const nl = hello.indexOf(0x0a)
+    if (nl > 1024) return void socket.destroy()
     if (nl < 0) {
       if (hello.length > 1024) socket.destroy()
       return
     }
-    let who: { id?: string; secret?: string }
+    let who: { id?: unknown; secret?: unknown } | null
     try {
       who = JSON.parse(hello.subarray(0, nl).toString('utf8'))
     } catch {
       return fail('Say hello with a line of JSON first.')
     }
-    if (!who.id || !checkRobot(who.id, who.secret ?? '')) return fail('Unknown robot or wrong secret.')
+    // Anything can connect to this port: only a line that really is an id and a secret gets further.
+    if (!who || typeof who !== 'object' || typeof who.id !== 'string' || typeof who.secret !== 'string') return fail('Say hello with a line of JSON first.')
+    if (!who.id || !checkRobot(who.id, who.secret)) return fail('Unknown robot or wrong secret.')
     const { wake } = getSettings()
     if (!wake.enabled) return fail('The wake word is switched off in the portal.')
     sessions.get(who.id)?.close()

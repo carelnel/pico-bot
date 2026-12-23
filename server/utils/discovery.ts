@@ -48,7 +48,9 @@ export function startDiscovery(): void {
       return
     }
     if (hello.type !== 'picobot.hello' || typeof hello.id !== 'string') return
-    heard.set(hello.id, { id: hello.id.slice(0, 64), name: hello.name?.slice(0, 40), board: hello.board?.slice(0, 40), ip: info.address, at: new Date().toISOString() })
+    if (heard.size >= 200 && !heard.has(hello.id)) heardRobots()
+    if (heard.size >= 200 && !heard.has(hello.id)) return
+    heard.set(hello.id.slice(0, 64), { id: hello.id.slice(0, 64), name: typeof hello.name === 'string' ? hello.name.slice(0, 40) : undefined, board: typeof hello.board === 'string' ? hello.board.slice(0, 40) : undefined, ip: info.address, at: new Date().toISOString() })
     const url = serverUrlFor(info.address)
     if (!url) return
     const answer = Buffer.from(JSON.stringify({ type: 'picobot.server', url, protocol: 1 }))

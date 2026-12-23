@@ -21,9 +21,25 @@ export function getSettings(): Settings {
   for (const section of settingsSections) {
     const merged = { ...defaultSettings[section], ...(saved[section] ?? {}) }
     const parsed = settingsSchema.shape[section].safeParse(merged)
-    out[section] = parsed.success ? parsed.data : defaultSettings[section]
+    out[section] = parsed.success ? parsed.data : salvage(section, saved[section] ?? {})
   }
   return out as Settings
+}
+
+/**
+ * A saved section that no longer fits (a newer version is stricter about one value, a backup from
+ * elsewhere, a hand-edited database): everything that is still good is kept, and only the values
+ * that don't fit go back to their defaults. Without this one bad value would reset the whole section.
+ */
+function salvage(section: SettingsSection, saved: Record<string, unknown>): unknown {
+  const schema = settingsSchema.shape[section]
+  let good: Record<string, unknown> = { ...defaultSettings[section] }
+  for (const [key, value] of Object.entries(saved)) {
+    if (!(key in good)) continue
+    const tried = schema.safeParse({ ...good, [key]: value })
+    if (tried.success) good = tried.data as Record<string, unknown>
+  }
+  return good
 }
 
 /** Settings as the browser sees them: secrets become "set" or "" and never leave the server. */
