@@ -6,7 +6,7 @@ import type { Announce, Command, CommandRecord, ConversationRecord, RobotState, 
 import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import type { RobotOverrides } from '../../shared/settings'
 import { retiredThemes } from '../../shared/face'
-import { now, parseJson, useDb } from './db'
+import { kvGet, kvSet, now, parseJson, useDb } from './db'
 
 /** A robot's own settings; a face theme that was taken out (Toon) is dropped, so it uses the shared one. */
 function savedOverrides(raw: string | undefined): Record<string, unknown> {
@@ -60,7 +60,8 @@ export function listRobots(status?: 'pending' | 'paired'): RobotSummary[] {
       ? useDb().prepare('SELECT * FROM robots WHERE status = ? ORDER BY name').all(status)
       : useDb().prepare('SELECT * FROM robots ORDER BY name').all()
   ) as unknown as RobotRow[]
-  return rows.map(summary)
+  const list = rows.map(summary)
+  return status === 'pending' ? [...list, ...claims()] : list
 }
 
 function row(id: string): RobotRow | undefined {
@@ -84,6 +85,76 @@ function forgetStalePending(): void {
 }
 
 /**
+ * A hello carrying a paired robot's id and another secret. It may be that robot after its storage
+ * was wiped, or something else on the network using its id. The paired robot's record is left
+ * exactly as it is; the newcomer is kept beside it and shown a code. Only when a person types that
+ * code in the portal does the newcomer take the robot's place.
+ */
+interface Claim {
+  secretHash: string
+  code: string
+  seen: string
+  ip: string | null
+  firmware: string | null
+  board: string | null
+  capabilities: Record<string, unknown>
+}
+
+const CLAIM_MS = 3600_000
+const claimKey = (id: string) => `claim:${id}`
+
+function claimFor(id: string): Claim | null {
+  const c = kvGet<Claim | null>(claimKey(id), null)
+  if (!c || typeof c.secretHash !== 'string' || typeof c.code !== 'string') return null
+  if (Date.now() - Date.parse(c.seen) > CLAIM_MS) {
+    kvSet(claimKey(id), null)
+    return null
+  }
+  return c
+}
+
+function claim(existing: RobotRow, hello: Announce, ip: string | null, seen: string): { status: 'pending'; code: string; name: string } {
+  const before = claimFor(existing.id)
+  const secretHash = hash(hello.secret)
+  // The same newcomer keeps its code; a different one starts again, with the guesses counted afresh.
+  const same = before && sameHash(before.secretHash, secretHash)
+  if (!same) pairTries.delete(existing.id)
+  const code = same ? before.code : newCode()
+  kvSet(claimKey(existing.id), { secretHash, code, seen, ip, firmware: hello.firmware ?? null, board: hello.board ?? null, capabilities: hello.capabilities ?? {} } satisfies Claim)
+  return { status: 'pending', code, name: existing.name }
+}
+
+/** Robots asking to take the place of a paired one, listed with those waiting to be paired. */
+function claims(): RobotSummary[] {
+  const rows = useDb().prepare("SELECT key FROM kv WHERE key LIKE 'claim:%'").all() as { key: string }[]
+  const out: RobotSummary[] = []
+  for (const { key } of rows) {
+    const id = key.slice('claim:'.length)
+    const c = claimFor(id)
+    const r = row(id)
+    if (!c || !r || r.status !== 'paired') {
+      if (c) kvSet(key, null)
+      continue
+    }
+    out.push({
+      ...summary(r),
+      status: 'pending',
+      again: true,
+      board: c.board ?? r.board,
+      firmware: c.firmware ?? r.firmware,
+      ip: c.ip,
+      online: Date.now() - Date.parse(c.seen) < ONLINE_WINDOW_MS,
+      lastSeen: c.seen,
+      state: {},
+      capabilities: c.capabilities,
+    })
+  }
+  return out
+}
+
+const newCode = () => String(randomInt(0, 10000)).padStart(4, '0')
+
+/**
  * A robot saying hello. A new one is listed as waiting to be paired and is given a 4-digit code to
  * show on its face; the person types that code in the portal, which proves it is the robot in front
  * of them. A robot that is already paired (and knows its secret) is simply told so.
@@ -104,13 +175,10 @@ export function announce(hello: Announce, ip: string | undefined): { status: 'pe
       .run(seen, address, hello.firmware ?? null, hello.board ?? null, JSON.stringify(hello.capabilities ?? {}), hello.id)
     return { status: existing.status, code: existing.status === 'pending' ? existing.pair_code ?? undefined : undefined, name: existing.name }
   }
-  // A paired robot that is switched on and talking to this server keeps its place: a hello with its
-  // id and another secret is somebody else, and must not be able to knock it off (or take its name).
-  if (existing && existing.status === 'paired' && existing.last_seen && Date.now() - Date.parse(existing.last_seen) < ONLINE_WINDOW_MS) {
-    throw createError({ statusCode: 409, statusMessage: 'A robot with this id is paired and online. Switch that one off first, or remove it in the portal.' })
-  }
-  // A robot that lost its memory (re-flashed) or a new one with an old id: it has to be paired again.
-  const code = String(randomInt(0, 10000)).padStart(4, '0')
+  // A paired robot keeps its place, whoever says hello with its id: the newcomer waits beside it.
+  if (existing && existing.status === 'paired') return claim(existing, hello, address, seen)
+  // A new robot, or one still waiting whose secret changed: it is shown a code to be paired with.
+  const code = newCode()
   const name = hello.name?.trim() || `Pico-Bot ${hello.id.slice(-4).toUpperCase()}`
   if (existing) {
     db.prepare("UPDATE robots SET status = 'pending', secret_hash = ?, pair_code = ?, last_seen = ?, ip = ?, firmware = ?, board = ?, capabilities = ? WHERE id = ?")
@@ -132,14 +200,17 @@ const pairTries = new Map<string, number>()
 export function pair(id: string, code: string, name?: string): RobotSummary {
   const r = row(id)
   if (!r) throw createError({ statusCode: 404, statusMessage: 'That robot stopped saying hello. Switch it off and on again, then try once more.' })
-  if (r.status === 'paired') return summary(r)
-  if (!r.pair_code || r.pair_code !== code.trim()) {
+  const asking = r.status === 'paired' ? claimFor(id) : null
+  if (r.status === 'paired' && !asking) return summary(r)
+  const expected = asking ? asking.code : r.pair_code
+  if (!expected || expected !== code.trim()) {
     const tries = (pairTries.get(id) ?? 0) + 1
     pairTries.set(id, tries)
     if (tries >= MAX_PAIR_TRIES) {
       // The robot shows the new code the next time it says hello (every few seconds).
       pairTries.delete(id)
-      useDb().prepare('UPDATE robots SET pair_code = ? WHERE id = ?').run(String(randomInt(0, 10000)).padStart(4, '0'), id)
+      if (asking) kvSet(claimKey(id), { ...asking, code: newCode() })
+      else useDb().prepare('UPDATE robots SET pair_code = ? WHERE id = ?').run(newCode(), id)
       throw createError({ statusCode: 429, statusMessage: 'Too many wrong codes. The robot is showing a new code now: type that one.' })
     }
     throw createError({ statusCode: 400, statusMessage: 'That code doesn\'t match the one on the robot\'s face. Check the screen and try again.' })
@@ -147,9 +218,17 @@ export function pair(id: string, code: string, name?: string): RobotSummary {
   pairTries.delete(id)
   // Nothing asked of it before it was paired is carried out afterwards.
   useDb().prepare("UPDATE commands SET status = 'expired' WHERE robot_id = ? AND status = 'queued'").run(id)
-  useDb()
-    .prepare("UPDATE robots SET status = 'paired', pair_code = NULL, paired_at = ?, name = COALESCE(?, name), last_active = ? WHERE id = ?")
-    .run(now(), name?.trim() || null, now(), id)
+  if (asking) {
+    // The newcomer takes the robot's place; its name, settings and history stay. The old secret stops working.
+    useDb()
+      .prepare('UPDATE robots SET secret_hash = ?, paired_at = ?, name = COALESCE(?, name), last_active = ?, last_seen = ?, ip = ?, firmware = COALESCE(?, firmware), board = COALESCE(?, board), capabilities = ? WHERE id = ?')
+      .run(asking.secretHash, now(), name?.trim() || null, now(), asking.seen, asking.ip, asking.firmware, asking.board, JSON.stringify(asking.capabilities), id)
+    kvSet(claimKey(id), null)
+  } else {
+    useDb()
+      .prepare("UPDATE robots SET status = 'paired', pair_code = NULL, paired_at = ?, name = COALESCE(?, name), last_active = ? WHERE id = ?")
+      .run(now(), name?.trim() || null, now(), id)
+  }
   queueCommand(id, { type: 'expression', name: 'happy', seconds: 4 }, 'system')
   queueCommand(id, { type: 'gesture', name: 'flap' }, 'system')
   return getRobot(id)

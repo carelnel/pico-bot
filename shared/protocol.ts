@@ -215,6 +215,8 @@ export interface RobotSummary {
   state: RobotState
   overrides: Record<string, unknown>
   capabilities: Record<string, unknown>
+  /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
+  again?: boolean
 }
 
 export interface CommandRecord {

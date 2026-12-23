@@ -31,7 +31,11 @@ describe('robots and the things only they may fetch', () => {
     await pico.beat()
     expect((await s.api('/api/device/heartbeat', { body: {}, headers: { 'x-robot-id': 'pb-pico', authorization: 'Bearer not-the-secret-at-all' } })).status).toBe(401)
     const thief = await s.api('/api/device/announce', { body: { id: 'pb-pico', secret: 'a-thief-with-another-secret' } })
-    expect(thief.status).toBe(409)
+    // It is told to wait for its code to be typed, like any newcomer, and the paired robot is untouched.
+    expect(thief.status).toBe(200)
+    expect(thief.json.status).toBe('pending')
+    expect((await s.api('/api/discovery/pb-pico', { body: { code: thief.json.code === '0000' ? '1111' : '0000' } })).status).toBe(400)
+    expect((await s.api('/api/device/heartbeat', { body: {}, headers: { 'x-robot-id': 'pb-pico', authorization: 'Bearer a-thief-with-another-secret' } })).status).toBe(401)
     expect((await pico.beat()).status).toBe(200)
   })
 

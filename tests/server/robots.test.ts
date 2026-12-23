@@ -1,6 +1,6 @@
 import { freshData, secretOf, statusOf } from './setup'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { announce, commandHistory, finishCommand, getRobot, listRobots, pair, queueCommand, removeRobot, takeCommands, touchRobot } from '../../server/utils/robots'
+import { announce, commandHistory, finishCommand, getRobot, listRobots, pair, queueCommand, removeRobot, takeCommands, updateRobot } from '../../server/utils/robots'
 import { kvGet, kvSet, useDb } from '../../server/utils/db'
 
 const hello = (id: string, n = 1) => ({ id, secret: secretOf(n), name: `Robot ${id}`, firmware: '0.10.0' })
@@ -40,22 +40,71 @@ describe('pairing', () => {
     expect(getRobot('pb-one').status).toBe('paired')
   })
 
-  it('does not let a stranger knock a paired, switched-on robot off', () => {
+  it('leaves a paired robot exactly as it is when a hello arrives with its id and another secret', () => {
     paired('pb-one')
-    touchRobot('pb-one', { mode: 'idle' }, '10.0.0.5')
-    expect(statusOf(() => announce(hello('pb-one', 2), '10.0.0.66'))).toBe(409)
-    const robot = getRobot('pb-one')
-    expect(robot.status).toBe('paired')
-    // Its own secret still works.
+    queueCommand('pb-one', { type: 'expression', name: 'happy', seconds: 2 })
+    for (const quiet of [false, true]) {
+      // Switched on, or off for a while: it makes no difference.
+      const lastSeen = new Date(Date.now() - (quiet ? 86_400_000 : 1000)).toISOString()
+      useDb().prepare('UPDATE robots SET last_seen = ? WHERE id = ?').run(lastSeen, 'pb-one')
+      const before = useDb().prepare('SELECT * FROM robots WHERE id = ?').get('pb-one')
+      const a = announce({ ...hello('pb-one', 2), name: 'Mine now', firmware: '9.9.9' }, '10.0.0.66')
+      expect(a).toMatchObject({ status: 'pending', name: 'Robot pb-one' })
+      expect(a.code).toMatch(/^\d{4}$/)
+      expect(useDb().prepare('SELECT * FROM robots WHERE id = ?').get('pb-one')).toEqual(before)
+    }
+    expect(listRobots('paired').map((r) => r.id)).toEqual(['pb-one'])
+    // Its own secret still works, and its commands are still its own.
+    expect(announce(hello('pb-one', 1), '10.0.0.5').status).toBe('paired')
+    expect(takeCommands('pb-one').length).toBeGreaterThan(0)
+  })
+
+  it('lists the newcomer with those waiting, and gives it nothing until a person types its code', () => {
+    paired('pb-one')
+    const a = announce(hello('pb-one', 2), '10.0.0.66')
+    // The same newcomer keeps its code from one hello to the next.
+    expect(announce(hello('pb-one', 2), '10.0.0.66').code).toBe(a.code)
+    const waiting = listRobots('pending')
+    expect(waiting).toHaveLength(1)
+    expect(waiting[0]).toMatchObject({ id: 'pb-one', status: 'pending', again: true, ip: '10.0.0.66', online: true })
+    expect(JSON.stringify(waiting)).not.toContain(a.code!)
+    // A wrong code changes nothing; after a handful the code is replaced.
+    const wrong = a.code === '0000' ? '1111' : '0000'
+    for (let i = 0; i < 5; i++) expect(statusOf(() => pair('pb-one', wrong))).toBe(400)
+    expect(statusOf(() => pair('pb-one', wrong))).toBe(429)
+    expect(getRobot('pb-one').status).toBe('paired')
     expect(announce(hello('pb-one', 1), '10.0.0.5').status).toBe('paired')
   })
 
-  it('lets a re-flashed robot (new secret) ask to be paired again once the old one has gone quiet', () => {
+  it('lets a robot whose storage was wiped take its place back once its code is typed', () => {
     paired('pb-one')
-    useDb().prepare('UPDATE robots SET last_seen = ? WHERE id = ?').run(new Date(Date.now() - 60_000).toISOString(), 'pb-one')
-    const a = announce(hello('pb-one', 2), '10.0.0.5')
-    expect(a.status).toBe('pending')
-    expect(a.code).toMatch(/^\d{4}$/)
+    updateRobot('pb-one', { name: 'Pico', overrides: { volume: 40 } as never })
+    queueCommand('pb-one', { type: 'expression', name: 'happy', seconds: 2 })
+    // Wiped: same chip, so the same id, and a secret made afresh.
+    const a = announce(hello('pb-one', 2), '10.0.0.7')
+    expect(a).toMatchObject({ status: 'pending', name: 'Pico' })
+    const robot = pair('pb-one', a.code!)
+    expect(robot).toMatchObject({ status: 'paired', name: 'Pico', ip: '10.0.0.7', overrides: { volume: 40 } })
+    expect(announce(hello('pb-one', 2), '10.0.0.7').status).toBe('paired')
+    expect(listRobots('pending')).toHaveLength(0)
+    // Nothing queued for the old one is handed over, bar the hello it is greeted with.
+    expect(takeCommands('pb-one').map((c) => c.type)).toEqual(['expression', 'gesture'])
+    // The old secret is now the stranger: it waits, and can't push the robot out.
+    expect(announce(hello('pb-one', 1), '10.0.0.5').status).toBe('pending')
+    expect(announce(hello('pb-one', 2), '10.0.0.7').status).toBe('paired')
+  })
+
+  it('forgets a newcomer that stopped saying hello, and one whose robot was removed', () => {
+    paired('pb-one')
+    announce(hello('pb-one', 2), '10.0.0.66')
+    const key = 'claim:pb-one'
+    kvSet(key, { ...kvGet<Record<string, unknown>>(key, {}), seen: new Date(Date.now() - 2 * 3600_000).toISOString() })
+    expect(listRobots('pending')).toHaveLength(0)
+    // With nobody waiting, pairing a paired robot is a harmless "already done".
+    expect(pair('pb-one', '0000').status).toBe('paired')
+    announce(hello('pb-one', 2), '10.0.0.66')
+    removeRobot('pb-one')
+    expect(kvGet(key, null)).toBeNull()
   })
 
   it('stops a flood of made-up robots from filling the list', () => {
