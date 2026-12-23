@@ -211,7 +211,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
     </PageHeader>
 
     <Card class="mb-6 flex-row items-center gap-4 px-6 py-4">
-      <component :is="status?.ok ? CircleCheck : CircleAlert" class="size-8 shrink-0" :class="status?.ok ? 'text-good' : 'text-warn'" />
+      <component :is="status?.ok ? CircleCheck : CircleAlert" class="size-8 shrink-0" :class="status?.ok ? 'text-good' : 'text-warn-text'" />
       <div class="min-w-0 flex-1">
         <p class="font-bold">{{ status === null ? 'Checking the speech service…' : status.ok ? 'Speech service is running' : 'Speech service isn\'t answering' }}</p>
         <p class="text-sm text-muted-foreground">

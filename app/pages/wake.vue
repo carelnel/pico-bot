@@ -115,7 +115,7 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
 
     <!-- Status -->
     <Card class="mb-6 flex-row flex-wrap items-center gap-4 px-6 py-4">
-      <component :is="info?.available && wake.enabled ? CircleCheck : CircleAlert" class="size-8 shrink-0" :class="info?.available ? 'text-good' : 'text-warn'" />
+      <component :is="info?.available && wake.enabled ? CircleCheck : CircleAlert" class="size-8 shrink-0" :class="info?.available ? 'text-good' : 'text-warn-text'" />
       <div class="min-w-0 flex-1">
         <p class="font-bold">
           <template v-if="info === null">Checking…</template>

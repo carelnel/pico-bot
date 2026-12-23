@@ -201,7 +201,7 @@ const groups = [
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,400px)_1fr]">
       <!-- Preview -->
-      <div class="space-y-4 xl:sticky xl:top-8 xl:self-start">
+      <div class="space-y-4 xl:sticky xl:top-16 xl:self-start">
         <Card class="hero-gradient items-center gap-4 px-6">
           <RobotPreview
             :size="300"

@@ -49,7 +49,10 @@ watch(who, async (id) => {
   if (id) samples.value = (await api<Samples>(`/api/personalities/${id}`)) ?? null
 })
 
-const find = ref('')
+// The portal's search links here with the command it found: /commands?q=The time
+const route = useRoute()
+const find = ref(typeof route.query.q === 'string' ? route.query.q : '')
+watch(() => route.query.q, (q) => typeof q === 'string' && (find.value = q))
 const groups = computed(() => {
   const words = find.value.toLowerCase().split(/\s+/).filter(Boolean)
   const fits = (c: VoiceCommand) => {

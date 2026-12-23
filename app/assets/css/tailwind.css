@@ -3,96 +3,118 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Light theme: soft, airy, a little blue, like a toy fresh out of the box. */
+/* The typeface travels with the portal, so it looks right on a network with no internet. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/nunito-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/nunito-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Every grey in the portal leans a little towards the colour theme: --tint is its hue and --tc how
+ * much of it (0 for Graphite, which is plain grey). So Sunset is warm all over, Mint is cool and
+ * green, and not just the buttons change.
+ */
+:root {
+  --tint: 250;
+  --tc: 1;
+}
+[data-accent='violet'] { --tint: 290; }
+[data-accent='sunset'] { --tint: 55; }
+[data-accent='mint'] { --tint: 175; }
+[data-accent='rose'] { --tint: 355; }
+[data-accent='gold'] { --tint: 90; }
+[data-accent='graphite'] { --tint: 260; --tc: 0.25; }
+
+/* Light theme: soft, airy, like a toy fresh out of the box. */
 :root {
   --radius: 1rem;
-  --background: oklch(0.975 0.006 250);
-  --foreground: oklch(0.22 0.03 265);
+  --background: oklch(0.975 calc(0.008 * var(--tc)) var(--tint));
+  --foreground: oklch(0.22 calc(0.03 * var(--tc)) var(--tint));
   --card: oklch(1 0 0 / 82%);
   --card-solid: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --secondary: oklch(0.95 0.01 255);
+  --secondary: oklch(0.95 calc(0.012 * var(--tc)) var(--tint));
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.95 0.01 255);
-  --muted-foreground: oklch(0.5 0.025 260);
-  --accent: oklch(0.94 0.02 250);
+  --muted: oklch(0.95 calc(0.012 * var(--tc)) var(--tint));
+  --muted-foreground: oklch(0.46 calc(0.03 * var(--tc)) var(--tint));
+  --accent: oklch(0.935 calc(0.022 * var(--tc)) var(--tint));
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.6 0.22 25);
-  --border: oklch(0.9 0.012 255);
-  --input: oklch(0.88 0.015 255);
-  --good: oklch(0.66 0.17 150);
+  --destructive: oklch(0.56 0.22 25);
+  --border: oklch(0.9 calc(0.014 * var(--tc)) var(--tint));
+  --input: oklch(0.86 calc(0.018 * var(--tc)) var(--tint));
+  --good: oklch(0.56 0.16 150);
   --warn: oklch(0.76 0.16 75);
-  --glow: oklch(0.8 0.12 220 / 35%);
-  --hero-from: oklch(0.93 0.05 230);
-  --hero-to: oklch(0.95 0.04 300);
+  --warn-text: oklch(0.48 0.12 65);
+  --glow: oklch(0.8 0.12 var(--tint) / 35%);
+  --hero-from: oklch(0.93 calc(0.05 * var(--tc)) var(--tint));
+  --hero-to: oklch(0.95 calc(0.04 * var(--tc)) calc(var(--tint) + 55));
   color-scheme: light;
 }
 
-/* Dark theme: a calm night-blue desk, where the robot's glowing eyes look their best. */
+/* Dark theme: a calm desk at night, where the robot's glowing eyes look their best. */
 .dark {
-  --background: oklch(0.15 0.025 265);
-  --foreground: oklch(0.96 0.01 250);
-  --card: oklch(0.2 0.03 265 / 78%);
-  --card-solid: oklch(0.2 0.03 265);
-  --popover: oklch(0.21 0.03 265);
-  --secondary: oklch(0.26 0.035 265);
-  --muted: oklch(0.25 0.03 265);
-  --muted-foreground: oklch(0.72 0.03 255);
-  --accent: oklch(0.27 0.04 265);
-  --destructive: oklch(0.7 0.19 22);
+  --background: oklch(0.15 calc(0.025 * var(--tc)) var(--tint));
+  --foreground: oklch(0.96 calc(0.01 * var(--tc)) var(--tint));
+  --card: oklch(0.2 calc(0.03 * var(--tc)) var(--tint) / 78%);
+  --card-solid: oklch(0.2 calc(0.03 * var(--tc)) var(--tint));
+  --popover: oklch(0.21 calc(0.03 * var(--tc)) var(--tint));
+  --secondary: oklch(0.26 calc(0.035 * var(--tc)) var(--tint));
+  --muted: oklch(0.25 calc(0.03 * var(--tc)) var(--tint));
+  --muted-foreground: oklch(0.74 calc(0.03 * var(--tc)) var(--tint));
+  --accent: oklch(0.27 calc(0.04 * var(--tc)) var(--tint));
+  --destructive: oklch(0.72 0.18 22);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 14%);
   --good: oklch(0.76 0.17 150);
   --warn: oklch(0.82 0.15 80);
-  --glow: oklch(0.7 0.14 220 / 30%);
-  --hero-from: oklch(0.24 0.07 250);
-  --hero-to: oklch(0.22 0.07 300);
+  --warn-text: oklch(0.86 0.13 85);
+  --glow: oklch(0.7 0.14 var(--tint) / 30%);
+  --hero-from: oklch(0.24 calc(0.07 * var(--tc)) var(--tint));
+  --hero-to: oklch(0.22 calc(0.07 * var(--tc)) calc(var(--tint) + 50));
   color-scheme: dark;
 }
 
-/* Colour themes: the one strong colour, used for the main action and highlights. */
+/*
+ * Colour themes: the one strong colour, used for the main action and highlights. In the light theme
+ * it is deep enough for white writing on it and for links on white (4.5 to 1 or better); in the
+ * dark theme it is bright, with dark writing on it.
+ */
 :root,
 [data-accent='aqua'] {
-  --primary: oklch(0.68 0.13 220);
+  --primary: oklch(0.55 0.12 232);
   --primary-foreground: oklch(0.99 0 0);
 }
-[data-accent='violet'] {
-  --primary: oklch(0.6 0.2 295);
-  --primary-foreground: oklch(0.99 0 0);
-}
-[data-accent='sunset'] {
-  --primary: oklch(0.7 0.17 50);
-  --primary-foreground: oklch(0.99 0 0);
-}
-[data-accent='mint'] {
-  --primary: oklch(0.7 0.15 165);
-  --primary-foreground: oklch(0.99 0 0);
-}
-[data-accent='rose'] {
-  --primary: oklch(0.65 0.2 5);
-  --primary-foreground: oklch(0.99 0 0);
-}
+[data-accent='violet'] { --primary: oklch(0.54 0.21 292); }
+[data-accent='sunset'] { --primary: oklch(0.57 0.17 45); }
+[data-accent='mint'] { --primary: oklch(0.53 0.13 165); }
+[data-accent='rose'] { --primary: oklch(0.56 0.2 5); }
+[data-accent='gold'] { --primary: oklch(0.55 0.12 85); }
+[data-accent='graphite'] { --primary: oklch(0.38 0.02 260); }
 .dark[data-accent='aqua'],
 .dark:not([data-accent]) {
   --primary: oklch(0.8 0.12 215);
   --primary-foreground: oklch(0.18 0.03 250);
 }
-.dark[data-accent='violet'] {
-  --primary: oklch(0.72 0.17 295);
-}
-.dark[data-accent='sunset'] {
-  --primary: oklch(0.78 0.15 55);
-  --primary-foreground: oklch(0.2 0.03 50);
-}
-.dark[data-accent='mint'] {
-  --primary: oklch(0.8 0.15 165);
-  --primary-foreground: oklch(0.18 0.03 165);
-}
-.dark[data-accent='rose'] {
-  --primary: oklch(0.74 0.17 5);
-}
+.dark[data-accent='violet'] { --primary: oklch(0.76 0.15 295); --primary-foreground: oklch(0.18 0.04 295); }
+.dark[data-accent='sunset'] { --primary: oklch(0.78 0.15 55); --primary-foreground: oklch(0.2 0.03 50); }
+.dark[data-accent='mint'] { --primary: oklch(0.8 0.15 165); --primary-foreground: oklch(0.18 0.03 165); }
+.dark[data-accent='rose'] { --primary: oklch(0.77 0.14 5); --primary-foreground: oklch(0.2 0.04 5); }
+.dark[data-accent='gold'] { --primary: oklch(0.84 0.14 90); --primary-foreground: oklch(0.22 0.04 90); }
+.dark[data-accent='graphite'] { --primary: oklch(0.9 0.01 260); --primary-foreground: oklch(0.2 0.01 260); }
 :root {
   --ring: var(--primary);
 }
@@ -123,6 +145,7 @@
   --color-ring: var(--ring);
   --color-good: var(--good);
   --color-warn: var(--warn);
+  --color-warn-text: var(--warn-text);
   --font-sans: 'Nunito', ui-rounded, 'SF Pro Rounded', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, monospace;
 }
@@ -154,6 +177,35 @@
   input[type='range'] {
     accent-color: var(--primary);
   }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--primary);
+  }
+  /* One clear focus ring for anything reached with the keyboard that doesn't draw its own. */
+  :where(a, button, summary, [tabindex], input[type='range'], input[type='checkbox'], input[type='radio']):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
+  }
+  /* A heading a link or the search jumped to stops below the sticky bars, not under them. */
+  main :where(h2, [data-section]) {
+    scroll-margin-top: 6.5rem;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 35%, transparent);
+  }
+}
+
+/* For people who asked their device for less movement: no bouncing, pinging or sliding. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer components {
@@ -169,6 +221,50 @@
     background-clip: text;
     color: transparent;
   }
+}
+
+/* The card the search (or a link) brought you to glows for a moment, so the eye finds it. */
+@keyframes section-flash {
+  0%, 60% { box-shadow: 0 0 0 2px var(--primary), 0 0 0 8px color-mix(in oklch, var(--primary) 22%, transparent); }
+  100% { box-shadow: 0 0 0 2px transparent, 0 0 0 8px transparent; }
+}
+.section-flash {
+  animation: section-flash 1.8s ease-out;
+}
+
+/* Pages fade over one another instead of blinking. */
+.page-enter-active,
+.page-leave-active {
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.page-leave-to {
+  opacity: 0;
+}
+
+/* A loading placeholder with a soft shine. */
+@keyframes shimmer {
+  100% { background-position: -200% 0; }
+}
+.skeleton {
+  border-radius: 1rem;
+  background: linear-gradient(90deg, var(--muted) 25%, color-mix(in oklch, var(--muted) 60%, var(--card-solid)) 50%, var(--muted) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+/* A scrolling strip that fades out at the edges instead of being cut off. */
+.fade-x {
+  mask-image: linear-gradient(90deg, transparent, #000 1rem, #000 calc(100% - 2rem), transparent);
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 body > :not(#__nuxt) {

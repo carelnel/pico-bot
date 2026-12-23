@@ -34,13 +34,20 @@ export interface Today {
 }
 
 const today = ref<Today | null>(null)
+/** False once the server has failed to answer twice in a row: the portal says so instead of showing stale things as current. */
+const reachable = ref(true)
+let misses = 0
 
 /** What is going on right now: reminders, lists, the sound mode and each robot's state. Shared by every page. */
 export function useToday() {
   async function refresh() {
-    const t = await $fetch<Today>('/api/today').catch(() => null)
-    if (t) today.value = t
+    const t = await $fetch<Today>('/api/today', { timeout: 7000 }).catch(() => null)
+    if (t) {
+      today.value = t
+      misses = 0
+      reachable.value = true
+    } else if (++misses >= 2) reachable.value = false
     return t
   }
-  return { today, refresh }
+  return { today, refresh, reachable }
 }

@@ -1,0 +1,223 @@
+// What the portal's search knows about: every page, every card on it and the settings people look
+// for by name. An entry leads to a page and, with `section`, to the card whose heading starts with
+// that text (a test checks that every section named here is a heading on its page).
+
+export interface SearchEntry {
+  /** What the person sees and most likely types. */
+  title: string
+  /** The page it is on, as the menu calls it. */
+  page: string
+  to: string
+  /** The heading of the card on that page. */
+  section?: string
+  /** Other words people use for it. */
+  words?: string
+}
+
+type Row = [title: string, section?: string, words?: string]
+const on = (page: string, to: string, rows: Row[]): SearchEntry[] => rows.map(([title, section, words]) => ({ title, page, to, section, words }))
+
+export const searchEntries: SearchEntry[] = [
+  ...on('Today', '/today', [
+    ['Type something to your robot', 'Tell it something', 'say talk chat message text'],
+    ['Timers', 'Timers', 'countdown stopwatch pasta egg'],
+    ['Focus session', 'Timers', 'pomodoro concentrate work do not disturb'],
+    ['Reminders and alarms', 'Reminders and alarms', 'wake me remind snooze'],
+    ['Calendar: coming up', 'Coming up', 'events meetings agenda'],
+    ['Shopping and to-do lists', 'Lists', 'groceries tasks todo'],
+    ['Things it remembers', 'Things it remembers', 'notes memory facts'],
+    ['What it told you', 'What it told you', 'notifications missed alerts history'],
+  ]),
+  ...on('Sound & alerts', '/sound', [
+    ['Mute, sound mode, volume and brightness', 'Right now', 'quiet silent loud dim soft visual do not disturb dnd'],
+    ['Volume', 'Right now', 'loud quiet speaker'],
+    ['Screen brightness', 'Right now', 'dim bright display'],
+    ['Chest brightness', 'Right now', 'dim bright leds matrix'],
+    ['Which alerts it tells you about', 'What it tells you about', 'notifications timers alarms reminders calendar briefing weather chatter chime'],
+    ['Night mode', 'Night mode', 'quiet hours sleep bedtime dim'],
+    ['Alarm and timer tune', 'The details', 'ringtone beeps bells cuckoo fanfare sound'],
+    ['Sound before it speaks up', 'The details', 'chime ding attention'],
+    ['Soft voice volume', 'The details', 'whisper quiet'],
+    ['Scroll the words across the chest', 'The details', 'text marquee muted'],
+    ['How often timers and alarms ring again', 'The details', 'repeat ring'],
+    ['Catch me up afterwards', 'The details', 'missed held back'],
+    ['Show a running timer on the chest', 'The details', 'countdown'],
+    ['Snooze length', 'The details', 'minutes later'],
+  ]),
+  ...on('Remote', '/remote', [['Remote control for your phone', undefined, 'buttons faces gestures say home screen app']]),
+  ...on('Stats', '/stats', [
+    ['Conversations over time', 'Conversations', 'chart usage how much'],
+    ['What you ask for', 'What you ask for', 'top commands'],
+    ['When you talk', 'When you talk', 'heat map week hours'],
+    ['How fast it answers', 'How fast it answers', 'speed latency slow'],
+    ['Time at your desk', 'Time at your desk', 'presence'],
+    ['Switched on and awake', 'Switched on and awake', 'uptime'],
+    ['Badges', 'Badges', 'achievements trophies'],
+  ]),
+  ...on('Personality', '/personality', [['Choose or write a personality', undefined, 'character grumble pico replies markdown tone']]),
+  ...on('Quirks & habits', '/quirks', [
+    ['Liveliness and chattiness', 'A life of its own', 'calm balanced lively talkative'],
+    ['Quirks: fidgets, moods, greetings, celebrations', 'Its quirks', 'peekaboo musings petting pat lonely dress up doodles'],
+    ['Hourly chime', 'Habits', 'on the hour cuckoo'],
+    ['Break reminders', 'Habits', 'stretch stand up'],
+    ['Water reminders', 'Habits', 'drink hydrate'],
+    ['Bedtime', 'Habits', 'sleep night yawn'],
+    ['Your birthday', 'Habits', 'celebrate date'],
+    ['Presence sensor: dozing off, waking and saying hello', 'When somebody is there', 'radar rd-04 away greet missed walk in'],
+  ]),
+  ...on('Brain (AI)', '/ai', [
+    ['Choose Claude or OpenAI', 'Which AI', 'provider anthropic chatgpt gpt model'],
+    ['AI key', 'Which AI', 'api key secret token'],
+    ['AI model', 'Which AI', 'opus sonnet haiku gpt'],
+    ['Robot\'s name and your name', 'Personality', 'owner call me'],
+    ['Notes for every personality', 'Personality', 'instructions prompt'],
+    ['How much of the conversation it remembers', 'Personality', 'memory turns context history'],
+    ['Try a conversation', 'Talk to it', 'test chat'],
+  ]),
+  ...on('Things to say', '/commands', [
+    ['The list of voice commands', undefined, 'cheat sheet print phrases what can i say'],
+    ['Teach it your own commands', 'Your own', 'custom phrase webhook smart home'],
+  ]),
+  ...on('Face & chest', '/studio', [
+    ['Face theme', 'Face theme', 'eyes classic soft sparkle scanner pixel style'],
+    ['Eye colour', 'Colours', 'color'],
+    ['Screen background colour', 'Colours', 'color black'],
+    ['Body colour', 'Colours', 'shell filament printed'],
+    ['Expressions', 'Expressions', 'faces moods happy sad angry'],
+    ['Resting face', 'Expressions', 'idle neutral'],
+    ['Blinking', 'Expressions', 'blink eyes'],
+    ['Doze off when left alone', 'Expressions', 'sleep after minutes zzz'],
+    ['Glance around', 'Expressions', 'look around eyes wander'],
+    ['While the AI is thinking', 'Expressions', 'neural network animation'],
+    ['Power-on show and chime', 'Power-on show', 'startup boot hello sound'],
+    ['Clock faces', 'Clock or weather while resting', 'analog digital watch time skeleton flip arcade peekaboo'],
+    ['Weather face', 'Clock or weather while resting', 'sky temperature'],
+    ['24-hour time, seconds and date', 'Clock or weather while resting', '12 hour am pm'],
+    ['Time zone', 'Clock or weather while resting', 'timezone clock wrong hour'],
+    ['Chest animations', 'Chest', 'led matrix heartbeat drawings 8x8'],
+    ['Kind of LED matrix', 'Chest', 'max7219 ws2812 neopixel colour'],
+    ['Chest turned or mirrored', 'Chest', 'matrix led rotate rotated orientation upside down sideways flip zig-zag wrong way'],
+    ['Chest resting animation', 'Chest', 'idle heartbeat'],
+    ['Draw your own chest animation', 'Draw your own', 'pixel editor custom'],
+  ]),
+  ...on('Voice', '/voice', [
+    ['Hearing: Whisper model and language', 'Hearing', 'speech to text stt accent understand listen'],
+    ['How long it listens', 'Hearing', 'record seconds'],
+    ['Speaking: voice, speed and volume', 'Speaking', 'piper tts text to speech'],
+    ['Robot voice effects', 'Make it sound like a robot', 'pitch warble metallic droid cute tin can retro glitch preset'],
+    ['Chirps and beeps', 'Make it sound like a robot', 'r2d2 sounds'],
+    ['Upload your own voice', 'Your own voices', 'custom piper onnx'],
+    ['Download more voices', 'Choose a voice', 'language accent english afrikaans'],
+  ]),
+  ...on('Wake word', '/wake', [
+    ['Choose the wake word', 'Which word?', 'hey jarvis alexa name call hotword'],
+    ['Wake word sensitivity', 'How it listens', 'false triggers misses'],
+    ['Follow-up questions', 'How it listens', 'keep listening conversation'],
+    ['Beep when it hears the wake word', 'How it listens', 'sound'],
+    ['Robots listening now', 'Robots listening now', 'microphone stream'],
+  ]),
+  ...on('Weather & calendar', '/integrations', [
+    ['Weather: your place and units', 'Weather', 'location city town celsius fahrenheit forecast'],
+    ['Calendar feeds', 'Calendar', 'ical ics google outlook apple link'],
+    ['Morning briefing', 'What it does with them', 'good morning day ahead'],
+    ['Meeting nudges', 'What it does with them', 'before meeting starts'],
+    ['Sunrise before an alarm', 'What it does with them', 'wake light'],
+    ['Rain and temperature warnings', 'What it does with them', 'umbrella hot freezing'],
+    ['Focus and break length', 'What it does with them', 'pomodoro minutes'],
+    ['Where new calendar events go', 'Adding to your calendar', 'caldav own calendar subscribe feed'],
+    ['Let another system make it speak', 'Other systems', 'home assistant notify api webhook doorbell script curl'],
+    ['Tell another system when something happens', 'Tell another system', 'webhook node-red ntfy home assistant presence arrive leave'],
+  ]),
+  ...on('Music', '/music', [
+    ['Spotify', 'Spotify', 'connect premium playlists client id'],
+    ['Radio stations and your own files', 'On the robot\'s own speaker', 'stream mp3 somafm upload songs'],
+    ['Wake up with music', 'On the robot\'s own speaker', 'alarm'],
+  ]),
+  ...on('Add a robot', '/robots/add', [['Pair a new robot', undefined, 'code connect discover new']]),
+  ...on('Build & flash', '/firmware', [
+    ['Choose your board', 'Your board', 'pico esp32 firebeetle'],
+    ['Robot name and Wi-Fi', 'Name and Wi-Fi', 'ssid password network server address'],
+    ['Which parts are fitted', 'What\'s fitted', 'microphone speaker servos touch presence knob matrix'],
+    ['Wiring and pins', 'Wiring', 'gpio connect diagram pinout'],
+    ['Download the firmware', 'Download', 'zip files micropython'],
+    ['Step by step: setting up the board', 'Step by step', 'thonny install flash copy guide instructions'],
+  ]),
+  ...on('Diagnostics', '/diagnostics', [
+    ['Wi-Fi signal, memory, storage and temperature', 'Over time', 'health rssi charts'],
+    ['What went wrong', 'What went wrong', 'errors crash reports log problems'],
+    ['Files on the robot', 'Files on the robot', 'error.log config read'],
+    ['Server log', 'This server', 'logs journal'],
+  ]),
+  ...on('System', '/about', [
+    ['Services', 'Services', 'speech whisper piper running status'],
+    ['Updates for the server and robots', 'Staying up to date', 'firmware version new release auto update'],
+    ['Weekly recap, badges and crash announcements', 'Staying up to date', 'monday'],
+    ['Commands to run on the server', 'On the server itself', 'terminal update rollback logs proxmox'],
+    ['Check-up', 'Check-up', 'health everything ok test'],
+    ['Backup and restore', 'Backup', 'export import download save'],
+    ['Clear history', 'Backup', 'delete conversations forget'],
+    ['Portal password', 'Portal password', 'login lock security sign in'],
+    ['What\'s new', 'What\'s new', 'changes release notes versions'],
+  ]),
+]
+
+/** Lower case, no accents or punctuation: how the search compares words. */
+export function plain(text: string): string {
+  return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+/** The id a heading gets on its page, so a link can point at it: "What's fitted" -> "whats-fitted". */
+export function sectionId(heading: string): string {
+  return heading.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+}
+
+/**
+ * How well `text` answers `query` (0 = not at all). Every word typed has to be found; words that
+ * start a word of the title count most, then anywhere in the title, then the other words. A slip of
+ * one letter is forgiven on words of five letters or more. `loose` is the second try when nothing
+ * had every word: one word found is enough then.
+ */
+export function score(query: string, title: string, words = '', loose = false): number {
+  const q = plain(query).split(' ').filter(Boolean)
+  if (!q.length) return 0
+  const t = plain(title)
+  const tw = t.split(' ')
+  const w = plain(words).split(' ')
+  let total = 0
+  for (const part of q) {
+    let best = 0
+    if (tw.some((x) => x === part)) best = 10
+    else if (tw.some((x) => x.startsWith(part))) best = 8
+    else if (t.includes(part)) best = 5
+    else if (w.some((x) => x.startsWith(part))) best = 4
+    else if (part.length >= 5 && [...tw, ...w].some((x) => near(part, x.slice(0, part.length + 1)))) best = 2
+    if (!best && !loose) return 0
+    total += best
+  }
+  if (loose) return total / q.length / 2
+  if (t.startsWith(plain(query))) total += 6
+  return total / q.length
+}
+
+/** True when the two words are one edit apart (a letter swapped, missing or extra). */
+function near(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  let j = 0
+  let edits = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++
+      j++
+      continue
+    }
+    if (++edits > 1) return false
+    if (a.length > b.length) i++
+    else if (b.length > a.length) j++
+    else {
+      i++
+      j++
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1
+}

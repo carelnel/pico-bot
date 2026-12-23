@@ -61,11 +61,11 @@ const tiles = computed(() => {
     { icon: Activity, label: 'Running for', value: since(s.uptime), sub: `last start: ${r.restart}`, tone: 'good' },
   ] as const
 })
-const tone = { good: 'text-good', warn: 'text-warn', bad: 'text-destructive' }
+const tone = { good: 'text-good', warn: 'text-warn-text', bad: 'text-destructive' }
 
 // Problems
 const levelIcon = { crash: CircleX, error: CircleX, warn: CircleAlert, info: Info }
-const levelTone = { crash: 'text-destructive', error: 'text-destructive', warn: 'text-warn', info: 'text-muted-foreground' }
+const levelTone = { crash: 'text-destructive', error: 'text-destructive', warn: 'text-warn-text', info: 'text-muted-foreground' }
 const showInfo = ref(false)
 const reports = computed(() => (diag.value?.reports ?? []).filter((r) => showInfo.value || r.level !== 'info'))
 const open = ref<number | null>(null)

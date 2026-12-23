@@ -25,7 +25,7 @@ async function checkUp() {
 }
 onMounted(checkUp)
 const stateIcon = { good: CircleCheck, warn: CircleAlert, bad: CircleX, off: CircleMinus }
-const stateTone = { good: 'text-good', warn: 'text-warn', bad: 'text-destructive', off: 'text-muted-foreground' }
+const stateTone = { good: 'text-good', warn: 'text-warn-text', bad: 'text-destructive', off: 'text-muted-foreground' }
 
 // Looking after itself: updates, backups, what it tells you about.
 const { settings, save } = useSettings()
@@ -154,7 +154,7 @@ async function clearHistory(what: 'conversations' | 'all') {
           <div><p class="font-bold">Portal and robot API</p><p class="text-xs text-muted-foreground">Version {{ health?.version ?? version }}</p></div>
         </div>
         <div class="flex items-center gap-3 rounded-xl bg-background/40 px-4 py-3">
-          <component :is="health?.speech ? CircleCheck : CircleAlert" class="size-5" :class="health?.speech ? 'text-good' : 'text-warn'" />
+          <component :is="health?.speech ? CircleCheck : CircleAlert" class="size-5" :class="health?.speech ? 'text-good' : 'text-warn-text'" />
           <div><p class="font-bold">Speech (Whisper + Piper)</p><p class="text-xs text-muted-foreground">{{ health === null ? 'checking…' : health.speech ? 'Running' : 'Not answering: see the Voice page' }}</p></div>
         </div>
         <p class="text-xs text-muted-foreground">Robots find this server on UDP port 41234 and talk to it over HTTP on the portal's port.</p>
@@ -184,7 +184,7 @@ async function clearHistory(what: 'conversations' | 'all') {
           <div class="space-y-3">
             <p class="text-sm font-bold">Your robots</p>
             <div v-for="r in updates?.robots ?? []" :key="r.id" class="flex items-center gap-2 rounded-2xl bg-background/40 px-4 py-2.5 text-sm">
-              <component :is="r.state === 'current' || r.state === 'sim' ? CircleCheck : CircleAlert" class="size-5" :class="r.state === 'current' || r.state === 'sim' ? 'text-good' : 'text-warn'" />
+              <component :is="r.state === 'current' || r.state === 'sim' ? CircleCheck : CircleAlert" class="size-5" :class="r.state === 'current' || r.state === 'sim' ? 'text-good' : 'text-warn-text'" />
               <span class="flex-1"><b>{{ r.name }}</b> runs {{ r.firmware ?? 'an unknown version' }}{{ r.state === 'wifi' ? `; ${updates!.firmware} is ready` : r.state === 'cable' ? `; ${updates!.firmware} needs a cable once` : '' }}</span>
               <NuxtLink v-if="r.state === 'wifi' || r.state === 'cable'" :to="`/robots/${r.id}`" class="font-semibold text-primary">Update</NuxtLink>
             </div>
