@@ -159,8 +159,8 @@ export function parseWhen(text: string, now: Date): SpokenWhen | null {
     if (ampm === 'pm' && h < 12) h += 12
     else if (ampm === 'am' && h === 12) h = 0
     else if (!ampm && !clock.exact && h <= 12) {
-      if (dayNamed || repeat) {
-        // "tomorrow at 3" is the afternoon; "tomorrow at 8" the morning.
+      if ((dayNamed && dayOffset !== 0) || repeat) {
+        // "tomorrow at 3" is the afternoon; "tomorrow at 8" the morning. ("Today at 8" is whichever 8 is still to come.)
         if (h >= 1 && h <= 6) h += 12
       } else {
         // "at 3", said at ten in the morning, is 3 this afternoon: whichever comes next.
