@@ -46,6 +46,8 @@ jobs:
       - run: pnpm build
       - name: The built server answers as it should (sign-in, robots, other sites, bad input)
         run: pnpm test:api
+      - name: The real firmware against the built server (pairing, talking, interrupting, updating)
+        run: node scripts/robot-check.mjs
       - name: Firmware zip and board tests from the built server hold real source
         run: node scripts/check-firmware-zip.mjs
       - name: Firmware, board tests and speech service compile

@@ -125,13 +125,15 @@ export interface LiveClip {
   done: boolean
   expires: number
   waiting: (() => void)[]
+  /** When the robot began to play it (0: it has not asked for it yet). */
+  startedAt: number
 }
 const liveClips = new Map<string, LiveClip>()
 
 export function openLiveClip(sampleRate: number): LiveClip {
   const t = Date.now()
   for (const [key, clip] of liveClips) if (clip.expires < t) liveClips.delete(key)
-  const clip: LiveClip = { id: randomUUID(), sampleRate, chunks: [], bytes: 0, done: false, expires: t + 5 * 60_000, waiting: [] }
+  const clip: LiveClip = { id: randomUUID(), sampleRate, chunks: [], bytes: 0, done: false, expires: t + 5 * 60_000, waiting: [], startedAt: 0 }
   liveClips.set(clip.id, clip)
   return clip
 }
@@ -154,6 +156,7 @@ export const takeLiveClip = (id: string) => liveClips.get(id)
 /** The clip's sound, piece by piece, as it becomes ready. Ends when the reply has been said in full. */
 export async function* liveClipChunks(clip: LiveClip, stallMs = 25_000): AsyncGenerator<Buffer> {
   let at = 0
+  clip.startedAt ||= Date.now()
   for (;;) {
     while (at < clip.chunks.length) yield clip.chunks[at++]!
     if (clip.done) return
@@ -279,9 +282,24 @@ export function speakLive(voiceOverride: RobotSpeechOptions | undefined, sampleR
   const first = new Promise<boolean>((resolve) => { firstDone = resolve })
   // A short breath between sentences that were made apart.
   const gap = Buffer.alloc(Math.round(sampleRate * 0.12) * 2)
+  // Where in the sound each sentence begins, so that a reply cut short can say how far it got.
+  const marks: { text: string; from: number }[] = []
+  const perSecond = sampleRate * 2
   return {
     clip,
     first,
+    /**
+     * The sentences the robot had begun to say when it was cut short. `playedBytes` is how much
+     * sound the robot says came out; without it, the time since it began playing is used.
+     * Null when this sound is not what was cut: never asked for, or over well before now.
+     */
+    heardSoFar(playedBytes?: number): string | null {
+      if (!clip.startedAt) return null
+      const byClock = ((Date.now() - clip.startedAt) / 1000) * perSecond
+      if (clip.done && byClock > clip.bytes + 5 * perSecond) return null
+      const played = playedBytes !== undefined && Number.isFinite(playedBytes) && playedBytes >= 0 ? Math.min(playedBytes, byClock) : byClock
+      return marks.filter((m, i) => i === 0 || m.from < played).map((m) => m.text).join(' ')
+    },
     say(sentence: string) {
       const text = sentence.trim()
       if (!text || clip.done) return
@@ -289,6 +307,7 @@ export function speakLive(voiceOverride: RobotSpeechOptions | undefined, sampleR
         try {
           const { pcm } = wavToPcm(await synthesize(text, { ...voiceOverride, sampleRate }))
           if (said > 0) addToLiveClip(clip, gap)
+          marks.push({ text, from: clip.bytes })
           addToLiveClip(clip, pcm)
           said += 1
           firstDone(true)

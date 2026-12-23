@@ -379,6 +379,13 @@ export function saveConversation(robotId: string, heard: string, reply: string, 
   useDb().prepare('DELETE FROM conversations WHERE robot_id = ? AND id NOT IN (SELECT id FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT 500)').run(robotId, robotId)
 }
 
+/** A reply that was cut short while it was being said: its line keeps only what was said. */
+export function shortenConversation(robotId: string, heard: string, reply: string, said: string): void {
+  useDb()
+    .prepare('UPDATE conversations SET reply = ? WHERE id = (SELECT id FROM conversations WHERE robot_id = ? AND heard = ? AND reply = ? ORDER BY id DESC LIMIT 1)')
+    .run(said, robotId, heard, reply)
+}
+
 const like = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 export function conversations(robotId: string, limit = 30, find = ''): ConversationRecord[] {

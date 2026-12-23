@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
     }
     onEventHook(robot, e.type, e.detail ?? undefined)
     // Stopped mid-sentence (the talk button, a touch, the knob): the rest of the reply is dropped.
-    if (e.type === 'interrupt') interruptRobot(robot.id)
+    if (e.type === 'interrupt') interruptRobot(robot.id, e.detail ? Number(e.detail) : undefined)
     if (e.type === 'music_end') onMusicEnd(robot.id)
     else if (e.type === 'touch') onMusicTouch(robot.id)
     else if (e.type === 'presence') void onPresence(robot, e.detail === '1').catch((error) => console.error('[presence]', error))

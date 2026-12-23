@@ -36,7 +36,7 @@ import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
 import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling, presenceOf } from './quirks'
 import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
-import { getRobot, queueCommand, robotOverrides, saveConversation, updateRobot } from './robots'
+import { getRobot, queueCommand, robotOverrides, saveConversation, shortenConversation, updateRobot } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
@@ -1171,16 +1171,19 @@ export async function sampleReplies(personalityId: string) {
 }
 
 // The reply each robot is in the middle of, so that it can be cut short.
-const talking = new Map<string, { abort: AbortController; stop: () => void }>()
+const talking = new Map<string, { abort: AbortController; stop: () => void; cut: (playedBytes?: number) => void; playing: () => boolean }>()
 
 /**
  * Someone stopped the robot while it was talking (the talk button, a touch, the knob). The rest of
  * the reply is dropped: the AI is told to stop, no more sentences are voiced, and anything still
  * waiting to be said is taken off its list.
  */
-export function interruptRobot(robotId: string): boolean {
-  const now = talking.get(robotId)
+export function interruptRobot(robotId: string, playedBytes?: number): boolean {
+  // Only a reply the robot has begun to play can be cut short. The news may arrive late, when the
+  // robot is already waiting for its next answer: that one is left alone.
+  const now = talking.get(robotId)?.playing() ? talking.get(robotId) : undefined
   if (now) {
+    now.cut(playedBytes)
     now.abort.abort()
     now.stop()
     talking.delete(robotId)
@@ -1239,10 +1242,22 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
 
   const speaker = speakLive(await voiceFor(robotId), playRate)
   const abort = new AbortController()
-  const mine = { abort, stop: () => speaker.stop() }
-  talking.set(robotId, mine)
   let look: { expression?: string; chest?: string; gesture?: string } = {}
   const sentences: string[] = []
+  // A reply is usually written long before it has been spoken, so being cut short has to work
+  // after the history has its line too: the line is then shortened to what was actually said.
+  let whole: string | null = null
+  let said: string | null = null
+  const mine = {
+    abort,
+    stop: () => speaker.stop(),
+    playing: () => speaker.clip.startedAt > 0,
+    cut: (playedBytes?: number) => {
+      said = speaker.heardSoFar(playedBytes)
+      if (said && whole !== null && said.length < whole.length) shortenConversation(robotId, heard, whole, said)
+    },
+  }
+  talking.set(robotId, mine)
   const pending = respond(robotId, heard, {
     signal: abort.signal,
     onLook: (l) => { look = { ...l } },
@@ -1265,10 +1280,11 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
       await closed
       // Cut short: what it got to say is what was said, and nothing follows.
       if (abort.signal.aborted) {
-        if (sentences.length) saveConversation(robotId, heard, sentences.join(' '), reply.expression, firstMs, reply.command ?? 'ai')
+        if (sentences.length) saveConversation(robotId, heard, said || sentences.join(' '), reply.expression, firstMs, reply.command ?? 'ai')
         return
       }
       saveConversation(robotId, heard, reply.say, reply.expression, firstMs, reply.command ?? 'ai')
+      whole = reply.say
       // The robot already has its answer, so what comes after the words is sent as commands.
       if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
       else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')

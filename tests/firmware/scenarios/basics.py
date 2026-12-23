@@ -205,6 +205,7 @@ async def cut_in(b):
     d1 = await b.done(first, 20)
     d2 = await b.done(second, 20)
     spoke = s.played - p0
-    await b.wait(lambda: any(e['type'] == 'interrupt' for e in b.ctl()['events']), 10, 'the server to hear it was cut short')
-    await b.wait(lambda: b.ctl()['converse'], 20, 'it to listen after being cut short')
-    b.finish(spoke=spoke, first=d1, second=d2)
+    heard = await b.wait(lambda: b.ctl()['converse'], 20, 'it to listen after being cut short')
+    # The server hears of the cut once: from a check-in, or with the new recording if that goes first.
+    told = [e.get('detail') for e in b.ctl()['events'] if e['type'] == 'interrupt'] + [c['cut'] for c in heard if c['cut'] is not None]
+    b.finish(spoke=spoke, first=d1, second=d2, told=told)

@@ -93,7 +93,7 @@ export function startFakeServer() {
     }
     if (path.startsWith('/api/device/audio/') || path.startsWith('/api/device/music/')) return send(sock, 200, s.audio)
     if (path === '/api/device/converse') {
-      s.converse.push({ bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
+      s.converse.push({ cut: headers['x-cut'] ?? null, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
       return setTimeout(() => send(sock, 200, s.reply), s.converseDelay)
     }
     send(sock, 404, { statusMessage: 'not found' })

@@ -1,5 +1,5 @@
 import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
-import { replyToRobot } from '../../utils/respond'
+import { interruptRobot, replyToRobot } from '../../utils/respond'
 import { pcmToWav, transcribe } from '../../utils/speech'
 import { listPersonalities } from '../../utils/personality'
 
@@ -13,6 +13,9 @@ export default defineEventHandler(async (event) => {
   const rate = (header: string) => Math.max(8000, Math.min(48000, Math.round(Number(getHeader(event, header))) || 16000))
   const recordRate = rate('x-sample-rate')
   const playRate = rate('x-play-rate')
+  // It was cut short to be told this ("wait, I meant..."): the reply it was giving ends where it got to.
+  const cut = getHeader(event, 'x-cut')
+  if (cut !== undefined) interruptRobot(robot.id, Number(cut))
   touchRobot(robot.id, { mode: 'thinking' }, undefined, true)
   markActive(robot.id)
 

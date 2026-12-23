@@ -95,6 +95,10 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.spoke).toBeLessThan(64_000)
       expect(r.first.ok).toBe(true)
       expect(r.second).toMatchObject({ ok: false, error: 'interrupted' })
+      // The server is told once, with how much sound came out (about a second: 32,000 bytes).
+      expect(r.told).toHaveLength(1)
+      expect(Number(r.told[0])).toBeGreaterThan(16_000)
+      expect(Number(r.told[0])).toBeLessThan(64_000)
     })
 
     it('plays music while it keeps checking in', async ({ server }) => {
