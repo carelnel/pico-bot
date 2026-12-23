@@ -23,10 +23,19 @@ _INIT = (
 )
 
 
+def _parts(hex_color):
+    """'#93e3fb' -> (147, 227, 251). Something that isn't a colour comes out white rather than
+    stopping the face from being drawn."""
+    try:
+        h = hex_color.lstrip('#')
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    except (ValueError, AttributeError, IndexError):
+        return 255, 255, 255
+
+
 def rgb565(hex_color):
     """'#93e3fb' -> 16-bit colour, in the byte order framebuf and the screen agree on."""
-    h = hex_color.lstrip('#')
-    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    r, g, b = _parts(hex_color)
     c = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
     # framebuf stores pixels little-endian; the GC9A01 reads them big-endian.
     return ((c & 0xFF) << 8) | (c >> 8)
@@ -34,13 +43,8 @@ def rgb565(hex_color):
 
 def mix(c1, c2, amount):
     """Blends two '#rrggbb' colours; amount 0..1 towards c2."""
-    a = c1.lstrip('#')
-    b = c2.lstrip('#')
-    out = '#'
-    for i in (0, 2, 4):
-        x, y = int(a[i:i + 2], 16), int(b[i:i + 2], 16)
-        out += '%02x' % int(x + (y - x) * amount)
-    return out
+    a, b = _parts(c1), _parts(c2)
+    return '#%02x%02x%02x' % tuple(int(x + (y - x) * amount) for x, y in zip(a, b))
 
 
 class GC9A01:
