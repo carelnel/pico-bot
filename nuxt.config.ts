@@ -17,6 +17,8 @@ export default defineNuxtConfig({
   nitro: {
     serverAssets: [
       { baseName: 'firmware', dir: '../firmware' },
+      // Small test programs for one part each, handed out by the Help page with the board's pins filled in.
+      { baseName: 'boardtests', dir: '../boardtests' },
       // The built-in personalities (Markdown), editable copies of which live in DATA_DIR/personalities.
       { baseName: 'personalities', dir: '../personalities' },
     ],

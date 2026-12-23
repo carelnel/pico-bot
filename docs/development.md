@@ -1,0 +1,85 @@
+# How it works, and running it yourself
+
+For people who want to read or change the code. To use Pico-Bot you need none of this.
+
+## How it fits together
+
+```
+ robot (MicroPython)  ──HTTP──▶  portal (Nuxt + Nitro, node:sqlite)  ──▶  speech (FastAPI: faster-whisper, Piper)
+        ▲   UDP 41234 discovery         │                                  
+        └───────────────────────────────┘──▶  Claude / OpenAI, Open-Meteo, ICS feeds
+```
+
+Robot protocol (all JSON over HTTP, robot-initiated, so no ports open on the robot):
+
+- `POST /api/device/announce`: the robot says hello with its id and a secret it made up;
+  until paired the answer carries the 4-digit code to show.
+- `POST /api/device/heartbeat` every 2 s (headers `X-Robot-Id`, `Authorization: Bearer <secret>`):
+  state and finished commands in, queued commands and new config out.
+- `POST /api/device/converse`: raw 16-bit PCM from the mic in; what it heard, the reply,
+  expression, chest animation, gesture, and a link to the reply audio out.
+- `GET /api/device/audio/:id`: the reply as raw PCM at the robot's sample rate.
+- UDP broadcast on port 41234: a robot that can't reach its saved server asks the network
+  and the server answers with its address.
+- TCP port 8097 (only with the wake word on): the robot sends a JSON hello line, then frames of
+  `A`/`J` + 2-byte length + 16 kHz PCM or JSON; the server answers with JSON lines (`wake`,
+  `thinking`, `reply`, `idle`). Try it without hardware: `node scripts/wake-test.mjs clip.wav`.
+
+## What is where
+
+| Folder | What |
+| --- | --- |
+| `app/` | The portal: Nuxt 4 pages and components (Vue 3, Tailwind 4, shadcn-vue style components on reka-ui) |
+| `server/` | The portal's API and everything the server does on its own (Nitro; SQLite through `node:sqlite`) |
+| `shared/` | Data and logic used by both, and by the generated robot files and docs: boards and pins, faces, clock faces, commands, help |
+| `firmware/` | The robot's program (MicroPython). `server/utils/firmware.ts` adds a `config.py` and generated data files and zips it |
+| `boardtests/` | Stand-alone MicroPython tests for one part each |
+| `speech/` | The speech service (Python, FastAPI): faster-whisper, Piper, openWakeWord, voice effects |
+| `personalities/` | The characters, one Markdown file each, and the house rules every character follows |
+| `scripts/` | `install.sh` (the installer, and afterwards the `pico-bot` command), `package.sh` (builds a release file), the robot simulator, checks |
+| `tests/` | Vitest tests, and the simulated board for the board tests |
+| `docs/` | These pages |
+
+Things that surprise people:
+
+- **Components resolve by file name only** (`pathPrefix: false` in `nuxt.config.ts`): a component
+  in `app/components/chart/ChartBars.vue` is `<ChartBars>`, so file names must be unique.
+- **Files the server hands out** (`firmware/`, `boardtests/`, `personalities/`) are Nitro server
+  assets. The built server returns them as bytes where the dev server returns strings: always
+  read them through `assetText()` in `server/utils/assetText.ts`.
+- **The robot's data files are generated** from `shared/` (faces, clock faces, the power-on show,
+  the setup page's QR code), so the portal's preview and the robot draw the same thing. Where
+  logic exists twice (`shared/clock.ts` and `firmware/clock.py`), they must stay arithmetically
+  identical.
+- **Older robots keep working.** The server checks a robot's firmware version before sending it
+  a command it may not know (`firmware08()`, `firmware09()` in `server/utils/notify.ts`).
+- **On an ESP32-S3, never open the screen's SPI bus without `miso=None`**, and never call
+  `machine.reset()` on a general error: the first grabs a memory pin and resets the board, the
+  second locks Thonny out.
+
+## Run it on your own computer
+
+You need Node.js 22 (see `.nvmrc`), pnpm, and for speech Python 3.10 or newer with ffmpeg.
+
+```bash
+pnpm install
+pnpm dev                                  # the portal on http://localhost:3000
+pnpm sim http://localhost:3000            # a pretend robot; pair it with the code it prints
+```
+
+The portal works without the speech service; talking and listening then say they are
+unavailable. To run speech too:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r speech/requirements.txt
+.venv/bin/python speech/server.py         # on port 8096
+```
+
+Data goes to `./.data` unless `DATA_DIR` says otherwise. Delete the folder to start fresh.
+
+The simulator: `pnpm sim <url> --name Pico --quick` rests after seconds instead of minutes;
+`--presence --knob` adds those parts, and then typing `leave`, `arrive`, `+`, `-` or `mute` in its
+terminal acts them out. Enter alone is a tap on the head. `--firmware 0.5.2` pretends to be an old
+robot.
+
+Tests, checks and how to send a change: [CONTRIBUTING](../CONTRIBUTING.md).
