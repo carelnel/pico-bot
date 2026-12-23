@@ -151,3 +151,17 @@ def test_wake_word_numbers_fall_back_instead_of_failing(server):
     assert server.wake_options({"sensitivity": "abc", "max_seconds": "nan"})["sensitivity"] == 0.5
     assert server.wake_options({"sensitivity": "abc", "max_seconds": "nan"})["max_seconds"] == 8
     assert server.wake_options({"sensitivity": "7", "max_seconds": "9999"}) | {} == {**server.wake_options({}), "sensitivity": 1.0, "max_seconds": 30}
+
+
+def test_noise_is_dropped_but_a_one_word_command_is_kept(server):
+    seg = lambda text, doubt=0.05: types.SimpleNamespace(text=text, no_speech_prob=doubt)
+    # What Whisper writes for a quiet room.
+    assert server.heard_text([seg(" Thanks for watching!")]) == ""
+    assert server.heard_text([seg(" [BLANK_AUDIO]")]) == ""
+    assert server.heard_text([seg(" you", 0.45)]) == ""
+    # The same words said clearly are things people tell a robot.
+    assert server.heard_text([seg(" Music.")]) == "Music."
+    assert server.heard_text([seg(" Silence!")]) == "Silence!"
+    assert server.heard_text([seg(" What time is it?")]) == "What time is it?"
+    # A part Whisper itself took for no speech is left out.
+    assert server.heard_text([seg(" Hello there."), seg(" Thank you.", 0.9)]) == "Hello there."

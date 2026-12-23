@@ -998,6 +998,8 @@ cmd_restore() {
   fi
   [ -f "$file" ] || die "No such file: $file ('pico-bot restore' lists the backups)."
   tar -tzf "$file" > /dev/null 2>&1 || die "$file can't be read as a backup (it may be damaged or cut short)."
+  # Looked at before anything is stopped: a file that is some other archive changes nothing.
+  tar -tzf "$file" 2> /dev/null | grep "^\(\./\)\?$(basename "$DATA_DIR")/" > /dev/null || die "$file isn't a Pico-Bot backup. Nothing was changed."
   if interactive; then
     local answer
     read -r -p "Replace the robots, settings and history with the ones in $(basename "$file")? [y/N] " answer

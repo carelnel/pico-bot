@@ -11,6 +11,9 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 node scripts/check-firmware-zip.mjs          # the built server hands out real firmware and board tests
 python3 -m py_compile firmware/*.py speech/*.py boardtests/*.py
 python3 tests/boardtests_sim.py              # the board tests against a simulated board
+pnpm test:api                                # the built server over HTTP
+node scripts/talk-check.mjs                  # conversation, with a stand-in AI and a pretend robot
+node scripts/robot-check.mjs                 # the real firmware (under MicroPython) against the built server
 shellcheck scripts/*.sh scripts/installer-test/run.sh
 ```
 

@@ -216,12 +216,22 @@ export function removeMemory(id: number): void {
 }
 
 /** Forgets by what was said; "everything" (or nothing said) with `all` clears the lot, otherwise the last one. */
-export function forgetMemories(said: string, all = false): Memory[] {
+export function forgetMemories(said: string, all = false, careful = false): Memory[] {
   const list = memories()
   let hit: Memory[]
   if (all) hit = list
   else if (!said) hit = list.slice(-1)
-  else {
+  else if (careful) {
+    // Asked for by the AI, in its own words, with nobody to check: the one fact that holds the
+    // most of those words (as whole words), and only if it holds most of them.
+    const words = [...new Set(said.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['the', 'and', 'that', 'their', 'they', 'his', 'her', 'your', 'you', 'has', 'have', 'was', 'are', 'for', 'with', 'about', 'name', 'called'].includes(w)))]
+    const scored = list.map((m) => {
+      const has = new Set(m.text.toLowerCase().split(/[^a-z0-9]+/))
+      return { m, n: words.filter((w) => has.has(w)).length }
+    }).sort((a, b) => b.n - a.n || b.m.id - a.m.id)
+    const best = scored[0]
+    hit = best && best.n > 0 && best.n >= Math.ceil(words.length / 2) ? [best.m] : []
+  } else {
     const words = said.toLowerCase().split(/\s+/).filter((w) => w.length > 2)
     hit = list.filter((m) => words.some((w) => m.text.toLowerCase().includes(w)))
   }

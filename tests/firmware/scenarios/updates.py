@@ -43,6 +43,29 @@ def interrupted_loaded(b, picobot):
 interrupted = update
 
 
+def full_loaded(b, picobot):
+    """The flash fills up during the swap, after a few files have changed places."""
+    import ota
+
+    class Os:
+        count = 0
+
+        def __getattr__(self, name):
+            return getattr(__import__('os'), name)
+
+        def rename(self, a, b_):
+            if a.endswith('.py.new'):
+                Os.count += 1
+                if Os.count == 7:
+                    raise OSError(28)
+            return __import__('os').rename(a, b_)
+    ota.os = Os()
+
+
+full = update
+LIMITS['full'] = 100
+
+
 async def after(b):
     """After an update (or a rollback): what version runs, and what was left lying around."""
     import os

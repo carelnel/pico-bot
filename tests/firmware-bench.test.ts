@@ -61,6 +61,13 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(passed(await run(server, await makeRobot(server.url), 'basics:dribble')).volume).toBe(55)
     })
 
+    it('keeps its settings when new ones cannot be used, and is sent them once, not every two seconds', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:unusable'))
+      expect(r.volume).toBe(r.was)
+      expect(r.sent).toBe(1)
+      expect(r.notes).toHaveLength(1)
+    })
+
     it('plays sounds to the end before switching the speaker off', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'basics:speaker'))
       const [written, played] = r.beep
@@ -218,6 +225,16 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.unauthorised).toEqual([])
       expect(r.state.resetCause).toBe('soft')
       expect(server.state.reports.some((x: { kind: string }) => x.kind === 'progress')).toBe(true)
+    })
+
+    it('puts the changed files back when the swap itself fails (a full flash), and carries on', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const env = await newer(server)
+      const before = digest(dir)
+      const r = passed(await run(server, dir, 'updates:full', env))
+      expect(r).toMatchObject({ done_ok: false, left: [], alive: true, mode: 'idle' })
+      // Not half of each version: every file is the one it had.
+      expect(digest(dir)).toEqual(before)
     })
 
     for (const [what, fault, error] of [

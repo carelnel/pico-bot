@@ -649,7 +649,9 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
       const down = error instanceof AiDown ? error : new AiDown('error', target.provider, error instanceof Error ? error.message : String(error))
       // Half an answer was already spoken: finish with what there is rather than start over in another voice.
       if (spoken.length) {
-        const reply = parseReply(reader.raw)
+        // The answer stopped before its closing brace: the parts that did arrive whole still count,
+        // so a reminder it has already promised out loud is really set.
+        const reply = parseReply(JSON.stringify({ expression: 'neutral', chest: 'speaking', gesture: 'none', actions: [], ...reader.parts, say: spoken.join(' ') }))
         return { ...reply, say: spoken.join(' '), provider: target.provider, model: target.model, via: target.via, usage: noUsage(), cents: null, firstMs, totalMs: Date.now() - started }
       }
       lastError ??= down

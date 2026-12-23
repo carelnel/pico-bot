@@ -25,6 +25,8 @@ export interface UnderstandOptions {
   robotName?: string
   personalityNames?: string[]
   now?: Date
+  /** The real moment (ms), when `now` is a wall-clock date in another zone: how old `last` is. */
+  clock?: number
   corrections?: Correction[]
   last?: LastCommand | null
   /** Music is playing: "louder" and "next" are about the music. */
@@ -207,8 +209,10 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
   const names = o.personalityNames ?? []
   const t = normalizeHeard(text, o.robotName, names)
   if (!t) return null
-  const music = !!o.musicPlaying || (last?.match.key === 'music_play' && now.getTime() - last.at < 60 * 60_000)
-  const fresh = last && Math.abs(now.getTime() - last.at) <= FOLLOW_UP_MS ? last : null
+  // `last.at` is a real moment; `now` may be the wall clock of another time zone, hours apart.
+  const clock = o.clock ?? now.getTime()
+  const music = !!o.musicPlaying || (last?.match.key === 'music_play' && clock - last.at < 60 * 60_000)
+  const fresh = last && Math.abs(clock - last.at) <= FOLLOW_UP_MS ? last : null
   if (fresh || music) {
     const f = followUp(t, fresh ?? { match: { key: '' }, at: 0 }, now, music)
     if (f) return { match: f, via: 'follow-up' }
@@ -240,7 +244,7 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
 /** Small talk that gives way when something real was asked in the same breath. */
 const social = new Set(['hello', 'thanks', 'praise', 'sorry'])
 /** Commands whose own words can hold an "and": the whole sentence is theirs. */
-const greedy = new Set(['remember', 'choose', 'birthday_add', 'sum', 'spell', 'convert'])
+const greedy = new Set(['remember', 'choose', 'birthday_add', 'sum', 'spell', 'convert', 'remind_set', 'event_add'])
 
 /** The places a sentence could be cut in two: "and", "then", "also", a comma, a full stop. */
 function cuts(text: string): number[][] {
@@ -263,7 +267,7 @@ function several(text: string, o: UnderstandOptions): One[] | null {
     if (!cache.has(id)) cache.set(id, piece.split(/\s+/).length > 0 && /\w/.test(piece) ? one(piece, { ...o, last }, last) : null)
     return cache.get(id)!
   }
-  const now = (o.now ?? new Date()).getTime()
+  const now = o.clock ?? (o.now ?? new Date()).getTime()
   // Fewest pieces first: try one cut, then two, then three.
   const search = (from: number, start: number, left: number, last: LastCommand | null): One[] | null => {
     const whole = part(from, text.length, last)

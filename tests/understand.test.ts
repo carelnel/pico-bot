@@ -64,6 +64,14 @@ describe('several things and follow-ups', () => {
     expect(keys('add bread and butter to the shopping list')).toBe('list_add')
     expect(keys('remember that Tom and Jerry are the cats')).toBe('remember')
   })
+  it('keeps a reminder whole when its own words hold an "and"', () => {
+    const u = understand('remind me at 5 to call mum and get bread', o)!
+    expect(u.matches.map((m) => m.key)).toEqual(['remind_set'])
+    expect(u.matches[0]!.text).toBe('call mum and get bread')
+    expect(keys('remind me at six to turn the oven off and stop the music')).toBe('remind_set')
+    // A reminder that comes second is still its own request.
+    expect(keys('add milk to the shopping list and remind me at 6pm to call mum')).toBe('list_add+remind_set')
+  })
   it('lets a greeting give way to the request', () => {
     expect(keys('hello Pico, what time is it')).toBe('time')
   })
@@ -78,6 +86,13 @@ describe('several things and follow-ups', () => {
   })
   it('forgets the last thing after a couple of minutes', () => {
     expect(keys('make it fifteen', { last: { match: { key: 'timer_set', seconds: 600 }, at: now.getTime() - 5 * 60_000 } })).toBe('ai')
+  })
+  it('judges "a couple of minutes" by the real clock when the robots live in another time zone', () => {
+    // `now` is the wall clock where the robots are; the server's own clock is two hours behind it.
+    const clock = now.getTime() - 2 * 3_600_000
+    const last = { match: { key: 'timer_set', seconds: 600 }, at: clock - 20_000 }
+    expect(keys('cancel that', { last, clock })).toBe('timer_cancel')
+    expect(keys('make it fifteen', { last: { ...last, at: clock - 5 * 60_000 }, clock })).toBe('ai')
   })
   it('takes "louder" as the music while music plays', () => {
     expect(keys('louder', { musicPlaying: true })).toBe('music_volume')

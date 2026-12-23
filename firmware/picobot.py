@@ -297,13 +297,14 @@ class Robot:
         try:
             self._use_config(cfg)
         except Exception as e:
-            # Not asked for again (the server would send the same ones every two seconds).
-            self.config_version = cfg.get('version')
             self.note('New settings could not be used', repr(e))
             try:
                 self._use_config(old)
             except Exception:
                 pass
+            # Not asked for again (the server would send the same ones every two seconds). Set last:
+            # putting the old settings back also puts their version back.
+            self.config_version = cfg.get('version')
             return
         if cfg.get('version') != old.get('version'):
             net.save_settings(cfg)
@@ -749,6 +750,9 @@ class Robot:
                 net.restart()
             elif kind == 'selftest':
                 self.busy = True
+                # The wake word may be listening: it lets go of the microphone when it sees "busy".
+                if self.wake:
+                    await asyncio.sleep_ms(400)
                 try:
                     import checkup
                     found = checkup.quick(self, cmd.get('part'))
@@ -896,6 +900,12 @@ class Robot:
             ota.swap(names, cmd.get('version'), self.version)
             self._keep('firmware', cmd.get('version') or self.version)
         except Exception:
+            # Failed while the files were changing places (a full flash): the ones already changed
+            # go back, so it is never left running half of each version.
+            try:
+                ota.rollback()
+            except Exception as e:
+                print('update: could not undo:', e)
             ota.discard(names)
             self.busy = False
             self.idle()

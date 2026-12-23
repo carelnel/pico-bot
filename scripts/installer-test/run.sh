@@ -205,6 +205,10 @@ scenario_fresh() {
   out=$(in_box "pico-bot restore $file")
   expect "restore puts the old setting back" "Keeper" "$(name_now)" "$out"
   expect_in "restore without a file lists backups" "manual.tar.gz" "$(in_box "pico-bot restore")"
+  # Some other archive handed to restore: refused before anything is stopped.
+  out=$(in_box "tar -czf /tmp/not-a-backup.tar.gz -C /etc hostname; pico-bot restore /tmp/not-a-backup.tar.gz; systemctl is-active pico-bot; rm -f /tmp/not-a-backup.tar.gz")
+  expect_in "restore refuses a file that is not a backup" "isn't a Pico-Bot backup" "$out"
+  expect "and leaves the portal running" "active" "$(tail -n 1 <<< "$out")" "$out"
 
   # Seven starts in a row use up systemd's allowance (five in ten seconds); the next command must
   # still be able to start the portal.

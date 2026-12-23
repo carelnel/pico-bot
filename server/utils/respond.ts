@@ -193,7 +193,8 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (!dry) {
         // A timer with the same name (or the unnamed one) starts over.
         for (const t of pendingReminders({ robotId, kind: 'timer' })) if (t.robotId === robotId && (t.text || '') === (match.text ?? '')) cancelReminder(t.id)
-        addReminder({ robotId, kind: 'timer', text: match.text ?? '', dueAt: new Date(Date.now() + match.seconds! * 1000), seconds: match.seconds })
+        const created = addReminder({ robotId, kind: 'timer', text: match.text ?? '', dueAt: new Date(Date.now() + match.seconds! * 1000), seconds: match.seconds }).id
+        return { ...look, chest: 'timer', say: said, created }
       }
       return { ...look, chest: 'timer', say: said }
     }
@@ -215,6 +216,12 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (!robotId) return { ...look, say: await say('timer_none') }
       const timers = pendingReminders({ robotId, kind: 'timer' })
       const which = match.target ?? 'next'
+      // "Cancel that", straight after starting one: that very timer, not the one that ends soonest.
+      const justMade = made && ctx.last?.match.key === 'timer_set' ? timers.find((t) => t.id === made) : undefined
+      if (justMade) {
+        if (!dry) cancelReminder(justMade.id)
+        return { ...look, say: await say('timer_cancel') }
+      }
       const hit = which === 'all' ? timers : which === 'next' ? timers.slice(0, 1) : timers.filter((t) => t.text && (t.text.includes(which) || which.includes(t.text)))
       if (!hit.length) return { ...look, say: await say('timer_none') }
       if (!dry) for (const t of hit) cancelMatching(robotId, 'timer', t.text || 'next')
@@ -929,10 +936,10 @@ async function runActions(robotId: string | null, actions: AiAction[], heard: st
       else if (a.type === 'todo_add' && a.text) addListItems('todo', [a.text])
       // Something it was asked to keep is "told"; something it picked up by itself is "learned".
       else if (a.type === 'remember' && a.text) keepMemory(a.text, /\b(remember|don'?t forget|note that|keep in mind|make a note)\b/i.test(heard) ? 'told' : 'learned')
-      else if (a.type === 'forget' && a.text) forgetMemories(a.text)
+      else if (a.type === 'forget' && a.text) forgetMemories(a.text, false, true)
       else if (a.type === 'do' && a.text) {
         // One of its own skills, asked for in the AI's plain words.
-        const u = understand(a.text, { robotName: settings.ai.robotName, personalityNames: (await listPersonalities()).map((x) => x.name), now: wallNow(), musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false })
+        const u = understand(a.text, { robotName: settings.ai.robotName, personalityNames: (await listPersonalities()).map((x) => x.name), now: wallNow(), clock: Date.now(), musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false })
         for (const match of (u?.matches ?? []).slice(0, 2)) {
           // The AI is the one answering; a skill that would hand back to it has nothing to add.
           if ((match.key === 'remind_set' || match.key === 'event_add') && !match.when) continue
@@ -992,7 +999,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   // In a game the answers are short and odd ("B", "fifty", "a piano"), so only exact commands count there.
   const understood = game
     ? null
-    : understand(heard, { robotName: settings.ai.robotName, personalityNames: names, now: wallNow(), corrections: settings.chat.corrections, last, musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false })
+    : understand(heard, { robotName: settings.ai.robotName, personalityNames: names, now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, last, musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false })
   // What the AI gets if it comes to that: the sentence with the owner's corrections and the name put right.
   const text = understood?.text ?? fixName(applyCorrections(heard.trim(), settings.chat.corrections), settings.ai.robotName)
   let matches: CommandMatch[] = understood?.matches ?? []
@@ -1189,12 +1196,16 @@ export function interruptRobot(robotId: string, playedBytes?: number): boolean {
     talking.delete(robotId)
   }
   listenRuns.delete(robotId)
-  const dropped = useDb().prepare("UPDATE commands SET status = 'expired', error = 'Interrupted' WHERE robot_id = ? AND status = 'queued' AND type IN ('say', 'listen')").run(robotId).changes
+  // What goes with the reply goes too: the microphone opening again, chatter, things typed in the
+  // portal. A reminder, a timer or an alarm that is waiting its turn is still said.
+  const dropped = useDb().prepare("UPDATE commands SET status = 'expired', error = 'Interrupted' WHERE robot_id = ? AND status = 'queued' AND (type = 'listen' OR (type = 'say' AND source != 'system'))").run(robotId).changes
   return Boolean(now) || Number(dropped) > 0
 }
 
 // How many times in a row a robot has listened again by itself, so an empty room can't keep it going.
 const listenRuns = new Map<string, number>()
+// When the server last opened a robot's microphone by itself, after asking something.
+const askedToListen = new Map<string, number>()
 /** Opens the microphone again after a question, unless this has gone on too long. */
 function listenAgain(robotId: string, reply: RobotReply, heard: string): boolean {
   const run = listenRuns.get(robotId) ?? 0
@@ -1205,6 +1216,7 @@ function listenAgain(robotId: string, reply: RobotReply, heard: string): boolean
     return false
   }
   listenRuns.set(robotId, run + 1)
+  askedToListen.set(robotId, Date.now())
   queueCommand(robotId, { type: 'listen' }, 'system')
   return true
 }
@@ -1229,6 +1241,14 @@ export interface SpokenAnswer extends RobotReply {
 export async function replyToRobot(robotId: string, heard: string, playRate = 16000, started = Date.now(), opts: { noListen?: boolean } = {}): Promise<SpokenAnswer> {
   const settings = getSettings()
   const wasMuted = settings.sound.muted
+  // It opened the microphone itself after a question and nobody answered: the room may be empty,
+  // so it lets the matter rest instead of saying "I didn't catch that" to nobody.
+  const asked = askedToListen.get(robotId)
+  askedToListen.delete(robotId)
+  if (!heard && asked && Date.now() - asked < 45_000) {
+    listenRuns.delete(robotId)
+    return { heard: '', say: '', expression: 'neutral', chest: 'off', gesture: 'none', source: 'system', personality: (await personalityFor(robotId)).id, audio: null }
+  }
   if (!heard || wasMuted || !settings.chat.sentenceBySentence) {
     const reply = heard ? await respond(robotId, heard) : await didntCatch(robotId)
     // "Mute" is still answered out loud, and so is "unmute".
@@ -1309,7 +1329,7 @@ export async function previewReply(text: string, personalityId?: string) {
   const all = await listPersonalities()
   const own = matchOwn(text)
   if (own) return { command: 'own', title: `Your own: “${own.phrases[0]}”`, heard: text, say: (await runOwn(own, true)).say, personality: p.name }
-  const understood = understand(text, { robotName: settings.ai.robotName, personalityNames: all.map((x) => x.name), now: wallNow(), corrections: settings.chat.corrections })
+  const understood = understand(text, { robotName: settings.ai.robotName, personalityNames: all.map((x) => x.name), now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections })
   if (!understood) return { command: null, heard: text, say: null, note: 'Not a built-in command, so the AI answers this one, in character.' }
   const defs = understood.matches.map((m) => voiceCommands.find((c) => c.key === m.key)!)
   if (settings.ai.provider !== 'none' && understood.matches.some((m) => (m.key === 'remind_set' || m.key === 'event_add') && !m.when)) {
@@ -1337,7 +1357,11 @@ export async function tellRobot(robotId: string, text: string) {
   const say = queueCommand(robotId, { type: 'say', text: reply.say.slice(0, 1000) || '...', expression: reply.expression as ExpressionKey, chest: reply.chest, gesture: reply.gesture as GestureKey }, 'portal')
   if (!silent && speaker) {
     if (await speaker.first) setCommandAudio(say.id, { id: speaker.clip.id, bytes: speaker.clip.bytes, sampleRate: speaker.clip.sampleRate })
-  } else if (silent) scrollWhenSilent(robotId, reply.say)
+  } else if (!silent) {
+    // It was muted when this began and the sentence ended that ("unmute"): the answer is said after all.
+    const clip = await speechForRobot(reply.say, await voiceFor(robotId)).catch(() => null)
+    if (clip) setCommandAudio(say.id, clip)
+  } else scrollWhenSilent(robotId, reply.say)
   if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
   else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
   else if (reply.after === 'weather' && modernFirmware(robot)) queueCommand(robotId, { type: 'clock', on: true, seconds: 12, face: 'weather' }, 'system')

@@ -15,7 +15,8 @@ an older robot needs the cable once (its page walks you through it). Update the 
 Conversation:
 
 - It copes with misheard words ("set a time or for to minutes"), several requests in one sentence, and follow-ups such as "make it five", "cancel that" and "and tomorrow?". You can list your own corrections on the AI page.
-- AI answers are streamed and spoken sentence by sentence. The talk button, a touch or a push on the knob stops it mid-sentence, and the rest of the answer is dropped.
+- AI answers are streamed and spoken sentence by sentence. The talk button, a touch or a push on the knob stops it mid-sentence; the rest of the answer is dropped and the history keeps what was actually said. A reminder or alarm that was waiting its turn is still said.
+- After it asks a question it listens again; if nobody answers it lets the matter rest.
 - A **Memory** page: what you told it, what it picked up, and a diary line per chat. Every line can be changed or deleted.
 - Tokens and an estimated cost per day, with an optional daily limit. OpenAI uses the Responses API; Ollama and LM Studio work through an address field.
 - When the AI can't be reached it says so in character and says what still works.
@@ -27,7 +28,7 @@ The robot:
 - A part that will not start is left out instead of stopping the robot; damaged settings are set aside; arms no longer jump at power-on.
 - `checkup.run()` in Thonny walks through each part. The portal can test one fitted part at a time and shows what the robot measured.
 - Fixed: a Wi-Fi drop could crash it, long answers from the server could be cut short, the crash counter never counted on an ESP32, beeps and the end of speech were clipped.
-- The firmware now runs on a bench in CI (`tests/firmware/`), against a server that misbehaves on purpose.
+- The firmware now runs on a bench in CI (`tests/firmware/`), against a server that misbehaves on purpose, and against the real server (`scripts/robot-check.mjs`): pairing, talking, interrupting, updating, resetting.
 
 The portal:
 
