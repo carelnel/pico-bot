@@ -9,10 +9,13 @@ from machine import PWM, Pin
 
 class Servo:
     def __init__(self, pin, angle=90):
+        # No pulses yet: a servo that gets its first pulse jumps there at full speed, and two of
+        # them doing that at power-on, with the Wi-Fi starting up too, can dip the supply enough
+        # to restart the board. The first gesture moves them, one at a time (Motion.settle).
         self.pwm = PWM(Pin(pin))
         self.pwm.freq(50)
+        self.pwm.duty_ns(0)
         self.angle = angle
-        self.move(angle)
 
     def move(self, angle):
         self.angle = max(0, min(180, angle))
@@ -64,6 +67,18 @@ class Motion:
         await asyncio.sleep_ms(250)
         for s in (self.left, self.right):
             s.off()
+
+    def settle(self):
+        """At start: each arm goes to rest by itself, one after the other."""
+        self._run(self._settle())
+
+    async def _settle(self):
+        rest = self.cfg.get('armRest', 20)
+        self.left.move(rest)
+        await asyncio.sleep_ms(450)
+        self.left.off()
+        self.right.move(180 - rest)
+        await asyncio.sleep_ms(450)
 
     async def _g_center(self):
         c = self.cfg

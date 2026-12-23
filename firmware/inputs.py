@@ -4,6 +4,54 @@ import time
 from machine import Pin, disable_irq, enable_irq
 
 
+def pins_in_use(config):
+    """{pin number: what uses it} for the parts this robot was built with."""
+    p = config.PINS
+    groups = [('the screen', ('lcd_sck', 'lcd_mosi', 'lcd_cs', 'lcd_dc', 'lcd_rst', 'lcd_bl'))]
+    if config.MATRIX == 'max7219':
+        groups.append(('the chest lights', ('mx_clk', 'mx_din', 'mx_cs')))
+    elif config.MATRIX == 'ws2812':
+        groups.append(('the chest lights', ('np_pin',)))
+    if config.AUDIO:
+        groups.append(('the microphone', ('mic_sck', 'mic_ws', 'mic_sd')))
+        groups.append(('the speaker', ('amp_bclk', 'amp_lrc', 'amp_din')))
+    if config.SERVOS:
+        groups.append(('the arms', ('servo_left', 'servo_right')))
+    if config.TOUCH == 'pad':
+        groups.append(('the touch pad', ('touch_pin',)))
+    elif config.TOUCH == 'cst816s':
+        groups.append(('the touch screen', ('touch_sda', 'touch_scl')))
+    groups.append(('the talk button', ('talk_button',)))
+    used = {}
+    for what, keys in groups:
+        for k in keys:
+            n = p.get(k, -1)
+            if n is not None and n >= 0:
+                used[n] = what
+    return used
+
+
+def pin_trouble(n, taken, board=''):
+    """Why a pin can't be given to a sensor or knob, or None when it can. Some pins belong to the
+    board itself: taking one stops it dead (its memory, its USB port), at every start."""
+    import sys
+    if n in taken:
+        return 'pin %d is already used by %s' % (n, taken[n])
+    if sys.platform == 'rp2':
+        if n in (23, 24, 25, 29):
+            return 'pin %d belongs to the Wi-Fi chip' % n
+        if n > 28:
+            return 'there is no pin %d' % n
+    elif sys.platform == 'esp32' or 's3' in board:
+        if 26 <= n <= 37:
+            return "pin %d belongs to the board's own memory" % n
+        if n in (19, 20):
+            return 'pin %d is the USB port' % n
+        if n > 48:
+            return 'there is no pin %d' % n
+    return None
+
+
 class Presence:
     """A presence sensor's OUT pin: high while it sees someone. Made for the Ai-Thinker RD-04
     radar; an LD2410 or a PIR module's OUT pin behaves the same way."""

@@ -14,11 +14,14 @@ except ImportError:
 import config
 import diag
 import net
+import ota
 from chest import Chest, Max7219, NeoMatrix
 from face import Face
 from gc9a01 import GC9A01
 
 P = config.PINS
+SETTLE_S = 60
+GENTLE = False      # main.py sets it when the board keeps losing power just after starting
 
 
 def _talk_button():
@@ -48,25 +51,41 @@ class Robot:
                           sck=machine.Pin(P['lcd_sck']), mosi=machine.Pin(P['lcd_mosi']), miso=None)
         self.display = GC9A01(spi, P['lcd_cs'], P['lcd_dc'], P['lcd_rst'], P.get('lcd_bl', -1), config.LCD_MADCTL)
         self.face = Face(self.display, self.cfg['face'], config.NEURAL_SIZE)
+        # Everything but the screen is optional: a part that won't start (a wrong pin, a loose
+        # wire) is left out and reported, and the rest of the robot carries on.
+        self.trouble = []
+        self.events = []
         drv = None
-        if config.MATRIX == 'max7219':
-            drv = Max7219(P['mx_clk'], P['mx_din'], P['mx_cs'])
-        elif config.MATRIX == 'ws2812':
-            drv = NeoMatrix(P['np_pin'], self.cfg['chest'].get('serpentine', False))
+        try:
+            if config.MATRIX == 'max7219':
+                drv = Max7219(P['mx_clk'], P['mx_din'], P['mx_cs'])
+            elif config.MATRIX == 'ws2812':
+                drv = NeoMatrix(P['np_pin'], self.cfg['chest'].get('serpentine', False))
+        except Exception as e:
+            self._left_out('chest lights', e)
         self.chest = Chest(drv, self.cfg['chest'])
         self.audio = None
         if config.AUDIO:
-            from audio import Audio
-            self.audio = Audio(P, config.MIC_SHIFT)
-            self.audio.volume = self.cfg['voice'].get('volume', 70)
+            try:
+                from audio import Audio
+                self.audio = Audio(P, config.MIC_SHIFT)
+                self.audio.volume = self.cfg['voice'].get('volume', 70)
+            except Exception as e:
+                self._left_out('microphone and speaker', e)
         self.motion = None
         if config.SERVOS:
-            from motion import Motion
-            self.motion = Motion(P, self.cfg['motion'])
+            try:
+                from motion import Motion
+                self.motion = Motion(P, self.cfg['motion'])
+            except Exception as e:
+                self._left_out('arms', e)
         self.touch = None
         if config.TOUCH != 'none':
-            from touch import Touch
-            self.touch = Touch(config.TOUCH, P)
+            try:
+                from touch import Touch
+                self.touch = Touch(config.TOUCH, P)
+            except Exception as e:
+                self._left_out('touch sensor', e)
         self.talk = _talk_button()
         # A presence sensor and a volume knob: fitted when the robot was built (config.py), or added
         # later from the portal (kept in robot.json, so config.py doesn't need editing).
@@ -78,14 +97,30 @@ class Robot:
         self.presence = None
         self.knob = None
         try:
+            import inputs
+            # Pins that came from the portal are checked first: one the board needs for itself
+            # (its memory, its USB port, the screen) would stop the board dead at every start.
+            taken = inputs.pins_in_use(config)
             if parts.get('presence_pin', -1) >= 0:
-                from inputs import Presence
-                self.presence = Presence(parts['presence_pin'])
+                why = inputs.pin_trouble(parts['presence_pin'], taken, config.BOARD)
+                if why:
+                    self._left_out('presence sensor', why)
+                else:
+                    self.presence = inputs.Presence(parts['presence_pin'])
+                    taken[parts['presence_pin']] = 'the presence sensor'
             if parts.get('enc_clk', -1) >= 0 and parts.get('enc_dt', -1) >= 0:
-                from inputs import Knob
-                self.knob = Knob(parts['enc_clk'], parts['enc_dt'], parts.get('enc_sw', -1), parts.get('enc_steps', 4), bool(parts.get('enc_reverse')))
+                why = None
+                for key in ('enc_clk', 'enc_dt', 'enc_sw'):
+                    n = parts.get(key, -1)
+                    if n is not None and n >= 0:
+                        why = why or inputs.pin_trouble(n, taken, config.BOARD)
+                        taken[n] = 'the knob'
+                if why:
+                    self._left_out('volume knob', why)
+                else:
+                    self.knob = inputs.Knob(parts['enc_clk'], parts['enc_dt'], parts.get('enc_sw', -1), parts.get('enc_steps', 4), bool(parts.get('enc_reverse')))
         except Exception as e:
-            print('sensor or knob not started:', e)
+            self._left_out('presence sensor or knob', e)
         self.volume = self.cfg['voice'].get('level', self.cfg['voice'].get('volume', 70))
         self.muted = bool(self.cfg['voice'].get('muted'))
         self.knob_news = None       # the volume and mute the server hasn't heard about yet
@@ -95,7 +130,8 @@ class Robot:
         self.reset_cause = diag.reset_cause()
         self.mode = 'idle'
         self.done = []
-        self.events = []
+        self.fatal = None                   # an error a background job couldn't get past: restart
+        self.trial = ota.journal() is not None      # just updated: the old files are still there
         self.config_version = None
         self.last_active = time.ticks_ms()
         self.revert_at = None
@@ -125,8 +161,19 @@ class Robot:
     def note(self, what, detail=''):
         """Something worth knowing later (the Diagnostics page lists it): sent with the next heartbeat."""
         print('note:', what, detail)
-        if len(self.events) < 20:
+        if sum(1 for e in self.events if e['type'] == 'log') < 20:
             self.events.append({'type': 'log', 'detail': ('%s|%s' % (what, detail))[:190]})
+
+    def event(self, kind, detail=None):
+        """Something that happened (a tap, someone walking in), for the next heartbeat. While the
+        server is away they pile up, so only the newest are kept."""
+        if len(self.events) >= 40:
+            del self.events[0]
+        self.events.append({'type': kind, 'detail': detail} if detail is not None else {'type': kind})
+
+    def _left_out(self, part, why):
+        print('%s not started: %s' % (part, why))
+        self.trouble.append((part, str(why)))
 
     async def send_report(self, body):
         try:
@@ -138,6 +185,12 @@ class Robot:
         """Advances every animation by one step. Also called from inside long blocking jobs."""
         self.face.tick()
         self.chest.tick()
+        if self.face.trouble:
+            # A clock face that couldn't be drawn: the eyes are back, and the reason is passed on.
+            self.note('The clock face could not be drawn', self.face.trouble)
+            self.face.trouble = None
+            if self.mode == 'clock':
+                self.idle()
 
     def idle(self):
         self.mode = 'idle'
@@ -236,12 +289,32 @@ class Robot:
             asyncio.create_task(self.converse(keep_going))
 
     def apply_config(self, cfg):
-        if cfg.get('version') != self.cfg.get('version'):
+        """New settings from the server. They are only kept (and saved for the next start) once
+        they have been put to use without an error: settings this version can't handle must not
+        be what it wakes up with tomorrow."""
+        old = self.cfg
+        try:
+            self._use_config(cfg)
+        except Exception as e:
+            # Not asked for again (the server would send the same ones every two seconds).
+            self.config_version = cfg.get('version')
+            self.note('New settings could not be used', repr(e))
+            try:
+                self._use_config(old)
+            except Exception:
+                pass
+            return
+        if cfg.get('version') != old.get('version'):
             net.save_settings(cfg)
-        self.cfg = cfg
-        self.config_version = cfg.get('version')
+
+    def _use_config(self, cfg):
+        for section in ('face', 'chest', 'voice', 'motion'):
+            if not isinstance(cfg.get(section), dict):
+                raise ValueError('no %s settings' % section)
         self.face.configure(cfg['face'])
         self.chest.configure(cfg['chest'])
+        self.cfg = cfg
+        self.config_version = cfg.get('version')
         # Just after the knob was turned, the server may still be sending the volume from before.
         if not (self.knob_at and time.ticks_diff(time.ticks_ms(), self.knob_at) < 8000):
             self.volume = cfg['voice'].get('level', cfg['voice'].get('volume', 70))
@@ -283,7 +356,11 @@ class Robot:
             # Built without a network: straight to the hotspot, where a phone tells it one.
             self.wifi_setup()
         while True:
-            self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick)
+            try:
+                self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick)
+            except Exception as e:
+                print('wifi:', e)
+                self.wlan = None
             if self.wlan:
                 return
             rounds += 1
@@ -295,8 +372,9 @@ class Robot:
                 self.chest.tick()
                 time.sleep_ms(50)
             if rounds >= 2:
-                self.wifi_setup()
-                rounds = 0
+                # A network that was just typed in gets one try: if the password was wrong, the
+                # hotspot is back within half a minute instead of a whole one.
+                rounds = 1 if self.wifi_setup() else 0
             self.face.set('sleepy' if quiet else self.cfg['face'].get('idleExpression', 'neutral'))
             self.chest.play('wifi')
 
@@ -311,15 +389,22 @@ class Robot:
         self.chest.play('wifi')
 
         def again():
-            self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.chest.tick)
+            try:
+                self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.chest.tick)
+            except Exception as e:
+                print('wifi:', e)
+                self.wlan = None
             return bool(self.wlan)
+        saved = False
         try:
-            setup.run(config.ROBOT_NAME, net.load_state(), config.SERVER_URL, net.save_state, self.chest.tick, again)
+            saved = setup.run(config.ROBOT_NAME, net.load_state(), config.SERVER_URL, net.save_state, self.chest.tick, again)
         except Exception as e:
             print('wifi setup failed:', e)
+            time.sleep(2)       # whatever it was, don't spin
         sys.modules.pop('setup', None)
         sys.modules.pop('setup_data', None)
         gc.collect()
+        return saved
 
     async def pair(self):
         """Says hello until a person types the code shown on the face into the portal."""
@@ -329,7 +414,7 @@ class Robot:
         self.server = net.Server(url, me['id'], me['secret'])
         hello = {
             'id': me['id'], 'secret': me['secret'], 'name': config.ROBOT_NAME, 'board': config.BOARD,
-            'firmware': self.version, 'ip': self.wlan.ifconfig()[0],
+            'firmware': self.version, 'ip': net.address(self.wlan),
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
                              'presence': bool(self.presence), 'knob': bool(self.knob)},
         }
@@ -357,13 +442,7 @@ class Robot:
                 print('hello failed:', e)
                 if failures >= 3:
                     # Maybe the server moved: ask the network.
-                    found = net.discover(me['id'], config.ROBOT_NAME, config.BOARD)
-                    if found and found != self.server.url:
-                        print('server found at', found)
-                        self.server.set_url(found)
-                        state = net.load_state()
-                        state['server'] = found
-                        net.save_state(state)
+                    await self.find_server()
                     failures = 0
                     if state.get('paired'):
                         # It has a home, it just can't reach it from here (another building, or the
@@ -376,7 +455,46 @@ class Robot:
                         self.chest.play('warning')
             await asyncio.sleep_ms(3000)
 
+    async def find_server(self):
+        """Asks the network where the server is now (it may have a new address). True if it moved."""
+        me = net.identity()
+        found = await net.discover(me['id'], config.ROBOT_NAME, config.BOARD)
+        if not found or found == self.server.url:
+            return False
+        print('server found at', found)
+        self.server.set_url(found)
+        self._keep('server', found)
+        return True
+
     # --- the running robot ---------------------------------------------------------------
+
+    async def keep_running(self, name, job):
+        """Runs a background job (the animation, the inputs) and starts it again if an error stops
+        it: otherwise the eyes would freeze for good while the rest carried on. The error goes to
+        error.log and the Diagnostics page. A job that fails five times in a minute can't be
+        saved this way: the robot restarts (main.py), which also undoes a bad update or setting."""
+        fails = 0
+        while True:
+            began = time.ticks_ms()
+            try:
+                await job()
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                sys.print_exception(e)
+                diag.log_error(e, name)
+                if time.ticks_diff(time.ticks_ms(), began) > 60000:
+                    fails = 0
+                fails += 1
+                if fails == 1:
+                    self.note('Its %s stopped and was started again' % name, repr(e))
+                if fails >= 5:
+                    self.fatal = e
+                    return
+                self.busy = False
+                self.face._drawn = [None, None, None]
+                await asyncio.sleep_ms(300 * fails)
 
     async def animate(self):
         while True:
@@ -424,7 +542,7 @@ class Robot:
             if self.presence:
                 seen = self.presence.poll()
                 if seen:
-                    self.events.append({'type': 'presence', 'detail': '1' if seen == 'arrived' else '0'})
+                    self.event('presence', '1' if seen == 'arrived' else '0')
                     pres = self.cfg.get('presence') or {}
                     if seen == 'arrived' and pres.get('enabled', True) and pres.get('wake', True) and self.mode == 'sleeping' and self.away_sleep and not self.busy:
                         # Someone walked in: eyes open, a moment of surprise.
@@ -437,7 +555,7 @@ class Robot:
             if self.touch:
                 t = self.touch.poll()
                 if t == 'tap':
-                    self.events.append({'type': 'touch'})
+                    self.event('touch')
                     if self.music:
                         self.music_stop = True      # a tap on the head stops the music
                     if self.poke('touch'):
@@ -446,27 +564,30 @@ class Robot:
                         if self.motion:
                             self.motion.gesture('flap')
                 elif t == 'hold' and self.audio and not self.busy:
-                    self.events.append({'type': 'hold'})
+                    self.event('hold')
                     self.listen()
             pressed = self.talk()
             if pressed and not held and self.audio and not self.busy:
-                self.events.append({'type': 'button'})
+                self.event('button')
                 self.listen(self.talk)
             held = pressed
 
     async def heartbeat(self):
         failures = 0
+        dropped = False
         crash = diag.new_crash()
         if crash:
             # It crashed before this start: main.py wrote down why, and the server gets to see it.
             await self.send_report({'kind': 'crash', 'text': crash})
         while True:
+            if self.fatal:
+                raise self.fatal
             free, total = diag.storage()
             body = {
                 'state': {'expression': self.face.expression if self.face.mode == 'eyes' else self.face.mode,
                           'chest': self.chest.key, 'mode': self.mode, 'uptime': time.ticks_ms() // 1000,
-                          'freeMemory': gc.mem_free(), 'rssi': self.wlan.status('rssi') if self.wlan else None,
-                          'ip': self.wlan.ifconfig()[0] if self.wlan else None, 'firmware': self.version,
+                          'freeMemory': gc.mem_free(), 'rssi': net.signal(self.wlan),
+                          'ip': net.address(self.wlan), 'firmware': self.version,
                           'ssid': self._ssid(), 'networks': [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)][:8],
                           'music': bool(self.music), 'present': self.presence.present if self.presence else None,
                           'storageFree': free, 'storageTotal': total, 'memoryTotal': gc.mem_free() + gc.mem_alloc(),
@@ -482,13 +603,22 @@ class Robot:
             try:
                 answer = await self.server.request('POST', '/api/device/heartbeat', body)
                 self.done = self.done[len(body['done']):]
-                self.events = self.events[len(body['events']) - (1 if news else 0):]
+                # Only what was sent goes; the oldest may have been dropped meanwhile to make room.
+                sent = body['events'][:-1] if news else body['events']
+                self.events = [e for e in self.events if not any(e is x for x in sent)]
                 if news and self.knob_news == news:
                     self.knob_news = None
                 self.lag = 0
-                if failures >= 5:
+                if self.trial:
+                    # The new version runs and reaches the server: the update has proved itself.
+                    self.trial = False
+                    ota.commit()
+                if dropped and failures >= 2:
+                    self.note('Wi-Fi dropped and was joined again', 'It missed %d check-ins.' % failures)
+                elif failures >= 5:
                     self.note('Back in touch with the server', 'after %d missed check-ins' % failures)
                 failures = 0
+                dropped = False
                 self.offline = False
                 poll = answer.get('pollMs', 2000)
                 if 'utcOffset' in answer:
@@ -506,11 +636,14 @@ class Robot:
                 if e.status == 401:
                     # The server forgot this robot (it was removed): start over with a new pairing.
                     net.forget_pairing()
-                    machine.reset()
+                    net.restart()
+                print('heartbeat failed:', e)
                 failures += 1
             except Exception as e:
                 print('heartbeat failed:', e)
                 failures += 1
+            if failures and net.signal(self.wlan) is None:
+                dropped = True      # (the chip usually gets back on by itself; this is for the record)
             if failures and failures % 5 == 0:
                 # Lost touch: rejoin the Wi-Fi if it dropped, and if the Wi-Fi is fine, the server may
                 # have moved (a new address after a restart): ask the network where it is now.
@@ -519,18 +652,16 @@ class Robot:
                 if failures >= 15:
                     self.offline = True
                 if not self.wlan.isconnected():
+                    was = self.mode
                     self.connect(quiet=True)
-                    self.idle()
-                    self.note('Wi-Fi dropped and was joined again')
+                    if was == 'sleeping':
+                        self.go_to_sleep()
+                    elif was != 'clock' or not self.show_clock():
+                        self.idle()
                 elif failures % 10 == 0:
-                    me = net.identity()
-                    found = net.discover(me['id'], config.ROBOT_NAME, config.BOARD)
-                    if found and found != self.server.url:
-                        print('server found at', found)
-                        self.server.set_url(found)
-                        state = net.load_state()
-                        state['server'] = found
-                        net.save_state(state)
+                    await self.find_server()
+            if len(self.done) > 40:
+                del self.done[:len(self.done) - 40]
             gc.collect()
             # Alone (another building, or the server is off): look for it less often.
             await asyncio.sleep_ms(10000 if self.offline and failures else poll)
@@ -600,8 +731,7 @@ class Robot:
                 if self.motion:
                     self.motion.gesture('wave')
                 if self.audio:
-                    self.audio.beep(880, 120)
-                    self.audio.beep(1320, 160)
+                    self.audio.beeps(((880, 120), (1320, 160)))
             elif kind == 'wifi':
                 self.wifi(cmd)
             elif kind == 'parts':
@@ -612,13 +742,20 @@ class Robot:
                     await self.server.request('POST', '/api/device/heartbeat', {'done': self.done})
                 except Exception:
                     pass
-                machine.reset()
+                net.restart()
             elif kind == 'selftest':
                 self.busy = True
                 try:
-                    self.selftest()
+                    import checkup
+                    found = checkup.quick(self, cmd.get('part'))
                 finally:
                     self.busy = False
+                    sys.modules.pop('checkup', None)
+                    self.idle()
+                    if self.motion:
+                        self.motion.gesture('center')   # arms back where they rest
+                for what, detail in found:
+                    self.note(what, detail)
             elif kind == 'music':
                 if not self.audio:
                     ok, error = False, 'no speaker fitted'
@@ -647,11 +784,14 @@ class Robot:
                     await self.server.request('POST', '/api/device/heartbeat', {'done': self.done})
                 except Exception:
                     pass
-                machine.reset()
+                net.restart()
             elif kind == 'reboot':
                 self.done.append({'id': cmd['id'], 'ok': True})
-                await self.server.request('POST', '/api/device/heartbeat', {'done': self.done})
-                machine.reset()
+                try:
+                    await self.server.request('POST', '/api/device/heartbeat', {'done': self.done})
+                except Exception:
+                    pass
+                net.restart()
             else:
                 ok, error = False, 'unknown command ' + str(kind)
         except Exception as e:
@@ -694,7 +834,7 @@ class Robot:
             return
         if pushed == 'hold':
             if self.audio and not self.busy:
-                self.events.append({'type': 'button'})
+                self.event('button')
                 self.listen()
             return
         if clicks:
@@ -725,69 +865,34 @@ class Robot:
             if key in cmd:
                 parts[key] = cmd[key]
         state['parts'] = parts
+        # On trial until it has run for a minute with them: main.py forgets them if it can't start.
+        state['partsNew'] = True
         net.save_state(state)
-
-    def selftest(self):
-        """A quick look at every part: each face, a full chest, a beep, both arms."""
-        for name in ('happy', 'surprised', 'wink', 'love', 'sleepy'):
-            self.face.set(name)
-            for _ in range(12):
-                self.tick()
-                time.sleep_ms(40)
-        self.chest.play_frames('ffffffffffffffff' + '0000000000000000' + 'aa55aa55aa55aa55' + '55aa55aa55aa55aa' + 'ff818181818181ff', 400, 2)
-        if self.audio:
-            for f in (523, 659, 784, 1047):
-                self.audio.beep(f, 140)
-        if self.motion:
-            for g in ('wave', 'flap', 'center'):
-                self.motion.gesture(g)
-                for _ in range(30):
-                    self.tick()
-                    time.sleep_ms(40)
-        self.idle()
 
     async def update(self, cmd):
         """Fetches the program files from the server and restarts with them: no cable, no Thonny.
-        config.py (pins, Wi-Fi) stays as it is. Every file is fetched whole before any is replaced."""
-        import os
-        names = cmd.get('files') or []
+        config.py (pins, Wi-Fi) stays as it is. Every file is fetched whole and checked before any
+        is replaced, and the old ones are kept until the new version has proved itself (ota.py)."""
+        names = cmd.get('files')
+        ota.check(names)
         self.face.show_text('UPDATE', '0%')
         self.chest.play('scan')
+        await self.stop_music()
         self.busy = True
         try:
+            # One file at a time, with a breath in between for the reports that say how far it is.
+            ota.discard(names)
             for i, name in enumerate(names):
-                s = self.server.open_stream('GET', '/api/device/firmware/' + name, 0)
-                try:
-                    status, length = net.read_head_blocking(s)
-                    if status != 200 or not length:
-                        raise OSError('%s: HTTP %d' % (name, status))
-                    got = 0
-                    buf = bytearray(1024)
-                    with open(name + '.new', 'wb') as f:
-                        while got < length:
-                            n = s.readinto(buf)
-                            if not n:
-                                break
-                            f.write(memoryview(buf)[:n])
-                            got += n
-                    if got != length:
-                        raise OSError('%s: got %d of %d bytes' % (name, got, length))
-                finally:
-                    s.close()
+                ota.fetch_one(self.server, name, self.chest.tick)
                 self.face.show_text('UPDATE', '%d%%' % ((i + 1) * 100 // len(names)))
                 if i % 3 == 2:
                     await self.send_report({'kind': 'progress', 'step': i + 1, 'total': len(names)})
-                self.chest.tick()
                 gc.collect()
-            for name in names:
-                os.rename(name + '.new', name)
+                await asyncio.sleep_ms(0)
+            ota.swap(names, cmd.get('version'), self.version)
             self._keep('firmware', cmd.get('version') or self.version)
         except Exception:
-            for name in names:
-                try:
-                    os.remove(name + '.new')
-                except OSError:
-                    pass
+            ota.discard(names)
             self.busy = False
             self.idle()
             raise
@@ -839,7 +944,7 @@ class Robot:
                 s.close()
             self.music = None
             self.music_stop = False
-            self.events.append({'type': 'music_end'})
+            self.event('music_end')
             if self.mode == 'idle':
                 self.idle()
 
@@ -918,7 +1023,7 @@ class Robot:
             s.setblocking(False)
             reader = asyncio.StreamReader(s)
             status, length = await asyncio.wait_for(net.read_head(reader), 90)
-            raw = await reader.read(length) if length else await net.read_all(reader)
+            raw = await asyncio.wait_for(net.read_body(reader, length), 30)
             if status != 200:
                 raise net.HttpError(status, raw.decode())
             import json
@@ -947,26 +1052,41 @@ class Robot:
             self.show_clock(12, 'weather')
 
     async def main(self):
-        import startup
-        played = startup.play(self, self.cfg.get('startup'))
-        for m in ('startup', 'startup_data'):   # only needed once: give their memory back
-            sys.modules.pop(m, None)
+        played = False
+        if GENTLE:
+            # It lost power several times right after starting: skip what pulls the most current
+            # at that moment (the chime, the arms), so it at least gets on the Wi-Fi to say so.
+            self.note('It keeps losing power just after starting', 'It started without its chime and without moving its arms. Check the power supply and cable: the arms and the speaker need a steady 5 V.')
+        else:
+            import startup
+            played = startup.play(self, self.cfg.get('startup'))
+            for m in ('startup', 'startup_data'):   # only needed once: give their memory back
+                sys.modules.pop(m, None)
         gc.collect()
+        for text in ota.take_notes():
+            what, _, detail = text.partition('|')
+            self.note(what, detail)
+        for part, why in self.trouble:
+            self.note('Its %s did not start' % part, why)
         self.connect(quiet=not played)
         await self.pair()
         self.idle()
-        if self.motion:
-            self.motion.gesture('center')
-        asyncio.create_task(self.animate())
+        if self.motion and not GENTLE:
+            self.motion.settle()
+        asyncio.create_task(self.keep_running('face and chest animation', self.animate))
         asyncio.create_task(_settled())
-        asyncio.create_task(self.watch_inputs())
+        asyncio.create_task(self.keep_running('buttons and sensors', self.watch_inputs))
         if self.wake:
-            asyncio.create_task(self.wake.run())
+            asyncio.create_task(self.keep_running('wake word listening', self.wake.run))
         await self.heartbeat()
 
 
 def run():
     """Starts the robot. Errors go up to main.py, which logs them and decides whether to restart."""
+    # Tidy memory up a little at a time rather than in one long pause when it has all run out:
+    # shorter hiccups in the animation, and less chance of memory ending up in unusable crumbs.
+    gc.collect()
+    gc.threshold(gc.mem_free() // 4 + gc.mem_alloc())
     robot = Robot()
     try:
         asyncio.run(robot.main())
@@ -981,9 +1101,13 @@ def run():
 async def _settled():
     # Up and running for a while: whatever happens next isn't a crash at start, so main.py's
     # count of crashes in a row starts over.
-    await asyncio.sleep(60)
+    await asyncio.sleep(SETTLE_S)
     try:
         import os
         os.remove('boot_fails')
     except OSError:
         pass
+    # Pins added from the portal have run for a minute: they stay.
+    state = net.load_state()
+    if state.pop('partsNew', None):
+        net.save_state(state)

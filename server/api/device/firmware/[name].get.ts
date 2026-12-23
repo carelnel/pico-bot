@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { programFile } from '../../../utils/firmware'
 
 // One program file, for a robot that updates itself over Wi-Fi. config.py (its pins and Wi-Fi
@@ -8,5 +9,7 @@ export default defineEventHandler(async (event) => {
   const bytes = new TextEncoder().encode(content)
   setHeader(event, 'content-type', 'text/x-python; charset=utf-8')
   setHeader(event, 'content-length', bytes.length)
+  // The robot checks what arrived against this before it replaces anything (firmware/ota.py).
+  setHeader(event, 'x-sha256', createHash('sha256').update(bytes).digest('hex'))
   return bytes
 })

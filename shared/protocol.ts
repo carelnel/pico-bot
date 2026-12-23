@@ -54,8 +54,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   // Which pins a presence sensor and a volume knob are on (-1: not fitted). The robot restarts to use them.
   z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional() }),
   z.object({ type: z.literal('wifi'), ssid: z.string().min(1).max(32).optional(), password: z.string().max(64).optional(), forget: z.string().min(1).max(32).optional() }),
-  /** A quick look at every part: faces, the whole chest, a beep, both arms. */
-  z.object({ type: z.literal('selftest') }),
+  /** A look at every fitted part in turn, or at one of them (firmware/checkup.py). What it measured comes back as a note. */
+  z.object({ type: z.literal('selftest'), part: z.enum(['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'button']).optional() }),
   /** Fetch the program files from the server and restart with them. */
   z.object({ type: z.literal('update'), files: z.array(z.string().regex(/^[a-z0-9_]+\.py$/)).min(1).max(40), version: z.string().max(20) }),
   /** Play a stream of sound from the server (a path under /api/device/) until it ends or is stopped. */

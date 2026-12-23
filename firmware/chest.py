@@ -24,6 +24,13 @@ def _transform(rows, rotate, mirror):
     return bytes(sum(bit << (7 - c) for c, bit in enumerate(row)) for row in grid)
 
 
+def _drawable(d):
+    try:
+        return bool(d['frames']) and all(len(f) == 8 for f in d['frames']) and int(d.get('ms', 200)) > 0
+    except Exception:
+        return False
+
+
 class Max7219:
     """Bit-banged, so any three pins work and no SPI bus is taken from the screen."""
 
@@ -83,9 +90,16 @@ class Chest:
         self._mx_ms = 100
         self._mx_loops = 0
         self._wx = None                     # "Current weather": (frames, ms, colour key), built from self.weather
+        self.configure(cfg)
         self.play(cfg.get('idleAnimation', 'heartbeat'))
 
     def configure(self, cfg):
+        # A drawing that isn't rows of 8 can't be shown: leave it out rather than trip over it
+        # on every frame.
+        custom = cfg.get('custom')
+        if custom:
+            for key in [k for k, d in custom.items() if not _drawable(d)]:
+                custom.pop(key)
         self.cfg = cfg
         self.until = 0  # redraw with the new colours and brightness
         self._wx = self._weather_frames()
