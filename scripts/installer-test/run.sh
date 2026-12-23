@@ -206,6 +206,12 @@ scenario_fresh() {
   expect "restore puts the old setting back" "Keeper" "$(name_now)" "$out"
   expect_in "restore without a file lists backups" "manual.tar.gz" "$(in_box "pico-bot restore")"
 
+  # Seven starts in a row use up systemd's allowance (five in ten seconds); the next command must
+  # still be able to start the portal.
+  out=$(in_box "for n in 1 2 3 4 5 6 7; do systemctl restart pico-bot 2> /dev/null; done; pico-bot backup > /dev/null; for n in \$(seq 1 20); do curl -fsS --max-time 2 http://127.0.0.1:$PORT/api/health > /dev/null 2>&1 && break; sleep 1; done; systemctl is-active pico-bot")
+  expect "many starts in a row don't leave systemd refusing to start it" "active" "$out"
+  expect "and the portal answers" "$NEXT" "$(version_now)"
+
   out=$(in_box "pico-bot uninstall && ls /var/lib/pico-bot | head -3")
   expect_in "uninstall keeps the data" "pico-bot.db" "$out"
   out=$(in_box "cd /root && bash install.sh")

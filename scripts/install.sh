@@ -675,6 +675,9 @@ unpack() {
 
 start_services() {
   systemctl daemon-reload
+  # systemd refuses a sixth start within ten seconds; several commands in a row (backup, restore,
+  # install again) are deliberate starts, not a service that keeps falling over.
+  systemctl reset-failed pico-bot pico-bot-speech 2> /dev/null || true
   if [ -f "$SPEECH_UNIT" ]; then
     systemctl enable pico-bot-speech > /dev/null 2>&1 || true
     systemctl restart pico-bot-speech
