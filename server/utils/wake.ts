@@ -27,6 +27,13 @@ interface SessionInfo {
   error: string | null
 }
 
+/** Where a session's news for the robot goes: a line of JSON at a time. A TCP socket, or a list a web page collects. */
+interface WakeLine {
+  readonly destroyed: boolean
+  write(line: string): unknown
+  end(): unknown
+}
+
 const sessions = new Map<string, WakeSession>()
 let server: Server | undefined
 
@@ -58,7 +65,7 @@ class WakeSession {
 
   constructor(
     readonly robotId: string,
-    private socket: Socket,
+    private socket: WakeLine,
   ) {
     this.info = { robotId, since: new Date().toISOString(), lastWake: null, lastHeard: null, upstream: 'connecting', error: null }
     this.connectUpstream()
@@ -255,6 +262,66 @@ export function acceptWake(socket: Socket, first?: Buffer) {
   }
   socket.on('data', onData)
   if (first?.length) onData(first)
+}
+
+// --- The virtual robot's way in -----------------------------------------------------------------
+// A web page can't open a plain TCP connection, so the virtual robot hands its microphone over in
+// small pieces instead (a few requests a second), and gets the session's news back with each one.
+// Behind that it is the same session as a real robot's: the same listening, the same replies.
+
+class Collected implements WakeLine {
+  destroyed = false
+  lines: string[] = []
+  fedAt = Date.now()
+  write(line: string) {
+    if (this.lines.length < 200) this.lines.push(line)
+  }
+  end() {
+    this.destroyed = true
+  }
+}
+const collected = new Map<string, { line: Collected; session: WakeSession }>()
+let sweeper: ReturnType<typeof setInterval> | undefined
+
+/** The next piece of a virtual robot's microphone (the same frames as on port 8097). Answers with what the session has to say. */
+export function feedWake(robotId: string, frames: Buffer): { ok: boolean; off?: boolean; message?: string; chime?: boolean; events: unknown[] } {
+  const { wake } = getSettings()
+  let mine = collected.get(robotId)
+  if (!wake.enabled) {
+    mine?.session.close()
+    collected.delete(robotId)
+    return { ok: false, off: true, message: 'The wake word is switched off in the portal.', events: [] }
+  }
+  if (!mine || mine.line.destroyed || sessions.get(robotId) !== mine.session) {
+    sessions.get(robotId)?.close()
+    const line = new Collected()
+    mine = { line, session: new WakeSession(robotId, line) }
+    sessions.set(robotId, mine.session)
+    collected.set(robotId, mine)
+  }
+  mine.line.fedAt = Date.now()
+  if (frames.length) mine.session.onData(frames)
+  // A page that was closed stops feeding: its session is ended a little later.
+  sweeper ??= setInterval(() => {
+    for (const [id, c] of collected) {
+      if (Date.now() - c.line.fedAt < 15_000 && !c.line.destroyed) continue
+      c.session.close()
+      collected.delete(id)
+    }
+    if (!collected.size) {
+      clearInterval(sweeper)
+      sweeper = undefined
+    }
+  }, 2000)
+  sweeper.unref?.()
+  const events = mine.line.lines.splice(0).flatMap((l) => {
+    try {
+      return [JSON.parse(l) as unknown]
+    } catch {
+      return []
+    }
+  })
+  return { ok: true, chime: wake.chime, events }
 }
 
 export function startWakeServer() {

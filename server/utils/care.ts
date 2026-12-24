@@ -156,6 +156,8 @@ export async function tickCrashTold(): Promise<void> {
 const wasOnline = new Map<string, boolean>()
 export function tickOnline(): void {
   for (const robot of listRobots('paired')) {
+    // A virtual robot goes "offline" whenever its browser tab is closed: that is not news.
+    if (robot.virtual) continue
     const before = wasOnline.get(robot.id)
     wasOnline.set(robot.id, robot.online)
     if (before === undefined || before === robot.online) continue

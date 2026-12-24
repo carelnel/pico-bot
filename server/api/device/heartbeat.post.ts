@@ -16,11 +16,15 @@ import { viaDoor } from '../../utils/door'
 import { SHOW_POLL_MS, performing, showOnDone, showOnHeartbeat } from '../../utils/perform'
 import { demoFor, noteAway, noteDemo } from '../../utils/demo'
 import { writeDiary } from '../../utils/ai'
+import { isVirtual, virtualSessionOk } from '../../utils/virtual'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
 // gets new ones (and its settings, when they changed).
 export default defineEventHandler(async (event) => {
   const robot = authenticateRobot(event)
+  // A virtual robot has one body at a time: the page that started last. An older one is told to stop.
+  const virtual = isVirtual(robot.id)
+  if (virtual && !virtualSessionOk(robot.id, getHeader(event, 'x-virtual-session'))) throw createError({ statusCode: 409, statusMessage: 'This virtual robot is now running in another window.' })
   const body = heartbeatSchema.safeParse((await readBody(event)) ?? {})
   if (!body.success) throw createError({ statusCode: 400, statusMessage: `That heartbeat isn't valid: ${body.error.issues[0]?.message}` })
   const { state, done, events, configVersion } = body.data
@@ -37,9 +41,12 @@ export default defineEventHandler(async (event) => {
       } else setUpdate(robot.id, { ...u, state: 'restarting', step: u.total })
     }
   }
-  onHealth(robot, state, POLL_MS)
-  countHeartbeat(robot.id, state)
-  checkUpdate(robot, state?.firmware)
+  // A browser tab is no measure of a robot's health (a tab in the background checks in late), and it has nothing to update.
+  if (!virtual) {
+    onHealth(robot, state, POLL_MS)
+    countHeartbeat(robot.id, state)
+    checkUpdate(robot, state?.firmware)
+  }
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
   // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
   for (const e of events ?? []) void onRobotEvent(robot, e.type).catch((error) => console.error('[robot event]', error))

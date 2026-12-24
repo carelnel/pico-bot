@@ -7,6 +7,7 @@ import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import type { RobotOverrides } from '../../shared/settings'
 import { retiredThemes } from '../../shared/face'
 import { kvGet, kvSet, now, parseJson, useDb } from './db'
+import { forgetVirtualList, isVirtual } from './virtual'
 
 /** A robot's own settings; a face theme that was taken out (Toon) is dropped, so it uses the shared one. */
 function savedOverrides(raw: string | undefined): Record<string, unknown> {
@@ -51,6 +52,7 @@ function summary(row: RobotRow): RobotSummary {
     state: parseJson<RobotState>(row.state, {}),
     overrides: savedOverrides(row.overrides),
     capabilities: parseJson(row.capabilities, {}),
+    ...(isVirtual(row.id) ? { virtual: true } : {}),
   }
 }
 
@@ -256,6 +258,7 @@ export function removeRobot(id: string): void {
   useDb().prepare('DELETE FROM robots WHERE id = ?').run(id)
   // Small notes kept by robot id (an update under way, a focus session, what it last told you) go with it.
   useDb().prepare("DELETE FROM kv WHERE key LIKE ? ESCAPE '\\'").run(`%:${id.replace(/[\\%_]/g, (c) => `\\${c}`)}`)
+  forgetVirtualList()
 }
 
 export function touchRobot(id: string, state: RobotState | undefined, ip: string | undefined, active = false): void {

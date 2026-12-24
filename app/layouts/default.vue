@@ -83,6 +83,9 @@ watch(() => route.fullPath, () => (moreOpen.value = false))
 const moreActive = computed(() => !tabBar.some((t) => isActive(t.to)))
 const isMac = ref(false)
 onMounted(() => (isMac.value = /Mac|iPhone|iPad/.test(navigator.platform)))
+
+// A virtual robot that was switched on in this tab comes back on after a reload.
+onMounted(() => useVirtualRobot().resume())
 </script>
 
 <template>
@@ -288,6 +291,8 @@ onMounted(() => (isMac.value = /Mac|iPhone|iPad/.test(navigator.platform)))
         </div>
       </TransitionGroup>
     </div>
+
+    <VirtualDock />
   </div>
 </template>
 

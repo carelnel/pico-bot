@@ -4,6 +4,7 @@ import { zonedDate } from '../../shared/clock'
 import { badgeList, earned, type Totals } from '../../shared/badges'
 import { kvGet, kvSet, useDb } from './db'
 import { timeZone } from './settings'
+import { isVirtual } from './virtual'
 
 /** The day it is on the wall, as 2026-12-22. */
 export function today(at = new Date()): string {
@@ -16,7 +17,8 @@ export function wallHour(at = new Date()): number {
 }
 
 export function tally(robotId: string, metric: string, by = 1, at = new Date()): void {
-  if (!by) return
+  // A virtual robot (a browser tab playing robot) is for trying things out: nothing it does is counted.
+  if (!by || isVirtual(robotId)) return
   useDb()
     .prepare('INSERT INTO tallies (day, robot_id, metric, value) VALUES (?, ?, ?, ?) ON CONFLICT(day, robot_id, metric) DO UPDATE SET value = value + excluded.value')
     .run(today(at), robotId, metric, by)
@@ -24,6 +26,7 @@ export function tally(robotId: string, metric: string, by = 1, at = new Date()):
 
 /** Keeps the largest value of the day (the longest it stayed up). */
 export function tallyMax(robotId: string, metric: string, value: number): void {
+  if (isVirtual(robotId)) return
   useDb()
     .prepare('INSERT INTO tallies (day, robot_id, metric, value) VALUES (?, ?, ?, ?) ON CONFLICT(day, robot_id, metric) DO UPDATE SET value = MAX(value, excluded.value)')
     .run(today(), robotId, metric, value)
@@ -35,6 +38,7 @@ const lastBeat = new Map<string, number>()
 let flushedAt = Date.now()
 
 export function countHeartbeat(robotId: string, state: { mode?: string | null; present?: boolean | null; music?: boolean | null } | undefined): void {
+  if (isVirtual(robotId)) return
   const t = Date.now()
   const before = lastBeat.get(robotId)
   lastBeat.set(robotId, t)

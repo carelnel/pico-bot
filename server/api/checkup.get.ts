@@ -14,7 +14,8 @@ interface Check { key: string; label: string; state: 'good' | 'warn' | 'bad' | '
 export default defineEventHandler(async (): Promise<{ checks: Check[]; version: string }> => {
   const settings = getSettings()
   const checks: Check[] = []
-  const robots = listRobots('paired')
+  // The virtual robot is for trying things out: it is not "a robot" for this list, and is never behind or out of reach.
+  const robots = listRobots('paired').filter((r) => !r.virtual)
   const online = robots.filter((r) => r.online)
   checks.push(!robots.length
     ? { key: 'robot', label: 'A robot', state: 'bad', detail: 'None paired yet.', to: '/robots/add', setup: true }

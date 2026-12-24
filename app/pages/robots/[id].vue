@@ -273,7 +273,7 @@ async function saveOverrides(patch: Record<string, unknown>) {
 const removeOpen = ref(false)
 async function remove() {
   if (await api(`/api/robots/${id.value}`, { method: 'DELETE' })) {
-    useToast().good('Removed. Switch the robot off and on to pair it again.')
+    useToast().good(robot.value?.virtual ? 'Removed. Switch it on again from the Virtual robot page whenever you like.' : 'Removed. Switch the robot off and on to pair it again.')
     await navigateTo('/')
   }
 }
@@ -312,7 +312,10 @@ watch(robot, (r) => {
   </div>
   <div v-else>
     <NuxtLink to="/" class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> My robots</NuxtLink>
-    <RobotRescueCard v-if="rescue" :robot-id="robot.id" :name="robot.name" class="mb-5" />
+    <p v-if="robot.virtual" class="mb-5 rounded-2xl border border-primary/40 bg-primary/10 px-5 py-3 text-sm">
+      <span class="font-bold">This one is virtual.</span> It lives in a browser window and is kept out of stats, updates and the check-up. Everything you send from here shows on <NuxtLink to="/virtual" class="font-bold text-primary">the Virtual robot page</NuxtLink>.
+    </p>
+    <RobotRescueCard v-else-if="rescue" :robot-id="robot.id" :name="robot.name" class="mb-5" />
     <RobotUpdateCard v-else-if="tab !== 'wifi'" :robot-id="robot.id" class="mb-5" />
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">

@@ -45,6 +45,13 @@ export const searchEntries: SearchEntry[] = [
     ['Snooze length', 'The details', 'minutes later'],
   ]),
   ...on('Remote', '/remote', [['Remote control for your phone', undefined, 'buttons faces gestures say home screen app']]),
+  ...on('Virtual robot', '/virtual', [
+    ['Try the robot in your browser', undefined, 'simulator emulator pretend demo test without parts before hardware preview'],
+    ['Talk to the virtual robot with your microphone', 'Microphone', 'mic https secure address speak talk type certificate'],
+    ['Parts of the virtual robot', 'Its parts', 'servo arms chest sensor knob speaker touch'],
+    ['What the virtual robot is doing', 'What it is doing', 'log commands activity'],
+    ['Rest sooner (clock and sleep without waiting)', 'Things to try', 'fast forward doze'],
+  ]),
   ...on('Stats', '/stats', [
     ['Conversations over time', 'Conversations', 'chart usage how much'],
     ['What you ask for', 'What you ask for', 'top commands'],

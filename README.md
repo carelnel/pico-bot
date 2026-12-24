@@ -242,7 +242,8 @@ the 8x8 chest are drawn on the server (`shared/marquee.ts`) and sent as frames, 
 only plays them. Voice effects are plain numpy/scipy in `speech/effects.py`; the knobs and presets
 are in `shared/effects.ts`.
 
-To try it all without hardware: `pico-bot sim "Desk Pal" --quick`, then type to it on the
+To try it all without hardware: open **Virtual robot** in the portal (a robot in the browser with
+a face, chest, arms and voice; see the user guide), or run `pico-bot sim "Desk Pal" --quick` and type to it on the
 **Today** page. In the simulator's terminal, Enter is a tap on the head.
 
 ## Power-on show
