@@ -9,7 +9,7 @@ import type { RobotWeather } from '~~/shared/weather'
 import { shellColor } from '~~/shared/shell'
 import { startupTimeline } from '~~/shared/startup'
 import type { ArmStep } from '~~/shared/moves'
-import { armMoves, armsAfter, armsAt, TALK_BEAT_GAP_MS, TALK_BEAT_LEVEL, talkBeats } from '~~/shared/moves'
+import { armMoves, armsAfter, armsAt as armsWhen, TALK_BEAT_GAP_MS, TALK_BEAT_LEVEL, talkBeats } from '~~/shared/moves'
 import { pretendVoice } from '~~/shared/life'
 import { reaction } from '~~/shared/reactions'
 
@@ -94,7 +94,7 @@ function wake() {
 function frame(now: number) {
   raf = 0
   if (steps) {
-    const at = armsAt(steps, Math.round(now - began), from)
+    const at = armsWhen(steps, Math.round(now - began), from)
     const [l, r] = at ?? armsAfter(steps, from)
     Object.assign(arms, { left: l, right: r })
     if (!at) steps = null

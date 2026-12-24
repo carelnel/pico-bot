@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 122 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 124 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
