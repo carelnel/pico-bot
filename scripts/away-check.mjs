@@ -15,6 +15,7 @@ import { lookup } from 'node:dns/promises'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { request } from 'node:https'
 import { connect, createServer } from 'node:net'
+import { createServer as createTlsServer } from 'node:tls'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startFakeAi } from './fake-ai.mjs'
@@ -85,6 +86,12 @@ async function main() {
   sh('openssl', ['req', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', 'leaf.key', '-out', 'leaf.csr', '-subj', `/CN=${NAME}`], { cwd: work })
   sh('sh', ['-c', `printf 'subjectAltName=DNS:${NAME}\\nbasicConstraints=CA:FALSE\\n' > ext.cnf && openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out leaf.pem -days 2 -sha256 -extfile ext.cnf`], { cwd: work })
   sh('go', ['build', '-o', join(work, 'funnel-standin'), '.'], { cwd: join(root, 'scripts/funnel-standin'), env: { ...process.env, GOFLAGS: '-mod=mod', CGO_ENABLED: '0' } })
+  // Two certificates a robot must refuse: one from the same authority but for somebody else's name
+  // (anyone can get a Let's Encrypt certificate for a name of their own), and one for the right
+  // name from an authority the robot was never told about.
+  sh('openssl', ['req', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', 'other.key', '-out', 'other.csr', '-subj', '/CN=other.pico-bot.test'], { cwd: work })
+  sh('sh', ['-c', `printf 'subjectAltName=DNS:other.pico-bot.test\\nbasicConstraints=CA:FALSE\\n' > other.cnf && openssl x509 -req -in other.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out other.pem -days 2 -sha256 -extfile other.cnf`], { cwd: work })
+  sh('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', 'rogue.key', '-out', 'rogue.pem', '-days', '3', '-subj', `/CN=${NAME}`, '-addext', `subjectAltName=DNS:${NAME}`], { cwd: work })
   const ca = readFileSync(join(work, 'ca.pem'), 'utf8')
 
   const [port, doorPort, wakePort, awayPort] = [await spare(), await spare(), await spare(), await spare()]
@@ -94,7 +101,30 @@ async function main() {
   const dataDir = join(work, 'data')
   const portal = await startPortal({ dataDir, port, aiPort: ai.port, speechPort: speech.port })
   const gate = await startGate(port)
-  const funnel = spawn(join(work, 'funnel-standin'), ['-listen', `127.0.0.1:${awayPort}`, '-target', `https://127.0.0.1:${doorPort}`, '-cert', join(work, 'leaf.pem'), '-key', join(work, 'leaf.key')], { stdio: 'ignore' })
+  const startFunnel = () => spawn(join(work, 'funnel-standin'), ['-listen', `127.0.0.1:${awayPort}`, '-target', `https://127.0.0.1:${doorPort}`, '-cert', join(work, 'leaf.pem'), '-key', join(work, 'leaf.key')], { stdio: 'ignore' })
+  let funnel = startFunnel()
+  /** Somebody else's machine answering at the away address, with a certificate of its own. */
+  const impostor = async (name) => {
+    const it = { tries: 0, seen: '' }
+    const server = createTlsServer({ cert: readFileSync(join(work, `${name}.pem`)), key: readFileSync(join(work, `${name}.key`)) }, (sock) => {
+      sock.on('error', () => {})
+      sock.on('data', (d) => {
+        it.seen += d
+        sock.write('HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}')
+      })
+    })
+    server.on('connection', () => it.tries++)
+    server.on('tlsClientError', () => {})
+    await until(() => new Promise((done) => {
+      server.once('error', () => done(false))
+      server.listen(awayPort, '127.0.0.1', () => done(true))
+    }), 10, 'the away address to be free')
+    it.close = () => new Promise((done) => {
+      server.closeAllConnections?.()
+      server.close(done)
+    })
+    return it
+  }
   const away = `https://${NAME}:${awayPort}`
   /** A request through the tunnel, as anybody on the internet could make it. */
   const outside = (path, { method = 'GET', headers = {}, body } = {}) => new Promise((done, fail) => {
@@ -179,6 +209,20 @@ async function main() {
     await api('PUT', '/api/settings/wake', { enabled: false })
     const events = await api('GET', '/api/diagnostics').catch(() => null)
     check('the portal is told it is away', JSON.stringify(events ?? '').includes('away from home'))
+
+    console.log('\nSomebody else answers at the away address (the name was taken over, or the office network lies about it)')
+    funnel.kill()
+    for (const [name, what] of [['other', 'a real certificate that is for another name'], ['rogue', 'a certificate for the right name from an authority it does not know']]) {
+      const fake = await impostor(name)
+      await until(() => fake.tries >= 2, 60, 'the robot to try the away address')
+      await new Promise((r) => setTimeout(r, 1500))
+      check(`it refuses ${what}`, fake.seen === '', fake.seen ? `it sent: ${fake.seen.slice(0, 60)}` : `${fake.tries} tries, nothing said`)
+      await fake.close()
+    }
+    check('its pairing is untouched', onRobot().secret === secret)
+    funnel = startFunnel()
+    await by('away', true, 90)
+    check('and it is back through the real address when that returns', true)
 
     console.log('\nWhat a stranger on the internet gets from the away address')
     for (const path of ['/', '/api/robots', '/api/settings', '/api/health', '/api/backup', '/login']) {

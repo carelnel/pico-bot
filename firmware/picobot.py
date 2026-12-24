@@ -414,6 +414,7 @@ class Robot:
         state = net.load_state()
         url = state.get('server') or config.SERVER_URL
         self.server = net.Server(url, me['id'], me['secret'], state.get('link'))
+        self.server.where = self._ssid
         if self.server.guarded():
             # It knows an away address (or an encrypted door at home): home first, then away.
             await self.find_server()
@@ -704,10 +705,11 @@ class Robot:
                 # Away, and all is well: now and then, see whether home is back in reach.
                 self.looked_home = time.ticks_ms()
                 await self.find_server()
-            if failures and (failures % 5 == 0 or (guarded and failures == 2)):
+            if failures and (failures % 5 == 0 or (guarded and (failures == 2 or (failures == 1 and self.server.silent)))):
                 # Lost touch: rejoin the Wi-Fi if it dropped, and if the Wi-Fi is fine, the server may
                 # have moved (a new address after a restart): ask the network where it is now.
                 # With an away address it looks sooner, and tries that when home doesn't answer.
+                # At once when the Wi-Fi changed under it: the address it had may be anybody's here.
                 if not self.offline:
                     self.chest.play('wifi', 4)
                 if failures >= 15:

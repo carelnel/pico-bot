@@ -1,6 +1,9 @@
 import { createHash, createHmac, X509Certificate } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { request } from 'node:https'
+import { createServer } from 'node:http'
+import { Agent, request } from 'node:https'
+import { connect as plain } from 'node:net'
+import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import { connect } from 'node:tls'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -118,6 +121,53 @@ describe('the robots\' door', () => {
     expect(Date.now() - mine).toBeLessThan(1000)
   })
 
+  it('keeps room for its robots when strangers fill it with connections that say nothing', async () => {
+    const ca = readFileSync(join(s.dataDir, 'door-cert.pem'))
+    // A robot's own connection, kept open between check-ins as the firmware keeps it.
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 })
+    const beat = () => new Promise<{ status: number; reused: boolean }>((done, fail) => {
+      const body = JSON.stringify({ state: { mode: 'idle' } })
+      const req = request({ host: '127.0.0.1', port: s.doorPort, path: '/api/device/heartbeat', method: 'POST', ca, servername: 'pico-bot', agent,
+        headers: { ...pico.headers, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
+        res.resume()
+        res.on('end', () => done({ status: res.statusCode ?? 0, reused: req.reusedSocket }))
+      })
+      req.on('error', fail)
+      req.end(body)
+    })
+    expect((await beat()).status).toBe(200)
+    // More silent connections than the door has places: some that never start TLS, some that do and then say nothing.
+    const strangers: Socket[] = []
+    for (let i = 0; i < 320; i++) {
+      const t = i % 2 ? plain(s.doorPort, '127.0.0.1') : connect({ host: '127.0.0.1', port: s.doorPort, rejectUnauthorized: false })
+      t.on('error', () => {})
+      strangers.push(t)
+    }
+    await new Promise((r) => setTimeout(r, 1500))
+    try {
+      // The connection the robot already had is still its own...
+      expect(await beat()).toEqual({ status: 200, reused: true })
+      // ...and a robot that arrives now gets in as well.
+      expect((await knock(s, '/api/device/heartbeat', { headers: pico.headers, body: { state: { mode: 'idle' } } })).status).toBe(200)
+      // The strangers who waited longest were the ones to go.
+      expect(strangers.filter((t) => t.destroyed || t.readyState !== 'open').length).toBeGreaterThan(150)
+    } finally {
+      for (const t of strangers) t.destroy()
+      agent.destroy()
+    }
+  })
+
+  it('hangs up on a connection that never says who it is', { timeout: 40_000 }, async () => {
+    const started = Date.now()
+    const waited = await new Promise<number>((done) => {
+      const t = connect({ host: '127.0.0.1', port: s.doorPort, rejectUnauthorized: false })
+      t.on('error', () => {})
+      t.on('close', () => done(Date.now() - started))
+    })
+    expect(waited).toBeGreaterThan(10_000)
+    expect(waited).toBeLessThan(30_000)
+  })
+
   it('answers the portal\'s own test, and gives the wake word a way through', async () => {
     const nonce = 'ab'.repeat(16)
     const a = await knock(s, `/api/device/door?n=${nonce}`)
@@ -146,6 +196,57 @@ describe('the robots\' door', () => {
     expect(mine).toMatch(/^HTTP\/1\.1 101/)
     // The first line after the switch is the wake word service's own answer (it is off on this server).
     expect(mine.split('\r\n\r\n')[1]).toMatch(/^\{.*"ok":/)
+  })
+})
+
+describe('a robot that is lost', () => {
+  // The wake word connection is one long conversation, so taking a robot's place away in the
+  // portal has to end it there and then. (A stand-in for the speech service keeps it open.)
+  const speech = createServer()
+  let s: TestServer
+  beforeAll(async () => {
+    speech.on('upgrade', (req, socket) => {
+      const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+      socket.on('error', () => {})
+    })
+    await new Promise<void>((done) => speech.listen(0, '127.0.0.1', done))
+    s = await startServer({ SPEECH_URL: `http://127.0.0.1:${(speech.address() as { port: number }).port}` })
+  })
+  afterAll(async () => {
+    await s.stop()
+    speech.closeAllConnections()
+    speech.close()
+  })
+
+  it('is no longer listened to once it is removed in the portal', { timeout: 30_000 }, async () => {
+    const lost = robot(s, 'pb-lost')
+    await lost.pair()
+    expect((await s.api('/api/settings/wake', { method: 'PUT', body: { enabled: true } })).status).toBe(200)
+    const ca = readFileSync(join(s.dataDir, 'door-cert.pem'))
+    let got = ''
+    let closedAt = 0
+    const t = connect({ host: '127.0.0.1', port: s.doorPort, ca, servername: 'pico-bot' }, () => {
+      t.write(`GET /api/device/wake HTTP/1.1\r\nHost: pico-bot\r\nConnection: Upgrade\r\nUpgrade: picobot-wake\r\nX-Robot-Id: ${lost.id}\r\nAuthorization: Bearer ${lost.secret}\r\n\r\n${JSON.stringify({ id: lost.id, secret: lost.secret, rate: 16000 })}\n`)
+    })
+    t.on('data', (d) => (got += d))
+    t.on('error', () => {})
+    t.on('close', () => (closedAt = Date.now()))
+    const keepAlive = setInterval(() => !t.destroyed && t.write(Buffer.from([0x4a, 15, 0, ...Buffer.from('{"type":"ping"}')])), 1000)
+    try {
+      await new Promise((r) => setTimeout(r, 6000))
+      expect(got).toContain('"ok":true')
+      expect(closedAt).toBe(0)
+      const removed = Date.now()
+      expect((await s.api(`/api/robots/${lost.id}`, { method: 'DELETE' })).status).toBeLessThan(300)
+      await new Promise((r) => setTimeout(r, 5000))
+      expect(closedAt).toBeGreaterThan(removed)
+      // And its secret opens nothing any more.
+      expect((await knock(s, '/api/device/heartbeat', { headers: lost.headers, body: {} })).status).toBe(401)
+    } finally {
+      clearInterval(keepAlive)
+      t.destroy()
+    }
   })
 })
 

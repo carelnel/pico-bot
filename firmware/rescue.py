@@ -73,6 +73,7 @@ async def _main(fails):
             return wlan.config('ssid')
         except Exception:
             return None
+    server.where = ssid
     if server.guarded():
         # It knows an away address: home first, then that one, so it can be rescued from anywhere.
         try:

@@ -78,6 +78,23 @@ certificate). Answers take a little longer than at home, because each one travel
 - **Pairing a new robot** only works at home. The door does not answer robots it doesn't know.
 - Back home it finds the server within about a minute and uses the home connection again.
 
+## What keeps it safe
+
+- **The robot only tells its own server who it is.** On a Wi-Fi where it has never found its
+  server, the address the server has at home may belong to anybody. The robot asks that address
+  to prove it is the server, without giving anything away, and says nothing more to it unless it
+  can. The same happens when the Wi-Fi changes while the robot is running. With no away address
+  set, it simply waits (it looks offline) until it is back on a network where its server answers.
+- **The away address must show the right certificate**: one for exactly that name, signed by
+  Let's Encrypt. Anything else at that address is refused before the robot sends a word.
+- **The door is for paired robots.** Strangers get "not here", cannot start a pairing, and
+  cannot crowd a robot out: a connection that does not show it is a paired robot within 20
+  seconds is closed, and when many arrive at once the ones that waited longest make way.
+- **If a robot is lost or stolen, remove it** on its page in the portal. Its secret stops
+  working at that moment and a wake word connection it had open is closed. The robot also holds
+  the names and passwords of the Wi-Fi networks you taught it, so change your Wi-Fi password if
+  that worries you.
+
 ## Encryption at home
 
 *Encrypt at home too* makes robots use the door inside your own network as well. It comes
@@ -98,4 +115,5 @@ firmware older than 0.12 keep using the plain connection.
 | The page says the door could not be opened | Something else uses port 8098. Set `DOOR_PORT` in `/etc/pico-bot/pico-bot.env`, restart, and use that port in the tunnel command. A firewall on the server must let it through from the Tailscale machine: `ufw allow 8098/tcp` |
 | Works with *Try it now*, not at the office | The office Wi-Fi: wrong band (5 GHz only), a sign-in page, or unknown devices blocked. Try the phone's hotspot |
 | The robot shows it is offline at the office | Its page in the portal shows when it was last seen and on which network. No trace at all means it never got onto the Wi-Fi |
+| It stays offline on a Wi-Fi name that is new at home (a new router) | It waits for its server to prove itself there, and finds it by itself within a minute. That needs the server on 0.12 or later and the robot still paired in the portal. If you removed it there as well, copy its files onto it again by cable |
 | Slow or stuttering speech on a hotspot | Weak mobile signal. Switch the wake word off for away, which frees most of the connection |
