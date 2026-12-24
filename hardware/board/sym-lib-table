@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "picobot")(type "KiCad")(uri "${KIPRJMOD}/lib/picobot.kicad_sym")(options "")(descr "pico-bot body board symbols"))
+)
