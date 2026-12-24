@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, Music, Palette, PartyPopper, Plane, Plus, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, Music, Palette, PartyPopper, Plane, Plus, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
 import type { Component } from 'vue'
 
 export interface NavItem {
@@ -20,6 +20,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/today', label: 'Today', icon: CalendarCheck, about: 'Timers, reminders, calendar, lists and notes' },
       { to: '/sound', label: 'Sound & alerts', short: 'Sound', icon: BellRing, about: 'Volume, brightness, mute and what it tells you' },
       { to: '/remote', label: 'Remote', icon: Gamepad2, about: 'Talk to it and play with it from your phone' },
+      { to: '/play', label: 'Games & stories', short: 'Play', icon: Puzzle, about: 'Twenty questions, a quiz, stories it acts out, a stretch' },
       { to: '/stats', label: 'Stats', icon: ChartColumn, about: 'How much you two get up to, and badges' },
     ],
   },

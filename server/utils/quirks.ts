@@ -1,6 +1,7 @@
 // The little things a robot does by itself: fidgets, moods, greetings, celebrations, nudges. All of
 // it is decided here on the server and sent as ordinary commands, so the robot needs nothing special
 // and every quirk can be turned down or off in the portal (Quirks & habits).
+import { performing } from './perform'
 import { pastReminders } from './reminders'
 import { guardSees, takeForReturn } from './care'
 import { tally } from './stats'
@@ -112,7 +113,7 @@ const lastSaid = new Map<string, number>()
 
 async function say(robot: RobotSummary, key: string, kind: AlertKind, look: { expression?: ExpressionKey; chest?: string; gesture?: GestureKey; scroll?: string }, extra: Vars = {}): Promise<void> {
   // Small talk is for when somebody is there to hear it.
-  if (kind === 'chatter' && nobodyThere(robot)) return
+  if (kind === 'chatter' && (nobodyThere(robot) || performing(robot.id))) return
   const p = await personalityFor(robot.id)
   const spoken = speechify(await line(p, key, { ...baseVars(p, robot.id), ...extra }))
   if (!spoken.text) return

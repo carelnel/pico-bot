@@ -270,6 +270,10 @@ export const daySettings = z.object({
   wakeLightMinutes: z.number().int().min(2).max(30),
   focusMinutes: z.number().int().min(5).max(120),
   breakMinutes: z.number().int().min(1).max(60),
+  /** How many focus sessions "a pomodoro" is: each is followed by a break, and the next starts by itself. */
+  focusRounds: z.number().int().min(1).max(8),
+  /** When a break starts, it suggests something to do with it (stretch, water, look out of the window). */
+  breakIdeas: z.boolean(),
   /** Where "add it to my calendar" puts things: the robot's own calendar, or a CalDAV calendar. */
   newEvents: z.enum(['local', 'caldav']),
   /** A CalDAV calendar collection (Nextcloud, iCloud, Fastmail): events are written there. */
@@ -447,6 +451,20 @@ export const chatSettings = z.object({
   useOtherAi: z.boolean(),
   /** For OpenAI-compatible servers on your own network (Ollama, LM Studio): their address. Empty for OpenAI itself. */
   openaiBaseUrl: z.string().max(300),
+  /** Lets the AI look things up on the web when a question needs today's facts (a score, the news, a price). */
+  webSearch: z.boolean(),
+})
+
+/** Games and stories. */
+export const playSettings = z.object({
+  /** With an AI set up: a quiz on any subject, stories about anything, and twenty questions about anything. */
+  useAi: z.boolean(),
+  /** How many questions "quiz me" asks. */
+  quizRound: z.number().int().min(3).max(10),
+  /** After a bedtime story it goes to sleep. */
+  bedtimeSleep: z.boolean(),
+  /** A thing it could not guess at twenty questions is remembered for next time. */
+  learnThings: z.boolean(),
 })
 
 export const settingsSchema = z.object({
@@ -468,6 +486,7 @@ export const settingsSchema = z.object({
   presence: presenceSettings,
   system: systemSettings,
   hooks: hookSettings,
+  play: playSettings,
   away: awaySettings,
   chat: chatSettings,
 })
@@ -579,6 +598,8 @@ export const defaultSettings: Settings = {
     wakeLightMinutes: 10,
     focusMinutes: 25,
     breakMinutes: 5,
+    focusRounds: 4,
+    breakIdeas: true,
     newEvents: 'local',
     caldavUrl: '',
     caldavUser: '',
@@ -588,8 +609,9 @@ export const defaultSettings: Settings = {
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
+  play: { useAi: true, quizRound: 5, bedtimeSleep: false, learnThings: true },
   away: { enabled: false, url: '', homeTls: false, wake: true },
-  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '' },
+  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true },
   quirks: {
     enabled: true,
     liveliness: 50,

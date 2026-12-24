@@ -186,6 +186,8 @@ class Robot:
         """Advances every animation by one step. Also called from inside long blocking jobs."""
         self.face.tick()
         self.chest.tick()
+        if self.motion:
+            self.motion.tick()
         if self.face.trouble:
             # A clock face that couldn't be drawn: the eyes are back, and the reason is passed on.
             self.note('The clock face could not be drawn', self.face.trouble)
@@ -772,7 +774,7 @@ class Robot:
             elif kind == 'say' and self.interrupted:
                 ok, error = False, 'interrupted'
             elif kind == 'say':
-                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'))
+                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), show=cmd.get('show'))
             elif kind == 'sleep':
                 self.go_to_sleep()
             elif kind == 'clock':
@@ -1113,12 +1115,14 @@ class Robot:
             return True
         return False
 
-    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None):
+    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, show=None):
+        """Says something, looking the part. `show` is a chest drawing to wear while it speaks (a
+        scene of a story) in place of the usual talking lights."""
         await self.stop_music()     # one thing at a time on the speaker
         self.mode = 'speaking'
         self.face.neural(False)
         self.face.set(expression or 'happy')
-        self.chest.play('speaking')
+        self.chest.play(show or 'speaking')
         if gesture and gesture != 'none' and self.motion and self.cfg['motion'].get('gestureWithMood', True):
             self.motion.gesture(gesture)
         played = False

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AlarmClock, Bell, BellOff, Brain, CalendarDays, Check, ListChecks, LoaderCircle, MessageCircle, Plus, Repeat, Send, ShoppingBasket, Target, Timer, Trash2, X } from '@lucide/vue'
-import type { TodayEvent, TodayReminder } from '~/composables/useToday'
+import type { TodayEvent, TodayReminder, TodayRobot } from '~/composables/useToday'
 import { ago } from '~/lib/time'
 
 const { today, refresh } = useToday()
@@ -89,11 +89,18 @@ async function snooze(id: number) {
   await api(`/api/reminders/${id}`, { method: 'PATCH', body: { snoozeMinutes: settings.value?.day.snoozeMinutes ?? 10 } })
   refresh()
 }
-async function focus(action: 'start' | 'stop') {
+async function focus(action: 'start' | 'stop' | 'pause' | 'resume' | 'skip', rounds?: 'set') {
   if (!robotId.value) return
-  await api(`/api/robots/${robotId.value}/focus`, { method: 'POST', body: { action } })
+  await api(`/api/robots/${robotId.value}/focus`, { method: 'POST', body: { action, rounds } })
   refresh()
 }
+/** "focusing, round 2 of 4, 12:40 left", "on a break", "paused". */
+function focusWords(f: NonNullable<TodayRobot['focus']>): string {
+  const round = (f.rounds ?? 1) > 1 ? `, round ${f.round ?? 1} of ${f.rounds}` : ''
+  if (f.pausedLeft !== undefined) return `paused${round}, ${Math.ceil(f.pausedLeft / 60)} min to go`
+  return `${f.phase === 'focus' ? 'focusing' : 'on a break'}${round}, ${left(f.endsAt)} left`
+}
+const myFocus = computed(() => robots.value.find((r) => r.id === robotId.value)?.focus ?? null)
 const focusing = computed(() => robots.value.filter((r) => r.focus))
 
 // --- calendar -------------------------------------------------------------------------------------------
@@ -230,12 +237,20 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
           <div class="min-w-0 flex-1">
             <p class="text-sm font-bold">Focus session</p>
             <p v-if="focusing.length" class="text-xs text-muted-foreground">
-              <span v-for="r in focusing" :key="r.id">{{ r.name }}: {{ r.focus!.phase === 'focus' ? 'focusing' : 'on a break' }}, {{ left(r.focus!.endsAt) }} left. </span>
+              <span v-for="r in focusing" :key="r.id">{{ r.name }}: {{ focusWords(r.focus!) }}. </span>
             </p>
-            <p v-else class="text-xs text-muted-foreground">{{ settings?.day.focusMinutes ?? 25 }} minutes of do not disturb with a countdown, then a {{ settings?.day.breakMinutes ?? 5 }} minute break.</p>
+            <p v-else class="text-xs text-muted-foreground">{{ settings?.day.focusMinutes ?? 25 }} minutes of do not disturb with a countdown, then a {{ settings?.day.breakMinutes ?? 5 }} minute break. A pomodoro is {{ settings?.day.focusRounds ?? 4 }} of those in a row.</p>
           </div>
-          <Button v-if="focusing.some((r) => r.id === robotId)" variant="outline" size="sm" class="rounded-full" @click="focus('stop')">Stop</Button>
-          <Button v-else size="sm" class="rounded-full" :disabled="!robotId" @click="focus('start')">Start</Button>
+          <template v-if="myFocus">
+            <Button v-if="myFocus.pausedLeft !== undefined" size="sm" class="rounded-full" @click="focus('resume')">Carry on</Button>
+            <Button v-else-if="myFocus.phase === 'break'" variant="outline" size="sm" class="rounded-full" @click="focus('skip')">Skip the break</Button>
+            <Button v-else variant="outline" size="sm" class="rounded-full" @click="focus('pause')">Pause</Button>
+            <Button variant="outline" size="sm" class="rounded-full" @click="focus('stop')">Stop</Button>
+          </template>
+          <template v-else>
+            <Button size="sm" class="rounded-full" :disabled="!robotId" @click="focus('start')">Start</Button>
+            <Button v-if="(settings?.day.focusRounds ?? 4) > 1" variant="outline" size="sm" class="rounded-full" :disabled="!robotId" @click="focus('start', 'set')">Pomodoro × {{ settings?.day.focusRounds ?? 4 }}</Button>
+          </template>
         </div>
       </Card>
 

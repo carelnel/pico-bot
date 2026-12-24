@@ -39,6 +39,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     expression: z.enum(expressionKeys).optional(),
     chest: z.string().regex(chestKeyPattern).optional(),
     gesture: z.enum(gestureKeys).optional(),
+    /** A chest drawing to wear while it speaks (a scene of a story), in place of the talking lights. */
+    show: z.string().regex(chestKeyPattern).optional(),
   }),
   z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys), ambient }),
   z.object({
