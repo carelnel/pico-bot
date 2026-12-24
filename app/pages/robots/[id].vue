@@ -557,6 +557,8 @@ watch(robot, (r) => {
           </div>
         </Card>
 
+        <RobotSpeedTest :robot-id="robot.id" :name="robot.name" :online="robot.online" :fg="look.eyeColor" :bg="look.backgroundColor" :accent="look.accentColor" />
+
         <!-- Activity -->
         <Card class="gap-4 px-5 sm:px-6">
           <div class="flex flex-wrap items-center justify-between gap-3">

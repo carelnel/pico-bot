@@ -129,6 +129,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "How much have we talked today?"<br>"Give me your stats" | Today's numbers: conversations, time at your desk, and your streak. |  |
 | "Run a check-up"<br>"How is your Wi-Fi?" | How it is doing: Wi-Fi signal, memory, how long it has been running, and anything that went wrong lately. |  |
 | "Are you up to date?"<br>"What version are you?" | Which version it runs and whether a newer one is waiting. |  |
+| "Run a speed test"<br>"How fast is the internet?"<br>"Test the Wi-Fi speed" | Measures the internet line at home (download, upload and ping) with a dial on its face, then says the result. The server does the measuring, so it is always the home line, wherever the robot is. | Speed tests switched on, on the robot's page |
 | "Update yourself"<br>"Install the update" | Fetches the newest version over Wi-Fi and restarts with it. |  |
 
 ## Fun

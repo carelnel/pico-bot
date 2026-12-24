@@ -165,6 +165,7 @@ class Robot:
         self.net_seen = time.ticks_ms()     # when it last had word from the server (or started)
         self.alone_start = False            # started in a demo with no Wi-Fi in reach: carrying on alone
         self.fidget_at = None               # in a demo without the server: when it next does something by itself
+        self.speed = None                   # the task showing the speed test's dial, while one runs
         try:
             # The version travels with the program files; config.py only knows what it was built with.
             from version import VERSION
@@ -577,8 +578,8 @@ class Robot:
             'firmware': self.version, 'ip': net.address(self.wlan),
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
                              'presence': bool(self.presence), 'knob': bool(self.knob),
-                             # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show.
-                             'life': 1, 'show': True},
+                             # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial.
+                             'life': 1, 'show': True, 'speedtest': True},
         }
         shown = None
         failures = 0
@@ -813,7 +814,7 @@ class Robot:
                 raise self.fatal
             free, total = diag.storage()
             body = {
-                'state': {'expression': self.face.expression if self.face.mode == 'eyes' else self.face.mode,
+                'state': {'expression': self.face.expression if self.face.mode in ('eyes', 'speed') else self.face.mode,
                           'chest': self.chest.key, 'mode': self.mode, 'uptime': time.ticks_ms() // 1000,
                           'freeMemory': gc.mem_free(), 'rssi': net.signal(self.wlan),
                           'ip': net.address(self.wlan), 'firmware': self.version,
@@ -1012,6 +1013,11 @@ class Robot:
             elif kind == 'text':
                 self.face.show_text(cmd.get('text', '')[:12])
                 self.revert_at = time.ticks_add(time.ticks_ms(), int(cmd.get('seconds', 5) * 1000))
+            elif kind == 'speedtest':
+                # The server measures the internet line; the dial on the face follows along (speed.py).
+                if not self.speed:
+                    import speed
+                    self.speed = asyncio.create_task(speed.run(self))
             elif kind == 'identify':
                 self.express('happy', 4)
                 self.chest.play('heartbeat', 4)

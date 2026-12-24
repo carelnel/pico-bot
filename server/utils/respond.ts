@@ -46,6 +46,7 @@ import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../sha
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
 import { FIRMWARE_VERSION } from './firmware'
+import { startSpeedTest } from './speedtest'
 import { charts } from './stats'
 import { startUpdate, updateState } from './updates'
 import { setCommandAudio, speakLive, speechForRobot } from './speech'
@@ -928,6 +929,12 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const reason = signal.state === 'bad' ? 'my Wi-Fi signal is weak, so I may be slow to answer.' : lowMemory ? 'I\'m running low on memory. A restart would help.' : recent.length ? `I had ${recent.length === 1 ? 'a problem' : `${recent.length} problems`} in the last day. The Diagnostics page has the details.` : ''
       return reason ? { ...look, expression: 'confused', chest: 'warning', say: await say('health_bad', { reason, summary }) } : { ...look, expression: 'happy', chest: 'check', say: await say('health_good', { summary }) }
     }
+    case 'speedtest': {
+      if (dry) return { ...look, say: await say('speedtest_start') }
+      const started = startSpeedTest(robotId)
+      if (!started.ok) return { ...look, expression: started.why === 'busy' ? 'neutral' : 'confused', chest: 'off', say: await say(`speedtest_${started.why}`) }
+      return { ...look, say: await say('speedtest_start') }
+    }
     case 'version':
     case 'update_self': {
       const robot = robotId ? safeRobot(robotId) : null
@@ -1275,6 +1282,9 @@ const sampleVars: Vars = {
   face: 'surprised',
   answer: 'a hundred and eight',
   summary: 'Two reminders and one timer went off. We talked five times.',
+  down: '245 megabits',
+  up: '38 megabits',
+  ping: '12 milliseconds',
 }
 
 /** Every reply key filled in for one personality, for the cheat sheet. */

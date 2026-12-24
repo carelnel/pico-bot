@@ -85,6 +85,8 @@ export const commandSchema = z.discriminatedUnion('type', [
    */
   z.object({ type: z.literal('show'), act: z.string().max(20).optional(), score: z.array(z.object({ k: z.string().max(20), n: z.string().max(10).optional(), s: z.array(z.array(z.union([z.string().max(6400), z.number()])).min(1).max(40)).max(80) })).max(12).optional() }),
   z.object({ type: z.literal('show_stop') }),
+  /** A dial on its face that follows the speed test the server is running (it reads /api/device/speedtest until the test is over). */
+  z.object({ type: z.literal('speedtest') }),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -117,6 +119,7 @@ export const commandLabels: Record<CommandType, string> = {
   route: 'Connection',
   show: 'Show',
   show_stop: 'Show',
+  speedtest: 'Speed test',
 }
 
 export function describeCommand(c: Command): string {
@@ -175,6 +178,8 @@ export function describeCommand(c: Command): string {
       return c.act ? `Play the show: ${c.act}` : 'Play the show'
     case 'show_stop':
       return 'Stop the show'
+    case 'speedtest':
+      return 'Show the speed test'
   }
 }
 

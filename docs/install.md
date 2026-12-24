@@ -218,6 +218,7 @@ Most settings are in the portal. The few that belong to the machine are in
 | `WAKE_PORT=8097` | Where robots stream their microphone when the wake word is on |
 | `DOOR_PORT=8098` | The robots' encrypted door, for robots away from home and for encryption at home (see [Taking the robot away from home](away.md)). `PICO_BOT_DOOR=off` closes it |
 | `PICO_BOT_ALLOWED_ORIGINS=https://pico.example.com` | Only behind a reverse proxy that changes the address the browser sees: the portal addresses that may change settings, separated by commas. Without a proxy, leave it out |
+| `PICO_BOT_SPEEDTEST_URL=ws://ndt.example.lan:8080` | Only to run the robot's internet speed test against your own NDT server (`ws://` or `wss://`), or another list of them (`https://`), instead of Measurement Lab's. Leave it out otherwise |
 | `ANTHROPIC_API_KEY=`, `OPENAI_API_KEY=` | AI keys, if you would rather keep them here than on the portal's Brain page |
 
 These are given to the installer instead, in front of `bash install.sh` or `pico-bot update`:

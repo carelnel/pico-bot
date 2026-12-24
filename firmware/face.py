@@ -132,7 +132,8 @@ class Face:
         self._c_extra = Canvas(self.buf, XX, XY, XW, XH)
         self.life = Life(time.ticks_us())
         self.expression = 'neutral'
-        self.mode = 'eyes'                  # eyes, neural, text, clock
+        self.mode = 'eyes'                  # eyes, neural, text, clock, speed
+        self._speed = None                  # the speed test's dial (speed.py), while one runs
         self._clock = None
         self.weather = None                 # the server's latest weather, for the weather faces
         self.clock_cfg = None
@@ -269,6 +270,12 @@ class Face:
         self.clock_cfg = ccfg
         self.mode = 'clock'
 
+    def show_speed(self, gauge):
+        """The speed test's dial instead of the eyes (see speed.py), until set() brings the eyes back."""
+        self._speed = gauge
+        gauge.fresh = True
+        self.mode = 'speed'
+
     def show_text(self, *lines):
         """Big text in the middle of the face, e.g. ('PAIR', '4821')."""
         self.mode = 'text'
@@ -329,6 +336,8 @@ class Face:
             self._clock.drawn = None
         elif self.mode == 'text' and self.text_lines:
             self.show_text(*self.text_lines)
+        elif self.mode == 'speed' and self._speed:
+            self._speed.fresh = True
         self._fresh()
 
     def show_qr(self, size, rows, caption=''):
@@ -386,6 +395,10 @@ class Face:
                 return
             self._end_overlay()
         self.frame += 1
+        if self.mode == 'speed':
+            if self._speed:
+                self._speed.tick()
+            return
         if self.mode == 'neural':
             self._nn_frame()
             return
