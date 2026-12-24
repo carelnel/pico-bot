@@ -5,6 +5,7 @@
 import type { ChestAnimation } from '~~/shared/chest'
 import type { FaceLook } from '~~/shared/face'
 import { clockFace } from '~~/shared/clock'
+import { speedFigure } from '~~/shared/speedtest'
 
 const props = withDefaults(defineProps<{ size?: number }>(), { size: 320 })
 const { view, parts, status, pat, hold } = useVirtualRobot()
@@ -18,8 +19,24 @@ const clock = computed(() => {
 })
 const off = computed(() => view.power === 'off')
 // The same gesture twice in a row is still two gestures.
-const picture = ref<{ play: (name: string) => void } | null>(null)
+const picture = ref<{ play: (name: string) => void; react: (name: string) => void; eyes: (name: string) => void; still: () => void } | null>(null)
 watch(() => view.gesture.n, () => picture.value?.play(view.gesture.name))
+// A reaction (a pat, a wake-up stretch, the little things from Quirks & habits), and a nod or a shake.
+watch(() => view.scene.n, () => (view.scene.name ? picture.value?.react(view.scene.name) : picture.value?.still()))
+watch(() => view.eyes.n, () => picture.value?.eyes(view.eyes.name))
+// The speed test's dial, and then its result card, as on the board's screen.
+const speed = computed(() => {
+  const g = view.speed
+  if (view.screen !== 'speed' || !g) return null
+  const words = (mbps: number) => `${speedFigure(mbps).figure} ${speedFigure(mbps).unit}`
+  const unit = speedFigure(g.mbps).unit
+  return {
+    mbps: g.mbps,
+    uploading: g.phase === 'up',
+    caption: g.phase === 'down' ? `${unit} down` : g.phase === 'up' ? `${unit} up` : g.phase === 'fail' ? 'No luck' : 'Get ready',
+    result: g.phase === 'done' ? { down: words(g.down), up: words(g.up), ping: g.ping === null ? '' : `PING ${Math.max(1, Math.round(g.ping))} MS` } : null,
+  }
+})
 const scale = computed(() => props.size / 320)
 
 // The head's own place in the drawing (RobotPreview): 176 wide, 180 tall, centred at the top.
@@ -65,6 +82,13 @@ onBeforeUnmount(() => clearTimeout(pressTimer))
       :chest-brightness="view.chestBrightness"
       :volume="view.volumeRing"
       :dark="off"
+      :speed="speed"
+      chest-own
+      :speaking="view.mode === 'speaking' && !off"
+      :hearing="view.mode === 'listening' && view.recording"
+      :talking-mouth="settings?.face.talkingMouth ?? true"
+      :talk-with-arms="parts.arms && (settings?.motion.talkWithArms ?? true)"
+      :season="view.season || null"
       :look-around="view.mode === 'idle'"
     />
     <button

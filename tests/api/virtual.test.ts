@@ -13,6 +13,8 @@ import type { Credentials, Playback, VirtualSound, VirtualView } from '../../app
 import { startFakeAi } from '../../scripts/fake-ai.mjs'
 // @ts-expect-error -- plain scripts, no types
 import { startSpeech } from '../../scripts/robot-check.mjs'
+// @ts-expect-error -- plain scripts, no types
+import { startFakeNdt } from '../speedtest/fake-ndt.mjs'
 import { robot, startServer } from './server'
 import type { TestServer } from './server'
 
@@ -52,6 +54,7 @@ let securePort = 0
 let ai: { port: number; close: () => void }
 let speech: { heard: string; port: number; server: Server; close: () => void }
 let me: Credentials
+let ndt: { locate: string; close: () => Promise<void> | void }
 
 const asRobot = (c: { id: string; secret: string; session?: string }, extra: Record<string, string> = {}) => ({ 'x-robot-id': c.id, authorization: `Bearer ${c.secret}`, ...(c.session ? { 'x-virtual-session': c.session } : {}), ...extra })
 const switchOn = async () => (await s.api('/api/virtual', { method: 'POST' })).json as Credentials
@@ -60,7 +63,8 @@ beforeAll(async () => {
   ai = await startFakeAi(0, { thinkMs: 20, pieceMs: 1 })
   speech = await startSpeech()
   securePort = await freePort()
-  s = await startServer({ SPEECH_URL: `http://127.0.0.1:${speech.port}`, ANTHROPIC_BASE_URL: `http://127.0.0.1:${ai.port}`, ANTHROPIC_API_KEY: 'test', SECURE_PORT: String(securePort), SECURE_HOST: '127.0.0.1', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' })
+  ndt = await startFakeNdt({ down: 80, up: 20, seconds: 2 })
+  s = await startServer({ SPEECH_URL: `http://127.0.0.1:${speech.port}`, ANTHROPIC_BASE_URL: `http://127.0.0.1:${ai.port}`, ANTHROPIC_API_KEY: 'test', SECURE_PORT: String(securePort), SECURE_HOST: '127.0.0.1', PICO_BOT_SPEEDTEST_URL: ndt.locate, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' })
   await s.api('/api/settings/ai', { method: 'PUT', body: { provider: 'anthropic', anthropicKey: 'test' } })
   await s.api('/api/settings/weather', { method: 'PUT', body: { enabled: false } })
 })
@@ -68,6 +72,7 @@ afterAll(async () => {
   await s?.stop()
   ai?.close()
   speech?.close()
+  await ndt?.close()
 })
 
 describe('the virtual robot on the server', () => {
@@ -340,6 +345,74 @@ describe('the virtual robot\'s engine against the real server', () => {
     await until(() => count("SELECT COUNT(*) AS n FROM events WHERE type = 'touch' AND robot_id = ?", me.id), 'the pat to reach the server')
     expect((await s.api('/api/stats')).json.pats).toBe(0)
   })
+
+  // What came with 0.13: the virtual robot keeps up with the board (reactions, stories, the show, the speed dial).
+  it('says it can do what the newest firmware can, so nothing is held back from it', async () => {
+    expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true })
+  })
+
+  it('plays a reaction when patted and when sent one, and a nod of the eyes', async () => {
+    await until(() => view.mode === 'idle' && !view.busy, 'it to be free', 30)
+    const n = view.scene.n
+    bot.pat()
+    expect(view.scene).toMatchObject({ name: 'pat', n: n + 1 })
+    await send({ type: 'react', name: 'cheer' })
+    await until(() => view.scene.name === 'cheer', 'the reaction')
+    expect((await send({ type: 'react', name: 'no-such-thing' })).status).toBe(400)
+    const e = view.eyes.n
+    await send({ type: 'eyes', name: 'nod' })
+    await until(() => view.eyes.n > e && view.eyes.name === 'nod', 'the nod')
+    // Another face ends a reaction that is still playing: the picture is told to drop it.
+    await send({ type: 'expression', name: 'love', seconds: 1 })
+    await until(() => view.scene.name === '' && view.expression === 'love', 'the reaction to give way')
+  })
+
+  it('acts out a story: each scene wears its own chest drawing while it speaks', async () => {
+    const seen = new Set<string>()
+    const watch = setInterval(() => view.mode === 'speaking' && seen.add(view.chest), 20)
+    try {
+      bot.type('tell me a story')
+      await until(async () => (await s.api('/api/play')).json.robots.find((r: { id: string }) => r.id === me.id)?.show, 'the story to start', 30)
+      await until(() => [...seen].some((c) => c !== 'speaking'), 'a scene with its own chest drawing', 60)
+      await s.api(`/api/robots/${me.id}/play`, { body: { what: 'stop' } })
+      await until(async () => !(await s.api('/api/play')).json.robots.find((r: { id: string }) => r.id === me.id)?.show, 'the story to stop', 30)
+      await until(() => view.mode === 'idle' && !view.busy, 'it to rest', 30)
+    } finally {
+      clearInterval(watch)
+    }
+  }, 120_000)
+
+  it('plays the show by itself, tells the server, and stops at a pat', async () => {
+    const score = [{ k: 'hello', s: [['f', 'love'], ['t', 'HI', 'THERE'], ['w', 300], ['c', 'sparkle'], ['n', 1], ['w', 300], ['k', 'digital'], ['w', 300]] }, { k: 'long', s: [['f', 'excited'], ['w', 30000]] }]
+    await send({ type: 'show', score })
+    await until(() => view.mode === 'show' && view.screen === 'text', 'the show to begin')
+    expect(view.text).toEqual(['HI', 'THERE'])
+    await until(() => view.screen === 'neural' && view.chest === 'sparkle', 'the second step')
+    await until(() => view.screen === 'clock' && view.clock?.face === 'digital', 'the clock step')
+    await until(async () => (await s.api(`/api/robots/${me.id}`)).json.state.mode === 'show', 'the portal to see it playing')
+    await until(() => view.expression === 'excited' && view.screen === 'eyes', 'the long act')
+    bot.pat()
+    await until(() => view.mode === 'idle', 'the show to stop')
+    await until(() => count("SELECT COUNT(*) AS n FROM events WHERE type = 'show_end' AND robot_id = ?", me.id), 'the end of the show to reach the server')
+    expect((await send({ type: 'show' })).status).toBeLessThan(500)
+  })
+
+  it('shows the speed test on its face: the dial, the arrows on its chest, then the result', async () => {
+    await until(() => view.mode === 'idle' && !view.busy, 'it to be free', 30)
+    await s.api('/api/speedtest', { method: 'POST', body: { agree: true } })
+    expect((await s.api('/api/speedtest', { method: 'POST', body: { robotId: me.id } })).status).toBe(200)
+    await until(() => view.screen === 'speed' && view.speed, 'the dial', 20)
+    await until(() => view.speed?.phase === 'down' && view.speed.mbps > 1 && view.chest === '_matrix', 'the download on the dial')
+    await until(() => view.speed?.phase === 'up' && view.speed.mbps > 1, 'the upload on the dial')
+    // A pat meanwhile is a reaction for a moment; the dial takes the face back.
+    bot.pat()
+    await until(() => view.screen === 'speed' && view.scene.name === '', 'the dial to come back')
+    const result = await until(() => (view.speed?.phase === 'done' ? view.speed : null), 'the result', 20)
+    expect(result.down).toBeGreaterThan(20)
+    expect(result.up).toBeGreaterThan(5)
+    await until(() => view.saying.length > 0 && view.mode === 'speaking', 'it to say the result', 20)
+    await until(() => view.mode === 'idle' && !view.busy && view.screen === 'eyes' && !view.speed, 'the eyes to come back', 40)
+  }, 120_000)
 
   it('without arms or a chest, says so to the server and leaves them still', async () => {
     await bot.setParts({ ...bot.parts, arms: false, chest: 'none' })

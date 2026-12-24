@@ -19,10 +19,11 @@ import type { Duplex } from 'node:stream'
 import type { H3Event } from 'h3'
 import { doorIdentity, doorPort } from './cert'
 import { kvGet, kvSet, useDb } from './db'
+import { isVirtual } from './virtual'
 import { acceptWake } from './wake'
 
 /** The robot routes, spelled out: nothing with dots, encoded characters or doubled slashes gets a look-in. */
-const robotRoute = /^\/api\/device\/(announce|heartbeat|report|converse|audio\/[A-Za-z0-9_-]{1,80}|firmware\/[a-z0-9_]{1,40}\.py|music\/(file|radio))$/
+const robotRoute = /^\/api\/device\/(announce|heartbeat|report|converse|speedtest|audio\/[A-Za-z0-9_-]{1,80}|firmware\/[a-z0-9_]{1,40}\.py|music\/(file|radio))$/
 export const WAKE_PATH = '/api/device/wake'
 export const WAKE_UPGRADE = 'picobot-wake'
 
@@ -59,7 +60,8 @@ function pairedRobot(req: IncomingMessage): string | null {
   const secret = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
   if (!id || !secret || id.length > 64) return null
   const row = useDb().prepare('SELECT secret_hash, status FROM robots WHERE id = ?').get(id) as { secret_hash: string; status: string } | undefined
-  if (!row || row.status !== 'paired') return null
+  // (The robot in the browser lives in the portal's own pages: it has no business at this door.)
+  if (!row || row.status !== 'paired' || isVirtual(id)) return null
   const hash = createHash('sha256').update(secret).digest('hex')
   return row.secret_hash.length === hash.length && timingSafeEqual(Buffer.from(row.secret_hash), Buffer.from(hash)) ? id : null
 }

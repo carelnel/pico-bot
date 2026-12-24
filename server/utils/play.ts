@@ -13,6 +13,7 @@ import type { Scene, Story, StoryKind } from '../../shared/stories'
 import { findStory, parseScenes, stories, storyKinds } from '../../shared/stories'
 import { MAX_QUESTIONS, answerQuestion, findThing, hintFor, learnThing, nextMove, parseYesNo, traitOf } from '../../shared/twenty'
 import { aiReady, askPlain } from './ai'
+import { demoForId } from './demo'
 import type { Vars } from './character'
 import { listWords, pick } from './character'
 import { kvGet, kvSet } from './db'
@@ -231,7 +232,9 @@ async function twentyGuessAnswer(game: Extract<Game, { kind: 'twenty_guess' }>, 
     countPlay('robotStumped')
     const known = findThing(match.text ?? '', allThings())
     if (known) return { expression: 'surprised', chest: 'sparkle', gesture: 'droop', say: await ctx.say('twenty_should_have', { what: known.name }) }
-    const learned = Object.keys(g.answers).length >= 3 && settings.play.learnThings ? learnThing(match.text ?? '', g.answers) : null
+    // In front of guests (a demo that keeps its memory to itself) it learns nothing new from the room.
+    const guests = demoForId(ctx.robotId, settings)
+    const learned = Object.keys(g.answers).length >= 3 && settings.play.learnThings && !(guests.on && guests.hide.memory) ? learnThing(match.text ?? '', g.answers) : null
     if (learned) {
       rememberThing(learned)
       return { expression: 'surprised', chest: 'check', gesture: 'none', say: await ctx.say('twenty_learned', { what: learned.name }) }

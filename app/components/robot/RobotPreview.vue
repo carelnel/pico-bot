@@ -59,8 +59,12 @@ const props = withDefaults(
     volume?: { level: number; muted: boolean } | null
     /** Nothing on the screen or chest: switched off. */
     dark?: boolean
+    /** The virtual robot: the chest shows exactly `chest`, also while it talks (a story's drawing) or listens. */
+    chestOwn?: boolean
+    /** The virtual robot: the speed test's dial on its face. */
+    speed?: { mbps: number; caption: string; uploading: boolean; result: { down: string; up: string; ping: string } | null } | null
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false, chestOwn: false, speed: null },
 )
 const emit = defineEmits<{ startupDone: [] }>()
 
@@ -175,7 +179,7 @@ function eyes(name: string) {
   face.value?.move(name)
 }
 watch(() => [props.expression, props.chest], stopScene)
-defineExpose({ play, react, eyes })
+defineExpose({ play, react, eyes, still: stopScene })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
   stopScene()
@@ -235,7 +239,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
       <!-- body -->
       <div class="absolute top-[196px] left-1/2 h-[140px] w-[150px] -translate-x-1/2 rounded-[34px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-8px_16px_rgb(0_0_0/0.12)]">
         <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#505058] bg-[#17181c] p-[9px] shadow-inner">
-          <ChestMatrix v-if="!noChest" :animation="booting ? 'startup' : (scene.chest ?? (speaking ? 'speaking' : hearing ? 'listening' : chest))" :play="booting || scene.chest ? null : chestPlay" :voice="mouth" :heard="heard" :color="booting || scene.chest || speaking || hearing ? null : chestColor" :custom="chestCustom" :weather-temp="chestWeatherTemp" :mono="mono" :dot="10" :style="{ opacity: dark ? 0 : chestGlow }" />
+          <ChestMatrix v-if="!noChest" :animation="booting ? 'startup' : (scene.chest ?? (chestOwn ? chest : speaking ? 'speaking' : hearing ? 'listening' : chest))" :play="booting || scene.chest ? null : chestPlay" :voice="mouth" :heard="heard" :color="booting || scene.chest || (!chestOwn && (speaking || hearing)) ? null : chestColor" :custom="chestCustom" :weather-temp="chestWeatherTemp" :mono="mono" :dot="10" :style="{ opacity: dark ? 0 : chestGlow }" />
           <div v-else class="size-[122px] rounded-md bg-[#101114]" />
         </div>
       </div>
@@ -248,6 +252,16 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
         <div class="absolute top-1/2 left-1/2 size-[146px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full ring-4 ring-[#3a3a42]/60" :style="{ boxShadow: `0 0 24px -6px ${glowColor}66` }">
           <VolumeRing v-if="volume && !booting" :level="volume.level" :muted="volume.muted" :look="look" />
           <StartupFace v-else-if="booting && bootT < startupTimeline.hello" :t="bootT" :look="look" />
+          <div v-else-if="speed && !booting" class="size-full">
+            <SpeedDial v-if="!speed.result" class="size-full" :mbps="speed.mbps" :caption="speed.caption" :uploading="speed.uploading" :fg="look?.eyeColor" :bg="look?.backgroundColor" :accent="look?.accentColor" label="The speed test's dial" />
+            <div v-else class="flex size-full flex-col items-center justify-center gap-0.5 text-center font-mono font-bold" :style="{ background: look?.backgroundColor || '#0b0f18', color: look?.eyeColor || '#93e3fb' }">
+              <span class="text-[9px] tracking-widest opacity-60">DOWN</span>
+              <span class="text-xl leading-none">{{ speed.result.down }}</span>
+              <span class="mt-1 text-[9px] tracking-widest opacity-60">UP</span>
+              <span class="text-base leading-none" :style="{ color: look?.accentColor || '#ff6b9a' }">{{ speed.result.up }}</span>
+              <span class="mt-1 text-[9px] tracking-widest opacity-60">{{ speed.result.ping }}</span>
+            </div>
+          </div>
           <ClockFace v-else-if="clock && !booting" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" :weather="clock.weather" />
           <RobotFace
             v-else

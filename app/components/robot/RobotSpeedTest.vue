@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Gauge, LoaderCircle } from '@lucide/vue'
 import type { SpeedState } from '~~/shared/speedtest'
-import { DIAL_MARKS, dialAmount, speedFigure } from '~~/shared/speedtest'
+import { speedFigure } from '~~/shared/speedtest'
 import { ago } from '~/lib/time'
 
 // The internet speed test: the same dial the robot shows on its face, live, and the last results.
@@ -36,24 +36,13 @@ const measuring = computed(() => Boolean(state.value?.running) && ['download', '
 const last = computed(() => state.value?.history[0] ?? null)
 /** What the dial points at: the speed right now, or the last download when nothing runs. */
 const shown = computed(() => (measuring.value ? state.value!.mbps : state.value?.running ? 0 : last.value?.down ?? 0))
-const amount = computed(() => dialAmount(shown.value))
 const figure = computed(() => speedFigure(shown.value))
-const color = computed(() => (uploading.value ? props.accent ?? '#ff6b9a' : props.fg ?? '#93e3fb'))
 const caption = computed(() => {
   const s = state.value
   if (!s?.running) return last.value ? `${figure.value.unit} down` : 'No test yet'
   if (s.phase === 'download') return `${figure.value.unit} down`
   if (s.phase === 'upload') return `${figure.value.unit} up`
   return 'Get ready'
-})
-const DOTS = 37
-const dots = computed(() => Array.from({ length: DOTS }, (_, i) => {
-  const a = ((135 + (270 * i) / (DOTS - 1)) * Math.PI) / 180
-  return { x: 120 + 110 * Math.cos(a), y: 120 + 110 * Math.sin(a), on: i < Math.round(amount.value * DOTS) }
-}))
-const marks = DIAL_MARKS.slice(1, -1).map((m, i) => {
-  const a = ((135 + (270 * (i + 1)) / (DIAL_MARKS.length - 1)) * Math.PI) / 180
-  return { label: String(m), x: 120 + 90 * Math.cos(a), y: 120 + 90 * Math.sin(a) }
 })
 const show = (mbps: number) => {
   const f = speedFigure(mbps)
@@ -86,18 +75,7 @@ const show = (mbps: number) => {
     </div>
 
     <div v-else class="flex flex-wrap items-center gap-x-8 gap-y-4">
-      <svg viewBox="0 0 240 240" class="size-44 shrink-0 rounded-full sm:size-52" role="img" :aria-label="state.running ? `Speed test running: ${show(shown)}` : last ? `Last download speed: ${show(last.down)}` : 'Speed dial'">
-        <circle cx="120" cy="120" r="120" :fill="bg ?? '#0b0f18'" />
-        <circle v-for="(d, i) in dots" :key="i" :cx="d.x" :cy="d.y" r="5" :fill="color" :opacity="d.on ? 1 : 0.2" />
-        <text v-for="m in marks" :key="m.label" :x="m.x" :y="m.y + 4" text-anchor="middle" font-size="11" font-weight="700" :fill="fg ?? '#93e3fb'" opacity="0.55">{{ m.label }}</text>
-        <g class="needle" :style="{ transform: `rotate(${135 + 270 * amount}deg)` }">
-          <polygon points="108,120 120,115 182,119 182,121 120,125" fill="#fff" />
-        </g>
-        <circle cx="120" cy="120" r="7" :fill="color" />
-        <circle cx="120" cy="120" r="3" :fill="bg ?? '#0b0f18'" />
-        <text x="120" y="197" text-anchor="middle" font-size="34" font-weight="800" :fill="color" class="tabular-nums">{{ state.running && !measuring ? '0' : figure.figure }}</text>
-        <text x="120" y="214" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="1" :fill="fg ?? '#93e3fb'" opacity="0.55">{{ caption.toUpperCase() }}</text>
-      </svg>
+      <SpeedDial class="size-44 shrink-0 rounded-full sm:size-52" :mbps="shown" :caption="caption" :uploading="uploading" :zero="state.running && !measuring" :fg="fg" :bg="bg" :accent="accent" :label="state.running ? `Speed test running: ${show(shown)}` : last ? `Last download speed: ${show(last.down)}` : 'Speed dial'" />
 
       <div class="min-w-[14rem] flex-1 space-y-3 text-sm">
         <p v-if="state.phase === 'failed' && !state.running" class="font-semibold text-destructive">The last test didn't work: {{ state.error }}</p>
@@ -122,15 +100,3 @@ const show = (mbps: number) => {
     </div>
   </Card>
 </template>
-
-<style scoped>
-.needle {
-  transform-origin: 120px 120px;
-  transition: transform 0.3s ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .needle {
-    transition: none;
-  }
-}
-</style>

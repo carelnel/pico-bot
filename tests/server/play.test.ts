@@ -340,3 +340,49 @@ describe('focus in rounds', () => {
     expect(focusFor(robot)).toMatchObject({ rounds: 1 })
   })
 })
+
+// Where the games meet demo mode: guests may play, and nothing of the owner's comes out or goes in.
+describe('games in front of an audience (demo mode)', () => {
+  beforeEach(() => void updateSection('demo', { on: true, until: '' }))
+
+  it('plays twenty questions with a guest, and learns nothing new from the room', async () => {
+    const facts: Record<string, string> = { made: 'yes', electric: 'yes', indoors: 'yes', handheld: 'yes', tool: 'yes' }
+    let reply = await replyToRobot(robot, 'twenty questions')
+    expect(activeGame(robot)?.kind).toBe('twenty_guess')
+    for (let i = 0; i < 30 && activeGame(robot); i++) {
+      const game = activeGame(robot)
+      if (game?.kind === 'twenty_guess' && game.lost) break
+      const trait = traits.find((t) => reply.say.includes(t.ask))
+      reply = await replyToRobot(robot, trait ? facts[trait.key] ?? 'no' : 'no')
+    }
+    reply = await replyToRobot(robot, 'It was an electric toothbrush')
+    expect(activeGame(robot)).toBeNull()
+    expect(learnedThings()).toEqual([])
+    // With the memory left open on the Demo page, it learns as it does at home.
+    updateSection('demo', { hide: { ...getSettings().demo.hide, memory: false } })
+    reply = await replyToRobot(robot, 'twenty questions')
+    for (let i = 0; i < 30 && activeGame(robot); i++) {
+      const game = activeGame(robot)
+      if (game?.kind === 'twenty_guess' && game.lost) break
+      const trait = traits.find((t) => reply.say.includes(t.ask))
+      reply = await replyToRobot(robot, trait ? facts[trait.key] ?? 'no' : 'no')
+    }
+    await replyToRobot(robot, 'It was an electric toothbrush')
+    expect(learnedThings().map((t) => t.name)).toEqual(['an electric toothbrush'])
+  })
+
+  it('acts out a story and runs a quiz for guests, while the owner\'s lists stay shut', async () => {
+    await replyToRobot(robot, 'tell me a story')
+    expect(showFor(robot)).toBeTruthy()
+    const said = await watch()
+    expect(said.length).toBeGreaterThan(3)
+    expect(said.some((s) => s.show)).toBe(true)
+    const quiz = await replyToRobot(robot, 'quiz me')
+    expect(activeGame(robot)?.kind).toBe('quiz')
+    expect(quiz.listen).toBe(true)
+    endGame(robot)
+    const shut = await replyToRobot(robot, 'what is on my shopping list')
+    expect(shut.expression).toBe('wink')
+    expect(shut.say).not.toMatch(/nothing on|is empty|list has/i)
+  })
+})

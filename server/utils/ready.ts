@@ -12,6 +12,7 @@ import { listReports } from './diagnostics'
 import { allMemories } from './memory'
 import { pendingReminders } from './reminders'
 import { listRobots } from './robots'
+import { isVirtual } from './virtual'
 import { getSettings } from './settings'
 import { speechStatus } from './speech'
 import { compareVersions } from './updates'
@@ -69,30 +70,35 @@ function robotReady(robot: RobotSummary, settings: Settings): RobotReady {
     ? { key: 'show', label: 'Knows the show', state: 'good', detail: 'It plays the show by itself, even with no connection at all.' }
     : { key: 'show', label: 'Knows the show', state: 'bad', detail: 'Its firmware is too old to play the show or to behave itself on a weak connection. Update it on its page.', to: `/robots/${robot.id}?tab=wifi` })
 
-  // The away address: without one it still performs, but it can't talk to the server from the office.
-  const test = lastAwayTest()
-  const hasAway = away.enabled && Boolean(away.url)
-  const awayAble = /^\d/.test(robot.firmware ?? '') && compareVersions(robot.firmware!, '0.12.0') >= 0
-  if (!hasAway) {
-    items.push({ key: 'away', label: 'A way home from the office', state: 'warn', detail: `No away address is set up. Somewhere else it can't reach this server: it still plays the show and reacts to ${parts.touch ? 'a tap on its head' : 'its button'}, but it won't talk, tell the time or take commands from this page.`, to: '/away' })
-  } else if (!awayAble) {
-    items.push({ key: 'away', label: 'A way home from the office', state: 'bad', detail: 'Its firmware is from before the away address existed. Update it on its page.', to: `/robots/${robot.id}?tab=wifi` })
-  } else {
-    const seen = awaySeen(robot.id)
-    const tested = test && test.url === away.url ? test : null
-    if (robot.online && robot.state.link === 'away') items.push({ key: 'away', label: 'A way home from the office', state: 'good', detail: 'It is using the away address right now.' })
-    else if (seen && Date.now() - seen < 30 * 86400_000) items.push({ key: 'away', label: 'A way home from the office', state: tested && !tested.ok ? 'warn' : 'good', detail: tested && !tested.ok ? `It came in through the away address ${days(Date.now() - seen)}, but the last test of the address failed. Test it again.` : `Rehearsed: it last came in through the away address ${days(Date.now() - seen)}.`, to: '/away', action: 'try-away' })
-    else if (tested?.ok) items.push({ key: 'away', label: 'A way home from the office', state: 'warn', detail: 'The away address passed its test, but this robot has never used it. Try it once before you go: it takes ten seconds.', to: '/away', action: 'try-away' })
-    else items.push({ key: 'away', label: 'A way home from the office', state: 'bad', detail: tested ? 'The last test of the away address failed. Fix that first.' : 'The away address has never been tested. Test it on the Away page.', to: '/away' })
-  }
+  // The robot in the browser goes nowhere: what it is good for is rehearsing the show from this page.
+  const virtual = isVirtual(robot.id)
+  if (virtual) items.push({ key: 'virtual', label: 'In your browser', state: 'info', detail: 'This is the virtual robot. It plays the show on the Virtual robot page, so you can rehearse before the real one travels; it has no Wi-Fi or away address to check.', to: '/virtual' })
+  else {
+    // The away address: without one it still performs, but it can't talk to the server from the office.
+    const test = lastAwayTest()
+    const hasAway = away.enabled && Boolean(away.url)
+    const awayAble = /^\d/.test(robot.firmware ?? '') && compareVersions(robot.firmware!, '0.12.0') >= 0
+    if (!hasAway) {
+      items.push({ key: 'away', label: 'A way home from the office', state: 'warn', detail: `No away address is set up. Somewhere else it can't reach this server: it still plays the show and reacts to ${parts.touch ? 'a tap on its head' : 'its button'}, but it won't talk, tell the time or take commands from this page.`, to: '/away' })
+    } else if (!awayAble) {
+      items.push({ key: 'away', label: 'A way home from the office', state: 'bad', detail: 'Its firmware is from before the away address existed. Update it on its page.', to: `/robots/${robot.id}?tab=wifi` })
+    } else {
+      const seen = awaySeen(robot.id)
+      const tested = test && test.url === away.url ? test : null
+      if (robot.online && robot.state.link === 'away') items.push({ key: 'away', label: 'A way home from the office', state: 'good', detail: 'It is using the away address right now.' })
+      else if (seen && Date.now() - seen < 30 * 86400_000) items.push({ key: 'away', label: 'A way home from the office', state: tested && !tested.ok ? 'warn' : 'good', detail: tested && !tested.ok ? `It came in through the away address ${days(Date.now() - seen)}, but the last test of the address failed. Test it again.` : `Rehearsed: it last came in through the away address ${days(Date.now() - seen)}.`, to: '/away', action: 'try-away' })
+      else if (tested?.ok) items.push({ key: 'away', label: 'A way home from the office', state: 'warn', detail: 'The away address passed its test, but this robot has never used it. Try it once before you go: it takes ten seconds.', to: '/away', action: 'try-away' })
+      else items.push({ key: 'away', label: 'A way home from the office', state: 'bad', detail: tested ? 'The last test of the away address failed. Fix that first.' : 'The away address has never been tested. Test it on the Away page.', to: '/away' })
+    }
 
-  // The Wi-Fi it will find there: usually the phone's hotspot.
-  const networks = robot.state.networks ?? []
-  const others = networks.filter((n) => n !== robot.state.ssid)
-  if (awayAble || showable) {
-    items.push(others.length
-      ? { key: 'wifi', label: 'Wi-Fi for the office', state: 'good', detail: `Besides ${robot.state.ssid ?? 'your home Wi-Fi'} it knows ${others.map((n) => `"${n}"`).join(', ')}. Hotspot on 2.4 GHz (iPhone: "Maximise Compatibility").`, action: 'add-wifi' }
-      : { key: 'wifi', label: 'Wi-Fi for the office', state: hasAway ? 'bad' : 'warn', detail: `It only knows ${robot.state.ssid ? `"${robot.state.ssid}"` : 'your home Wi-Fi'}. Teach it your phone's hotspot now, while it is still at home.`, action: 'add-wifi' })
+    // The Wi-Fi it will find there: usually the phone's hotspot.
+    const networks = robot.state.networks ?? []
+    const others = networks.filter((n) => n !== robot.state.ssid)
+    if (awayAble || showable) {
+      items.push(others.length
+        ? { key: 'wifi', label: 'Wi-Fi for the office', state: 'good', detail: `Besides ${robot.state.ssid ?? 'your home Wi-Fi'} it knows ${others.map((n) => `"${n}"`).join(', ')}. Hotspot on 2.4 GHz (iPhone: "Maximise Compatibility").`, action: 'add-wifi' }
+        : { key: 'wifi', label: 'Wi-Fi for the office', state: hasAway ? 'bad' : 'warn', detail: `It only knows ${robot.state.ssid ? `"${robot.state.ssid}"` : 'your home Wi-Fi'}. Teach it your phone's hotspot now, while it is still at home.`, action: 'add-wifi' })
+    }
   }
 
   items.push(parts.sound

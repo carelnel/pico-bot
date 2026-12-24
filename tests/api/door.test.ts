@@ -86,6 +86,9 @@ describe('the robots\' door', () => {
     // Through the tunnel the same check-in is marked as away, whatever the robot itself says.
     await knock(s, '/api/device/heartbeat', { headers: { ...pico.headers, ...FUNNEL }, body: { state: { mode: 'idle', uptime: 22, link: 'home' } } })
     expect((await s.api('/api/away')).json.robots.find((r: { id: string }) => r.id === 'pb-door').link).toBe('away')
+    // The speed test's dial reads its lines here too (nothing runs, so the answer is short).
+    expect((await knock(s, '/api/device/speedtest', { method: 'GET', headers: pico.headers })).status).toBe(200)
+    expect((await knock(s, '/api/device/wake/feed', { headers: pico.headers, body: {} })).status).toBe(404)
     // And on the plain port it is marked as not encrypted.
     await pico.beat({ state: { mode: 'idle', uptime: 24, secure: true } })
     expect((await s.api('/api/away')).json.robots.find((r: { id: string }) => r.id === 'pb-door')).toMatchObject({ secure: false, link: 'home' })
@@ -103,6 +106,12 @@ describe('the robots\' door', () => {
     const waiter = robot(s, 'pb-waiter')
     await waiter.hello()
     expect((await knock(s, '/api/device/heartbeat', { body: {}, headers: waiter.headers })).status).toBe(401)
+    // The robot in the browser is the portal's own page: its secret opens nothing here.
+    const page = (await s.api('/api/virtual', { method: 'POST' })).json as { id: string; secret: string }
+    const asPage = { 'x-robot-id': page.id, authorization: `Bearer ${page.secret}` }
+    expect((await s.api('/api/device/heartbeat', { headers: asPage, body: {} })).status).not.toBe(401)
+    expect((await knock(s, '/api/device/heartbeat', { body: {}, headers: asPage })).status).toBe(401)
+    await s.api(`/api/robots/${page.id}`, { method: 'DELETE' })
     // A paired robot can say hello for itself, and for nobody else.
     expect((await knock(s, '/api/device/announce', { headers: pico.headers, body: { id: 'pb-door', secret: pico.secret, name: 'pb-door' } })).status).toBe(200)
     expect((await knock(s, '/api/device/announce', { headers: pico.headers, body: { id: 'pb-other', secret: 'another-secret-altogether-00000', name: 'x' } })).status).toBe(403)

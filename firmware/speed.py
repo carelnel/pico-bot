@@ -214,6 +214,7 @@ async def run(robot):
             await asyncio.sleep_ms(150)
         else:
             raise OSError('busy with something else')
+        robot.scene = None
         robot.revert_at = None
         face.show_speed(g)
         s = robot.server.open_stream('GET', '/api/device/speedtest', 0)
@@ -236,6 +237,8 @@ async def run(robot):
                 robot.chest.play_frames(arrows(chest == 'up'), 80, 0, 14)
             if face.mode != 'speed' and robot.mode == 'idle' and not robot.busy:
                 # Something else had the face for a moment (it spoke, someone patted it): back to the dial.
+                # (A reaction that is still playing is dropped, or its next step would take the face again.)
+                robot.scene = None
                 robot.revert_at = None
                 face.show_speed(g)
     except Exception as e:
@@ -255,6 +258,7 @@ async def run(robot):
                 if face.mode == 'speed':
                     seen += 200
                 elif robot.mode == 'idle' and not robot.busy:
+                    robot.scene = None
                     robot.revert_at = None
                     face.show_speed(g)
                 elif robot.mode not in ('idle', 'speaking'):

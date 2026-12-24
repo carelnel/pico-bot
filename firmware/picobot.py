@@ -224,6 +224,8 @@ class Robot:
         try:
             await self.stop_music()
             self.poke()
+            self.scene = None           # a reaction still playing would put its own faces over the show's
+            self.revert_at = None
             self.mode = 'show'
             self.event('show', act or 'all')
             await show.play(self, score, act, GENTLE)
@@ -930,7 +932,7 @@ class Robot:
         # "Ambient" commands are the robot's own little fidgets (the Quirks page). They don't count as
         # company: a resting robot keeps resting, and a sleeping one isn't bothered at all.
         ambient = cmd.get('ambient')
-        if ambient and (self.mode == 'sleeping' or self.busy or self.mode not in ('idle', 'clock')):
+        if ambient and (self.mode == 'sleeping' or self.busy or self.speed or self.mode not in ('idle', 'clock')):
             self.done.append({'id': cmd['id'], 'ok': True})
             return
         if not ambient and kind not in ('thinking', 'sleep', 'clock'):

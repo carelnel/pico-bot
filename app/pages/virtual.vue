@@ -9,7 +9,7 @@ const { settings } = useSettings()
 onMounted(v.refresh)
 usePoll(v.refresh, 15_000)
 
-const modeWords: Record<string, string> = { idle: 'Awake', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting' }
+const modeWords: Record<string, string> = { idle: 'Awake', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Asleep', clock: 'Resting', show: 'Playing its show' }
 const state = computed(() => {
   if (view.link === 'elsewhere') return { text: 'Running in another window', tone: 'warn' }
   if (view.link === 'removed') return { text: 'It was removed', tone: 'warn' }
