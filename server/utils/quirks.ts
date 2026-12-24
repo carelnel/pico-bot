@@ -3,6 +3,7 @@
 // and every quirk can be turned down or off in the portal (Quirks & habits).
 import type { EyeMoveKey } from '../../shared/life'
 import type { ReactionKey } from '../../shared/reactions'
+import { performing } from './perform'
 import { pastReminders } from './reminders'
 import { guardSees, takeForReturn } from './care'
 import { tally } from './stats'
@@ -114,7 +115,7 @@ const lastSaid = new Map<string, number>()
 
 async function say(robot: RobotSummary, key: string, kind: AlertKind, look: { expression?: ExpressionKey; chest?: string; gesture?: GestureKey; scroll?: string }, extra: Vars = {}): Promise<void> {
   // Small talk is for when somebody is there to hear it.
-  if (kind === 'chatter' && nobodyThere(robot)) return
+  if (kind === 'chatter' && (nobodyThere(robot) || performing(robot.id))) return
   const p = await personalityFor(robot.id)
   const spoken = speechify(await line(p, key, { ...baseVars(p, robot.id), ...extra }))
   if (!spoken.text) return

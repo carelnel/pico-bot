@@ -32,7 +32,7 @@ const openaiModels = [
 ]
 
 // What the AI has cost.
-interface DayUse { day: string; calls: number; cents: number; input: number; output: number; cached: number; unpriced: number }
+interface DayUse { day: string; calls: number; cents: number; input: number; output: number; cached: number; unpriced: number; searches?: number }
 const usage = ref<{ days: DayUse[]; today: DayUse; priced: boolean } | null>(null)
 const loadUsage = async () => (usage.value = (await $fetch<typeof usage.value>('/api/ai/usage').catch(() => null)) ?? usage.value)
 onMounted(loadUsage)
@@ -189,6 +189,7 @@ async function ask() {
           <Field label="Starts talking at the first sentence" hint="It speaks while the AI is still writing the rest, so you wait less. Off: it waits for the whole answer." inline><Switch v-model="talk.sentenceBySentence" /></Field>
           <Field label="May ask you things back" hint="Off: it answers and leaves it there." inline><Switch v-model="talk.askBack" /></Field>
           <Field label="Listens again after a question" hint="When it asks something (or a game is on), the microphone opens by itself for your answer." inline><Switch v-model="talk.listenAfterQuestion" /></Field>
+          <Field label="Looks things up on the web" :hint="ai.provider === 'openai' && talk.openaiBaseUrl ? 'Not with an AI server of your own: only Claude and OpenAI can search.' : 'For today\'s news, scores, prices and opening hours it says “let me check”, searches, and tells you what it found. Each search costs about a cent on top of the answer.'" inline><Switch v-model="talk.webSearch" :disabled="ai.provider === 'none'" aria-label="Looks things up on the web" /></Field>
 
           <div>
             <p class="text-sm font-bold">Words it keeps mishearing</p>
@@ -207,7 +208,7 @@ async function ask() {
         <Card v-if="talk && ai.provider !== 'none'" class="gap-5 px-6">
           <h2 class="text-lg font-extrabold">Cost</h2>
           <div v-if="usage" class="grid gap-3 sm:grid-cols-3">
-            <div class="rounded-2xl bg-background/40 p-4"><p class="text-xs font-semibold text-muted-foreground">Today</p><p class="text-xl font-extrabold">{{ money(usage.today.cents) }}</p><p class="text-xs text-muted-foreground">{{ usage.today.calls }} {{ usage.today.calls === 1 ? 'answer' : 'answers' }}</p></div>
+            <div class="rounded-2xl bg-background/40 p-4"><p class="text-xs font-semibold text-muted-foreground">Today</p><p class="text-xl font-extrabold">{{ money(usage.today.cents) }}</p><p class="text-xs text-muted-foreground">{{ usage.today.calls }} {{ usage.today.calls === 1 ? 'answer' : 'answers' }}<template v-if="usage.today.searches">, {{ usage.today.searches }} web {{ usage.today.searches === 1 ? 'search' : 'searches' }}</template></p></div>
             <div class="rounded-2xl bg-background/40 p-4"><p class="text-xs font-semibold text-muted-foreground">Last 7 days</p><p class="text-xl font-extrabold">{{ money(weekCents) }}</p><p class="text-xs text-muted-foreground">worked out from tokens</p></div>
             <div class="rounded-2xl bg-background/40 p-4">
               <p class="mb-2 text-xs font-semibold text-muted-foreground">Two weeks</p>

@@ -12,7 +12,7 @@ export interface TodayRobot {
   ringing: boolean
   /** With a presence sensor: whether somebody is there. null without one. */
   present: boolean | null
-  focus: { phase: 'focus' | 'break'; endsAt: string; seconds: number } | null
+  focus: { phase: 'focus' | 'break'; endsAt: string; seconds: number; round?: number; rounds?: number; pausedLeft?: number } | null
   mood: { key: string; label: string; why: string; emoji: string; expression: string }
   days: number
   special: string | null

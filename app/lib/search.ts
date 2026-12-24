@@ -54,6 +54,12 @@ export const searchEntries: SearchEntry[] = [
     ['Switched on and awake', 'Switched on and awake', 'uptime'],
     ['Badges', 'Badges', 'achievements trophies'],
   ]),
+  ...on('Games & stories', '/play', [
+    ['Start a game: twenty questions, a quiz', 'Play now', '20 questions trivia guess topics stretch'],
+    ['Stories it acts out, and writing your own', 'Stories', 'bedtime funny adventure tale tell scenes'],
+    ['Quiz and game scores', 'Scores', 'best round record tally'],
+    ['Quiz length, AI for games, learning new things', 'How it plays', 'rounds bedtime sleep learned'],
+  ]),
   ...on('Personality', '/personality', [['Choose or write a personality', undefined, 'character grumble pico replies markdown tone']]),
   ...on('Quirks & habits', '/quirks', [
     ['Liveliness and chattiness', 'A life of its own', 'calm balanced lively talkative'],

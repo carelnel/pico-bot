@@ -846,7 +846,7 @@ class Robot:
             elif kind == 'say' and self.interrupted:
                 ok, error = False, 'interrupted'
             elif kind == 'say':
-                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'))
+                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'), cmd.get('show'))
             elif kind == 'sleep':
                 self.go_to_sleep()
             elif kind == 'clock':
@@ -1225,14 +1225,16 @@ class Robot:
             return True
         return False
 
-    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None):
+    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None, show=None):
+        """Says something, looking the part. `show` is a chest drawing to wear while it speaks (a
+        scene of a story) in place of the usual talking lights."""
         await self.stop_music()     # one thing at a time on the speaker
         self.mode = 'speaking'
         self.scene = None
         self.face.neural(False)
         self.face.set(expression or 'happy')
         self.chest.hear(None)
-        self.chest.play('speaking')
+        self.chest.play(show or 'speaking')
         self.chest.voice(0)
         self.face.speak(0)
         if gesture and gesture != 'none' and self.motion and self.cfg['motion'].get('gestureWithMood', True):

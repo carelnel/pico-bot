@@ -108,6 +108,16 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(Number(r.told[0])).toBeLessThan(64_000)
     })
 
+    it('acts out a scene: arms move while it speaks, and its chest wears the scene\'s drawing', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:acting'))
+      expect(r.ok).toBe(true)
+      expect(r.spoke).toBeGreaterThan(64_000)
+      // A cheer is about a second and a half of arm movement, in steps of a sound chunk (64 ms) or less.
+      expect(r.during).toBeGreaterThan(15)
+      expect(r.during).toBe(r.moves)
+      expect(r.chest[0]).toBe('star')
+    })
+
     it('plays music while it keeps checking in', async ({ server }) => {
       passed(await run(server, await makeRobot(server.url), 'basics:music'))
     })

@@ -12,8 +12,11 @@ import { allChestAnimations } from '../../shared/chest'
 import type { Command } from '../../shared/protocol'
 import { zonedDate } from '../../shared/clock'
 import { sunTimes } from '../../shared/sun'
-import { cityZones, moonFrame, moonOn, quiz, riddles, stories } from '../../shared/extras'
-import { activeGame, endGame, givesUp, nextQuiz, quizChoice, quizScore, riddleRight, startGuess, startQuiz, startRiddle } from './games'
+import { cityZones, moonFrame, moonOn, riddles } from '../../shared/extras'
+import { activeGame, endGame, givesUp, riddleRight, startGuess, startRiddle } from './games'
+import type { PlayOutcome } from './play'
+import { playAnswer, runPlay } from './play'
+import { pausedShow, performing, resumeShow, startShow, stopShow } from './perform'
 import { birthdays, daysUntil, monthName, ordinal } from './people'
 import { holdingCommands, MusicError, nowPlaying, playMusic, resumeMusic, skipMusic, spotifyVolume, stopMusic, whatsPlaying } from './music'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
@@ -25,12 +28,12 @@ import { defaultReplies } from '../../shared/replies'
 import type { Repeat } from '../../shared/when'
 import { repeatWords, spokenWhen } from '../../shared/when'
 import type { AiAction, AiAnswer } from './ai'
-import { AiDown, askAi, diaryLater, downMessage, writeDiary } from './ai'
+import { AiDown, askAi, canSearch, diaryLater, downMessage, lookUp, writeDiary } from './ai'
 import { keepMemory } from './memory'
 import { addLocalEvent, removeLocalEvent, upcomingEvents } from './calendar'
 import type { Vars } from './character'
 import { baseVars, line, listWords, personalityFor, pick, voiceFor } from './character'
-import { agendaWords, briefingText, eventsOn, firstToday, focusFor, nextEvent, nextEventPhrase, startFocus, stopFocus, weatherSentence } from './day'
+import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, weatherSentence } from './day'
 import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSoundMode, soundNow } from './notify'
 import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
@@ -65,6 +68,8 @@ export interface RobotReply {
   ai?: Pick<AiAnswer, 'provider' | 'model' | 'via' | 'cents' | 'firstMs' | 'totalMs' | 'usage'>
   /** When the AI couldn't answer: why, in plain words for the portal. */
   problem?: string
+  /** How many times it searched the web for this answer. */
+  searches?: number
 }
 
 /** Called while a reply is being made, so its voice can start before the whole reply is known. */
@@ -73,6 +78,8 @@ export interface ReplyHooks {
   onSentence?: (sentence: string) => void
   /** Aborted when the robot is interrupted while it answers. */
   signal?: AbortSignal
+  /** It has gone quiet for a while (it is looking something up) and, later, that it is back. */
+  onWait?: (waiting: boolean) => void
 }
 
 type Outcome = Omit<RobotReply, 'heard' | 'source' | 'personality'> & {
@@ -81,6 +88,8 @@ type Outcome = Omit<RobotReply, 'heard' | 'source' | 'personality'> & {
   then?: Later[]
   /** The reminder, alarm or event this made, so "cancel that" and "make it four" find it. */
   created?: number
+  /** Something to perform once the words are said: a story, a stretch. */
+  show?: PlayOutcome['show']
 }
 /** A command and how many seconds after the words it should start. */
 type Later = [number, Command]
@@ -204,7 +213,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const t = named ?? timers[0]
       if (t) return { ...look, say: await say('timer_left', { left: spokenDuration(Math.max(0, (Date.parse(t.dueAt) - Date.now()) / 1000)) }) }
       const focus = robotId ? focusFor(robotId) : null
-      if (focus) return { ...look, chest: 'focus', say: await say('focus_left', { left: spokenDuration(Math.max(0, (Date.parse(focus.endsAt) - Date.now()) / 1000)) }) }
+      if (focus) return { ...look, chest: 'focus', say: await say(focus.phase === 'break' ? 'break_left' : 'focus_left', { left: spokenDuration(focusLeft(focus)) }) }
       return { ...look, say: await say('timer_none') }
     }
     case 'timer_list': {
@@ -430,13 +439,43 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     // --- focus ---
     case 'focus_start': {
       const seconds = match.seconds ?? settings.day.focusMinutes * 60
-      if (!dry && robotId) await startFocus(robotId, seconds)
-      return { ...look, say: await say('focus_start', { duration: spokenDuration(seconds) }) }
+      const rounds = Math.max(1, Math.min(8, match.numbers?.[0] ?? (match.target === 'set' ? settings.day.focusRounds : 1)))
+      if (!dry && robotId) await startFocus(robotId, seconds, rounds)
+      return { ...look, say: rounds > 1 ? await say('focus_start_rounds', { duration: spokenDuration(seconds), count: numberWords(rounds) }) : await say('focus_start', { duration: spokenDuration(seconds) }) }
     }
     case 'focus_stop': {
       if (!robotId || !focusFor(robotId)) return { ...look, say: await say('focus_none') }
       if (!dry) await stopFocus(robotId)
       return { ...look, say: await say('focus_stop') }
+    }
+    case 'focus_pause': {
+      const focus = robotId ? focusFor(robotId) : null
+      if (!robotId || !focus) return { ...look, expression: 'confused', chest: 'off', say: await say('focus_none') }
+      if (focus.pausedLeft !== undefined) return { ...look, say: await say('focus_paused_left', { left: spokenDuration(focusLeft(focus)) }) }
+      if (!dry) await pauseFocus(robotId)
+      return { ...look, say: await say('focus_pause', { left: spokenDuration(focusLeft(focus)) }) }
+    }
+    case 'focus_resume': {
+      const focus = robotId ? focusFor(robotId) : null
+      if (!robotId || !focus) return { ...look, expression: 'confused', chest: 'off', say: await say('focus_none') }
+      if (focus.pausedLeft !== undefined && !dry) await resumeFocus(robotId)
+      return { ...look, say: await say(focus.phase === 'break' ? 'break_left' : 'focus_resume', { left: spokenDuration(focusLeft(focus)) }) }
+    }
+    case 'focus_skip': {
+      const focus = robotId ? focusFor(robotId) : null
+      if (!robotId || !focus) return { ...look, expression: 'confused', chest: 'off', say: await say('focus_none') }
+      if (focus.phase !== 'break') return { ...look, expression: 'confused', chest: 'off', say: await say('focus_no_break') }
+      const more = (focus.round ?? 1) < (focus.rounds ?? 1)
+      if (!dry) await skipBreak(robotId)
+      return more ? { ...look, say: await say('focus_skip', { count: numberWords((focus.round ?? 1) + 1), total: numberWords(focus.rounds ?? 1) }) } : { ...look, expression: 'happy', chest: 'check', say: await say('focus_skip_end') }
+    }
+    case 'focus_status': {
+      const focus = robotId ? focusFor(robotId) : null
+      if (!focus) return { ...look, chest: 'off', say: await say('focus_none') }
+      const left = spokenDuration(focusLeft(focus))
+      if (focus.pausedLeft !== undefined) return { ...look, say: await say('focus_paused_left', { left }) }
+      if (focus.phase === 'break') return { ...look, chest: 'cup', say: await say('break_left', { left }) }
+      return { ...look, say: (focus.rounds ?? 1) > 1 ? await say('focus_round_left', { count: numberWords(focus.round ?? 1), total: numberWords(focus.rounds ?? 1), left }) : await say('focus_left', { left }) }
     }
 
     // --- the robot ---
@@ -595,12 +634,19 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     case 'guess_start':
       if (!dry) startGuess(robotId)
       return { ...look, say: await say('guess_start') }
-    case 'quiz_start': {
-      // "Quiz me" is a round of five; "ask me a question" is just the one.
-      const round = /quiz|trivia|test me|round/i.test(ctx.heard ?? '') ? 5 : 1
-      const q = quiz[dry ? 0 : startQuiz(robotId, round).index]!
-      const ask = await say('quiz_ask', { what: q.ask, a: q.options[0], b: q.options[1], c: q.options[2] })
-      return { ...look, say: round > 1 ? `${await say('quiz_round', { count: numberWords(round) })} ${ask}` : ask }
+    case 'quiz_start':
+    case 'quiz_topics':
+    case 'quiz_score':
+    case 'twenty_guess':
+    case 'twenty_think':
+    case 'story':
+    case 'story_list':
+    case 'story_continue':
+    case 'stretch': {
+      // "Carry on" with no story waiting, and a focus session on hold: that is what was meant.
+      if (match.key === 'story_continue' && robotId && !pausedShow(robotId) && focusFor(robotId)?.pausedLeft !== undefined) return runCommand({ key: 'focus_resume' }, heard, ctx)
+      const r = await runPlay(match, { robotId, p, dry, heard: ctx.heard ?? heard, say })
+      return r ?? { ...look, say: await say('didnt_catch') }
     }
     case 'riddle': {
       const r = riddles[dry ? 0 : startRiddle(robotId).index]!
@@ -620,24 +666,10 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
         }
         return { ...look, expression: 'wink', chest: 'off', say: await say(n < g.answer ? 'guess_higher' : 'guess_lower', { count: numberWords(n) }), then: [arrow(n < g.answer)] }
       }
-      if (g.kind === 'quiz') {
-        const q = quiz[g.index]!
-        const right = match.numbers![0] === q.right
-        const s = quizScore(right)
-        const score = `${numberWords(s.right)} out of ${numberWords(s.total)}`
-        // In a round, the next question follows straight away; after the last one comes the tally.
-        const round = nextQuiz(robotId, right)
-        if (round) {
-          const verdict = right ? await say('quiz_round_right', { answer: q.options[q.right] }) : await say('quiz_round_wrong', { answer: q.options[q.right] })
-          if (round.next !== null) {
-            const n = quiz[round.next]!
-            return { ...look, expression: right ? 'excited' : 'sad', chest: right ? 'check' : 'off', say: `${verdict} ${await say('quiz_next', { count: numberWords(round.asked + 1) })} ${await say('quiz_ask', { what: n.ask, a: n.options[0], b: n.options[1], c: n.options[2] })}` }
-          }
-          const all = round.right === round.of
-          return { ...look, expression: all ? 'excited' : round.right ? 'happy' : 'sad', chest: all ? 'star' : 'check', gesture: all ? 'cheer' : 'none', say: `${verdict} ${await say(all ? 'quiz_done_all' : 'quiz_done', { score: `${numberWords(round.right)} out of ${numberWords(round.of)}` })}` }
-        }
-        endGame(robotId)
-        return right ? { ...look, expression: 'excited', chest: 'check', gesture: 'cheer', say: await say('quiz_right', { answer: q.options[q.right], score }) } : { ...look, expression: 'sad', chest: 'off', say: await say('quiz_wrong', { answer: q.options[q.right], score }) }
+      if (g.kind !== 'riddle') {
+        // The quiz and twenty questions keep their own rules.
+        const r = await runPlay(match, { robotId, p, dry, heard: ctx.heard ?? heard, say })
+        return r ?? { ...look, say: await say('didnt_catch') }
       }
       const r = riddles[g.index]!
       if (match.target === 'give_up' || g.tries >= 2) {
@@ -653,11 +685,6 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       g.at = Date.now()
       return { ...look, expression: 'wink', chest: 'thinking', say: await say('riddle_wrong') }
     }
-    case 'story': {
-      const s = pick(stories)
-      return { ...look, say: await say('story', { title: s.title, summary: s.text }) }
-    }
-
     // --- birthdays, water, a pinned countdown ---
     case 'birthday_add': {
       if (!match.when) return { ...look, expression: 'confused', chest: 'off', say: await say('birthday_bad') }
@@ -980,6 +1007,12 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   const names = (await listPersonalities()).map((x) => x.name)
   // Talking to it shows you noticed: whatever was ringing stops.
   if (robotId) acknowledge(robotId)
+  // A story or a stretch stops when someone speaks; "carry on" picks it up again.
+  if (robotId) {
+    waitingShows.delete(robotId)
+    showTurn.set(robotId, (showTurn.get(robotId) ?? 0) + 1)
+    if (performing(robotId)) stopShow(robotId)
+  }
   /** Hands a finished reply to whoever is making its voice, a sentence at a time. */
   const deliver = (reply: RobotReply): RobotReply => {
     hooks.onLook?.(reply)
@@ -1016,7 +1049,9 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     const stops = match && ['stop', 'sleep', 'goodbye', 'mute', 'music_stop'].includes(match.key)
     if (stops) endGame(robotId)
     else if (game.kind === 'guess' && numberOf(said) !== null) match = { key: 'game_answer', numbers: [numberOf(said)!] }
-    else if (game.kind === 'quiz' && quizChoice(game.index, heard) !== null && (!match || match.key !== 'quiz_start')) match = { key: 'game_answer', numbers: [quizChoice(game.index, heard)!] }
+    else if (game.kind !== 'guess' && game.kind !== 'riddle' && playAnswer(game, heard, said) && (!match || match.key !== 'quiz_start')) match = playAnswer(game, heard, said)
+    // In twenty questions everything else is part of the game too: a question to answer, or not a yes or a no.
+    else if (!match && (game.kind === 'twenty_guess' || game.kind === 'twenty_think')) match = { key: 'game_answer', text: heard }
     else if (game.kind === 'riddle' && (!match || match.key === 'repeat') && (givesUp(said) || said.split(' ').length <= 6)) match = match?.key === 'repeat' ? match : { key: 'game_answer', text: said, target: givesUp(said) ? 'give_up' : undefined }
     matches = match ? [match] : []
   }
@@ -1033,14 +1068,16 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     }
     // "Make it four" keeps pointing at the thing that was made, not at the change to it.
     lasts.set(lastKey(robotId), ctxLast!)
-    const longOnes = ['briefing', 'story', 'hello', 'quiz_start', 'game_answer']
-    const parts = done.map(({ match, r }) => speechify(r.say, { gestures: gestureKeys, maxSentences: longOnes.includes(match.key) ? 10 : 6 }))
+    const longOnes = ['briefing', 'story', 'hello', 'quiz_start', 'game_answer', 'stretch', 'twenty_guess', 'twenty_think']
+    const parts = done.map(({ match, r }) => speechify(r.say, { gestures: gestureKeys, maxSentences: match.key === 'story' || match.key === 'stretch' ? 60 : longOnes.includes(match.key) ? 10 : 6 }))
     const say = parts.map((s) => s.text).filter(Boolean).join(' ')
     queueLater(robotId, done.flatMap(({ r }) => r.then ?? []), say)
     // The look of the last thing done; a gesture from any of them.
     const r = done.at(-1)!.r
     const gesture = done.map(({ r: x }, i) => (x.gesture !== 'none' ? x.gesture : parts[i]!.gesture ?? 'none')).find((g) => g !== 'none') ?? 'none'
     const after = done.map(({ r: x }) => x.after).find(Boolean)
+    const show = done.map(({ r: x }) => x.show).find(Boolean)
+    if (robotId && show) waitingShows.set(robotId, show)
     return deliver({
       heard,
       say,
@@ -1052,7 +1089,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
       personality: r.personality ?? p.id,
       after,
       via: game ? 'exact' : understood?.via,
-      listen: settings.chat.listenAfterQuestion && after !== 'sleep' && (asks(say) || Boolean(activeGame(robotId))),
+      listen: settings.chat.listenAfterQuestion && after !== 'sleep' && !show && (asks(say) || Boolean(activeGame(robotId))),
     })
   }
 
@@ -1067,7 +1104,36 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     // What a skill has to say comes after the AI's own words.
     const extra = did.outcomes.map((r) => speechify(r.say, { gestures: gestureKeys, maxSentences: 6 }).text).filter(Boolean)
     if (hooks.onSentence) for (const piece of extra.flatMap((e) => spokenPieces(e))) hooks.onSentence(piece)
-    let say = [answer.say, ...extra].filter(Boolean).join(' ')
+    // Something to look up: it has said it will, and now the answer is found and said.
+    const search = actions.find((a) => a.type === 'look_up' && a.text.trim())
+    let found = ''
+    let searched: { searches: number; cents: number | null } | null = null
+    if (search && canSearch(settings) && !hooks.signal?.aborted) {
+      hooks.onWait?.(true)
+      const pieces: string[] = []
+      try {
+        const looked = await lookUp(search.text, { personality: p, signal: hooks.signal, onSentence: (piece) => {
+          hooks.onWait?.(false)
+          pieces.push(piece)
+          hooks.onSentence?.(piece)
+        } })
+        found = looked.say
+        searched = { searches: looked.searches, cents: looked.cents }
+      } catch (error) {
+        if (!hooks.signal?.aborted) {
+          // What it had begun to say stands; otherwise it owns up.
+          found = pieces.join(' ')
+          if (!found) {
+            found = speechify(await line(p, 'look_up_failed', baseVars(p, robotId))).text
+            hooks.onSentence?.(found)
+          }
+          if (!(error instanceof AiDown)) console.error('[look up]', error)
+        }
+      } finally {
+        hooks.onWait?.(false)
+      }
+    }
+    let say = [answer.say, ...extra, found].filter(Boolean).join(' ')
     if (!say) {
       say = actions.length ? 'Done.' : 'Hmm, I lost my words there.'
       hooks.onSentence?.(say)
@@ -1089,16 +1155,19 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     const skill = did.outcomes.at(-1)
     const look = lookFor(say, { expression: skill?.expression ?? answer.expression, chest: skill?.chest ?? answer.chest, gesture: skill && skill.gesture !== 'none' ? skill.gesture : answer.gesture })
     const after = did.outcomes.map((r) => r.after).find(Boolean)
+    const show = did.outcomes.map((r) => r.show).find(Boolean)
+    if (robotId && show) waitingShows.set(robotId, show)
     return {
       heard,
       say,
       ...look,
       source: 'ai',
-      command: did.matches.length ? did.matches.map((m) => m.key).join('+') : undefined,
+      command: [...did.matches.map((m) => m.key), ...(searched ? ['look_up'] : [])].join('+') || undefined,
       personality: p.id,
       after,
       listen: settings.chat.listenAfterQuestion && after !== 'sleep' && asks(say),
-      ai: { provider: answer.provider, model: answer.model, via: answer.via, cents: answer.cents, firstMs: answer.firstMs, totalMs: answer.totalMs, usage: answer.usage },
+      ai: { provider: answer.provider, model: answer.model, via: answer.via, cents: searched?.cents != null || answer.cents != null ? (answer.cents ?? 0) + (searched?.cents ?? 0) : null, firstMs: answer.firstMs, totalMs: answer.totalMs, usage: answer.usage },
+      searches: searched?.searches || undefined,
     }
   } catch (error) {
     // Cut off before it had said a word: nothing went wrong, and there is nothing to say.
@@ -1110,6 +1179,29 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     const off = down.reason === 'off'
     return deliver({ heard, say, expression: off ? 'sleepy' : 'sad', chest: 'warning', gesture: off ? 'none' : 'droop', source: 'system', personality: p.id, problem: downMessage(down) })
   }
+}
+
+// A story or a stretch that a reply promised, kept until the reply itself is on its way to the robot.
+const waitingShows = new Map<string, NonNullable<PlayOutcome['show']>>()
+// Counts the things said to each robot, so a story that took a while to write isn't told over something newer.
+const showTurn = new Map<string, number>()
+
+/**
+ * Starts what a reply promised (a story, a stretch) once the reply is on its way. `after` is what it
+ * follows: the robot's spoken reply, or the command that carries the reply.
+ */
+function armShow(robotId: string, after: 'reply' | number): void {
+  const show = waitingShows.get(robotId)
+  waitingShows.delete(robotId)
+  if (!show) return
+  if (show === 'resume') resumeShow(robotId, after)
+  else if (show instanceof Promise) {
+    const turn = showTurn.get(robotId)
+    void show.then((plan) => {
+      // Someone said something else while it was being written: let it go.
+      if (plan && showTurn.get(robotId) === turn && !performing(robotId)) startShow(robotId, plan, 'reply')
+    }).catch((error) => problem('story', error))
+  } else startShow(robotId, show, after)
 }
 
 /** "Didn't catch that", in character. */
@@ -1132,6 +1224,10 @@ const sampleVars: Vars = {
   score: 'three out of four',
   tries: 'five guesses',
   title: 'The Brave Little Screw',
+  topic: 'space',
+  topics: 'animals, science and space',
+  total: 'four',
+  hint: 'It is an animal.',
   where: 'the kitchen speaker',
   reason: 'No Spotify player is on.',
   day: 'today',
@@ -1195,11 +1291,14 @@ export function interruptRobot(robotId: string, playedBytes?: number): boolean {
     now.stop()
     talking.delete(robotId)
   }
+  // A story or a stretch stops where it was, and can be carried on.
+  waitingShows.delete(robotId)
+  const showed = stopShow(robotId)
   listenRuns.delete(robotId)
   // What goes with the reply goes too: the microphone opening again, chatter, things typed in the
   // portal. A reminder, a timer or an alarm that is waiting its turn is still said.
   const dropped = useDb().prepare("UPDATE commands SET status = 'expired', error = 'Interrupted' WHERE robot_id = ? AND status = 'queued' AND (type = 'listen' OR (type = 'say' AND source != 'system'))").run(robotId).changes
-  return Boolean(now) || Number(dropped) > 0
+  return Boolean(now) || showed || Number(dropped) > 0
 }
 
 // How many times in a row a robot has listened again by itself, so an empty room can't keep it going.
@@ -1210,7 +1309,7 @@ const askedToListen = new Map<string, number>()
 function listenAgain(robotId: string, reply: RobotReply, heard: string): boolean {
   const run = listenRuns.get(robotId) ?? 0
   // Nothing heard ends it at once; a game may go on longer than a chat.
-  const most = activeGame(robotId) ? 14 : 4
+  const most = activeGame(robotId) ? 30 : 4
   if (!reply.listen || !heard || run >= most) {
     listenRuns.delete(robotId)
     return false
@@ -1257,6 +1356,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
     if (heard) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
     if (silent) scrollWhenSilent(robotId, reply.say)
     if (!opts.noListen) listenAgain(robotId, reply, heard)
+    armShow(robotId, 'reply')
     return { ...reply, audio }
   }
 
@@ -1286,6 +1386,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
       sentences.push(s)
       speaker.say(s)
     },
+    onWait: (waiting) => (waiting ? speaker.hold() : speaker.release()),
   }).finally(() => { if (talking.get(robotId) === mine) setTimeout(() => { if (talking.get(robotId) === mine) talking.delete(robotId) }, 60_000).unref?.() })
   // Whatever happens to the reply, the sound is closed off, so the robot isn't left waiting for more.
   const closed = pending.then(() => speaker.finish(), () => speaker.finish())
@@ -1301,6 +1402,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
       // Cut short: what it got to say is what was said, and nothing follows.
       if (abort.signal.aborted) {
         if (sentences.length) saveConversation(robotId, heard, said || sentences.join(' '), reply.expression, firstMs, reply.command ?? 'ai')
+        waitingShows.delete(robotId)
         return
       }
       saveConversation(robotId, heard, reply.say, reply.expression, firstMs, reply.command ?? 'ai')
@@ -1310,6 +1412,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
       else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
       else if (reply.after === 'weather' && modernFirmware(getRobot(robotId))) queueCommand(robotId, { type: 'clock', on: true, seconds: 12, face: 'weather' }, 'system')
       if (!opts.noListen) listenAgain(robotId, reply, heard)
+      armShow(robotId, 'reply')
     }).catch((error) => problem('reply', error))
     return { heard, say: sentences.join(' '), ...lookFor(sentences[0] ?? '', look), source: 'ai', personality: p.id, audio: audioOf() }
   }
@@ -1319,6 +1422,8 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
   const voiced = winner === 'no-voice' ? false : await speaker.first
   if (reply.say) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
   if (!opts.noListen && !abort.signal.aborted) listenAgain(robotId, reply, heard)
+  if (abort.signal.aborted) waitingShows.delete(robotId)
+  else armShow(robotId, 'reply')
   return { ...reply, audio: voiced ? audioOf() : null }
 }
 
@@ -1362,6 +1467,7 @@ export async function tellRobot(robotId: string, text: string) {
     const clip = await speechForRobot(reply.say, await voiceFor(robotId)).catch(() => null)
     if (clip) setCommandAudio(say.id, clip)
   } else scrollWhenSilent(robotId, reply.say)
+  armShow(robotId, say.id)
   if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
   else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
   else if (reply.after === 'weather' && modernFirmware(robot)) queueCommand(robotId, { type: 'clock', on: true, seconds: 12, face: 'weather' }, 'system')
