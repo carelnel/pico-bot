@@ -236,6 +236,8 @@ export interface RobotSummary {
   capabilities: Record<string, unknown>
   /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
   again?: boolean
+  /** A robot that lives in a browser tab (the Virtual robot page), for trying things without the parts. */
+  virtual?: boolean
 }
 
 export interface CommandRecord {

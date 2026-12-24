@@ -12,7 +12,7 @@ export default defineEventHandler(() => {
     door: doorStatus(),
     addresses,
     test: lastAwayTest(),
-    robots: listRobots('paired').map((r) => ({
+    robots: listRobots('paired').filter((r) => !r.virtual).map((r) => ({
       id: r.id,
       name: r.name,
       online: r.online,

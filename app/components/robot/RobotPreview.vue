@@ -2,7 +2,7 @@
 // The whole robot as in the design mockups: round face in a soft square head, neck, body with the
 // 8x8 chest matrix, stubby arms and feet. The arms move for gestures, like the two servos would;
 // the head stays still (there is no head servo).
-import type { CustomChestAnimation } from '~~/shared/chest'
+import type { ChestAnimation, CustomChestAnimation } from '~~/shared/chest'
 import type { ClockOptions, ClockPalette } from '~~/shared/clock'
 import type { FaceLook } from '~~/shared/face'
 import type { RobotWeather } from '~~/shared/weather'
@@ -33,8 +33,21 @@ const props = withDefaults(
     clock?: { face: string; colors: ClockPalette; options: ClockOptions; timeZone?: string; weather?: RobotWeather | null } | null
     /** Change this number to play the power-on show (shared/startup.ts) once. */
     startup?: number
+    /** The virtual robot: frames the server drew for the chest, instead of a named animation. */
+    chestPlay?: ChestAnimation | null
+    /** The virtual robot: arms moved to exact angles (degrees above rest); change `n` to move them. */
+    armsAt?: { left: number | null; right: number | null; n: number } | null
+    /** The virtual robot: how bright the screen and the chest are, 0 to 100 (as the robot's own settings say). */
+    brightness?: number | null
+    chestBrightness?: number | null
+    /** The virtual robot: built without chest lights. */
+    noChest?: boolean
+    /** The virtual robot: the volume ring over the face, while its knob is turned. */
+    volume?: { level: number; muted: boolean } | null
+    /** Nothing on the screen or chest: switched off. */
+    dark?: boolean
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0 },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false },
 )
 const emit = defineEmits<{ startupDone: [] }>()
 
@@ -66,6 +79,20 @@ function play(name: string | null | undefined) {
   next()
 }
 watch(() => props.gesture, play)
+watch(
+  () => props.armsAt?.n,
+  () => {
+    const a = props.armsAt
+    if (!a) return
+    clearTimeout(gestureTimer)
+    moveMs.value = 400
+    if (a.left !== null) arms.left = a.left
+    if (a.right !== null) arms.right = a.right
+  },
+)
+// A dim backlight is a darker screen: 100 is as drawn, the lowest setting still shows a faint face.
+const screenShade = computed(() => (props.dark ? 1 : props.brightness === null ? 0 : Math.min(0.82, (1 - Math.max(0, Math.min(100, props.brightness)) / 100) * 0.85)))
+const chestGlow = computed(() => (props.chestBrightness === null ? 1 : 0.35 + 0.65 * Math.min(1, Math.max(0, props.chestBrightness) / 60)))
 defineExpose({ play })
 onBeforeUnmount(() => clearTimeout(gestureTimer))
 // The power-on show: the startup screen, then happy eyes, with the chest's own startup animation.
@@ -123,7 +150,8 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
       <!-- body -->
       <div class="absolute top-[196px] left-1/2 h-[140px] w-[150px] -translate-x-1/2 rounded-[34px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-8px_16px_rgb(0_0_0/0.12)]">
         <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#505058] bg-[#17181c] p-[9px] shadow-inner">
-          <ChestMatrix :animation="booting ? 'startup' : chest" :color="booting ? null : chestColor" :custom="chestCustom" :weather-temp="chestWeatherTemp" :mono="mono" :dot="10" />
+          <ChestMatrix v-if="!noChest" :animation="booting ? 'startup' : chest" :play="booting ? null : chestPlay" :color="booting ? null : chestColor" :custom="chestCustom" :weather-temp="chestWeatherTemp" :mono="mono" :dot="10" :style="{ opacity: dark ? 0 : chestGlow }" />
+          <div v-else class="size-[122px] rounded-md bg-[#101114]" />
         </div>
       </div>
       <!-- neck -->
@@ -133,7 +161,8 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
         class="absolute top-0 left-1/2 h-[180px] w-[176px] -translate-x-1/2 rounded-[48px] border-2 border-(--edge) bg-gradient-to-b from-(--hi) to-(--lo) shadow-[inset_0_-10px_20px_rgb(0_0_0/0.12)]"
       >
         <div class="absolute top-1/2 left-1/2 size-[146px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full ring-4 ring-[#3a3a42]/60" :style="{ boxShadow: `0 0 24px -6px ${glowColor}66` }">
-          <StartupFace v-if="booting && bootT < startupTimeline.hello" :t="bootT" :look="look" />
+          <VolumeRing v-if="volume && !booting" :level="volume.level" :muted="volume.muted" :look="look" />
+          <StartupFace v-else-if="booting && bootT < startupTimeline.hello" :t="bootT" :look="look" />
           <ClockFace v-else-if="clock && !booting" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" :weather="clock.weather" />
           <RobotFace
             v-else
@@ -144,6 +173,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
             :look-around="lookAround"
             :blink-every="blinkEvery"
           />
+          <div v-if="screenShade > 0" class="pointer-events-none absolute inset-0 bg-black transition-opacity duration-500" :style="{ opacity: screenShade }" />
         </div>
       </div>
     </div>

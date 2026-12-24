@@ -154,5 +154,16 @@ arrived in 0.8. Its card walks you through it; the Wi-Fi settings and pairing st
 
 ## No hardware yet?
 
-`pico-bot sim "Desk Pal"` on the server starts a pretend robot that pairs and behaves like a
-real one, so you can try the whole portal first.
+Open **Virtual robot** in the portal and switch it on. It is a robot in your browser: the face,
+the chest lights, the arms and the voice, answering through your computer's speakers. It is
+paired with the server like a real one, so faces, voices, reminders, quirks and conversation can
+all be tried before the parts arrive, and it follows you around the portal in a corner while you
+change things. Nothing it does is counted on the Stats page or mixed up with your real robots.
+
+Talking to it needs your computer's microphone, and browsers only allow that on a secure (https)
+page. The portal is plain http at home, so the page tells you what to do: switch on the portal's
+secure address (one button; your browser will warn once about the home-made certificate), or
+tell Chrome or Edge to trust the portal's address. Until then you type what you would say, and
+everything else is the same.
+
+`pico-bot sim "Desk Pal"` on the server is the older, plainer way: a pretend robot in a terminal.

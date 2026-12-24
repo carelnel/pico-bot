@@ -217,6 +217,7 @@ Most settings are in the portal. The few that belong to the machine are in
 | `PUBLIC_URL=http://192.168.1.50:8095` | The address robots use to reach the server. Only needed when the automatic guess is wrong, for instance behind NAT |
 | `WAKE_PORT=8097` | Where robots stream their microphone when the wake word is on |
 | `DOOR_PORT=8098` | The robots' encrypted door, for robots away from home and for encryption at home (see [Taking the robot away from home](away.md)). `PICO_BOT_DOOR=off` closes it |
+| `SECURE_PORT=8099` | The portal's secure address (https), which only opens once it is switched on from the **Virtual robot** page; it exists so a browser will let that page use the microphone. `PICO_BOT_SECURE_PORTAL=off` means it can't be switched on |
 | `PICO_BOT_ALLOWED_ORIGINS=https://pico.example.com` | Only behind a reverse proxy that changes the address the browser sees: the portal addresses that may change settings, separated by commas. Without a proxy, leave it out |
 | `ANTHROPIC_API_KEY=`, `OPENAI_API_KEY=` | AI keys, if you would rather keep them here than on the portal's Brain page |
 
@@ -247,8 +248,9 @@ These are given to the installer instead, in front of `bash install.sh` or `pico
 
 Ports: **8095** TCP for the portal and the robots, **8097** TCP for the wake word, **8098** TCP
 for the robots' encrypted door, **41234** UDP for robots finding the server. The speech service
-listens on 8096 on the machine itself only. The portal is made for a home network: never open
-8095 or 8097 to the internet. The one port made to be reached from outside is 8098, through a
+listens on 8096 on the machine itself only. **8099** TCP is the portal again over https, closed
+until you switch it on from the Virtual robot page. The portal is made for a home network: never open
+8095, 8097 or 8099 to the internet. The one port made to be reached from outside is 8098, through a
 tunnel, as described in [Taking the robot away from home](away.md).
 
 Services: `pico-bot` (portal), `pico-bot-speech` (speech), `pico-bot-update.path` (waits for the
