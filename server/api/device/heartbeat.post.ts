@@ -1,4 +1,5 @@
 import { heartbeatSchema } from '../../../shared/protocol'
+import { eyesFor } from '../../../shared/look'
 import { focusFor, wakeLightFor } from '../../utils/day'
 import { onBackOnline, onPresence, onRobotEvent, restingLook } from '../../utils/quirks'
 import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
@@ -69,7 +70,7 @@ export default defineEventHandler(async (event) => {
   const door = viaDoor(event)
   touchRobot(robot.id, state ? { ...state, secure: Boolean(door), link: !door ? 'home' : door.away || state.link === 'away' ? 'away' : 'door' } : state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
   const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot), bright: wakeLightFor(robot.id) })
-  const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
+  const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null, eyes: eyesFor(c.payload.type === 'say' ? c.payload.text : '') } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
   // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).

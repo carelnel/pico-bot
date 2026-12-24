@@ -12,7 +12,7 @@ except ImportError:
     import uasyncio as asyncio
 
 import net
-from audio import CHUNK, _to16
+from audio import CHUNK, _to16, peak
 
 
 class WakeStream:
@@ -121,7 +121,7 @@ class WakeStream:
                         if mic:
                             mic.deinit()
                             mic = None
-                        await robot.say(msg.get('say', ''), msg.get('audio'), msg.get('expression'), msg.get('chest'), msg.get('gesture'))
+                        await robot.say(msg.get('say', ''), msg.get('audio'), msg.get('expression'), msg.get('chest'), msg.get('gesture'), None, msg.get('eyes'))
                         robot.after(msg.get('after'))
                         await self._send_json({'type': 'ready'})
                 if robot.busy:
@@ -156,6 +156,10 @@ class WakeStream:
                 if not samples:
                     continue
                 _to16(raw, pcm, samples, audio.mic_shift)
+                if robot.mode == 'listening':
+                    # It was called and is taking in what is said: the mouth and the chest show it hears.
+                    robot.face.hear(min(255, peak(pcm, samples) >> 6))
+                    robot.chest.hear(robot.face.life.heard)
                 if samples == CHUNK:
                     writer.write(head)
                     writer.write(pcm)

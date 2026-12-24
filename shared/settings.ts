@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { chestKeyPattern } from './chest'
 import type { FaceLook } from './face'
 import { expressionKeys, faceTheme, faceThemeKeys } from './face'
+import { seasonalChoices } from './seasons'
 import { shellKeys } from './shell'
 import { clockFaceKeys, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
@@ -26,6 +27,12 @@ export const faceSettings = z.object({
   shell: z.enum(shellKeys),
   brightness: z.number().min(5).max(100),
   sleepAfterMinutes: z.number().min(0).max(240),
+  /** A mouth that opens and closes with its voice, also on faces that have none at rest. */
+  talkingMouth: z.boolean(),
+  /** The mouth is in step with what the speaker has in store, which comes out a moment later: this many milliseconds. */
+  lipSyncMs: z.number().int().min(0).max(800),
+  /** Seasonal looks (shared/seasons.ts): 'auto' follows the calendar, 'off' never, or one look all the time. */
+  seasonal: z.enum(seasonalChoices),
 })
 
 const chestKey = z.string().regex(chestKeyPattern, 'Not an animation name')
@@ -152,6 +159,8 @@ export const startupSettings = z.object({
 export const motionSettings = z.object({
   /** Gestures that go with each mood, when the robot has servos. */
   gestureWithMood: z.boolean(),
+  /** Small arm movements on the words it leans on while it talks. */
+  talkWithArms: z.boolean(),
   armRest: z.number().min(0).max(180),
   armUp: z.number().min(0).max(180),
 })
@@ -495,6 +504,9 @@ export const defaultSettings: Settings = {
     shell: 'stone',
     brightness: 80,
     sleepAfterMinutes: 30,
+    talkingMouth: true,
+    lipSyncMs: 250,
+    seasonal: 'auto',
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
   voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, effects: defaultEffects },
@@ -514,7 +526,7 @@ export const defaultSettings: Settings = {
   },
   weather: { enabled: false, place: '', latitude: null, longitude: null, units: 'metric' },
   calendar: { enabled: false, feeds: [], lookAheadDays: 7 },
-  motion: { gestureWithMood: true, armRest: 20, armUp: 110 },
+  motion: { gestureWithMood: true, talkWithArms: true, armRest: 20, armUp: 110 },
   clock: {
     enabled: true,
     face: 'peekaboo',

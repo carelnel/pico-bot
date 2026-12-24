@@ -9,6 +9,8 @@ import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~
 import { ago, when } from '~/lib/time'
 import { faceLook } from '~~/shared/settings'
 import { clockFace, clockFaces, clockPalette } from '~~/shared/clock'
+import { reactions } from '~~/shared/reactions'
+import { seasonFor } from '~~/shared/seasons'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -229,6 +231,17 @@ function chest(name: string) {
   hold()
   send({ type: 'chest', name: name as never, seconds: 10 })
 }
+// A reaction: its face, chest and arms together. The robot plays it by itself; the picture here plays along.
+const robotPreview = useTemplateRef<{ react: (name: string) => void }>('robotPreview')
+function react(name: string) {
+  preview.expression = preview.chest = ''
+  robotPreview.value?.react(name)
+  send({ type: 'react', name: name as never })
+}
+const wearing = computed(() => {
+  const now = new Date()
+  return face.value ? seasonFor(face.value.seasonal, now.getMonth() + 1, now.getDate()) : null
+})
 function gesture(name: string) {
   preview.gesture = null
   nextTick(() => (preview.gesture = name))
@@ -318,7 +331,13 @@ watch(robot, (r) => {
             <StatusPill :online="robot.online" />
           </div>
           <RobotPreview
+            ref="robotPreview"
             :size="260"
+            :speaking="robot.online && robot.state.mode === 'speaking'"
+            :hearing="robot.online && robot.state.mode === 'listening'"
+            :talking-mouth="face?.talkingMouth"
+            :talk-with-arms="Boolean(caps.servos) && settings?.motion.talkWithArms"
+            :season="caps.life ? wearing : null"
             :expression="shown.expression"
             :chest="shown.chest"
             :thinking="shown.thinking"
@@ -433,6 +452,13 @@ watch(robot, (r) => {
             <p v-if="!caps.servos" class="rounded-xl bg-warn/15 px-4 py-3 text-sm">This robot was built without servos, so these only move the preview. Turn on "Servos" on Build & flash once they're fitted.</p>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Button v-for="g in gestures.filter((g) => g.key !== 'none')" :key="g.key" variant="outline" class="h-11 rounded-xl" @click="gesture(g.key)"><Hand class="size-4" /> {{ g.label }}</Button>
+            </div>
+            <div v-if="caps.life" class="border-t pt-4">
+              <p class="text-sm font-bold">Reactions</p>
+              <p class="mt-0.5 mb-2 text-xs text-muted-foreground">Its face, chest and arms doing one thing together.</p>
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Button v-for="r in reactions" :key="r.key" variant="outline" class="h-11 justify-start rounded-xl" :title="r.blurb" @click="react(r.key)"><span aria-hidden="true">{{ r.emoji }}</span> {{ r.label }}</Button>
+              </div>
             </div>
             <div class="grid gap-4 border-t pt-4 sm:grid-cols-2">
               <Field v-for="(label, key) in { left: 'Left arm', right: 'Right arm' }" :key="key" :label="`${label}: ${servo[key]}°`">

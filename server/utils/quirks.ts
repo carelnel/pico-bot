@@ -1,6 +1,8 @@
 // The little things a robot does by itself: fidgets, moods, greetings, celebrations, nudges. All of
 // it is decided here on the server and sent as ordinary commands, so the robot needs nothing special
 // and every quirk can be turned down or off in the portal (Quirks & habits).
+import type { EyeMoveKey } from '../../shared/life'
+import type { ReactionKey } from '../../shared/reactions'
 import { pastReminders } from './reminders'
 import { guardSees, takeForReturn } from './care'
 import { tally } from './stats'
@@ -184,7 +186,24 @@ function fidgets(robot: RobotSummary, settings: Settings, mood: Mood): Fidget[] 
   // A job well done: a tick when the to-do list has just been cleared.
   if (quirkOn(settings.quirks, 'fidgets')) list.push({ weight: 1, quirk: 'doodles', commands: [chest('check', 3), face('wink', 2)] }, { weight: 1, quirk: 'doodles', commands: [chest('scan', 4), face('confused', 3)] })
   if (settings.clock.enabled && modernFirmware(robot)) list.push({ weight: 1, quirk: 'fidgets', commands: [{ type: 'clock', on: true, seconds: 6 }] })
-  if (servos) list.push({ weight: 2, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'flap' }, face('happy', 3)] }, { weight: 1, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'wave' }, face('wink', 2)] })
+  // Whole reactions, where its face, chest and arms move together (robots that know how play them by themselves).
+  if (robot.capabilities.life) {
+    const react = (name: ReactionKey): Command => ({ type: 'react', name })
+    const eyes = (name: EyeMoveKey): Command => ({ type: 'eyes', name })
+    list.push(
+      { weight: 3, quirk: 'fidgets', why: 'pondering', commands: [react('ponder')] },
+      { weight: 2, quirk: 'fidgets', why: 'a little giggle', commands: [react('giggle')] },
+      { weight: 2, quirk: 'fidgets', why: 'looking about', commands: [eyes('dart')] },
+      { weight: 1, quirk: 'fidgets', why: 'rolling its eyes', commands: [react('eyeroll')] },
+      { weight: 1, quirk: 'fidgets', commands: [react('shrug')] },
+      { weight: quietHours >= 1 ? 3 : 1, quirk: 'fidgets', why: 'a yawn and a stretch', commands: [react('yawn')] },
+      { weight: mood.key === 'sulky' || mood.key === 'lonely' ? 4 : 0, quirk: 'lonely', why: `feeling ${mood.label}`, commands: [react('sulk')] },
+      { weight: mood.key === 'chuffed' || mood.key === 'delighted' ? 4 : 0, quirk: 'fidgets', why: `feeling ${mood.label}`, commands: [react('swoon')] },
+      { weight: mood.key === 'festive' || mood.key === 'excited' ? 4 : 0, quirk: 'celebrations', why: `feeling ${mood.label}`, commands: [react('cheer')] },
+      { weight: mood.key === 'jumpy' ? 4 : 0, quirk: 'weatherMoods', why: `feeling ${mood.label}`, commands: [react('startle')] },
+    )
+  }
+  if (servos) list.push({ weight: 1, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'stretch' }, face('sleepy', 2)] }, { weight: 2, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'flap' }, face('happy', 3)] }, { weight: 1, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'wave' }, face('wink', 2)] })
   return list.filter((f) => f.weight > 0 && quirkOn(settings.quirks, f.quirk))
 }
 
@@ -364,14 +383,16 @@ export async function onPresence(robot: RobotSummary, present: boolean): Promise
   }
 }
 
-const resting = new Map<string, { at: number; look: { idleExpression?: string; idleAnimation?: string; faceTheme?: string } }>()
+const resting = new Map<string, { at: number; look: RestingLook }>()
+interface RestingLook { idleExpression?: string; idleAnimation?: string; faceTheme?: string; special?: string }
 /** What the quirks change about how it looks at rest, for now: its mood on its face, the day on its chest, a party theme. */
-export function restingLook(robot: RobotSummary): { idleExpression?: string; idleAnimation?: string; faceTheme?: string } {
+export function restingLook(robot: RobotSummary): RestingLook {
   const cached = resting.get(robot.id)
   if (cached && Date.now() - cached.at < 20_000 && !feelings.has(robot.id)) return cached.look
   const settings = getSettings()
   const q = settings.quirks
-  const look: { idleExpression?: string; idleAnimation?: string; faceTheme?: string } = {}
+  // Today's own occasion (a birthday), for the seasonal looks: those follow the face settings, not the quirks.
+  const look: RestingLook = { special: specialDay(settings, robot)?.key }
   if (q.enabled) {
     const mood = moodFor(robot, settings)
     if (quirkOn(q, 'moodFace') && mood.key !== 'content' && mood.key !== 'jumpy' && mood.key !== 'melty' && mood.key !== 'shivery') look.idleExpression = mood.expression

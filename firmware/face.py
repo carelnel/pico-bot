@@ -1,9 +1,10 @@
-# The robot's face on the round screen: eyes in the chosen face theme for each expression, blinking,
-# glancing around, cheeks, mouths and little extras (Zzz, sparkles, a sweat drop), a "neural network"
-# that lights up while the AI thinks, big text for the pairing code, and a clock face (clock.py) while
-# the robot rests.
+# The robot's face on the round screen: eyes in the chosen face theme for each expression, cheeks,
+# mouths and little extras (Zzz, sparkles, a sweat drop), a "neural network" that lights up while the
+# AI thinks, big text for the pairing code, and a clock face (clock.py) while the robot rests.
 # What each expression and theme looks like comes from face_data.py, which the portal writes from the
-# same data its preview (RobotFace.vue) draws, in the same 240 x 240 pixels.
+# same data its preview (RobotFace.vue) draws, in the same 240 x 240 pixels. How the face moves
+# (blending, blinking, glancing, the mouth following the voice) is decided in life.py; this file draws
+# what that says, and only the patches of the screen where something changed.
 import framebuf
 import math
 import random
@@ -12,22 +13,30 @@ from array import array
 
 import face_data as D
 from gc9a01 import mix, rgb565
+from life import Life, eye_box, shrunk, squeezed
 
 G = D.GEOMETRY
 EYE_W, EYE_H = G['eye_box']
 EYE_Y, EYE_DX = G['eye_y'], G['eye_dx']
 MX, MY, MW, MH = G['mouth']
 XX, XY, XW, XH = G['extra']
-BLINK = (1.0, 0.55, 0.15, 0.08, 0.3, 0.7, 1.0)
 
 
 class Canvas:
-    """A framebuf for one part of the face, taking whole-screen coordinates."""
+    """A framebuf for one part of the face, taking whole-screen coordinates. Made once for each part
+    and wiped before every use, so drawing leaves nothing behind in memory."""
 
-    def __init__(self, buf, x, y, w, h, bg):
+    def __init__(self, buf, x, y, w, h, bg=None):
         self.fb = framebuf.FrameBuffer(buf, w, h, framebuf.RGB565)
         self.ox, self.oy = x, y
+        self.w, self.h = w, h
+        if bg is not None:
+            self.fb.fill(bg)
+
+    def at(self, x, y, bg):
+        self.ox, self.oy = x, y
         self.fb.fill(bg)
+        return self
 
     def ellipse(self, cx, cy, rx, ry, c, mask=0b1111):
         self.fb.ellipse(int(cx) - self.ox, int(cy) - self.oy, max(0, int(rx)), max(0, int(ry)), c, True, mask)
@@ -79,16 +88,14 @@ class Canvas:
                     self.fb.fill_rect(x0 + col * block, y0 + r * block, block - 1, block - 1, c)
 
 
-def _inside(pts, x, y):
-    inside = False
-    j = len(pts) - 1
-    for i in range(len(pts)):
-        xi, yi = pts[i]
-        xj, yj = pts[j]
-        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
-            inside = not inside
-        j = i
-    return inside
+def _differs(old, new):
+    """Copies `new` over `old` and says whether anything was different: has this part of the face changed?"""
+    changed = False
+    for i in range(len(old)):
+        if old[i] != new[i]:
+            old[i] = new[i]
+            changed = True
+    return changed
 
 
 def _star(r):
@@ -111,28 +118,37 @@ def _spiral(turn, size=26):
     return pts
 
 
+PARTS = ((120 - EYE_DX - EYE_W // 2, EYE_Y - EYE_H // 2, EYE_W, EYE_H), (120 + EYE_DX - EYE_W // 2, EYE_Y - EYE_H // 2, EYE_W, EYE_H), (MX, MY, MW, MH), (XX, XY, XW, XH))
+
+
 class Face:
     def __init__(self, display, cfg, neural_size=120):
         self.d = display
         self.neural_size = neural_size
         size = max(EYE_W * EYE_H, neural_size * neural_size, MW * MH, XW * XH) * 2
         self.buf = bytearray(size)          # one scratch buffer, reused for every part of the face
+        self._c_eye = Canvas(self.buf, 0, 0, EYE_W, EYE_H)
+        self._c_mouth = Canvas(self.buf, MX, MY, MW, MH)
+        self._c_extra = Canvas(self.buf, XX, XY, XW, XH)
+        self.life = Life(time.ticks_us())
         self.expression = 'neutral'
-        self.pose = D.POSES['neutral']
         self.mode = 'eyes'                  # eyes, neural, text, clock
         self._clock = None
         self.weather = None                 # the server's latest weather, for the weather faces
         self.clock_cfg = None
         self.trouble = None                 # why the clock face could not be drawn, until the robot has passed it on
         self._bad_clock = None              # the clock settings that failed: not tried again as they are
-        self.gaze = [0.0, 0.0]
-        self.gaze_target = [0, 0]
-        self.open = 1.0
-        self.next_blink = time.ticks_add(time.ticks_ms(), 3000)
-        self.blink_phase = 0
-        self.next_glance = time.ticks_add(time.ticks_ms(), 2500)
-        self.frame = 0
-        self._drawn = [None, None, None]    # what the eyes, mouth and extras last showed
+        self.frame = 0                      # how many times tick() ran: a sign of life
+        self.last = time.ticks_ms()
+        self.drawn = 0                      # how many patches of the screen have been redrawn (for measuring)
+        # What each part last showed, as plain numbers: a part is only redrawn when one of them changes.
+        self._eyes = ([None] * 10, [None] * 10)
+        self._mouth_key = [None, None, None]
+        self._extra_key = [None, None, None]
+        self._new = [None] * 10
+        self._box = [0] * 6
+        self.decor = None                   # a seasonal look (decor.py), while one is on
+        self.dress_trouble = None           # why a seasonal look could not be put on
         self.text_lines = None
         self.overlay_until = None   # the volume ring is up until then
         self._vol = None
@@ -144,12 +160,21 @@ class Face:
         self.theme = cfg.get('theme', 'classic')
         if self.theme not in D.EYE_SIZE:
             self.theme = 'classic'
+        season = None
+        if cfg.get('season'):
+            # A seasonal look (snow, hearts, bats): its data and its code are only loaded while one is on.
+            try:
+                import season_data
+                season = season_data.SEASONS.get(cfg['season'])
+            except ImportError:
+                pass
+        tint = (season or {}).get('colors') or {}
         bg = cfg.get('backgroundColor', '#0b0f18')
-        fg = cfg.get('eyeColor', '#93e3fb')
+        fg = tint.get('eye') or cfg.get('eyeColor', '#93e3fb')
         self.bg_hex, self.fg_hex = bg, fg
         self.bg = rgb565(bg)
         self.fg = rgb565(fg)
-        self.accent = rgb565(cfg.get('accentColor', '#ff6b9a'))
+        self.accent = rgb565(tint.get('accent') or cfg.get('accentColor', '#ff6b9a'))
         self.white = rgb565('#ffffff')
         self.iris = rgb565(mix(fg, '#000000', 0.5))
         self.inner = rgb565(mix(fg, '#ffffff', 0.55))
@@ -159,27 +184,67 @@ class Face:
         self.nn_dim = rgb565(mix(bg, nn, 0.3))
         self.nn_glow = rgb565(mix(nn, '#ffffff', 0.6))
         self.d.brightness(cfg.get('brightness', 80))
+        self.life.blink_ms = int(cfg.get('blinkEverySeconds', 4) * 1000)
+        self.life.look_around = bool(cfg.get('lookAround', True))
+        self.talking_mouth = bool(cfg.get('talkingMouth', True))
+        self._dress(season, cfg.get('season'))
         if self.mode == 'eyes':
             self.d.fill(self.bg)
         elif self.mode == 'clock' and self._clock:
             self._clock.drawn = None
-        self._drawn = [None, None, None]
+        self._fresh()
+
+    def _dress(self, season, key):
+        """Puts a seasonal look on (snow, hearts, bats: decor.py) or takes it off."""
+        import sys
+        if not season or not season.get('bits'):
+            self.decor = None
+            sys.modules.pop('decor', None)
+        else:
+            try:
+                from decor import Decor
+                self.decor = Decor(season, key, self.bg_hex, self.fg_hex, self.cfg.get('accentColor', '#ff6b9a'), PARTS)
+            except Exception as e:
+                # A look this version can't draw is no reason to lose the face.
+                self.decor = None
+                self.dress_trouble = repr(e)
+        sys.modules.pop('season_data', None)
+
+    def _fresh(self):
+        """Everything on the face is drawn again at the next tick."""
+        for key in (self._eyes[0], self._eyes[1], self._mouth_key, self._extra_key):
+            for i in range(len(key)):
+                key[i] = None
+        if self.decor:
+            self.decor.fresh()
 
     # --- what to show ---------------------------------------------------------------------
 
-    def set(self, expression):
+    def set(self, expression, slow=256):
+        """Shows an expression. From another one the eyes blend into it; after the clock, a message or
+        the thinking network they pop open. `slow` stretches the blend (1024 = four times as long)."""
         if expression not in D.POSES:
             expression = 'neutral'
-        if expression != self.expression or self.mode != 'eyes':
-            self.expression = expression
-            self.pose = D.POSES[expression]
-            if self.mode != 'eyes':
-                self.mode = 'eyes'
-                self.d.fill(self.bg)
-            # A new face pops in: the eyes start nearly shut and open into it.
-            self.blink_phase = 3
-            self.next_glance = time.ticks_ms()
-            self._drawn = [None, None, None]
+        self.expression = expression
+        if self.mode != 'eyes':
+            self.mode = 'eyes'
+            self.d.fill(self.bg)
+            self.life.snap(expression)
+            self.life.pop_in()
+            self._fresh()
+        else:
+            self.life.pose(expression, slow)
+
+    def speak(self, level):
+        """How loud the voice is right now (0..255), or -1 when it has finished: the mouth follows it."""
+        self.life.speak(level)
+
+    def hear(self, level):
+        self.life.hear(level)
+
+    def move(self, name):
+        """A nod, a shake, a roll of the eyes."""
+        self.life.move(name)
 
     def neural(self, on):
         if on and self.mode != 'neural':
@@ -189,7 +254,8 @@ class Face:
         elif not on and self.mode == 'neural':
             self.mode = 'eyes'
             self.d.fill(self.bg)
-            self._drawn = [None, None, None]
+            self.life.pop_in()
+            self._fresh()
 
     def show_clock(self, ccfg):
         """A clock face instead of the eyes (see clock.py), until set() brings the eyes back."""
@@ -263,7 +329,7 @@ class Face:
             self._clock.drawn = None
         elif self.mode == 'text' and self.text_lines:
             self.show_text(*self.text_lines)
-        self._drawn = [None, None, None]
+        self._fresh()
 
     def show_qr(self, size, rows, caption=''):
         """A QR code in the middle of the face (dark on white), with a few words under it."""
@@ -305,8 +371,16 @@ class Face:
     # --- animation ------------------------------------------------------------------------
 
     def tick(self):
-        """Called many times a second: advances blinking, glancing and the neural network."""
+        """Called many times a second: moves the face on by however long it has been, and redraws
+        what changed. The speed of everything is in milliseconds, so a slow board animates at the
+        same pace as a fast one, only less smoothly."""
         now = time.ticks_ms()
+        dt = time.ticks_diff(now, self.last)
+        self.last = now
+        if dt < 0:
+            dt = 0
+        elif dt > 250:
+            dt = 250        # held up for a while (a download, a long sentence): carry on, don't leap
         if self.overlay_until:
             if time.ticks_diff(now, self.overlay_until) < 0:
                 return
@@ -326,72 +400,96 @@ class Face:
             return
         if self.mode != 'eyes':
             return
-        p = self.pose
-        blink_every = self.cfg.get('blinkEverySeconds', 4)
-        if blink_every and p['blink'] and time.ticks_diff(now, self.next_blink) > 0:
-            self.blink_phase = 1
-            self.next_blink = time.ticks_add(now, int(blink_every * 1000 * (0.6 + random.random() * 0.8)))
-        if self.blink_phase:
-            self.open = BLINK[min(self.blink_phase, 6)]
-            self.blink_phase = self.blink_phase + 1 if self.blink_phase < 6 else 0
-        if p['gaze']:
-            self.gaze_target = list(p['gaze'])
-        elif self.cfg.get('lookAround', True) and time.ticks_diff(now, self.next_glance) > 0:
-            self.gaze_target = [random.choice((-9, -5, 0, 0, 5, 9)), random.choice((-6, 0, 0, 4))]
-            self.next_glance = time.ticks_add(now, random.randint(1800, 5000))
-        elif not self.cfg.get('lookAround', True):
-            self.gaze_target = [0, 0]
-        for i in (0, 1):
-            step = (self.gaze_target[i] - self.gaze[i]) * 0.35
-            self.gaze[i] = self.gaze[i] + step if abs(step) > 0.3 else self.gaze_target[i]
+        self.life.step(dt)
         self.draw()
 
-    def look(self, x, y=0):
-        self.gaze_target = [x, y]
-        self.next_glance = time.ticks_add(time.ticks_ms(), 4000)
-
-    def _anim(self):
-        """The animated bits of the eyes, so they are only redrawn when something moved."""
-        p, f = self.pose, self.frame
-        shapes = (p['left']['shape'], p['right']['shape'])
-        a = 0
-        if p['motion'] == 'bounce':
-            a = (0, -2, -4, -2)[(f // 3) % 4]
-        elif p['motion'] == 'tremble':
-            a = 1 if f % 2 else -1
-        if 'heart' in shapes:
-            a += 10 if (f // 5) % 4 == 0 else 0
-        if 'spiral' in shapes and self.theme != 'pixel':
-            a += 100 * (f // 3)
-        return a
+    def look(self, x, y=0, ms=3000):
+        self.life.look(x, y, ms)
 
     def draw(self):
-        p = self.pose
-        state = (self.expression, self.theme, int(self.gaze[0]), int(self.gaze[1]), self.open, self._anim())
-        if state != self._drawn[0]:
-            for side in (-1, 1):
-                x0 = 120 + side * EYE_DX - EYE_W // 2
-                c = Canvas(self.buf, x0, EYE_Y - EYE_H // 2, EYE_W, EYE_H, self.bg)
-                if p['cheeks']:
+        L = self.life
+        p = L.shown
+        t = self.theme
+        style = D.EYE_STYLE[t]
+        size = D.EYE_SIZE[t]
+        f = L.frame
+        dc = self.decor
+        if dc:
+            dc.step(L.t, self.d, self.bg)
+        new = self._new
+        box = self._box
+        cheeks = p['cheeks']
+        for i in (0, 1):
+            side = 1 if i else -1
+            e = L.eyes[i]
+            o = e.out
+            shape = e.shape
+            ring = shape == 'ring'
+            eye_box(L, side, size[0], size[1], style[0] if ring else 1024, style[1] if ring else 1024, style[2], box)
+            new[0] = shape
+            new[1] = box[0]
+            new[2] = box[1]
+            new[3] = new[4] = new[5] = new[6] = new[7] = 0
+            if ring or shape == 'open':
+                new[3] = box[2]
+                new[4] = box[3]
+                new[5] = box[4]
+                new[6] = box[5]
+            else:
+                new[3] = o[0]
+                new[4] = o[5]
+                if shape == 'heart':
+                    new[7] = 1 if (f // 5) % 4 == 0 else 0
+                elif shape == 'spiral' and t != 'pixel':
+                    new[7] = (f // 3) % 4096
+            new[8] = cheeks
+            new[9] = dc.key(i) if dc else 0
+            if _differs(self._eyes[i], new):
+                part = PARTS[i]
+                c = self._c_eye.at(part[0], part[1], self.bg)
+                if dc:
+                    dc.under(c, i)
+                if cheeks:
                     self._cheek(c, side)
-                self._eye(c, side, p['left'] if side == -1 else p['right'])
-                self.d.blit(self.buf, x0, EYE_Y - EYE_H // 2, EYE_W, EYE_H)
-            self._drawn[0] = state
-        kind = D.THEME_MOUTHS.get(self.theme, {}).get(self.expression, 'none') if p['mouth'] == 'none' else p['mouth']
-        f = self.frame
-        m_state = (kind, self.theme, (f // 4) % 3 if kind == 'dots' else (f // 6) % 2 if kind == 'listen' else 0)
-        if m_state != self._drawn[1]:
-            c = Canvas(self.buf, MX, MY, MW, MH, self.bg)
-            self._mouth(c, kind)
+                self._eye(c, side, e, box, new[7])
+                self.d.blit(self.buf, part[0], part[1], EYE_W, EYE_H)
+                self.drawn += 1
+        kind = p['mouth']
+        if kind == 'none':
+            kind = D.THEME_MOUTHS.get(t, {}).get(L.shown_key, 'none')
+        sub = 0
+        if L.talk >= 0 and self.talking_mouth:
+            # The mouth follows the voice; between words it rests (a face with no mouth keeps a small one).
+            if L.talk > 0:
+                kind = 'talk'
+                sub = L.talk
+            elif kind == 'none':
+                kind = 'rest'
+        if kind == 'dots':
+            sub = (f // 4) % 3
+        elif kind == 'listen':
+            sub = L.heard * 2 if L.heard else (f // 8) % 2
+        new[0] = kind
+        new[1] = sub
+        new[2] = dc.key(2) if dc else 0
+        if _differs(self._mouth_key, new):
+            c = self._c_mouth.at(MX, MY, self.bg)
+            if dc:
+                dc.under(c, 2)
+            self._mouth(c, kind, sub)
             self.d.blit(self.buf, MX, MY, MW, MH)
-            self._drawn[1] = m_state
+            self.drawn += 1
         ex = p['extra']
-        x_state = (ex, self.theme, (f // 8) % 4 if ex == 'zzz' else (f // 6) % 2 if ex == 'question' else (f // 5) % 2 if ex == 'sparkle' else (f // 3) % 9 if ex == 'sweat' else 0)
-        if x_state != self._drawn[2]:
-            c = Canvas(self.buf, XX, XY, XW, XH, self.bg)
-            self._extra(c, ex)
+        new[0] = ex
+        new[1] = (f // 8) % 4 if ex == 'zzz' else (f // 6) % 2 if ex == 'question' else (f // 5) % 2 if ex == 'sparkle' else (f // 3) % 9 if ex == 'sweat' else 0
+        new[2] = dc.key(3) if dc else 0
+        if _differs(self._extra_key, new):
+            c = self._c_extra.at(XX, XY, self.bg)
+            if dc:
+                dc.under(c, 3)
+            self._extra(c, ex, f)
             self.d.blit(self.buf, XX, XY, XW, XH)
-            self._drawn[2] = x_state
+            self.drawn += 1
 
     # --- the parts ------------------------------------------------------------------------
 
@@ -407,41 +505,28 @@ class Face:
         else:
             c.ellipse(cx, cy, 11, 6, self.accent)
 
-    def _lid(self, kind, side, cx, cy, ew, eh):
-        if not kind:
-            return None
-        top = cy - eh - 1
-        x0, x1 = cx - ew - 2, cx + ew + 2
-        cut = round(2 * eh * (0.75 if self.theme == 'scanner' else 0.45))
-        if kind == 'flat':
-            return ((x0, top), (x1, top), (x1, top + cut), (x0, top + cut))
-        inner_low = (side == -1) if kind == 'angry' else (side == 1)
-        return ((x0, top), (x1, top), (x1, top + cut)) if inner_low else ((x0, top), (x1, top), (x0, top + cut))
-
-    def _eye(self, c, side, e):
-        t, fg, bg, f = self.theme, self.fg, self.bg, self.frame
-        p = self.pose
-        bounce = (0, -2, -4, -2)[(f // 3) % 4] if p['motion'] == 'bounce' else 0
-        tremble = (1 if f % 2 else -1) if p['motion'] == 'tremble' else 0
-        cx = round(120 + side * EYE_DX + self.gaze[0] + tremble)
-        cy = round(EYE_Y + self.gaze[1] + e.get('dy', 0) + bounce)
-        w, h = e.get('w', 1), e.get('h', 1)
-        shape = e['shape']
-        o = self.open if shape in ('open', 'ring') else 1
-        rx, ry = D.EYE_SIZE[t]
+    def _eye(self, c, side, e, box, anim):
+        t, fg, bg = self.theme, self.fg, self.bg
+        o = e.out
+        shape = e.shape
+        cx, cy = box[0], box[1]
+        w, op = o[0], o[5]
+        ring = shape == 'ring'
 
         if t == 'pixel':
             B = D.PIXEL_EYE_BLOCK
-            if shape in ('open', 'ring'):
-                cols = round(5 * w * (1.2 if shape == 'ring' else 1))
-                rows = max(1, round(8 * h * o))
-                lid = self._lid(e.get('lid'), side, cx, cy, cols * B / 2, rows * B / 2)
-                x0, y0 = round(cx - cols * B / 2), round(cy - rows * B / 2)
+            if ring or shape == 'open':
+                cols = (box[2] * 2 + B // 2) // B
+                rows = max(1, (box[3] * 2 + B // 2) // B)
+                x0, y0 = cx - cols * B // 2, cy - rows * B // 2
+                c0, c1 = box[4], box[5]
+                span = cols * B
                 for r in range(rows):
                     for col in range(cols):
-                        if shape == 'ring' and 0 < r < rows - 1 and 0 < col < cols - 1:
+                        if ring and 0 < r < rows - 1 and 0 < col < cols - 1:
                             continue
-                        if lid and _inside(lid, x0 + col * B + B / 2, y0 + r * B + B / 2):
+                        # A block whose middle is under the lid is left out.
+                        if (c0 or c1) and r * B + B // 2 < c0 + (c1 - c0) * (col * B + B // 2) // span:
                             continue
                         c.fb.fill_rect(x0 + col * B - c.ox, y0 + r * B - c.oy, B - 1, B - 1, fg)
                 return
@@ -453,31 +538,28 @@ class Face:
 
         if shape == 'happy':
             if t == 'scanner':
-                c.arc(cx, cy + 8, 34 * w, 16, 8, True, fg, bg)
+                c.arc(cx, cy + 8, (34 * w) >> 10, squeezed(16, op, 3), 8, True, fg, bg)
             else:
-                c.arc(cx, cy + 10, 26 * w, 24, 12, True, fg, bg)
+                c.arc(cx, cy + D.HAPPY[3], (D.HAPPY[0] * w) >> 10, squeezed(D.HAPPY[1], op, 3), D.HAPPY[2], True, fg, bg)
             return
         if shape == 'closed':
             if t == 'scanner':
-                c.arc(cx, cy + 2, 34 * w, 10, 6, False, fg, bg)
+                c.arc(cx, cy + 2, (34 * w) >> 10, squeezed(10, op, 2), 6, False, fg, bg)
             else:
-                c.arc(cx, cy + 4, 26 * w, 12, 7, False, fg, bg)
+                c.arc(cx, cy + 4, (26 * w) >> 10, squeezed(12, op, 2), 7, False, fg, bg)
             return
         if shape == 'heart':
-            self._heart(c, cx, cy, 22 + (3 if (f // 5) % 4 == 0 else 0), self.accent)
+            self._heart(c, cx, cy, shrunk(22 + (3 if anim else 0), op), self.accent)
             return
         if shape == 'star':
-            c.poly([(cx + x, cy + y) for x, y in _star(round(31 * w))], fg)
+            c.poly([(cx + x, cy + y) for x, y in _star(shrunk((31 * w) >> 10, op))], fg)
             return
         if shape == 'spiral':
-            turn = ((f // 3) * 0.75 * side) % (math.pi * 2)
-            c.line([(cx + x, cy + y) for x, y in _spiral(turn)], 5, fg)
+            turn = (anim * 0.75 * side) % (math.pi * 2)
+            c.line([(cx + x, cy + y) for x, y in _spiral(turn, shrunk(26, op))], 5, fg)
             return
 
-        ring = shape == 'ring'
-        big = ring and t not in ('classic', 'soft')
-        ew = round(rx * w * (1.12 if big else 1))
-        eh = max(2, round(ry * h * o * (1.8 if ring and t == 'scanner' else 1.1 if big else 1)))
+        ew, eh = box[2], box[3]
         if t == 'classic':
             c.ellipse(cx, cy, ew, eh, fg)
             if ring and eh > 14:
@@ -493,27 +575,39 @@ class Face:
         elif t == 'anime':
             c.ellipse(cx, cy, ew, eh, fg)
             if eh > 10:
-                c.ellipse(cx, cy + round(eh * 0.12), round(ew * 0.6), round(eh * 0.66), self.iris)
-                c.ellipse(cx - round(ew * 0.3), cy - round(eh * 0.35), 9 if ring else 7, 9 if ring else 7, self.white)
-                c.ellipse(cx + round(ew * 0.3), cy + round(eh * 0.32), 3, 3, self.white)
-        lid = self._lid(e.get('lid'), side, cx, cy, ew, eh)
-        if lid:
-            c.poly(lid, bg)
+                c.ellipse(cx, cy + (eh * 31 + 128 >> 8), ew * 154 + 128 >> 8, eh * 169 + 128 >> 8, self.iris)
+                c.ellipse(cx - (ew * 77 + 128 >> 8), cy - (eh * 90 + 128 >> 8), 9 if ring else 7, 9 if ring else 7, self.white)
+                c.ellipse(cx + (ew * 77 + 128 >> 8), cy + (eh * 82 + 128 >> 8), 3, 3, self.white)
+        c0, c1 = box[4], box[5]
+        if c0 or c1:
+            # The lid: a slice off the top in the background colour, as deep at each edge as the face asks.
+            top = cy - eh - 1
+            c.poly(((cx - ew - 2, top), (cx + ew + 2, top), (cx + ew + 2, top + c1), (cx - ew - 2, top + c0)), bg)
 
-    def _mouth(self, c, kind):
-        fg, bg, f = self.fg, self.bg, self.frame
+    def _mouth(self, c, kind, sub):
+        fg, bg = self.fg, self.bg
         if kind == 'none':
             return
         if self.theme == 'pixel':
             B = D.PIXEL_MOUTH_BLOCK
             if kind == 'dots':
-                lit = (f // 4) % 3
                 for i in range(3):
-                    c.rrect(108 + i * 12, 186 - (3 if i == lit else 0), B - 1, B - 1, 0, fg)
+                    c.rrect(108 + i * 12, 186 - (3 if i == sub else 0), B - 1, B - 1, 0, fg)
+            elif kind == 'talk' or kind == 'rest':
+                c.sprite(D.PIXEL_TALK[sub if kind == 'talk' else 0], 120, 186, B, fg)
             else:
                 c.sprite(D.PIXEL_MOUTHS[kind], 120, 186, B, fg)
             return
-        if kind == 'smile':
+        if kind == 'talk':
+            # Open as far as the voice is loud: a pill for a murmur, a rounder and rounder O after that.
+            if sub < 2:
+                c.rrect(120, 186, 20, 8, 4, fg)
+            else:
+                c.ellipse(120, 186, 8 + 2 * sub, 3 * sub, fg)
+                c.ellipse(120, 186, 4 + 2 * sub, 3 * sub - 4, bg)
+        elif kind == 'rest':
+            c.rrect(120, 186, 16, 5, 2, fg)
+        elif kind == 'smile':
             c.arc(120, 180, 18, 9, 5, False, fg, bg)
         elif kind == 'grin':
             c.ellipse(120, 178, 20, 13, fg, 0b1100)
@@ -523,11 +617,11 @@ class Face:
             c.ellipse(120, 186, 8, 9, fg)
             c.ellipse(120, 186, 4, 5, bg)
         elif kind == 'dots':
-            lit = (f // 4) % 3
             for i in range(3):
-                c.ellipse(100 + i * 20, 186 - (3 if i == lit else 0), 5, 5, fg)
+                c.ellipse(100 + i * 20, 186 - (3 if i == sub else 0), 5, 5, fg)
         elif kind == 'listen':
-            c.arc(120, 176, 30 if (f // 6) % 2 else 26, 9, 5, False, fg, bg)
+            # Wider while it hears something.
+            c.arc(120, 176, (26, 28, 30, 30, 33)[sub], 9, 5, False, fg, bg)
         elif kind == 'flat':
             c.rrect(120, 186, 30, 6, 3, fg)
         elif kind == 'wave':
@@ -535,8 +629,7 @@ class Face:
         elif kind == 'small':
             c.arc(120, 182, 10, 6, 4, False, fg, bg)
 
-    def _extra(self, c, kind):
-        f = self.frame
+    def _extra(self, c, kind, f):
         if kind == 'zzz':
             for x, y, s in ((148, 48, 8), (162, 38, 10), (178, 26, 12))[:(f // 8) % 4]:
                 c.line(((x, y), (x + s, y), (x, y + s), (x + s, y + s)), 3, self.fg)

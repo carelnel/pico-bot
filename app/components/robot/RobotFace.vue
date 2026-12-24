@@ -1,10 +1,15 @@
 <script setup lang="ts">
 // The face on the robot's round screen, drawn from the same poses, themes and sizes (in the
 // screen's own 240 x 240 pixels) as the firmware's face.py, so the preview is what the robot shows.
+// How it moves (blending from one expression to the next, blinking, glancing, the mouth following
+// the voice) comes from shared/life.ts, which the firmware runs too (life.py), number for number.
 // Every part is built from the few shapes framebuf can draw too: ellipses, rounded boxes, polygons,
 // thick arcs and lines.
-import type { EyePose, FaceLook, FaceThemeKey } from '~~/shared/face'
-import { defaultLook, eyeSize, faceGeometry as g, mouthFor, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, poseFor, spiralPoints, starPoints } from '~~/shared/face'
+import type { FaceLook, FaceThemeKey } from '~~/shared/face'
+import { defaultLook, eyeSize, faceGeometry as g, happyArch, mouthFor, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, pixelTalk, spiralPoints, starPoints } from '~~/shared/face'
+import type { EyeBox } from '~~/shared/life'
+import { eyeBox, eyeStyles, Life, pretendVoice, shrunk, squeezed } from '~~/shared/life'
+import { bitAt, season as seasonOf } from '~~/shared/seasons'
 import { mixHex } from '~~/shared/color'
 
 const props = withDefaults(
@@ -17,18 +22,32 @@ const props = withDefaults(
     blinkEvery?: number
     /** Freeze the animation (for small swatches in a list). */
     still?: boolean
+    /** It is talking: the mouth moves, to `level` (how loud, 0 to 255) or to a pretend voice. */
+    speaking?: boolean
+    level?: number | null
+    /** While listening: how loud what it hears is, 0 to 255. */
+    hearing?: number | null
+    /** A mouth that follows the voice (the face setting). */
+    talkingMouth?: boolean
+    /** A seasonal look to wear (a key from shared/seasons.ts). */
+    season?: string | null
+    /** How slowly a new expression comes on (256 = the usual speed). */
+    slow?: number
   }>(),
-  { expression: 'neutral', look: null, thinking: false, text: null, lookAround: true, blinkEvery: 4, still: false },
+  { expression: 'neutral', look: null, thinking: false, text: null, lookAround: true, blinkEvery: 4, still: false, speaking: false, level: null, hearing: null, talkingMouth: true, season: null, slow: 256 },
 )
 
-const L = computed<FaceLook>(() => ({ ...defaultLook, ...Object.fromEntries(Object.entries(props.look ?? {}).filter(([, v]) => v)) }))
+const dressed = computed(() => seasonOf(props.season))
+const L = computed<FaceLook>(() => ({ ...defaultLook, ...Object.fromEntries(Object.entries(props.look ?? {}).filter(([, v]) => v)), ...(dressed.value?.colors?.eye ? { eyeColor: dressed.value.colors.eye } : {}), ...(dressed.value?.colors?.accent ? { accentColor: dressed.value.colors.accent } : {}) }))
 const theme = computed<FaceThemeKey>(() => L.value.theme)
 const uid = useId()
 
-const open = ref(1)
-const gaze = reactive({ x: 0, y: 0 })
-const target = reactive({ x: 0, y: 0 })
-const frame = ref(0)
+// The same thing the robot runs (firmware/life.py). `beat` goes up whenever it has moved on, so the
+// drawing below is worked out again.
+const life = new Life(Math.floor(Math.random() * 65536))
+life.snap(props.expression)
+life.step(0)
+const beat = ref(0)
 
 // Neural network: the same layers as the firmware, scaled to a 170 px square in the middle.
 const N = 170
@@ -42,45 +61,39 @@ const glow = ref<number[]>(nodes.map(() => 0))
 
 let raf = 0
 let last = 0
-let nextBlink = 0
-let nextGlance = 0
-let blinkStart = 0
-const BLINK = [1, 0.55, 0.15, 0.08, 0.3, 0.7, 1]
 
 function step(now: number) {
   raf = requestAnimationFrame(step)
-  if (now - last < 40) return
+  // About 25 times a second, the pace the robot aims for.
+  const dt = Math.round(now - last)
+  if (dt < 40) return
   last = now
-  frame.value++
-  const p = poseFor(props.expression)
-  if (props.blinkEvery > 0 && p.blink && now > nextBlink) {
-    if (nextBlink) blinkStart = now
-    nextBlink = now + props.blinkEvery * 1000 * (0.6 + Math.random() * 0.8)
-  }
-  const phase = Math.floor((now - blinkStart) / 40)
-  open.value = blinkStart && phase >= 0 && phase < 7 ? BLINK[phase]! : 1
-  if (p.gaze) {
-    target.x = p.gaze[0]
-    target.y = p.gaze[1]
-  } else if (props.lookAround && now > nextGlance) {
-    target.x = [-9, -5, 0, 0, 5, 9][Math.floor(Math.random() * 6)]!
-    target.y = [-6, 0, 0, 4][Math.floor(Math.random() * 4)]!
-    nextGlance = now + 1800 + Math.random() * 3200
-  } else if (!props.lookAround) {
-    target.x = 0
-    target.y = 0
-  }
-  gaze.x += (target.x - gaze.x) * 0.35
-  gaze.y += (target.y - gaze.y) * 0.35
+  life.blinkMs = Math.round(props.blinkEvery * 1000)
+  life.lookAround = props.lookAround
+  if (props.speaking) life.speak(props.level ?? pretendVoice(life.t))
+  else if (life.talk >= 0) life.speak(-1)
+  if (props.hearing) life.hear(props.hearing)
+  life.step(Math.min(dt, 250))
+  beat.value++
   if (props.thinking) stepNeural()
 }
 
-// A new face pops in: the eyes start nearly shut and open into it, like the firmware.
+// A new face: the eyes blend into it (or squeeze shut and open as the new kind of eye), like the firmware.
 watch(
   () => props.expression,
-  () => {
-    blinkStart = performance.now() - 3 * 40
-    nextGlance = 0
+  (e) => {
+    if (props.still) {
+      life.snap(e)
+      life.step(0)
+      beat.value++
+    } else life.pose(e, props.slow)
+  },
+)
+// Back from the thinking network or a message: the eyes pop open.
+watch(
+  () => props.thinking || Boolean(props.text?.length),
+  (away) => {
+    if (!away && !props.still) life.popIn()
   },
 )
 
@@ -104,9 +117,18 @@ function stepNeural() {
 }
 
 onMounted(() => {
-  if (!props.still) raf = requestAnimationFrame(step)
+  if (!props.still) {
+    last = performance.now()
+    raf = requestAnimationFrame(step)
+  }
 })
 onBeforeUnmount(() => cancelAnimationFrame(raf))
+
+/** A nod, a shake, a roll of the eyes (shared/life.ts: eyeMoves). */
+function move(name: string) {
+  life.move(name)
+}
+defineExpose({ move, life })
 
 // --- Shapes ------------------------------------------------------------------------------------
 
@@ -150,74 +172,59 @@ function heart(cx: number, cy: number, s: number, fill: string): Shape[] {
   ]
 }
 
-/** The lid cut across the top of an open eye: a polygon in the background colour. */
-function lidPoints(kind: EyePose['lid'], side: number, cx: number, cy: number, ew: number, eh: number): [number, number][] | null {
-  if (!kind) return null
-  const top = cy - eh - 1
-  const x0 = cx - ew - 2
-  const x1 = cx + ew + 2
-  const cut = Math.round(2 * eh * (theme.value === 'scanner' ? 0.75 : 0.45))
-  if (kind === 'flat') return [[x0, top], [x1, top], [x1, top + cut], [x0, top + cut]]
-  const innerLow = kind === 'angry' ? side === -1 : side === 1
-  return innerLow ? [[x0, top], [x1, top], [x1, top + cut]] : [[x0, top], [x1, top], [x0, top + cut]]
-}
+const GEO = { eyeY: g.eyeY, eyeDX: g.eyeDX, boxW: g.eyeBox.w, boxH: g.eyeBox.h }
+const box: EyeBox = { cx: 0, cy: 0, ew: 0, eh: 0, cut0: 0, cut1: 0 }
 
-function eye(side: number, p: EyePose): Shape[] {
+function eye(side: number): Shape[] {
   const { eyeColor: fg, backgroundColor: bg, accentColor: accent } = L.value
   const t = theme.value
-  const motion = poseFor(props.expression).motion
-  const bounce = motion === 'bounce' ? [0, -2, -4, -2][Math.floor(frame.value / 3) % 4]! : 0
-  const tremble = motion === 'tremble' ? (frame.value % 2 ? 1 : -1) : 0
-  const cx = Math.round(120 + side * g.eyeDX + gaze.x + tremble)
-  const cy = Math.round(g.eyeY + gaze.y + (p.dy ?? 0) + bounce)
-  const w = p.w ?? 1
-  const h = p.h ?? 1
+  const e = life.eyes[side < 0 ? 0 : 1]!
+  const shape = e.shape
+  const ring = shape === 'ring'
   const size = eyeSize[t]
-  const o = p.shape === 'open' || p.shape === 'ring' ? open.value : 1
+  const style = eyeStyles[t]
+  eyeBox(life, side, GEO, size.rx, size.ry, ring ? style[0] : 1024, ring ? style[1] : 1024, style[2], box)
+  const { cx, cy, ew, eh, cut0, cut1 } = box
+  const w = e.out[0]!
+  const op = e.out[5]!
+  const f = life.frame
   const out: Shape[] = []
 
   if (t === 'pixel') {
     const B = PIXEL_EYE_BLOCK
-    if (p.shape === 'open' || p.shape === 'ring') {
-      const cols = Math.round(5 * w * (p.shape === 'ring' ? 1.2 : 1))
-      const rows = Math.max(1, Math.round(8 * h * o))
-      const lid = lidPoints(p.lid, side, cx, cy, (cols * B) / 2, (rows * B) / 2)
-      const x0 = Math.round(cx - (cols * B) / 2)
-      const y0 = Math.round(cy - (rows * B) / 2)
+    if (shape === 'open' || ring) {
+      const cols = Math.floor((ew * 2 + B / 2) / B)
+      const rows = Math.max(1, Math.floor((eh * 2 + B / 2) / B))
+      const x0 = cx - Math.floor((cols * B) / 2)
+      const y0 = cy - Math.floor((rows * B) / 2)
+      const span = cols * B
       for (let r = 0; r < rows; r++)
         for (let c = 0; c < cols; c++) {
-          if (p.shape === 'ring' && r > 0 && r < rows - 1 && c > 0 && c < cols - 1) continue
-          const bx = x0 + c * B + B / 2
-          const by = y0 + r * B + B / 2
-          if (lid && insideLid(lid, bx, by)) continue
+          if (ring && r > 0 && r < rows - 1 && c > 0 && c < cols - 1) continue
+          // A block whose middle is under the lid is left out.
+          if ((cut0 || cut1) && r * B + B / 2 < cut0 + Math.floor(((cut1 - cut0) * (c * B + B / 2)) / span)) continue
           out.push({ tag: 'rect', attrs: { x: x0 + c * B, y: y0 + r * B, width: B - 1, height: B - 1, fill: fg } })
         }
       return out
     }
-    const s = pixelEyes[p.shape]
-    const flip = p.shape === 'spiral' && side === 1 ? s.map((row) => row.split('').reverse().join('')) : s
-    return sprite(flip, cx, cy, B, p.shape === 'heart' ? accent : fg)
+    const s = pixelEyes[shape]
+    const flip = shape === 'spiral' && side === 1 ? s.map((row) => row.split('').reverse().join('')) : s
+    return sprite(flip, cx, cy, B, shape === 'heart' ? accent : fg)
   }
 
-  if (p.shape === 'happy') {
-    if (t === 'scanner') return arc(cx, cy + 8, 34 * w, 16, 8, true, fg)
-    return arc(cx, cy + 10, 26 * w, 24, 12, true, fg)
+  if (shape === 'happy') {
+    if (t === 'scanner') return arc(cx, cy + 8, (34 * w) >> 10, squeezed(16, op, 3), 8, true, fg)
+    return arc(cx, cy + happyArch.dy, (happyArch.rx * w) >> 10, squeezed(happyArch.ry, op, 3), happyArch.t, true, fg)
   }
-  if (p.shape === 'closed') return t === 'scanner' ? arc(cx, cy + 2, 34 * w, 10, 6, false, fg) : arc(cx, cy + 4, 26 * w, 12, 7, false, fg)
-  if (p.shape === 'heart') {
-    const beat = Math.floor(frame.value / 5) % 4 === 0 ? 3 : 0
-    return heart(cx, cy, 22 + beat, accent)
-  }
-  if (p.shape === 'star') return [poly(starPoints(Math.round(31 * w)).map(([x, y]) => [cx + x, cy + y]), fg)]
-  if (p.shape === 'spiral') {
-    const turn = (Math.floor(frame.value / 3) * 0.75 * side) % (Math.PI * 2)
-    return [line(spiralPoints(turn).map(([x, y]) => [cx + x, cy + y]), fg, 5)]
+  if (shape === 'closed') return t === 'scanner' ? arc(cx, cy + 2, (34 * w) >> 10, squeezed(10, op, 2), 6, false, fg) : arc(cx, cy + 4, (26 * w) >> 10, squeezed(12, op, 2), 7, false, fg)
+  if (shape === 'heart') return heart(cx, cy, shrunk(22 + (Math.floor(f / 5) % 4 === 0 ? 3 : 0), op), accent)
+  if (shape === 'star') return [poly(starPoints(shrunk((31 * w) >> 10, op)).map(([x, y]) => [cx + x, cy + y]), fg)]
+  if (shape === 'spiral') {
+    const turn = ((Math.floor(f / 3) % 4096) * 0.75 * side) % (Math.PI * 2)
+    return [line(spiralPoints(turn, shrunk(26, op)).map(([x, y]) => [cx + x, cy + y]), fg, 5)]
   }
 
   // Open eyes (and the wide "ring" eyes of surprise), drawn in the theme's own style.
-  const ring = p.shape === 'ring'
-  const ew = Math.round(size.rx * w * (ring && t !== 'classic' && t !== 'soft' ? 1.12 : 1))
-  const eh = Math.max(2, Math.round(size.ry * h * o * (ring && t === 'scanner' ? 1.8 : ring && t !== 'classic' && t !== 'soft' ? 1.1 : 1)))
   if (t === 'classic') {
     out.push(ellipse(cx, cy, ew, eh, fg))
     if (ring && eh > 14) out.push(ellipse(cx, cy, ew - 10, eh - 10, bg))
@@ -230,25 +237,17 @@ function eye(side: number, p: EyePose): Shape[] {
   } else if (t === 'anime') {
     out.push(ellipse(cx, cy, ew, eh, fg))
     if (eh > 10) {
-      out.push(ellipse(cx, cy + Math.round(eh * 0.12), Math.round(ew * 0.6), Math.round(eh * 0.66), mixHex(fg, '#000000', 0.5)))
-      out.push(ellipse(cx - Math.round(ew * 0.3), cy - Math.round(eh * 0.35), ring ? 9 : 7, ring ? 9 : 7, '#ffffff'))
-      out.push(ellipse(cx + Math.round(ew * 0.3), cy + Math.round(eh * 0.32), 3, 3, '#ffffff'))
+      out.push(ellipse(cx, cy + ((eh * 31 + 128) >> 8), (ew * 154 + 128) >> 8, (eh * 169 + 128) >> 8, mixHex(fg, '#000000', 0.5)))
+      out.push(ellipse(cx - ((ew * 77 + 128) >> 8), cy - ((eh * 90 + 128) >> 8), ring ? 9 : 7, ring ? 9 : 7, '#ffffff'))
+      out.push(ellipse(cx + ((ew * 77 + 128) >> 8), cy + ((eh * 82 + 128) >> 8), 3, 3, '#ffffff'))
     }
   }
-  const lid = lidPoints(p.lid, side, cx, cy, ew, eh)
-  if (lid) out.push(poly(lid, bg))
-  return out
-}
-
-function insideLid(pts: [number, number][], x: number, y: number): boolean {
-  // Point in polygon (the lid is a triangle or a box).
-  let inside = false
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i]!
-    const [xj, yj] = pts[j]!
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  // The lid: a slice off the top in the background colour, as deep at each edge as the face asks.
+  if (cut0 || cut1) {
+    const top = cy - eh - 1
+    out.push(poly([[cx - ew - 2, top], [cx + ew + 2, top], [cx + ew + 2, top + cut1], [cx - ew - 2, top + cut0]], bg))
   }
-  return inside
+  return out
 }
 
 function cheeks(): Shape[] {
@@ -262,16 +261,30 @@ function cheeks(): Shape[] {
 
 function mouth(): Shape[] {
   const fg = L.value.eyeColor
-  const kind = mouthFor(theme.value, props.expression)
+  const f = life.frame
+  let kind: string = mouthFor(theme.value, life.shownKey)
+  let sub = 0
+  // The mouth follows the voice; between words it rests (a face with no mouth keeps a small one).
+  if (life.talk >= 0 && props.talkingMouth) {
+    if (life.talk > 0) {
+      kind = 'talk'
+      sub = life.talk
+    } else if (kind === 'none') kind = 'rest'
+  }
   if (kind === 'none') return []
+  if (kind === 'dots') sub = Math.floor(f / 4) % 3
+  else if (kind === 'listen') sub = life.heard ? life.heard * 2 : Math.floor(f / 8) % 2
   if (theme.value === 'pixel') {
-    if (kind === 'dots') {
-      const lit = Math.floor(frame.value / 4) % 3
-      return [0, 1, 2].map((i) => rrect(108 + i * 12, 186 - (i === lit ? 3 : 0), PIXEL_MOUTH_BLOCK - 1, PIXEL_MOUTH_BLOCK - 1, 0, fg))
-    }
-    return sprite(pixelMouths[kind], 120, 186, PIXEL_MOUTH_BLOCK, fg)
+    if (kind === 'dots') return [0, 1, 2].map((i) => rrect(108 + i * 12, 186 - (i === sub ? 3 : 0), PIXEL_MOUTH_BLOCK - 1, PIXEL_MOUTH_BLOCK - 1, 0, fg))
+    if (kind === 'talk' || kind === 'rest') return sprite(pixelTalk[kind === 'talk' ? sub : 0]!, 120, 186, PIXEL_MOUTH_BLOCK, fg)
+    return sprite(pixelMouths[kind as keyof typeof pixelMouths], 120, 186, PIXEL_MOUTH_BLOCK, fg)
   }
   switch (kind) {
+    case 'talk':
+      // Open as far as the voice is loud: a pill for a murmur, a rounder and rounder O after that.
+      return sub < 2 ? [rrect(120, 186, 20, 8, 4, fg)] : [ellipse(120, 186, 8 + 2 * sub, 3 * sub, fg), ellipse(120, 186, 4 + 2 * sub, 3 * sub - 4, L.value.backgroundColor)]
+    case 'rest':
+      return [rrect(120, 186, 16, 5, 2, fg)]
     case 'smile':
       return arc(120, 180, 18, 9, 5, false, fg)
     case 'grin':
@@ -280,14 +293,11 @@ function mouth(): Shape[] {
       return arc(120, 192, 16, 8, 5, true, fg)
     case 'o':
       return [ellipse(120, 186, 8, 9, fg), ellipse(120, 186, 4, 5, L.value.backgroundColor)]
-    case 'dots': {
-      const lit = Math.floor(frame.value / 4) % 3
-      return [0, 1, 2].map((i) => ellipse(100 + i * 20, 186 + (i === lit ? -3 : 0), 5, 5, fg))
-    }
-    case 'listen': {
-      const wide = Math.floor(frame.value / 6) % 2 ? 30 : 26
-      return arc(120, 176, wide, 9, 5, false, fg)
-    }
+    case 'dots':
+      return [0, 1, 2].map((i) => ellipse(100 + i * 20, 186 + (i === sub ? -3 : 0), 5, 5, fg))
+    case 'listen':
+      // Wider while it hears something.
+      return arc(120, 176, [26, 28, 30, 30, 33][sub]!, 9, 5, false, fg)
     case 'flat':
       return [rrect(120, 186, 30, 6, 3, fg)]
     case 'wave':
@@ -295,13 +305,14 @@ function mouth(): Shape[] {
     case 'small':
       return arc(120, 182, 10, 6, 4, false, fg)
   }
+  return []
 }
 
 const SWEAT = '#7cc8ff'
 function extra(): Shape[] {
-  const p = poseFor(props.expression)
+  const p = life.shown
   const fg = L.value.eyeColor
-  const f = frame.value
+  const f = life.frame
   if (p.extra === 'zzz') {
     const count = Math.floor(f / 8) % 4
     const zs: [number, number, number][] = [[148, 48, 8], [162, 38, 10], [178, 26, 12]]
@@ -325,13 +336,32 @@ function extra(): Shape[] {
   return []
 }
 
-const pose = computed(() => poseFor(props.expression))
 const faceShapes = computed<Shape[]>(() => {
-  // Read the animated values so this recomputes each frame.
-  void frame.value
-  void open.value
-  const p = pose.value
-  return [...(p.cheeks ? cheeks() : []), ...eye(-1, p.left), ...eye(1, p.right), ...mouth(), ...extra()]
+  // Worked out again whenever the face has moved on.
+  void beat.value
+  if (props.still && life.key !== props.expression) life.snap(props.expression)
+  if (props.still) life.step(0)
+  const p = life.shown
+  return [...(p.cheeks ? cheeks() : []), ...eye(-1), ...eye(1), ...mouth(), ...extra()]
+})
+
+// A seasonal look: its bits, each a few dots, where they are right now (behind the eyes, as on the robot).
+const bits = computed(() => {
+  void beat.value
+  const s = dressed.value
+  if (!s) return []
+  const at = [0, 0, 0]
+  const out: { x: number; y: number; size: number; fill: string }[] = []
+  for (const b of s.bits) {
+    bitAt(b, life.t, at)
+    const fill = b.color === 'eye' ? L.value.eyeColor : b.color === 'accent' ? L.value.accentColor : b.color
+    b.frames[at[2]!]!.forEach((row, r) =>
+      row.split('').forEach((ch, c) => {
+        if (ch === '#') out.push({ x: at[0]! + c * b.scale, y: at[1]! + r * b.scale, size: b.scale, fill })
+      }),
+    )
+  }
+  return out
 })
 const glowOn = computed(() => true) // every theme glows now
 // Cut-outs in the background colour (lids, the hole in a ring) are drawn crisp on top, outside the glow,
@@ -392,6 +422,7 @@ const signalDots = computed(() =>
 
       <!-- The face -->
       <g v-else>
+        <rect v-for="(b, i) in bits" :key="`b${i}`" :x="b.x" :y="b.y" :width="b.size" :height="b.size" :fill="b.fill" />
         <g :filter="glowOn ? `url(#${uid}-glow)` : undefined">
           <template v-for="{ s, i } in glowing" :key="i">
             <text v-if="s.tag === 'text'" v-bind="s.attrs">?</text>

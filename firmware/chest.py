@@ -38,12 +38,17 @@ class Max7219:
         self.clk = Pin(clk, Pin.OUT, value=0)
         self.din = Pin(din, Pin.OUT, value=0)
         self.cs = Pin(cs, Pin.OUT, value=1)
+        self._shown = bytearray(9)          # the eight rows and the brightness the module has now
+        self._whole = time.ticks_ms()
+        self.writes = 0                     # how many rows have been sent (for measuring)
         for reg, val in ((0x0F, 0), (0x09, 0), (0x0B, 7), (0x0C, 1), (0x0A, 4)):
             self._write(reg, val)
+        self._whole = time.ticks_add(self._whole, -2000)
         self.show(bytes(8), None, 40)
 
     def _write(self, reg, val):
         word = (reg << 8) | val
+        self.writes += 1
         self.cs(0)
         for i in range(15, -1, -1):
             self.clk(0)
@@ -53,9 +58,23 @@ class Max7219:
         self.cs(1)
 
     def show(self, rows, color, brightness):
-        self._write(0x0A, max(0, min(15, brightness * 15 // 100)))
+        # Every row costs 16 pin changes done one by one, so only what changed is sent: a frame of the
+        # speaking bars is two or three rows, not eight. Everything is sent again once a second, in
+        # case a dip in the power (the arms starting) made the module forget.
+        now = time.ticks_ms()
+        last = self._shown
+        whole = time.ticks_diff(now, self._whole) > 1000
+        if whole:
+            self._whole = now
+        level = max(0, min(15, brightness * 15 // 100))
+        if whole or level != last[8]:
+            last[8] = level
+            self._write(0x0A, level)
         for r in range(8):
-            self._write(r + 1, rows[r])
+            v = rows[r]
+            if whole or v != last[r]:
+                last[r] = v
+                self._write(r + 1, v)
 
 
 class NeoMatrix:
@@ -90,6 +109,10 @@ class Chest:
         self._mx_ms = 100
         self._mx_loops = 0
         self._wx = None                     # "Current weather": (frames, ms, colour key), built from self.weather
+        self.level = None                   # while it talks: how loud right now, 0 to 4 (the mouth's opening)
+        self.heard = None                   # while it listens: how much it hears, 0 to 2
+        self._live = -1                     # what the live drawing last showed
+        self._rows = bytearray(8)
         self.configure(cfg)
         self.play(cfg.get('idleAnimation', 'heartbeat'))
 
@@ -180,6 +203,51 @@ class Chest:
         self.hold_until = time.ticks_add(time.ticks_ms(), int(seconds * 1000)) if seconds else None
         self.after = then
 
+    def voice(self, level):
+        """While it talks: how loud the voice is right now (0 between words to 4), or None when it
+        stops. The speaking bars then stand as tall as the voice is loud."""
+        self.level = level
+        if level is None:
+            self._live = -1
+
+    def hear(self, heard):
+        """While it listens: how much it hears (0 to 2), or None. The waves beside the microphone follow it."""
+        self.heard = heard
+        if heard is None:
+            self._live = -1
+
+    def _tick_live(self, now):
+        """The speaking bars and the listening waves, driven by the sound itself. True if it drew (or had no need to)."""
+        cfg = self.cfg
+        if self.key == 'speaking' and self.level is not None:
+            step = (now // chest_frames.SPEAK_MS) % len(chest_frames.SPEAK_BARS)
+            live = step * 8 + self.level
+            if live == self._live:
+                return True
+            rows = self._rows
+            for r in range(8):
+                rows[r] = 0
+            col = 0
+            for h in chest_frames.SPEAK_BARS[step]:
+                h = (h * (self.level + 1) + 2) // 5
+                bit = 0x80 >> col
+                for k in range(h):
+                    rows[3 - k] |= bit
+                    rows[4 + k] |= bit
+                col += 1
+            frame = rows
+        elif self.key == 'listening' and self.heard is not None:
+            live = self.heard
+            if live == self._live:
+                return True
+            frame = chest_frames.FRAMES['listening'][live]
+        else:
+            return False
+        self._live = live
+        color = cfg.get('colors', {}).get(self.key) or chest_frames.COLORS.get(self.key)
+        self.drv.show(_transform(frame, cfg.get('rotate', 0), cfg.get('mirror', False)), color, cfg.get('brightness', 40))
+        return True
+
     def tick(self):
         if not self.drv:
             return
@@ -187,6 +255,8 @@ class Chest:
         if self.hold_until is not None and time.ticks_diff(now, self.hold_until) > 0:
             self.hold_until = None
             self.play(self.after or self.cfg.get('idleAnimation', 'heartbeat'))
+        if (self.level is not None or self.heard is not None) and self._tick_live(now):
+            return
         if time.ticks_diff(now, self.until) < 0:
             return
         if self.key == '_matrix':

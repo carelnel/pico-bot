@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The chest's 8x8 LEDs, playing the same frames the firmware gets in chest_frames.py.
 import type { ChestAnimation, CustomChestAnimation } from '~~/shared/chest'
-import { chestAnimation, frameDuration } from '~~/shared/chest'
+import { chestAnimation, frameDuration, SPEAKING_MS, speakingFrame } from '~~/shared/chest'
 import { weatherChestAnimation } from '~~/shared/weather'
 
 const props = withDefaults(
@@ -16,8 +16,12 @@ const props = withDefaults(
     play?: ChestAnimation | null
     /** "Current weather": show the temperature after the icon (the saved setting when left out). */
     weatherTemp?: boolean | null
+    /** While it talks: how far its mouth is open (0 to 4). The speaking bars stand as tall, like the robot's. */
+    voice?: number | null
+    /** While it listens: how much it hears (0 to 2), which picks the listening frame. */
+    heard?: number | null
   }>(),
-  { animation: 'heartbeat', color: null, mono: false, dot: 18, custom: null, play: null, weatherTemp: null },
+  { animation: 'heartbeat', color: null, mono: false, dot: 18, custom: null, play: null, weatherTemp: null, voice: null, heard: null },
 )
 const { settings } = useSettings()
 // The real weather only: with no place set the robot shows a plain cloud, and so does this.
@@ -60,8 +64,27 @@ watch(
 onMounted(schedule)
 onBeforeUnmount(() => clearTimeout(timer))
 
+// The speaking bars keep their own beat while the voice sets their height.
+const bars = ref(0)
+let barTimer: ReturnType<typeof setInterval> | undefined
+watch(
+  () => props.voice !== null && props.animation === 'speaking',
+  (on) => {
+    clearInterval(barTimer)
+    if (on) barTimer = setInterval(() => (bars.value += SPEAKING_MS), SPEAKING_MS)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => clearInterval(barTimer))
+
 const cells = computed(() => {
-  const frame = anim.value.frames[index.value] ?? anim.value.frames[0]!
+  const live =
+    props.voice !== null && props.animation === 'speaking' && !props.play
+      ? speakingFrame(props.voice, bars.value)
+      : props.heard !== null && props.animation === 'listening' && !props.play
+        ? anim.value.frames[props.heard]
+        : undefined
+  const frame = live ?? anim.value.frames[index.value] ?? anim.value.frames[0]!
   return frame.flatMap((row, r) => row.split('').map((ch, c) => ({ key: r * 8 + c, on: ch === '#' })))
 })
 </script>

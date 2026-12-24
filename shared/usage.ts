@@ -74,5 +74,9 @@ export const gestureWhen: Record<string, string> = {
   dance: 'Dancing and singing.',
   cheer: 'Pep talks, Fridays, a finished focus session, and the last, crossest ring of a timer.',
   droop: 'Sulking, boredom, loneliness, and when something failed.',
+  shrug: 'When it does not know, or cannot find something.',
+  startle: 'A sudden noise or a surprise.',
+  stretch: 'Waking up, and after sitting still for a long while.',
+  giggle: 'Something funny, and being patted.',
   center: 'Back to rest after any movement.',
 }
