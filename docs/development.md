@@ -21,6 +21,13 @@ Robot protocol (all JSON over HTTP, robot-initiated, so no ports open on the rob
 - `GET /api/device/audio/:id`: the reply as raw PCM at the robot's sample rate.
 - UDP broadcast on port 41234: a robot that can't reach its saved server asks the network
   and the server answers with its address.
+- TCP port 8098, the robots' door (`server/utils/door.ts`): HTTPS with a certificate the server
+  makes for itself, the `/api/device/*` routes only and only for paired robots. A robot uses it
+  when it is away (through a tunnel) or when encryption at home is on. The wake word connection
+  goes through it as `GET /api/device/wake` with `Upgrade: picobot-wake`, then carries on exactly
+  as on port 8097. `POST /api/device/hello` (plain port) lets a robot check that a server is its
+  own before sending its secret. `node scripts/away-check.mjs` runs all of it with the real
+  firmware and a stand-in for Tailscale Funnel (needs Go and openssl).
 - TCP port 8097 (only with the wake word on): the robot sends a JSON hello line, then frames of
   `A`/`J` + 2-byte length + 16 kHz PCM or JSON; the server answers with JSON lines (`wake`,
   `thinking`, `reply`, `idle`). Try it without hardware: `node scripts/wake-test.mjs clip.wav`.

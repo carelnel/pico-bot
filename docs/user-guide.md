@@ -116,6 +116,7 @@ Night mode switches to one of these, and dims the lights, between hours you choo
 | Wake word | Hands-free listening |
 | Weather & calendar | Place, calendar feeds, briefing, links to other systems |
 | Music | Spotify, radio, your own files |
+| Away from home | An address for when the robot leaves the house, encrypted connections, a test |
 | Add a robot | Pairing |
 | Build & flash | The robot's files for your board, wiring, flashing steps |
 | Diagnostics | A robot's health over time, crash reports, its files |
@@ -133,6 +134,10 @@ open by itself, stay on Pico-Bot-Setup and open `http://192.168.4.1`. The same p
 **Server address** box, for when the server moved.
 
 The robot remembers several networks and joins the strongest one it knows.
+
+That is for moving the robot within reach of its server. To take it somewhere else while the
+server stays at home (the office, a phone's hotspot), see
+[Taking the robot away from home](away.md).
 
 ## Updating the robot
 

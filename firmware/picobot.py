@@ -413,7 +413,10 @@ class Robot:
         me = net.identity()
         state = net.load_state()
         url = state.get('server') or config.SERVER_URL
-        self.server = net.Server(url, me['id'], me['secret'])
+        self.server = net.Server(url, me['id'], me['secret'], state.get('link'))
+        if self.server.guarded():
+            # It knows an away address (or an encrypted door at home): home first, then away.
+            await self.find_server()
         hello = {
             'id': me['id'], 'secret': me['secret'], 'name': config.ROBOT_NAME, 'board': config.BOARD,
             'firmware': self.version, 'ip': net.address(self.wlan),
@@ -442,9 +445,10 @@ class Robot:
             except Exception as e:
                 failures += 1
                 print('hello failed:', e)
-                if failures >= 3:
-                    # Maybe the server moved: ask the network.
+                if failures >= 3 or self.server.guarded():
+                    # Maybe the server moved: ask the network. (Or this isn't home: try the away address.)
                     await self.find_server()
+                if failures >= 3:
                     failures = 0
                     if state.get('paired'):
                         # It has a home, it just can't reach it from here (another building, or the
@@ -457,16 +461,57 @@ class Robot:
                         self.chest.play('warning')
             await asyncio.sleep_ms(3000)
 
+    async def _discover(self):
+        return await net.discover(net.identity()['id'], config.ROBOT_NAME, config.BOARD)
+
     async def find_server(self):
-        """Asks the network where the server is now (it may have a new address). True if it moved."""
-        me = net.identity()
-        found = await net.discover(me['id'], config.ROBOT_NAME, config.BOARD)
-        if not found or found == self.server.url:
+        """Asks the network where the server is now (it may have a new address). True if it moved.
+        A robot that knows an away address looks further: home first, then away (net.Server.reach)."""
+        server = self.server
+        if server.guarded():
+            was = server.route
+            way = await server.reach(self._ssid(), self._discover)
+            if server.moved:
+                print('server found at', server.moved)
+                self._keep('server', server.moved)
+            if way and way != was:
+                self.route_changed(was, way)
+            return bool(server.moved) or (bool(way) and way != was)
+        found = await self._discover()
+        if not found or found == server.url:
             return False
         print('server found at', found)
-        self.server.set_url(found)
+        server.set_url(found)
         self._keep('server', found)
         return True
+
+    def route_changed(self, was, way):
+        print('server: now by way of', way)
+        if way == 'away' and self.server.forced is not None:
+            self.note('It is trying the away address', 'Asked for from the portal. It goes back to the home connection by itself after a few minutes.')
+        elif way == 'away':
+            self.note('It is away from home', 'It could not reach home on this Wi-Fi, so it is using the away address.')
+        elif was == 'away':
+            self.note('It is back home', 'It found its server on this Wi-Fi again and stopped using the away address.')
+        elif way == 'home' and was == 'door':
+            self.note('It is talking to the server unencrypted', 'The encrypted door at home did not answer or its certificate was not the expected one, so it went back to the plain connection.')
+        # The wake word connection belongs to the way it was made on: it starts again on the new one.
+        if self.wake and self.wake.connected:
+            self.wake.inbox.append({'event': '_closed'})
+
+    async def use_link(self, link):
+        """The server's word on the other ways in (an away address, its encrypted door). Kept for the
+        next start, and acted on at once."""
+        if link is None or not self.server.set_link(link):
+            return
+        state = net.load_state()
+        state['link'] = link
+        net.save_state(state)
+        if self.server.route == 'home' and self._ssid():
+            # The network on which its own server tells it this is a home network.
+            net.remember_home(self._ssid())
+        if self.server.guarded() or self.server.route != 'home':
+            await self.find_server()
 
     # --- the running robot ---------------------------------------------------------------
 
@@ -577,6 +622,8 @@ class Robot:
     async def heartbeat(self):
         failures = 0
         dropped = False
+        last_error = ''
+        self.looked_home = time.ticks_ms()
         crash = diag.new_crash()
         if crash:
             # It crashed before this start: main.py wrote down why, and the server gets to see it.
@@ -593,7 +640,8 @@ class Robot:
                           'ssid': self._ssid(), 'networks': [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)][:8],
                           'music': bool(self.music), 'present': self.presence.present if self.presence else None,
                           'storageFree': free, 'storageTotal': total, 'memoryTotal': gc.mem_free() + gc.mem_alloc(),
-                          'temp': diag.temperature(), 'resetCause': self.reset_cause, 'lag': self.lag},
+                          'temp': diag.temperature(), 'resetCause': self.reset_cause, 'lag': self.lag,
+                          'link': self.server.route, 'tlsMs': self.server.tls_ms},
                 'configVersion': self.config_version,
                 'done': self.done[:],
                 'events': self.events[:],
@@ -627,6 +675,7 @@ class Robot:
                     self._keep('utcOffset', answer['utcOffset'])
                 if answer.get('config'):
                     self.apply_config(answer['config'])
+                    await self.use_link(answer['config'].get('link'))
                 if answer.get('time'):
                     self.set_time(answer['time'])
                 if 'weather' in answer:
@@ -636,20 +685,29 @@ class Robot:
                 for cmd in answer.get('commands', []):
                     await self.run(cmd)
             except net.HttpError as e:
-                if e.status == 401:
+                if e.status == 401 and self.server.route != 'away':
                     # The server forgot this robot (it was removed): start over with a new pairing.
+                    # (Not on the word of an away address: pairing happens at home.)
                     net.forget_pairing()
                     net.restart()
                 print('heartbeat failed:', e)
+                last_error = repr(e)
                 failures += 1
             except Exception as e:
                 print('heartbeat failed:', e)
+                last_error = repr(e)
                 failures += 1
             if failures and net.signal(self.wlan) is None:
                 dropped = True      # (the chip usually gets back on by itself; this is for the record)
-            if failures and failures % 5 == 0:
+            guarded = self.server.guarded()
+            if guarded and not failures and self.server.route == 'away' and time.ticks_diff(time.ticks_ms(), self.looked_home) > 60000:
+                # Away, and all is well: now and then, see whether home is back in reach.
+                self.looked_home = time.ticks_ms()
+                await self.find_server()
+            if failures and (failures % 5 == 0 or (guarded and failures == 2)):
                 # Lost touch: rejoin the Wi-Fi if it dropped, and if the Wi-Fi is fine, the server may
                 # have moved (a new address after a restart): ask the network where it is now.
+                # With an away address it looks sooner, and tries that when home doesn't answer.
                 if not self.offline:
                     self.chest.play('wifi', 4)
                 if failures >= 15:
@@ -661,7 +719,12 @@ class Robot:
                         self.go_to_sleep()
                     elif was != 'clock' or not self.show_clock():
                         self.idle()
-                elif failures % 10 == 0:
+                    if guarded:
+                        await self.find_server()    # maybe another network now: home, or away
+                elif guarded or failures % 10 == 0:
+                    if self.server.forced is not None and failures >= 5:
+                        self.server.forced = None
+                        self.note('The away address did not work', 'It was asked to try the away address and could not check in through it, so it went back to the home connection. The last error: %s' % last_error)
                     await self.find_server()
             if len(self.done) > 40:
                 del self.done[:len(self.done) - 40]
@@ -739,6 +802,18 @@ class Robot:
                     self.audio.beeps(((880, 120), (1320, 160)))
             elif kind == 'wifi':
                 self.wifi(cmd)
+            elif kind == 'route':
+                # The portal's "try the away address": use it for a few minutes although home is
+                # right here, then go back by itself.
+                if cmd.get('to') == 'away' and self.server.link.get('away'):
+                    self.server.forced = time.ticks_add(time.ticks_ms(), int(cmd.get('minutes') or 5) * 60000)
+                elif cmd.get('to') == 'away':
+                    raise OSError('it has not been given an away address yet')
+                else:
+                    self.server.forced = None
+                self.done.append({'id': cmd['id'], 'ok': True})
+                await self.find_server()
+                return
             elif kind == 'parts':
                 # New pins only count from the next start, so it restarts (as it does for an update).
                 self.parts(cmd)
@@ -975,15 +1050,46 @@ class Robot:
 
     # --- talking ------------------------------------------------------------------------
 
-    def _play(self, audio):
-        """Downloads and plays a reply's voice (raw 16-bit samples), animating as it goes."""
+    def _play(self, audio, link=None):
+        """Downloads and plays a reply's voice (raw 16-bit samples), animating as it goes. `link` is
+        an encrypted connection that is already open (the one the question went up on): setting up
+        another would cost a second or two of silence."""
         if not (self.audio and audio):
+            if link:
+                link.close()
             return False
-        s = self.server.open_stream('GET', '/api/device/audio/' + audio['id'], 0)
+        path = '/api/device/audio/' + audio['id']
+        server = self.server
+        # Over an encrypted route it says that it plays until the connection closes, so the answer
+        # can be sent while it is still being made, whatever sits in between.
+        extra = 'X-Stream: 1\r\n' if server.tls else ''
+        s = None
+        headers = {}
+        if link:
+            try:
+                link.setblocking(True)
+                link.settimeout(30)
+                link.write(server.head('GET', path, 0, extra))
+                status, length = net.read_head_blocking(link, headers)
+                s = link
+            except Exception:
+                link.close()        # it went stale while the answer was being made: a new one, then
+        if s is None:
+            s = server.open_stream('GET', path, 0, extra)
+            try:
+                headers = {}
+                status, length = net.read_head_blocking(s, headers)
+            except Exception:
+                s.close()
+                raise
         try:
-            status, length = net.read_head_blocking(s)
             if status != 200:
                 return False
+            if 'content-length' not in headers:
+                # Until it closes. Over an encrypted connection the end can look like an error
+                # (a tunnel that hangs up without saying goodbye): what was said still counts.
+                length = 64 * 1024 * 1024
+                s = _UntilClosed(s)
             self.busy = True
             if not self.audio.play_from(s, length, self.tick, self._cut_in):
                 # Cut short by a person. The server hears of it, and whatever else it had
@@ -1007,7 +1113,7 @@ class Robot:
             return True
         return False
 
-    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None):
+    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None):
         await self.stop_music()     # one thing at a time on the speaker
         self.mode = 'speaking'
         self.face.neural(False)
@@ -1017,7 +1123,7 @@ class Robot:
             self.motion.gesture(gesture)
         played = False
         try:
-            played = self._play(audio)
+            played = self._play(audio, link)
         except Exception as e:
             print('playback failed:', e)
         if not played:
@@ -1035,10 +1141,11 @@ class Robot:
             return
         await self.stop_music()
         self.poke('voice')
-        self.mode = 'listening'
         self.face.neural(False)
-        self.face.set('listening')
-        self.chest.play('listening')
+        if not self.server.tls:
+            self.mode = 'listening'
+            self.face.set('listening')
+            self.chest.play('listening')
         seconds = self.cfg['voice'].get('recordSeconds', 5)
         total = int(seconds * 16000) * 2
         headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\n'
@@ -1049,21 +1156,31 @@ class Robot:
             self.events = [e for e in self.events if e['type'] != 'interrupt']
             headers += 'X-Cut: %s\r\n' % (cut[-1].get('detail') or '0')
         s = None
+        kept = None
         try:
-            s = self.server.open_stream('POST', '/api/device/converse', total, headers)
+            # Over an encrypted route the connection takes a second or two to set up, and it only
+            # looks like it is listening once it really is: what is said before would be lost.
+            s = self.server.open_stream('POST', '/api/device/converse', total, headers, True)
+            if self.server.tls:
+                self.mode = 'listening'
+                self.face.set('listening')
+                self.chest.play('listening')
             self.busy = True
             self.audio.record_to(s, seconds, keep_going, self.tick)
             self.busy = False
             self.thinking(True)
             # Waiting for Whisper + the AI + Piper takes a few seconds: keep animating meanwhile.
             s.setblocking(False)
-            reader = asyncio.StreamReader(s)
-            status, length = await asyncio.wait_for(net.read_head(reader), 90)
+            reader = asyncio.StreamReader(getattr(s, 'io', s))
+            got = {}
+            status, length = await asyncio.wait_for(net.read_head(reader, got), 90)
             raw = await asyncio.wait_for(net.read_body(reader, length), 30)
             if status != 200:
                 raise net.HttpError(status, raw.decode())
             import json
             answer = json.loads(raw)
+            if self.server.tls and length and got.get('connection', '').lower() == 'keep-alive':
+                kept, s = s, None       # the answer's voice comes down the same connection
         except Exception as e:
             print('conversation failed:', e)
             self.note('A conversation failed', str(e))
@@ -1075,7 +1192,7 @@ class Robot:
         finally:
             if s:
                 s.close()
-        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'))
+        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept)
         self.after(answer.get('after'))
 
     def after(self, what):
@@ -1115,6 +1232,20 @@ class Robot:
         if self.wake:
             asyncio.create_task(self.keep_running('wake word listening', self.wake.run))
         await self.heartbeat()
+
+
+class _UntilClosed:
+    """Reads a download that ends when the connection does, taking an abrupt end as the end."""
+
+    def __init__(self, s):
+        self.s = s
+        self.close = s.close
+
+    def readinto(self, buf):
+        try:
+            return self.s.readinto(buf)
+        except OSError:
+            return 0
 
 
 def run():

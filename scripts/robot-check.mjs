@@ -84,8 +84,8 @@ export async function startPortal({ serverDir = root, dataDir, port, aiPort, spe
 }
 
 /** A "board": a folder holding exactly what the portal's firmware zip holds, as Thonny would copy it. */
-export async function boardFrom(portal, name = 'Bench') {
-  const res = await fetch(`${portal.base}/api/firmware`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ board: 'firebeetle2_s3', robotName: name, wifiSsid: 'home', wifiPassword: 'secret', serverUrl: portal.base, matrix: 'max7219', audio: true, servos: true, touch: 'none', presence: false, knob: true, pins: {} }) })
+export async function boardFrom(portal, name = 'Bench', serverUrl = portal.base) {
+  const res = await fetch(`${portal.base}/api/firmware`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ board: 'firebeetle2_s3', robotName: name, wifiSsid: 'home', wifiPassword: 'secret', serverUrl, matrix: 'max7219', audio: true, servos: true, touch: 'none', presence: false, knob: true, pins: {} }) })
   if (!res.ok) throw new Error(`POST /api/firmware answered ${res.status}`)
   const dir = mkdtempSync(join(tmpdir(), 'pico-bot-board-'))
   for (const [path, bytes] of Object.entries(unzipSync(new Uint8Array(await res.arrayBuffer())))) writeFileSync(join(dir, path.split('/').pop()), bytes)
@@ -96,12 +96,12 @@ export async function boardFrom(portal, name = 'Bench') {
  * Powers a board on and keeps it on: when the firmware restarts itself (or falls over) it is started
  * again with the reset reason a real ESP32 would report, as the bench does.
  */
-export function powerOn(micropython, dir, { quiet = true } = {}) {
+export function powerOn(micropython, dir, { quiet = true, env = {} } = {}) {
   const bench = join(root, 'tests/firmware')
   const robot = { dir, see: {}, plays: [], out: '', restarts: 0, codes: [], off: false, child: null }
   let orders = 0
   const start = (cause) => {
-    const child = spawn(micropython, ['-X', 'heapsize=24M', join(bench, 'boot.py'), 'remote'], { cwd: dir, env: { ...process.env, BENCH_LIMIT: '900', BENCH_RESET_CAUSE: cause, BENCH_PLATFORM: 'esp32' } })
+    const child = spawn(micropython, ['-X', 'heapsize=24M', join(bench, 'boot.py'), 'remote'], { cwd: dir, env: { ...process.env, BENCH_LIMIT: '900', BENCH_RESET_CAUSE: cause, BENCH_PLATFORM: 'esp32', ...env } })
     robot.child = child
     let rest = ''
     const take = (d) => {

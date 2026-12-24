@@ -126,6 +126,14 @@ export const searchEntries: SearchEntry[] = [
     ['Beep when it hears the wake word', 'How it listens', 'sound'],
     ['Robots listening now', 'Robots listening now', 'microphone stream'],
   ]),
+  ...on('Away from home', '/away', [
+    ['Take the robot to the office', 'The away address', 'away remote outside internet travel demo office tailscale funnel tunnel proxy public address'],
+    ['Is it at home or away?', 'Right now', 'connected connection status where'],
+    ['Try the away address from home', 'Right now', 'test rehearsal'],
+    ['Encrypt the robot\'s connection', 'Encrypt at home too', 'encryption https tls ssl secure certificate privacy'],
+    ['Wake word while away', 'The away address', 'mobile data hotspot stream'],
+    ['Tailscale Funnel setup', 'Set it up with Tailscale Funnel', 'guide steps command port 8098 twingate hotspot 2.4 GHz'],
+  ]),
   ...on('Weather & calendar', '/integrations', [
     ['Weather: your place and units', 'Weather', 'location city town celsius fahrenheit forecast'],
     ['Calendar feeds', 'Calendar', 'ical ics google outlook apple link'],

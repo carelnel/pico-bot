@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, Music, Palette, PartyPopper, Plus, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, Music, Palette, PartyPopper, Plane, Plus, Smile, Sparkles, Stethoscope } from '@lucide/vue'
 import type { Component } from 'vue'
 
 export interface NavItem {
@@ -46,6 +46,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/integrations', label: 'Weather & calendar', icon: CloudSun, about: 'Your place, your calendars and other systems' },
       { to: '/music', label: 'Music', icon: Music, about: 'Spotify, radio stations and your own files' },
+      { to: '/away', label: 'Away from home', short: 'Away', icon: Plane, about: 'Take it to the office: an away address, and encryption' },
     ],
   },
   {

@@ -392,6 +392,33 @@ export const hookSettings = z.object({
   events: z.array(z.string().max(20)).max(20),
 })
 
+/** Away from home: a public address the robot uses when it can't reach home, and encryption at home. */
+export const awaySettings = z.object({
+  /** Use the away address when home can't be reached. */
+  enabled: z.boolean(),
+  /** The public address of the robots' door: https://name.tailnet.ts.net (Tailscale Funnel) or any https address that leads to it. */
+  url: z.string().trim().max(200).refine((u) => !u || awayAddress(u) !== null, 'An away address looks like https://name.example.ts.net'),
+  /** Robots use the encrypted door at home as well, instead of plain HTTP. */
+  homeTls: z.boolean(),
+  /** Keep listening for the wake word while away (a steady stream: about 115 MB an hour of phone data). */
+  wake: z.boolean(),
+})
+
+/** An away address tidied up (https only, no path, no sign-in part), or null when it isn't one. */
+export function awayAddress(text: string): string | null {
+  const t = text.trim().replace(/\/+$/, '')
+  if (!t) return null
+  let u: URL
+  try {
+    u = new URL(t.includes('://') ? t : `https://${t}`)
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || (u.pathname !== '/' && u.pathname !== '')) return null
+  if (!u.hostname.includes('.') || /^[\d.]+$/.test(u.hostname) || u.hostname.includes(':')) return null
+  return `https://${u.host}`
+}
+
 /** How it talks and listens: what it does with the words, apart from which AI answers. */
 export const chatSettings = z.object({
   /** "When you hear X, I said Y": names and words the microphone keeps getting wrong. */
@@ -441,6 +468,7 @@ export const settingsSchema = z.object({
   presence: presenceSettings,
   system: systemSettings,
   hooks: hookSettings,
+  away: awaySettings,
   chat: chatSettings,
 })
 
@@ -560,6 +588,7 @@ export const defaultSettings: Settings = {
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
+  away: { enabled: false, url: '', homeTls: false, wake: true },
   chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '' },
   quirks: {
     enabled: true,

@@ -42,7 +42,7 @@ export async function fakeServer(): Promise<FakeServer> {
 /** The files the portal makes for every robot (face data, chest frames, ...), by name. */
 export async function madeFiles(): Promise<Record<string, string>> {
   const f = await import('../../server/utils/firmware')
-  return { 'chest_frames.py': f.chestFramesPy(), 'face_data.py': f.faceDataPy(), 'clock_data.py': f.clockDataPy(), 'startup_data.py': f.startupDataPy(), 'setup_data.py': f.setupDataPy(), 'version.py': f.versionPy() }
+  return { 'chest_frames.py': f.chestFramesPy(), 'face_data.py': f.faceDataPy(), 'clock_data.py': f.clockDataPy(), 'startup_data.py': f.startupDataPy(), 'setup_data.py': f.setupDataPy(), 'version.py': f.versionPy(), 'roots.py': (await import('../../server/utils/roots')).rootsPy() }
 }
 
 /** Every program file a robot fetches when it updates, as the server would hand them out. */

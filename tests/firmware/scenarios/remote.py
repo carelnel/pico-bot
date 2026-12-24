@@ -21,7 +21,7 @@ def listen_in(r):
     """Reports every sound it plays, and presses what was asked for a moment into it."""
     play = r._play
 
-    def _play(audio):
+    def _play(audio, *more):
         if armed:
             ms, pin = armed.pop(0)
             machine.later(ms, pin, 0)
@@ -29,7 +29,7 @@ def listen_in(r):
         before = machine.sound.written
         ok = False
         try:
-            ok = play(audio)
+            ok = play(audio, *more)
             return ok
         finally:
             print('PLAY ' + json.dumps({'bytes': machine.sound.written - before, 'ok': ok, 'cut': getattr(r, 'interrupted', False)}))
@@ -74,6 +74,8 @@ async def scenario(b):
             'face': getattr(face, 'expression', None),
             'text': list(face.text_lines) if face and getattr(face, 'mode', None) == 'text' and face.text_lines else None,
             'offline': getattr(r, 'offline', None),
+            'busy': bool(getattr(r, 'busy', False)),
+            'wake': bool(getattr(r, 'wake', None) and r.wake.connected),
         }
         if see != shown:
             shown = see

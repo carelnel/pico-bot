@@ -1,0 +1,206 @@
+import { createHash, createHmac, X509Certificate } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { request } from 'node:https'
+import { join } from 'node:path'
+import { connect } from 'node:tls'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { robot, startServer } from './server'
+import type { TestServer } from './server'
+
+// The robots' door is what gets put on the internet (through Tailscale Funnel), so these tests are
+// the ones that say what a stranger can and can't do there.
+
+const FUNNEL = { 'tailscale-funnel-request': '?1' }
+
+/** A request to the door, trusting only the certificate the server made for itself. */
+function knock(s: TestServer, path: string, init: { method?: string; headers?: Record<string, string>; body?: unknown } = {}) {
+  const ca = readFileSync(join(s.dataDir, 'door-cert.pem'))
+  const body = init.body === undefined ? undefined : JSON.stringify(init.body)
+  return new Promise<{ status: number; text: string; json: Record<string, unknown> | null; door: boolean }>((done, fail) => {
+    const req = request({ host: '127.0.0.1', port: s.doorPort, path, method: init.method ?? (body ? 'POST' : 'GET'), ca, servername: 'pico-bot', agent: false,
+      headers: { ...(body ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}), ...init.headers } }, (res) => {
+      let text = ''
+      res.on('data', (d) => (text += d))
+      res.on('end', () => {
+        let json = null
+        try {
+          json = JSON.parse(text)
+        } catch { /* not JSON */ }
+        done({ status: res.statusCode ?? 0, text, json, door: res.headers['x-pico-door'] === '1' })
+      })
+    })
+    req.on('error', fail)
+    req.end(body)
+  })
+}
+
+describe('the robots\' door', () => {
+  let s: TestServer
+  let pico: ReturnType<typeof robot>
+  beforeAll(async () => {
+    s = await startServer()
+    pico = robot(s, 'pb-door')
+    await pico.pair()
+    await pico.beat()
+  })
+  afterAll(() => s.stop())
+
+  it('speaks TLS with a certificate of its own that a robot can pin', async () => {
+    const pem = readFileSync(join(s.dataDir, 'door-cert.pem'), 'utf8')
+    const cert = new X509Certificate(pem)
+    expect(cert.subject).toContain('CN=pico-bot')
+    expect(cert.checkHost('pico-bot')).toBe('pico-bot')
+    expect(cert.verify(cert.publicKey)).toBe(true)
+    expect(new Date(cert.validTo).getFullYear()).toBeGreaterThan(2045)
+    // Anyone else's certificate is refused by a client that trusts only this one, and TLS 1.1 is not spoken.
+    const old = await new Promise<string>((done) => {
+      const t = connect({ host: '127.0.0.1', port: s.doorPort, ca: pem, servername: 'pico-bot', maxVersion: 'TLSv1.1', minVersion: 'TLSv1' })
+      t.on('secureConnect', () => done('connected'))
+      t.on('error', () => done('refused'))
+    })
+    expect(old).toBe('refused')
+    // The key stays where it is over a restart, or every robot's pin would break.
+    expect((await s.api('/api/away')).json.door).toMatchObject({ open: true, port: s.doorPort, problem: null })
+  })
+
+  it('has the robots\' routes and nothing else, with or without a portal password', async () => {
+    for (const path of ['/', '/away', '/api/settings', '/api/robots', '/api/away', '/api/auth', '/api/backup', '/api/notify?text=hello', '/api/discovery', '/api/device/hello', '/api/device/../settings', '/api/device/%2e%2e/settings', '/api/device//heartbeat', '/api/device/firmware/../../settings', '/_nuxt/x.js']) {
+      const with_ = await knock(s, path, { headers: pico.headers })
+      expect([path, with_.status]).toEqual([path, 404])
+      expect(with_.text).not.toMatch(/<html|robotName|anthropic/i)
+    }
+    const post = await knock(s, '/api/settings/ai', { method: 'PUT', headers: pico.headers, body: { robotName: 'Mallory' } })
+    expect(post.status).toBe(404)
+    expect((await s.api('/api/settings')).json.ai.robotName).not.toBe('Mallory')
+  })
+
+  it('lets a paired robot do there what it does at home', async () => {
+    const beat = await knock(s, '/api/device/heartbeat', { headers: pico.headers, body: { state: { mode: 'idle', uptime: 20 } } })
+    expect(beat.status).toBe(200)
+    expect(beat.door).toBe(true)
+    const seen = (await s.api('/api/away')).json.robots.find((r: { id: string }) => r.id === 'pb-door')
+    expect(seen).toMatchObject({ online: true, secure: true, link: 'door' })
+    // Through the tunnel the same check-in is marked as away, whatever the robot itself says.
+    await knock(s, '/api/device/heartbeat', { headers: { ...pico.headers, ...FUNNEL }, body: { state: { mode: 'idle', uptime: 22, link: 'home' } } })
+    expect((await s.api('/api/away')).json.robots.find((r: { id: string }) => r.id === 'pb-door').link).toBe('away')
+    // And on the plain port it is marked as not encrypted.
+    await pico.beat({ state: { mode: 'idle', uptime: 24, secure: true } })
+    expect((await s.api('/api/away')).json.robots.find((r: { id: string }) => r.id === 'pb-door')).toMatchObject({ secure: false, link: 'home' })
+  })
+
+  it('turns strangers away before anything of theirs is read', async () => {
+    expect((await knock(s, '/api/device/heartbeat', { body: {} })).status).toBe(401)
+    expect((await knock(s, '/api/device/heartbeat', { body: {}, headers: { 'x-robot-id': 'pb-door', authorization: 'Bearer a-guess-at-the-secret-0123' } })).status).toBe(401)
+    // No pairing can be started from outside: a newcomer's hello is not even looked at.
+    const waiting = (await s.api('/api/discovery')).json.pending.length
+    const hello = await knock(s, '/api/device/announce', { body: { id: 'pb-stranger', secret: 'a-secret-of-its-very-own-000000', name: 'Hello from the internet' } })
+    expect(hello.status).toBe(401)
+    expect((await s.api('/api/discovery')).json.pending).toHaveLength(waiting)
+    // A robot that is only waiting for its code is a stranger here too.
+    const waiter = robot(s, 'pb-waiter')
+    await waiter.hello()
+    expect((await knock(s, '/api/device/heartbeat', { body: {}, headers: waiter.headers })).status).toBe(401)
+    // A paired robot can say hello for itself, and for nobody else.
+    expect((await knock(s, '/api/device/announce', { headers: pico.headers, body: { id: 'pb-door', secret: pico.secret, name: 'pb-door' } })).status).toBe(200)
+    expect((await knock(s, '/api/device/announce', { headers: pico.headers, body: { id: 'pb-other', secret: 'another-secret-altogether-00000', name: 'x' } })).status).toBe(403)
+    expect((await s.api('/api/discovery')).json.pending.some((r: { id: string }) => r.id === 'pb-other')).toBe(false)
+  })
+
+  it('slows down a run of wrong guesses', async () => {
+    const guess = () => knock(s, '/api/device/heartbeat', { body: {}, headers: { 'x-robot-id': 'pb-door', authorization: 'Bearer wrong-wrong-wrong-wrong-wrong' } })
+    await Promise.all(Array.from({ length: 25 }, guess))
+    const started = Date.now()
+    expect((await guess()).status).toBe(401)
+    expect(Date.now() - started).toBeGreaterThan(1500)
+    // The robot itself is not held up by them.
+    const mine = Date.now()
+    expect((await knock(s, '/api/device/heartbeat', { headers: pico.headers, body: { state: { mode: 'idle' } } })).status).toBe(200)
+    expect(Date.now() - mine).toBeLessThan(1000)
+  })
+
+  it('answers the portal\'s own test, and gives the wake word a way through', async () => {
+    const nonce = 'ab'.repeat(16)
+    const a = await knock(s, `/api/device/door?n=${nonce}`)
+    expect(a.json).toMatchObject({ door: true })
+    expect(a.json!.proof).toMatch(/^[0-9a-f]{64}$/)
+    expect((await knock(s, '/api/device/door?n=short')).json!.proof).toBeNull()
+    const upgrade = (headers: Record<string, string>) => new Promise<string>((done) => {
+      const ca = readFileSync(join(s.dataDir, 'door-cert.pem'))
+      const t = connect({ host: '127.0.0.1', port: s.doorPort, ca, servername: 'pico-bot' }, () => {
+        t.write(`GET /api/device/wake HTTP/1.1\r\nHost: pico-bot\r\nConnection: Upgrade\r\nUpgrade: picobot-wake\r\n${Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`)
+      })
+      let got = ''
+      t.on('data', (d) => {
+        got += d
+        if (got.includes('\r\n\r\n') && got.startsWith('HTTP/1.1 101')) {
+          t.write(`${JSON.stringify({ id: 'pb-door', secret: pico.secret, rate: 16000 })}\n`)
+          if (got.split('\r\n\r\n')[1]?.includes('\n')) t.destroy()
+        }
+      })
+      t.on('close', () => done(got))
+      t.on('error', () => done(got))
+      setTimeout(() => t.destroy(), 4000)
+    })
+    expect(await upgrade({})).toMatch(/^HTTP\/1\.1 404/)
+    const mine = await upgrade(pico.headers)
+    expect(mine).toMatch(/^HTTP\/1\.1 101/)
+    // The first line after the switch is the wake word service's own answer (it is off on this server).
+    expect(mine.split('\r\n\r\n')[1]).toMatch(/^\{.*"ok":/)
+  })
+})
+
+describe('the portal\'s own port and the internet', () => {
+  let s: TestServer
+  let pico: ReturnType<typeof robot>
+  beforeAll(async () => {
+    s = await startServer()
+    pico = robot(s, 'pb-home')
+    await pico.pair()
+  })
+  afterAll(() => s.stop())
+
+  it('refuses everything that comes in through a tunnel pointed at it by mistake', async () => {
+    for (const path of ['/', '/away', '/api/settings', '/api/robots', '/api/health', '/api/notify?text=hi', '/api/device/hello']) {
+      const r = await s.api(path, { headers: FUNNEL })
+      expect([path, r.status]).toEqual([path, 403])
+      expect(r.text).not.toMatch(/<html|robotName/i)
+    }
+    expect((await s.api('/api/device/heartbeat', { body: { state: {} }, headers: { ...pico.headers, ...FUNNEL } })).status).toBe(403)
+    expect((await s.api('/api/device/announce', { body: { id: 'pb-far', secret: 'a-secret-from-far-away-00000000' }, headers: FUNNEL })).status).toBe(403)
+    expect((await s.api('/api/settings/ai', { method: 'PUT', body: { robotName: 'Mallory' }, headers: FUNNEL })).status).toBe(403)
+    expect((await s.api('/api/settings')).status).toBe(200)
+  })
+
+  it('proves to a robot that it is its own server, without the secret being sent', async () => {
+    const nonce = '0123456789abcdef0123456789abcdef'
+    const mine = await s.api('/api/device/hello', { body: { id: 'pb-home', nonce } })
+    const key = createHash('sha256').update(pico.secret).digest('hex')
+    expect(mine.json.proof).toBe(createHmac('sha256', key).update(nonce).digest('hex'))
+    // Somebody who doesn't know the secret learns nothing: a robot nobody knows gets a proof as well.
+    const nobody = await s.api('/api/device/hello', { body: { id: 'pb-nobody', nonce } })
+    expect(nobody.status).toBe(200)
+    expect(nobody.json.proof).toMatch(/^[0-9a-f]{64}$/)
+    expect(nobody.json.proof).not.toBe(mine.json.proof)
+    expect((await s.api('/api/device/hello', { body: { id: 'pb-nobody', nonce } })).json.proof).toBe(nobody.json.proof)
+    expect((await s.api('/api/device/hello', { body: { id: 'pb-home', nonce: 'not hex' } })).status).toBe(400)
+  })
+
+  it('takes an away address only if it is an https name, and hands robots what they need', async () => {
+    const save = (body: unknown) => s.api('/api/settings/away', { method: 'PUT', body })
+    for (const url of ['http://robot.example.ts.net', 'https://192.168.1.20', 'https://user:pw@robot.example.ts.net', 'https://robot.example.ts.net/portal', 'ftp://robot.example.ts.net', 'robot']) {
+      expect([url, (await save({ url })).status]).toEqual([url, 400])
+    }
+    // Off, as it comes: a robot is told nothing that would change how it connects.
+    const before = (await pico.beat()).json.config.link
+    expect(before).toMatchObject({ away: '', tls: false, cert: '', door: s.doorPort })
+    expect((await save({ url: 'robot.example.ts.net', enabled: true, homeTls: true })).status).toBe(200)
+    const link = (await pico.beat()).json.config.link
+    expect(link.away).toBe('https://robot.example.ts.net')
+    expect(link.tls).toBe(true)
+    // The certificate it is told to accept at home is the door's own.
+    const cert = new X509Certificate(readFileSync(join(s.dataDir, 'door-cert.pem')))
+    expect(link.cert).toBe(cert.raw.toString('base64'))
+    expect((await s.api('/api/away/try', { body: { robotId: 'pb-home', to: 'away' } })).status).toBe(409) // firmware 0.10 can't
+    expect((await s.api('/api/away/test', { body: { url: 'http://not-https.example' } })).status).toBe(400)
+  })
+})

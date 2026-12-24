@@ -5,6 +5,17 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.12.0',
+    title: 'Take the robot with you, and encrypted connections',
+    note: 'Nothing changes until you switch it on. Update the server first, then each robot from its page; the new page explains the rest.',
+    items: [
+      { what: 'Away from home: give the server an away address (Tailscale Funnel, step by step on the page) and the robot works on any ordinary Wi-Fi or your phone\'s hotspot. It tries home first, uses the away address when home is out of reach, and goes back by itself.', to: '/away' },
+      { what: 'Encrypted connections: everything the robot sends while away is encrypted and it checks that it really is your server. A switch does the same at home.', to: '/away#encrypt-at-home-too' },
+      { what: 'Only the robot\'s own door is reachable from outside, and only by a robot you have already paired. The portal stays at home, password or not. A Test button checks all of it.', to: '/away' },
+      { what: 'A robot that finds a server at a strange Wi-Fi no longer forgets where home is.' },
+    ],
+  },
+  {
     version: '0.11.0',
     title: 'Better conversation, a robot that looks after itself, and a tidier portal',
     note: 'Robots on 0.8 or later fetch this over Wi-Fi from their page, and from now on an update that will not start undoes itself. An older robot needs a cable one last time: its page walks you through it.',

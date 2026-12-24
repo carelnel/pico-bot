@@ -11,6 +11,7 @@ import { robotWeatherNow } from '../../utils/weather'
 import { checkUpdate, onHealth, report, setUpdate, updateOf } from '../../utils/diagnostics'
 import { countHeartbeat, tally } from '../../utils/stats'
 import { onEventHook } from '../../utils/hooks'
+import { viaDoor } from '../../utils/door'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
 // gets new ones (and its settings, when they changed).
@@ -63,7 +64,10 @@ export default defineEventHandler(async (event) => {
   }
   if (!robot.online) onBackOnline(robot)
   // Someone walking away is not the robot being used.
-  touchRobot(robot.id, state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
+  // How it came in is this server's to say, not the robot's: through the door means encrypted, and
+  // only through the door can it be away (another tunnel than Funnel carries no mark, so there its word counts).
+  const door = viaDoor(event)
+  touchRobot(robot.id, state ? { ...state, secure: Boolean(door), link: !door ? 'home' : door.away || state.link === 'away' ? 'away' : 'door' } : state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
   const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot), bright: wakeLightFor(robot.id) })
   const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].

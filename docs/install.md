@@ -177,7 +177,7 @@ first thing to run when the portal doesn't open or robots don't show up.
 | "Not enough disk space…" | Make the container's disk bigger (Proxmox: **Resources → Root Disk → Volume Action → Resize**), then run it again |
 | "Couldn't reach GitHub" | The machine has no way to the internet right now. `ping -c 3 github.com` should answer. In a container, check its network settings and DNS |
 | The page doesn't open in the browser | `pico-bot status` shows the address and whether the portal is answering. Then `pico-bot doctor` |
-| The portal works, but robots never appear | The robots must be on the same network as the server. A firewall on the server must let TCP 8095 and 8097 and UDP 41234 through; `pico-bot doctor` checks this and prints the commands |
+| The portal works, but robots never appear | The robots must be on the same network as the server. A firewall on the server must let TCP 8095, 8097 and 8098 and UDP 41234 through; `pico-bot doctor` checks this and prints the commands |
 | It hears nothing, or doesn't talk | `pico-bot doctor` says whether the speech service runs and its models are there. `pico-bot models` downloads them again |
 | A service "isn't allowed to start" (status 226) | Some containers refuse systemd's sandboxing. The installer notices and starts the services without it. To force that: `PICO_BOT_SANDBOX=off pico-bot update --force` |
 | You forgot the portal's password | `pico-bot password-reset` |
@@ -216,6 +216,7 @@ Most settings are in the portal. The few that belong to the machine are in
 | `PORT=8095` | The portal's port |
 | `PUBLIC_URL=http://192.168.1.50:8095` | The address robots use to reach the server. Only needed when the automatic guess is wrong, for instance behind NAT |
 | `WAKE_PORT=8097` | Where robots stream their microphone when the wake word is on |
+| `DOOR_PORT=8098` | The robots' encrypted door, for robots away from home and for encryption at home (see [Taking the robot away from home](away.md)). `PICO_BOT_DOOR=off` closes it |
 | `PICO_BOT_ALLOWED_ORIGINS=https://pico.example.com` | Only behind a reverse proxy that changes the address the browser sees: the portal addresses that may change settings, separated by commas. Without a proxy, leave it out |
 | `ANTHROPIC_API_KEY=`, `OPENAI_API_KEY=` | AI keys, if you would rather keep them here than on the portal's Brain page |
 
@@ -244,9 +245,11 @@ These are given to the installer instead, in front of `bash install.sh` or `pico
 | `/var/log/pico-bot` | The update log. The services log to the system journal (`pico-bot logs`) |
 | `/usr/local/bin/pico-bot`, `/usr/local/bin/update` | The commands |
 
-Ports: **8095** TCP for the portal and the robots, **8097** TCP for the wake word, **41234** UDP
-for robots finding the server. The speech service listens on 8096 on the machine itself only.
-None of them should be opened to the internet: the portal is made for a home network.
+Ports: **8095** TCP for the portal and the robots, **8097** TCP for the wake word, **8098** TCP
+for the robots' encrypted door, **41234** UDP for robots finding the server. The speech service
+listens on 8096 on the machine itself only. The portal is made for a home network: never open
+8095 or 8097 to the internet. The one port made to be reached from outside is 8098, through a
+tunnel, as described in [Taking the robot away from home](away.md).
 
 Services: `pico-bot` (portal), `pico-bot-speech` (speech), `pico-bot-update.path` (waits for the
 portal's update button). They run as the user `pico-bot`, not as root.
