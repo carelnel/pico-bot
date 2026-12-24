@@ -8,6 +8,7 @@ import { WAKE_PORT } from '../../shared/wake'
 import { seasonFor } from '../../shared/seasons'
 import { kvGet, now, parseJson, useDb } from './db'
 import { doorIdentity, doorPort } from './cert'
+import { buildShow } from '../../shared/demo'
 
 /** Every section, with the defaults filling in anything never saved (or added in a later version). */
 export function getSettings(): Settings {
@@ -87,12 +88,16 @@ export const POLL_MS = 2000
  * how night mode dims it and mute silences its own beeps: the settings it gets simply change.
  * `live` is what is going on right now (a focus session shows on the chest).
  */
-export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number; special?: string } = {}) {
-  const { face, chest, voice, motion, ai, wake, clock, startup, sound, presence, away } = settings
+export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number; special?: string; demo?: boolean } = {}) {
+  const { face, chest, voice, motion, ai, wake, clock, startup, sound, presence, away, demo } = settings
   // What the quirks add for now (a mood on its face, a party theme) gives way to anything set for this robot by hand.
   const look = faceLook(face, live.faceTheme && !overrides.faceTheme ? { ...overrides, faceTheme: live.faceTheme } : overrides)
   const night = sound.quietEnabled && inSpan(zonedDate(validTimeZone(clock.timeZone)), sound.quietFrom, sound.quietTo)
-  const dim = night && sound.quietDim ? sound.quietBrightness / 100 : 1
+  // In a demo it is shown at its best: bright enough for an office, and awake for as long as people are looking.
+  const showing = Boolean(live.demo)
+  const awake = showing && demo.keepAwake
+  const full = showing && demo.bright
+  const dim = !full && night && sound.quietDim ? sound.quietBrightness / 100 : 1
   const quiet = sound.muted || sound.mode === 'visual' || sound.mode === 'dnd' || (night && (sound.quietMode === 'visual' || sound.quietMode === 'dnd'))
   // Soft alerts are turned down on the server, one by one; answers to you stay at the usual volume.
   const volume = sound.muted ? 0 : voice.volume
@@ -106,9 +111,9 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings(),
   const config = {
     name: ai.robotName,
     pollMs: POLL_MS,
-    face: { ...face, ...look, season, brightness: live.bright ?? Math.max(3, Math.round(face.brightness * dim)), idleExpression: overrides.idleExpression ?? live.idleExpression ?? face.idleExpression },
+    face: { ...face, ...look, season, brightness: full ? 100 : live.bright ?? Math.max(3, Math.round(face.brightness * dim)), sleepAfterMinutes: awake ? 0 : face.sleepAfterMinutes, idleExpression: overrides.idleExpression ?? live.idleExpression ?? face.idleExpression },
     clock: {
-      enabled: clock.enabled,
+      enabled: clock.enabled && !awake,
       face: clockFace,
       afterMinutes: clock.afterMinutes,
       hour24: clock.hour24,
@@ -118,14 +123,17 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings(),
       wakeOn: { touch: clock.wakeOnTouch, voice: clock.wakeOnVoice, command: clock.wakeOnCommand },
       colors: clockPalette(clockFace, clock.matchFace, look),
     },
-    chest: { brightness: live.bright ? Math.max(chest.brightness, Math.round(live.bright * 0.6)) : dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : overrides.idleAnimation ?? (chest.idleAnimation === 'heartbeat' ? live.idleAnimation : undefined) ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
+    chest: { brightness: full ? Math.max(chest.brightness, 70) : live.bright ? Math.max(chest.brightness, Math.round(live.bright * 0.6)) : dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : overrides.idleAnimation ?? (chest.idleAnimation === 'heartbeat' ? live.idleAnimation : undefined) ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     // `volume` is what it plays at now (0 when muted); `level` and `muted` are for a robot with a volume knob.
     voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds },
-    presence: { enabled: presence.enabled, awayMinutes: presence.awayMinutes, wake: presence.wake },
+    presence: { enabled: presence.enabled, awayMinutes: awake ? 0 : presence.awayMinutes, wake: presence.wake },
     motion,
     startup: quiet ? { ...startup, chime: 'off' } : startup,
     wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime && !quiet },
     link: robotLink(away),
+    // The show travels with the settings while a demo is on, so the robot can play it with nobody
+    // to ask: started from its own button, on a hotspot that has dropped (firmware/show.py).
+    demo: showing ? { on: true, score: buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, clockFace }) } : { on: false },
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)
   return { ...config, version }

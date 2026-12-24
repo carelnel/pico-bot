@@ -432,6 +432,26 @@ export function awayAddress(text: string): string | null {
   return `https://${u.host}`
 }
 
+/** Demo mode: showing the robot to other people, somewhere else (see shared/demo.ts). */
+export const demoSettings = z.object({
+  on: z.boolean(),
+  /** When set (an ISO time), demo mode switches itself off then, so it is never left on by accident. */
+  until: z.string().max(40),
+  /** Switch on by itself for a robot that is away from home (checking in through the away address), and off when it is back. */
+  whenAway: z.boolean(),
+  /** What it keeps to itself in front of an audience. */
+  hide: z.object({ calendar: z.boolean(), reminders: z.boolean(), lists: z.boolean(), memory: z.boolean(), messages: z.boolean() }),
+  /** No dozing off and no clock face while people are watching. */
+  keepAwake: z.boolean(),
+  /** Screen and chest at full brightness: offices are brighter than a desk at home. */
+  bright: z.boolean(),
+  /** Which acts of the show to play (shared/demo.ts); empty plays them all. */
+  acts: z.array(z.string().max(20)).max(12),
+  greeting: z.string().trim().max(24),
+  message: z.string().trim().max(28),
+  farewell: z.string().trim().max(24),
+})
+
 /** How it talks and listens: what it does with the words, apart from which AI answers. */
 export const chatSettings = z.object({
   /** "When you hear X, I said Y": names and words the microphone keeps getting wrong. */
@@ -498,6 +518,7 @@ export const settingsSchema = z.object({
   play: playSettings,
   away: awaySettings,
   chat: chatSettings,
+  demo: demoSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -510,6 +531,7 @@ export const defaultPersona =
   'Keep answers short and spoken-friendly: one to three sentences, no lists, no markdown, no emoji. Be warm, curious and a little playful.'
 
 export const defaultSettings: Settings = {
+  demo: { on: false, until: '', whenAway: true, hide: { calendar: true, reminders: true, lists: true, memory: true, messages: true }, keepAwake: true, bright: true, acts: [], greeting: 'HI!', message: 'HELLO!', farewell: 'BYE!' },
   face: {
     theme: 'classic',
     eyeColor: '#93e3fb',

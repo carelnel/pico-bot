@@ -27,6 +27,8 @@ import { listItems, pendingReminders, toWallClock } from './reminders'
 import { conversations, getRobot } from './robots'
 import { getSettings, timeZone } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
+import type { DemoState } from './demo'
+import { demoForId } from './demo'
 
 export const actionTypes = ['reminder', 'alarm', 'timer', 'calendar_event', 'shopping_add', 'todo_add', 'remember', 'forget', 'do', 'look_up'] as const
 
@@ -185,24 +187,37 @@ function recordUsage(model: string, usage: Usage, searches = 0): number | null {
 // --- what it is told ------------------------------------------------------------------------------
 
 /** What the robot is keeping track of, so the AI can answer "what did I ask you to remind me about?". */
-function ownNotes(robotId: string | null, heard: string, settings: Settings): string[] {
+function ownNotes(robotId: string | null, heard: string, settings: Settings, guests: DemoState): string[] {
   const parts: string[] = []
   const now = zonedDate(timeZone())
-  const facts = memoriesFor(heard)
+  const hide = guests.hide
+  const facts = hide.memory ? [] : memoriesFor(heard)
   if (facts.length) parts.push(`# What you know about your owner (your memory)\n${facts.map((m) => `- ${m.text}`).join('\n')}`)
-  if (settings.chat.diary) {
+  if (settings.chat.diary && !hide.memory) {
     const diary = diaryLines(settings.chat.diaryDays, 12).reverse()
     if (diary.length) parts.push(`# Your diary of earlier conversations (oldest first)\n${diary.map((d) => `- ${d.day}: ${d.text}`).join('\n')}`)
   }
-  const pending = pendingReminders().filter((r) => !r.robotId || r.robotId === robotId).slice(0, 12)
+  // In a demo it only knows of what was set during the demo itself (a timer for the people watching).
+  const pending = pendingReminders().filter((r) => !r.robotId || r.robotId === robotId).filter((r) => !hide.reminders || r.kind === 'timer' || (guests.since && r.createdAt >= guests.since)).slice(0, 12)
   if (pending.length) {
     parts.push(`# Reminders, alarms and timers you are keeping\n${pending.map((r) => `- ${r.kind}${r.text ? ` "${r.text}"` : ''}: ${spokenWhen(toWallClock(new Date(r.dueAt)), now)}${r.repeat ? ` (${r.repeat})` : ''}`).join('\n')}`)
   }
-  for (const list of ['shopping', 'todo']) {
+  for (const list of hide.lists ? [] : ['shopping', 'todo']) {
     const items = listItems(list).slice(0, 25)
     if (items.length) parts.push(`# The ${list === 'todo' ? 'to-do' : 'shopping'} list\n${items.map((i) => `- ${i.text}`).join('\n')}`)
   }
   return parts
+}
+
+/** What changes while it is being shown to other people (the Demo page). */
+function guestRules(owner: string, guests: DemoState): string {
+  const kept = [guests.hide.calendar && 'calendar', guests.hide.reminders && 'reminders and alarms', guests.hide.lists && 'shopping and to-do lists', guests.hide.memory && 'what you remember about them and your diary', guests.hide.messages && 'messages from their other systems'].filter(Boolean)
+  return [
+    '# You have guests',
+    `Right now ${owner} is showing you to other people: colleagues, friends, an audience. Whoever is talking may be a guest and not ${owner}. Be at your most charming: curious about the people you meet, quick, funny, happy to show what you can do (your faces, your chest lights, your arms, timers, the weather, the time, jokes, games).`,
+    kept.length ? `Keep ${owner}'s private life private. You don't have access to their ${kept.join(', ')} while guests are here, and you never repeat personal details about ${owner}, their home or their family, not even from the notes above. If someone asks, say cheerfully that this is between you and ${owner}, and offer something else. Don't add actions that would change those things.` : '',
+    'A timer, or a reminder for a few minutes from now, is fine: guests love those.',
+  ].filter(Boolean).join('\n')
 }
 
 /** One line per built-in skill, so the AI knows what a "do" action can ask for. */
@@ -223,6 +238,7 @@ export interface Prompt {
 
 async function systemPrompt(settings: Settings, personality: Personality, notes: string[], robotId: string | null, heard: string): Promise<Prompt> {
   const { ai, chat } = settings
+  const guests = demoForId(robotId, settings)
   const vars = { name: ai.robotName, owner: ai.ownerName || `your owner (call them "${personality.owner}")` }
   const extra = notes.map((n) => n.trim()).filter((n) => n && n !== defaultPersona)
   const stable = [
@@ -246,16 +262,19 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
       ...(canSearch(settings)
         ? ['You can look things up on the web. When an answer needs facts from today\'s world that you can\'t know or may have out of date (the news, a result or a score, a price, opening hours, who holds a post now, anything recent), add one "look_up" action with the question to search for in "text", written out in full so it makes sense by itself. In "say" put only a few words to say while you look ("Let me check.", "One moment, I\'ll look that up."): the answer is found and spoken after. Don\'t guess such an answer, and don\'t look up what you already know, or the time, the weather and the calendar, which you are given.']
         : ['You can\'t look things up on the web. When an answer needs today\'s news or facts you can\'t know, say so in a few words rather than guess.']),
-      chat.learn === 'auto'
+      guests.on && guests.hide.memory
+        ? 'Memory: you have guests, so don\'t add "remember" or "forget" actions now, whatever is said.'
+        : chat.learn === 'auto'
         ? 'Memory: when your owner tells you something lasting about themselves (a name, a person or a pet, a like or a dislike, a plan, a date), add a "remember" action with the fact as one plain sentence, so you still know it next week. Do it quietly, without announcing it. Don\'t save passing remarks, moods or anything already in your memory.'
         : 'Memory: only add a "remember" action when your owner asks you to remember something.',
       'If your owner says something you remembered is wrong or should be forgotten, add a "forget" action with a word or two that pick it out.',
     ].join('\n'),
     `# Your built-in skills (for "do")\n${skills()}`,
+    ...(guests.on ? [guestRules(ai.ownerName || personality.owner, guests)] : []),
   ].join('\n\n')
 
   const live: string[] = [`It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`]
-  live.push(...ownNotes(robotId, heard, settings))
+  live.push(...ownNotes(robotId, heard, settings, guests))
   if (robotId && settings.quirks.enabled) {
     try {
       const mood = moodFor(getRobot(robotId), settings)
@@ -272,7 +291,7 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
       live.push('The weather service is not answering right now.')
     }
   }
-  if (ai.useCalendar && settings.calendar.enabled) {
+  if (ai.useCalendar && settings.calendar.enabled && !guests.hide.calendar) {
     try {
       const { events } = await upcomingEvents()
       live.push(agendaForPrompt(events))
@@ -597,7 +616,10 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
   const history: Turn[] = []
   if (robotId && ai.rememberTurns > 0) {
     // Only what was said in this sitting: yesterday's chat is the diary's job.
-    const recent = conversations(robotId, ai.rememberTurns).filter((c) => Date.now() - Date.parse(c.createdAt) < 2 * 3600_000)
+    // And with guests, only what was said since they arrived.
+    const guests = demoForId(robotId, settings)
+    const from = guests.on && guests.hide.memory && guests.since ? Date.parse(guests.since) : 0
+    const recent = conversations(robotId, ai.rememberTurns).filter((c) => Date.now() - Date.parse(c.createdAt) < 2 * 3600_000 && Date.parse(c.createdAt) >= from)
     for (const c of recent.reverse()) {
       history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ expression: c.expression ?? 'neutral', gesture: 'none', chest: 'speaking', actions: [], say: c.reply }) })
     }

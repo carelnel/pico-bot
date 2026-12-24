@@ -302,8 +302,8 @@ function dismissSetup() {
         <Card class="h-full justify-center gap-2 px-5 py-4 transition-colors group-hover:border-primary/50">
           <p class="flex items-center gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase"><AlarmClock class="size-4 text-primary" /> Coming up</p>
           <p v-if="nextTimer" class="text-sm font-bold"><Timer class="mr-1 inline size-4" /><span class="capitalize">{{ nextTimer.text || 'Timer' }}</span>: <span class="font-mono tabular-nums">{{ left(nextTimer.dueAt) }}</span></p>
-          <p v-if="nextReminder" class="truncate text-sm"><Bell class="mr-1 inline size-4" />{{ time(nextReminder.dueAt) }} · {{ nextReminder.text || (nextReminder.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</p>
-          <p v-if="nextEvent" class="truncate text-sm"><CalendarDays class="mr-1 inline size-4" />{{ time(nextEvent.start) }} · {{ nextEvent.title }}</p>
+          <p v-if="nextReminder" class="truncate text-sm"><Bell class="mr-1 inline size-4" />{{ time(nextReminder.dueAt) }} · <span data-private>{{ nextReminder.text || (nextReminder.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</span></p>
+          <p v-if="nextEvent" class="truncate text-sm"><CalendarDays class="mr-1 inline size-4" />{{ time(nextEvent.start) }} · <span data-private>{{ nextEvent.title }}</span></p>
           <p v-if="!nextTimer && !nextReminder && !nextEvent" class="text-sm text-muted-foreground">Nothing on. Set a timer or a reminder.</p>
         </Card>
       </NuxtLink>

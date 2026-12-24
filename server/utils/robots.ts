@@ -318,10 +318,17 @@ export function queueCommand(robotId: string, command: Command, source: CommandR
 }
 
 /** Commands waiting for this robot, marked as sent. Ones nobody picked up in 5 minutes are dropped. */
-export function takeCommands(robotId: string): CommandRecord[] {
+export function takeCommands(robotId: string, quick = false): CommandRecord[] {
   const db = useDb()
   const stale = new Date(Date.now() - 5 * 60_000).toISOString()
   const dropped = db.prepare("UPDATE commands SET status = 'expired' WHERE robot_id = ? AND status = 'queued' AND created_at < ?").run(robotId, stale)
+  // In a demo on a hotspot that drops out, a button pressed half a minute ago must not go off out
+  // of the blue once the robot is back: what a person or a fidget asked for is only good for a moment.
+  // (Updates, settings and alerts keep their five minutes.)
+  if (quick) {
+    const old = new Date(Date.now() - 25_000).toISOString()
+    db.prepare("UPDATE commands SET status = 'expired', error = 'The robot was out of reach for too long' WHERE robot_id = ? AND status = 'queued' AND created_at < ? AND source IN ('portal', 'quirk') AND type NOT IN ('update', 'wifi', 'parts', 'route', 'reboot')").run(robotId, old)
+  }
   // Sent but never answered (the robot restarted or lost Wi-Fi halfway): stop showing them as in progress.
   const lost = new Date(Date.now() - 2 * 60_000).toISOString()
   const unanswered = db.prepare("UPDATE commands SET status = 'expired', error = 'No answer from the robot' WHERE robot_id = ? AND status = 'sent' AND sent_at < ?").run(robotId, lost)

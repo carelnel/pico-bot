@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BellOff, BellRing, Bot, Ellipsis, Eye, Palette, Plus, Search, SlidersHorizontal, Volume1, Volume2, VolumeX, WifiOff } from '@lucide/vue'
+import { BellOff, BellRing, Bot, Ellipsis, Eye, EyeOff, Palette, Presentation, Plus, Search, SlidersHorizontal, Volume1, Volume2, VolumeX, WifiOff } from '@lucide/vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { isActivePath, navGroups, navItems, tabBar } from '~/lib/nav'
 import { soundModes } from '~~/shared/settings'
@@ -26,6 +26,17 @@ const setupNeedsYou = computed(() => Boolean(unseen.value) || serverBehind.value
 
 // Mute, sound mode, volume and brightness: one tap away from every page.
 const { today, refresh, reachable } = useToday()
+// A demo is on: a banner on every page, and the pages that are all about the owner stay covered.
+const demoNow = computed(() => Boolean(today.value?.demo && (today.value.demo.on || today.value.demo.away.length)))
+const demoWhy = computed(() => {
+  const d = today.value?.demo
+  if (!d) return ''
+  if (d.on) return d.until ? `Until ${new Date(d.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Until you switch it off.'
+  return `${d.away.join(' and ')} ${d.away.length > 1 ? 'are' : 'is'} away from home.`
+})
+const curtain = computed(() => demoNow.value && !demoReveal.value && ['/today', '/memory'].includes(route.path))
+watch(demoNow, (on) => !on && (demoReveal.value = false))
+const reveal = (on: boolean) => (demoReveal.value = on)
 usePoll(refresh, 8000)
 // Back after an outage: fetch what the page could not get while it was away.
 watch(reachable, (up) => up && useSettings().load())
@@ -173,7 +184,21 @@ onMounted(() => (isMac.value = /Mac|iPhone|iPad/.test(navigator.platform)))
         <p class="min-w-0 flex-1 text-sm font-semibold">{{ ringing.map((r) => r.name).join(' and ') }} {{ ringing.length > 1 ? 'are' : 'is' }} ringing. Tap its head, talk to it, or stop it here.</p>
         <Button size="sm" class="rounded-full" @click="stopRinging">Stop</Button>
       </div>
-      <slot />
+      <!-- A demo is on: say so on every page, and keep the owner's own things off a screen other people may be looking at. -->
+      <div v-if="demoNow" class="print:hidden mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3">
+        <Presentation class="size-5 shrink-0 text-primary" />
+        <p class="min-w-0 flex-1 text-sm"><span class="font-bold">Demo mode is on.</span> {{ demoWhy }} Your calendar, reminders, lists and memories are kept private, on the robot and on this screen.</p>
+        <Button v-if="!demoReveal" size="sm" variant="ghost" class="rounded-full" @click="reveal(true)"><Eye /> Show my things</Button>
+        <Button v-else size="sm" variant="ghost" class="rounded-full" @click="reveal(false)"><EyeOff /> Hide them</Button>
+        <NuxtLink v-if="route.path !== '/demo'" to="/demo" class="text-sm font-bold text-primary hover:underline">Demo page →</NuxtLink>
+      </div>
+      <div v-if="curtain" class="mx-auto mt-10 flex max-w-md flex-col items-center gap-4 rounded-3xl border bg-card p-8 text-center">
+        <span class="flex size-14 items-center justify-center rounded-2xl bg-primary/15 text-primary"><EyeOff class="size-7" /></span>
+        <h1 class="text-xl font-extrabold">Tucked away during the demo</h1>
+        <p class="text-sm text-pretty text-muted-foreground">This page shows your own reminders, calendar, lists and memories. While a demo is on it stays covered, in case other people can see this screen.</p>
+        <Button @click="reveal(true)"><Eye /> Show it anyway</Button>
+      </div>
+      <div v-else :class="demoNow && !demoReveal && 'demo-veil'"><slot /></div>
     </main>
 
     <AppSearch />

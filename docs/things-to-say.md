@@ -139,6 +139,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Flip a coin"<br>"Heads or tails?" | Heads or tails, fair and square. |  |
 | "Roll a dice"<br>"Roll the die" | A number from one to six. |  |
 | "Dance!"<br>"Show me your moves" | A dance with its arms, and a happy chest. |  |
+| "Do your show"<br>"Show off"<br>"Show them what you can do" | Its party piece: about a minute of faces, chest lights, arms and a little tune, played by the robot itself. A tap on its head or the talk button stops it. Set it up on the Demo page. |  |
 | "Tell me a fact"<br>"Teach me something" | A small fact from its personality file. |  |
 | "Compliment me"<br>"Say something nice" | A compliment, in character. |  |
 | "Motivate me"<br>"I need a pep talk" | A few words to get you going. |  |

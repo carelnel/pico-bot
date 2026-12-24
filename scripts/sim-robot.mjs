@@ -81,7 +81,7 @@ async function pair() {
   let shown
   for (;;) {
     try {
-      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob } })
+      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob, show: true } })
       if (a.status === 'paired') return log(`Paired as "${a.name}".`)
       if (a.code !== shown) {
         shown = a.code
@@ -136,6 +136,7 @@ function drawFrame(hex) {
 }
 
 let rescued = false
+let showTimer
 async function run(cmd) {
   if (rescued && cmd.type !== 'update' && cmd.type !== 'reboot') {
     done.push({ id: cmd.id, ok: false, error: 'It is in rescue mode: update it or restart it first.' })
@@ -181,6 +182,25 @@ async function run(cmd) {
       Object.assign(state, { mode: 'idle', chest: idleChest(), expression: idleExpression() })
       break
     }
+    case 'show': {
+      // The show is played by the robot itself from the score in its settings (firmware/show.py).
+      const score = cmd.score ?? config?.demo?.score ?? []
+      const acts = cmd.act ? score.filter((a) => a.k === cmd.act) : score
+      if (!acts.length) {
+        done.push({ id: cmd.id, ok: false, error: 'It has no show to play.' })
+        return
+      }
+      clearTimeout(showTimer)
+      const ms = acts.reduce((sum, a) => sum + a.s.reduce((t, step) => t + (step[0] === 'w' ? step[1] : 0), 0), 0)
+      Object.assign(state, { mode: 'show', expression: 'happy' })
+      showTimer = setTimeout(() => Object.assign(state, { mode: 'idle', expression: idleExpression(), chest: idleChest() }), ms)
+      log(`🎬 Playing ${cmd.act ? `the "${cmd.act}" act` : 'the show'} (${Math.round(ms / 1000)} s).`)
+      break
+    }
+    case 'show_stop':
+      clearTimeout(showTimer)
+      if (state.mode === 'show') Object.assign(state, { mode: 'idle', expression: idleExpression(), chest: idleChest() })
+      break
     case 'sleep':
       Object.assign(state, { mode: 'sleeping', expression: config?.clock.enabled && config.clock.whileAsleep === 'clock' ? 'clock' : 'sleepy', chest: 'sleeping' })
       break

@@ -101,8 +101,24 @@ def known_networks(first_ssid, first_password):
     return nets
 
 
-def join_known(first_ssid, first_password, hostname, tick=None):
-    """Joins the strongest network it knows that is in range. None when there is none (or none let it in)."""
+def _plain(name):
+    """A network's name with the curly apostrophes phones put in ("Sam’s iPhone") made straight, so a
+    name typed on a keyboard still matches the one in the air."""
+    for odd in ('\u2019', '\u2018', '\u02bc', '`'):
+        name = name.replace(odd, "'")
+    return name.strip()
+
+
+def radio():
+    """The Wi-Fi radio, connected or not."""
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    return wlan
+
+
+def join_known(first_ssid, first_password, hostname, tick=None, timeout_s=20, only_seen=False):
+    """Joins the strongest network it knows that is in range. None when there is none (or none let it in).
+    `only_seen`: when the scan worked and shows none of them, don't try any (a quick, quiet look)."""
     nets = known_networks(first_ssid, first_password)
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
@@ -115,7 +131,11 @@ def join_known(first_ssid, first_password, hostname, tick=None):
         seen = [row[0].decode() for row in sorted(wlan.scan(), key=lambda r: -r[3])]
     except Exception:
         seen = None
-    order = [n for name in (seen or []) for n in nets if n['ssid'] == name]
+    # Joined under the name as it is in the air: a phone's hotspot is often "Sam’s iPhone" with a
+    # curly apostrophe, which nobody types.
+    order = [{'ssid': name, 'password': n.get('password', '')} for name in (seen or []) for n in nets if n['ssid'] == name or _plain(n['ssid']) == _plain(name)]
+    if only_seen and seen is not None and not order:
+        return None
     if seen is None or not order:
         # The scan failed, or the network hides its name: try them all, briefly.
         order = nets
@@ -124,7 +144,7 @@ def join_known(first_ssid, first_password, hostname, tick=None):
         if n['ssid'] in tried:
             continue
         tried.append(n['ssid'])
-        joined = connect_wifi(n['ssid'], n.get('password', ''), hostname, tick, 20)
+        joined = connect_wifi(n['ssid'], n.get('password', ''), hostname, tick, timeout_s)
         if joined:
             return joined
         _stop_trying(wlan)

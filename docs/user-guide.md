@@ -139,6 +139,9 @@ That is for moving the robot within reach of its server. To take it somewhere el
 server stays at home (the office, a phone's hotspot), see
 [Taking the robot away from home](away.md).
 
+To show it to other people, with a show it plays by itself and your private things kept quiet, see
+[Showing the robot to other people](demo.md).
+
 ## Updating the robot
 
 Update the server first ([how](install.md#updating)). Each robot's page then shows a card with

@@ -16,6 +16,7 @@ import { getRobot, listRobots, queueCommand } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
 import { speechify } from '../../shared/personality'
+import { demoHolds, demoKeepsQuiet } from './demo'
 
 export interface Alert {
   kind: AlertKind
@@ -32,6 +33,8 @@ export interface Alert {
   ring?: boolean
   /** The same for every robot one alarm rings on, so that noticing it on one robot stops it on all. */
   group?: string
+  /** Set during a demo, for the people watching: said even though reminders are private there. */
+  demoSafe?: boolean
 }
 
 export interface NotificationRecord {
@@ -177,6 +180,7 @@ export async function tickRinging(): Promise<void> {
     const robot = safeRobot(robotId)
     if (!robot?.online) continue
     const settings = getSettings()
+    if (demoHolds(robot, ring.alert.kind, ring.alert.demoSafe, settings)) continue
     const how = deliveryFor(settings.sound, ring.alert.kind, isNight(settings))
     if (how === 'speak' || how === 'soft' || how === 'visual') await deliver(robot, ring.alert, how).catch((error) => console.error('[alert]', error))
   }
@@ -203,9 +207,11 @@ export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Pr
       out.push('drop')
       continue
     }
+    // In front of an audience your reminders, calendar and messages wait until the demo is over.
+    const guests = demoHolds(robot, a.kind, a.demoSafe, settings)
     // A robot that is switched off can't tell you: it keeps it for "what did I miss?".
-    if (how === 'hold' || !robot.online) {
-      if (a.kind !== 'chatter' && a.kind !== 'chime') record(robot.id, a, how === 'hold' ? 'hold' : 'missed', false)
+    if (how === 'hold' || guests || !robot.online) {
+      if (a.kind !== 'chatter' && a.kind !== 'chime') record(robot.id, a, how === 'hold' || guests ? 'hold' : 'missed', false)
       out.push('hold')
       continue
     }
@@ -260,7 +266,7 @@ export async function flushHeld(): Promise<void> {
   if (soundNow(settings).mode === 'dnd') return
   for (const robot of listRobots('paired')) {
     const held = heldFor(robot.id).filter((n) => (n.delivery === 'hold' || n.delivery === 'missed') && n.robotId === robot.id)
-    if (!held.length || !robot.online) continue
+    if (!held.length || !robot.online || demoKeepsQuiet(robot, settings)) continue
     markTold(held, robot.id)
     if (!settings.sound.catchUp) continue
     const p = await personalityFor(robot.id)

@@ -41,6 +41,8 @@ import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, se
 import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
 import { getRobot, queueCommand, robotOverrides, saveConversation, shortenConversation, updateRobot } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
+import { demoForId, showCommand, canShow } from './demo'
+import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../shared/demo'
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
 import { FIRMWARE_VERSION } from './firmware'
@@ -179,6 +181,14 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
   if (greeted) vars.greeting = `Good ${greeted[1]!.toLowerCase()}`
   const say = async (key: string, extra: Vars = {}) => line(p, key, { ...vars, ...extra })
   const settings = getSettings()
+  // In front of an audience (the Demo page) it keeps its owner's day to itself: it neither reads
+  // out nor changes the calendar, reminders, lists and memories. A timer, or a reminder for a few
+  // minutes from now, is part of the show and works as always.
+  const guests = dry ? null : demoForId(robotId, settings)
+  if (guests?.on) {
+    const minutes = match.key === 'remind_set' && match.when ? (whenToDate(match.when).getTime() - Date.now()) / 60_000 : null
+    if (privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made) })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
+  }
 
   switch (match.key) {
     // --- everyday ---
@@ -935,6 +945,12 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     }
     case 'days_together':
       return { ...look, say: await say('days_together', { days: daysWords(robotId ? daysTogether(getRobot(robotId)) : 0) }) }
+    case 'show_off': {
+      // Its party piece (the Demo page). The robot plays it by itself once the words are said.
+      if (!robotId) return { ...look, say: dry ? await say('show') : `${await say('show')} (In the portal this is pretend: the show plays on a robot.)` }
+      if (!canShow(getRobot(robotId))) return { ...look, expression: 'sad', chest: 'warning', say: await say('show_cant') }
+      return { ...look, say: await say('show'), then: dry ? [] : [[0.2, showCommand()]] }
+    }
     default:
       return { ...look, say: await say(def.replies[0]!) }
   }
@@ -1098,9 +1114,12 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   const notes = [settings.ai.persona, robotId ? robotOverrides(robotId).persona ?? '' : '']
   try {
     // A conversation that ended before a restart still gets its diary line.
-    if (robotId) void writeDiary(robotId).catch(() => {})
+    if (robotId && !(demoForId(robotId, settings).on && settings.demo.hide.memory)) void writeDiary(robotId).catch(() => {})
     const { actions, ...answer } = await askAi(robotId, text, { personality: p, notes, onLook: hooks.onLook, onSentence: hooks.onSentence, signal: hooks.signal })
-    const did = await runActions(robotId, actions, heard, p)
+    // With guests around, the AI can't be talked into touching the owner's things either.
+    const guests = demoForId(robotId, settings)
+    const allowed = guests.on ? actions.filter((a) => !(privateActions[a.type] && guests.hide[privateActions[a.type]!]) && !(a.type === 'reminder' && guests.hide.reminders && !(a.minutes > 0 && a.minutes <= DEMO_REMINDER_MINUTES) && !(a.when && new Date(a.when).getTime() - wallNow().getTime() <= DEMO_REMINDER_MINUTES * 60_000))) : actions
+    const did = await runActions(robotId, allowed, heard, p)
     // What a skill has to say comes after the AI's own words.
     const extra = did.outcomes.map((r) => speechify(r.say, { gestures: gestureKeys, maxSentences: 6 }).text).filter(Boolean)
     if (hooks.onSentence) for (const piece of extra.flatMap((e) => spokenPieces(e))) hooks.onSentence(piece)
@@ -1150,7 +1169,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
         lasts.set(lastKey(robotId), { match: { key: made.type === 'alarm' ? 'alarm_set' : 'remind_set', text: made.text, when }, at: Date.now(), created: did.created })
       }
     }
-    if (robotId) diaryLater(robotId)
+    if (robotId && !(guests.on && guests.hide.memory)) diaryLater(robotId)
     // A skill's look wins over the AI's, since its words come last; plain looks are livened up from the words.
     const skill = did.outcomes.at(-1)
     const look = lookFor(say, { expression: skill?.expression ?? answer.expression, chest: skill?.chest ?? answer.chest, gesture: skill && skill.gesture !== 'none' ? skill.gesture : answer.gesture })
