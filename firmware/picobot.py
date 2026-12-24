@@ -1,6 +1,7 @@
 # The pico-bot itself: connects to Wi-Fi, says hello to the server, shows its pairing code, then
 # checks in every couple of seconds for things to do, while the face and chest keep animating.
 import gc
+import random
 import sys
 import time
 
@@ -21,6 +22,10 @@ from gc9a01 import GC9A01
 
 P = config.PINS
 SETTLE_S = 60
+DEMO_PATIENCE_MS = 600000   # in a demo, how long it keeps a brave face without any Wi-Fi before asking for help
+# What it does by itself in a demo while the server is out of reach: (face, chest, gesture).
+ALONE = (('happy', 'happy', 'flap'), ('wink', 'sparkle', None), ('surprised', 'star', None), ('love', 'love', None),
+         ('excited', 'firework', 'cheer'), ('shy', 'heartbeat', None), ('thinking', 'thinking', None), ('happy', 'music', 'dance'))
 GENTLE = False      # main.py sets it when the board keeps losing power just after starting
 
 
@@ -146,6 +151,13 @@ class Robot:
         self.offline = False                # the server can't be reached: carry on alone
         self.music = None                   # the task playing music, while there is some
         self.music_stop = False
+        self.show = None                    # the task playing the show (show.py), while it plays
+        self.show_stop = False
+        self.show_act = None
+        self.missed = 0                     # check-ins missed in a row
+        self.net_seen = time.ticks_ms()     # when it last had word from the server (or started)
+        self.alone_start = False            # started in a demo with no Wi-Fi in reach: carrying on alone
+        self.fidget_at = None               # in a demo without the server: when it next does something by itself
         try:
             # The version travels with the program files; config.py only knows what it was built with.
             from version import VERSION
@@ -171,6 +183,85 @@ class Robot:
         if len(self.events) >= 40:
             del self.events[0]
         self.events.append({'type': kind, 'detail': detail} if detail is not None else {'type': kind})
+
+    def in_demo(self):
+        """Being shown to people (the portal's Demo page, or away from home): it keeps a brave face
+        whatever the connection does, and can play its show without the server."""
+        return bool((self.cfg.get('demo') or {}).get('on'))
+
+    def alone(self):
+        """The server is out of reach (a few check-ins missed, or none made yet)."""
+        return self.offline or self.missed >= 2
+
+    def start_show(self, score=None, act=None):
+        """Plays the show: the one given, or the one that came with its settings. False when there is none."""
+        if self.show or self.busy:
+            return False
+        if score is None:
+            score = (self.cfg.get('demo') or {}).get('score')
+        import show
+        if not show.acts_of(score, act):
+            sys.modules.pop('show', None)
+            return False
+        self.show_stop = False
+        self.show = asyncio.create_task(self._show(score, act))
+        return True
+
+    def stop_show(self):
+        if self.show:
+            self.show_stop = True
+
+    async def _show(self, score, act):
+        import show
+        try:
+            await self.stop_music()
+            self.poke()
+            self.mode = 'show'
+            self.event('show', act or 'all')
+            await show.play(self, score, act, GENTLE)
+        except Exception as e:
+            sys.print_exception(e)
+            self.note('The show stopped early', repr(e))
+        finally:
+            sys.modules.pop('show', None)
+            self.show = None
+            self.show_act = None
+            self.show_stop = False
+            self.event('show_end')
+            if self.mode == 'show':
+                # (Not when something else took over meanwhile: it was spoken to, or told to sleep.)
+                self.idle()
+                if self.motion and not GENTLE:
+                    self.motion.gesture('center')
+            self.last_active = time.ticks_ms()
+            gc.collect()
+
+    def alone_fidget(self, now):
+        """In a demo with the server out of reach, nothing arrives to liven it up: it does a little
+        something by itself now and then, so nobody sees a robot that has gone quiet."""
+        if self.fidget_at is None:
+            self.fidget_at = time.ticks_add(now, 6000)
+            return
+        if time.ticks_diff(now, self.fidget_at) < 0:
+            return
+        self.fidget_at = time.ticks_add(now, random.randint(12000, 26000))
+        face, chest, gesture = random.choice(ALONE)
+        self.express(face, 3)
+        self.chest.play(chest, 3)
+        if gesture and self.motion and not GENTLE:
+            self.motion.gesture(gesture)
+
+    def rejoin(self):
+        """In a demo: one quiet look for a network it knows, with its face carrying on as it was
+        (no "WI-FI ?", no setup hotspot). True when it is back on."""
+        try:
+            got = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick, 8, True)
+        except Exception as e:
+            print('wifi:', e)
+            got = None
+        if got:
+            self.wlan = got
+        return bool(got)
 
     def _left_out(self, part, why):
         print('%s not started: %s' % (part, why))
@@ -284,6 +375,7 @@ class Robot:
 
     def listen(self, keep_going=None):
         """Talk button, long touch or the portal: through the wake word stream when it's running."""
+        self.stop_show()
         if self.wake and self.wake.connected:
             self.wake.request_listen()
         else:
@@ -366,6 +458,12 @@ class Robot:
             if self.wlan:
                 return
             rounds += 1
+            if self.in_demo() and net.load_state().get('paired'):
+                # Switched on at a demo before the hotspot is up: no "WI-FI ?" and no setup page on
+                # its face in front of people. It starts anyway, alone, and keeps looking.
+                self.wlan = net.radio()
+                self.alone_start = True
+                return
             # Couldn't join: show it, wait a little, try again. After two rounds it opens its own
             # hotspot, so a phone can tell it about the Wi-Fi here.
             self.face.show_text('WI-FI', '?')
@@ -414,6 +512,9 @@ class Robot:
         state = net.load_state()
         url = state.get('server') or config.SERVER_URL
         self.server = net.Server(url, me['id'], me['secret'], state.get('link'))
+        if self.alone_start:
+            self.offline = True
+            return
         if self.server.guarded():
             # It knows an away address (or an encrypted door at home): home first, then away.
             await self.find_server()
@@ -421,7 +522,7 @@ class Robot:
             'id': me['id'], 'secret': me['secret'], 'name': config.ROBOT_NAME, 'board': config.BOARD,
             'firmware': self.version, 'ip': net.address(self.wlan),
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
-                             'presence': bool(self.presence), 'knob': bool(self.knob)},
+                             'presence': bool(self.presence), 'knob': bool(self.knob), 'show': True},
         }
         shown = None
         failures = 0
@@ -597,6 +698,11 @@ class Robot:
                         self.poke()
                         self.express('surprised', 2)
                         self.chest.play('happy', 3)
+            demo = self.in_demo()
+            if demo and self.alone() and self.mode == 'idle' and not self.show and not self.busy:
+                self.alone_fidget(now)
+            else:
+                self.fidget_at = None
             if self.knob:
                 self.use_knob()
             if self.touch:
@@ -605,18 +711,30 @@ class Robot:
                     self.event('touch')
                     if self.music:
                         self.music_stop = True      # a tap on the head stops the music
-                    if self.poke('touch'):
+                    if self.show:
+                        self.stop_show()            # and the show
+                    elif self.poke('touch'):
                         self.express('happy', 3)
                         self.chest.play('happy', 3)
                         if self.motion:
                             self.motion.gesture('flap')
-                elif t == 'hold' and self.audio and not self.busy:
-                    self.event('hold')
-                    self.listen()
+                elif t == 'hold' and not self.busy and not self.show:
+                    # In a demo, with nothing to listen with (no microphone, or no server in reach),
+                    # holding its head starts the show instead.
+                    if self.audio and not (demo and self.alone()):
+                        self.event('hold')
+                        self.listen()
+                    elif demo:
+                        self.start_show()
             pressed = self.talk()
-            if pressed and not held and self.audio and not self.busy:
-                self.event('button')
-                self.listen(self.talk)
+            if pressed and not held and not self.busy:
+                if self.show:
+                    self.stop_show()
+                elif self.audio and not (demo and self.alone()):
+                    self.event('button')
+                    self.listen(self.talk)
+                elif demo:
+                    self.start_show()       # the same for the talk button
             held = pressed
 
     async def heartbeat(self):
@@ -670,6 +788,8 @@ class Robot:
                 failures = 0
                 dropped = False
                 self.offline = False
+                self.alone_start = False
+                self.net_seen = time.ticks_ms()
                 poll = answer.get('pollMs', 2000)
                 if 'utcOffset' in answer:
                     self._keep('utcOffset', answer['utcOffset'])
@@ -699,20 +819,27 @@ class Robot:
                 failures += 1
             if failures and net.signal(self.wlan) is None:
                 dropped = True      # (the chip usually gets back on by itself; this is for the record)
+            self.missed = failures
+            demo = self.in_demo()
             guarded = self.server.guarded()
             if guarded and not failures and self.server.route == 'away' and time.ticks_diff(time.ticks_ms(), self.looked_home) > 60000:
                 # Away, and all is well: now and then, see whether home is back in reach.
                 self.looked_home = time.ticks_ms()
                 await self.find_server()
-            if failures and (failures % 5 == 0 or (guarded and failures == 2)):
+            if failures and (failures % (4 if demo else 5) == 0 or (guarded and failures == 2)):
                 # Lost touch: rejoin the Wi-Fi if it dropped, and if the Wi-Fi is fine, the server may
                 # have moved (a new address after a restart): ask the network where it is now.
                 # With an away address it looks sooner, and tries that when home doesn't answer.
-                if not self.offline:
+                if not self.offline and not demo:
                     self.chest.play('wifi', 4)
                 if failures >= 15:
                     self.offline = True
-                if not self.wlan.isconnected():
+                if demo and not self.wlan.isconnected() and time.ticks_diff(time.ticks_ms(), self.net_seen) < DEMO_PATIENCE_MS:
+                    # In front of people a dropped hotspot is not announced on its face: a quiet
+                    # look for the network now and then, and everything else carries on.
+                    if self.rejoin() and guarded:
+                        await self.find_server()
+                elif not self.wlan.isconnected():
                     was = self.mode
                     self.connect(quiet=True)
                     if was == 'sleeping':
@@ -729,8 +856,9 @@ class Robot:
             if len(self.done) > 40:
                 del self.done[:len(self.done) - 40]
             gc.collect()
-            # Alone (another building, or the server is off): look for it less often.
-            await asyncio.sleep_ms(10000 if self.offline and failures else poll)
+            # Alone (another building, or the server is off): look for it less often. (In a demo a
+            # little more often: the hotspot is probably about to come back.)
+            await asyncio.sleep_ms((5000 if demo else 10000) if self.offline and failures else poll)
 
     async def run(self, cmd):
         kind = cmd.get('type')
@@ -743,8 +871,25 @@ class Robot:
             return
         if not ambient and kind not in ('thinking', 'sleep', 'clock'):
             self.poke('command')
+        if self.show and kind in ('say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify'):
+            self.stop_show()            # one thing at a time
+            for _ in range(20):
+                if not self.show:
+                    break
+                await asyncio.sleep_ms(50)
         try:
-            if kind == 'expression':
+            if kind == 'show':
+                if self.show:
+                    self.stop_show()
+                    for _ in range(20):
+                        if not self.show:
+                            break
+                        await asyncio.sleep_ms(50)
+                if not self.start_show(cmd.get('score'), cmd.get('act')):
+                    ok, error = False, 'busy' if self.busy or self.show else 'no show to play'
+            elif kind == 'show_stop':
+                self.stop_show()
+            elif kind == 'expression':
                 if ambient and self.mode == 'clock':
                     # Peekaboo: its eyes come out from behind the clock for a moment, then it rests again.
                     seconds = cmd.get('seconds') or 3
@@ -1173,7 +1318,8 @@ class Robot:
             s.setblocking(False)
             reader = asyncio.StreamReader(getattr(s, 'io', s))
             got = {}
-            status, length = await asyncio.wait_for(net.read_head(reader, got), 90)
+            # (In a demo it gives up sooner: a room full of people watching it think for a minute and a half is worse.)
+            status, length = await asyncio.wait_for(net.read_head(reader, got), 40 if self.in_demo() else 90)
             raw = await asyncio.wait_for(net.read_body(reader, length), 30)
             if status != 200:
                 raise net.HttpError(status, raw.decode())
@@ -1186,8 +1332,13 @@ class Robot:
             self.note('A conversation failed', str(e))
             self.busy = False
             self.idle()
-            self.express('sad', 3)
-            self.chest.play('warning', 3)
+            if self.in_demo():
+                # The hotspot let it down in front of people: a puzzled look, not an alarm.
+                self.express('confused', 3)
+                self.chest.play('thinking', 3)
+            else:
+                self.express('sad', 3)
+                self.chest.play('warning', 3)
             return
         finally:
             if s:

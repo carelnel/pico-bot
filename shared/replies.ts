@@ -6,6 +6,10 @@
 // {placeholders} are filled in by the server (see replyPlaceholders in shared/commands.ts).
 
 export const defaultReplies: Record<string, string[]> = {
+  // Demo mode: asked for something of the owner's in front of an audience
+  private: ['That stays between me and {owner}. Ask me something else!', 'Ah, that one is private. {owner} and I have our secrets. Try me on something else!', 'I keep {owner}\'s things to myself when we have company. Want a joke instead?'],
+  show: ['Showtime!', 'Watch this.', 'Ladies and gentlemen: me!'],
+  show_cant: ['I need newer firmware before I can do my show.'],
   // Reminders, alarms, timers
   remind_set: ['Okay, I\'ll remind you {when}: {what}.', 'Got it. {when}, {what}.'],
   remind_when: ['When should I remind you? Say it again with a time, like "remind me at three to call mum".'],

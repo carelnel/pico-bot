@@ -134,6 +134,17 @@ export const searchEntries: SearchEntry[] = [
     ['Wake word while away', 'The away address', 'mobile data hotspot stream'],
     ['Tailscale Funnel setup', 'Set it up with Tailscale Funnel', 'guide steps command port 8098 twingate hotspot 2.4 GHz'],
   ]),
+  ...on('Demo mode', '/demo', [
+    ['Start or end a demo', 'Start a demo', 'demo mode show off office colleagues presentation audience guests switch'],
+    ['Ready to demo? The check before you leave', 'Ready to demo?', 'checklist readiness rehearse rehearsal test before office hotspot away'],
+    ['Teach it your phone\'s hotspot', 'Ready to demo?', 'wifi network tethering iphone android 2.4 ghz'],
+    ['The show it plays by itself', 'The show', 'routine party piece performance acts dance faces chest lights preview play'],
+    ['Words on its face and chest in the show', 'The show', 'greeting hello message goodbye scroll text'],
+    ['Keep calendar, reminders and memories private', 'What stays private', 'privacy private hide secret guests audience calendar reminders lists memory messages'],
+    ['Stay awake and full brightness in a demo', 'Looking its best', 'bright sleep doze clock office'],
+    ['When the hotspot is slow or drops', 'If the connection lets you down', 'offline no wifi connection lost slow hotspot plan b button'],
+    ['What to do on the day', 'On the day', 'steps guide power bank tailscale phone'],
+  ]),
   ...on('Weather & calendar', '/integrations', [
     ['Weather: your place and units', 'Weather', 'location city town celsius fahrenheit forecast'],
     ['Calendar feeds', 'Calendar', 'ical ics google outlook apple link'],

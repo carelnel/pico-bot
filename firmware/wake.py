@@ -102,6 +102,7 @@ class WakeStream:
                     if kind == '_listen':
                         await self._send_json({'type': 'listen'})
                     elif kind == 'wake':
+                        robot.stop_show()
                         robot.poke('voice')
                         robot.mode = 'listening'
                         robot.face.neural(False)

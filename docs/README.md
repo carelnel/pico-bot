@@ -7,6 +7,7 @@
 | Find out why something doesn't work | [When something doesn't work](troubleshooting.md), or `pico-bot doctor` on the server |
 | Use it | [Living with the robot](user-guide.md) and [Things to say](things-to-say.md) |
 | Take it to the office | [Taking the robot away from home](away.md) |
+| Show it to other people | [Showing the robot to other people](demo.md) |
 | Understand or change the code | [How it works](development.md) and [Contributing](../CONTRIBUTING.md) |
 | See what changed | [Changes](../CHANGELOG.md) |
 

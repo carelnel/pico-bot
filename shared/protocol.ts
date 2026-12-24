@@ -71,6 +71,12 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('remove'), name: z.string().regex(/^error(\.old)?\.log$/) }),
   /** 0.12: use the away address for a few minutes although home is in reach (to try it out), or go back home. */
   z.object({ type: z.literal('route'), to: z.enum(['away', 'home']), minutes: z.number().min(1).max(30).optional() }),
+  /**
+   * The show (shared/demo.ts): the robot plays it by itself, start to finish, with or without the
+   * server. `score` is the acts to play; left out, it plays the one it was given with its settings.
+   */
+  z.object({ type: z.literal('show'), act: z.string().max(20).optional(), score: z.array(z.object({ k: z.string().max(20), n: z.string().max(10).optional(), s: z.array(z.array(z.union([z.string().max(6400), z.number()])).min(1).max(40)).max(80) })).max(12).optional() }),
+  z.object({ type: z.literal('show_stop') }),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -99,6 +105,8 @@ export const commandLabels: Record<CommandType, string> = {
   read: 'Diagnostics',
   remove: 'Diagnostics',
   route: 'Connection',
+  show: 'Show',
+  show_stop: 'Show',
 }
 
 export function describeCommand(c: Command): string {
@@ -149,6 +157,10 @@ export function describeCommand(c: Command): string {
       return `Delete ${c.name}`
     case 'route':
       return c.to === 'away' ? `Use the away address for ${c.minutes ?? 5} minutes` : 'Back to the home connection'
+    case 'show':
+      return c.act ? `Play the show: ${c.act}` : 'Play the show'
+    case 'show_stop':
+      return 'Stop the show'
   }
 }
 
@@ -170,7 +182,7 @@ export type Announce = z.infer<typeof announceSchema>
 export const robotStateSchema = z.object({
   expression: z.string().max(20).nullish(),
   chest: z.string().max(20).nullish(),
-  mode: z.string().max(20).nullish(), // idle, listening, thinking, speaking, sleeping, clock
+  mode: z.string().max(20).nullish(), // idle, listening, thinking, speaking, sleeping, clock, show
   rssi: z.number().nullish(),
   uptime: z.number().nullish(),
   freeMemory: z.number().nullish(),

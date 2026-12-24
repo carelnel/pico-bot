@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { describe, expect, it as base } from 'vitest'
 import { boot, causeAfter, fakeServer, findMicropython, has, makeRobot, programFiles, read } from './firmware/bench'
 import type { FakeServer, Run } from './firmware/bench'
+import { buildShow, showMs } from '../shared/demo'
 
 const mp = findMicropython()
 // The version the firmware in this repository calls itself (server/utils/firmware.ts).
@@ -398,6 +399,86 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.arms_moved).toBe(0)
       expect(r.chime).toBe(0)
       expect(r.notes.join()).toContain('It keeps losing power just after starting')
+    })
+  })
+
+  describe('demo mode', () => {
+    /** The settings a robot gets while a demo is on: the show travels with them. */
+    const inDemo = (server: FakeServer) => {
+      server.state.config.demo = { on: true, score: JSON.parse(JSON.stringify(buildShow({ greeting: 'HELLO OFFICE', message: 'Pico-Bot says hi!' }))) }
+      server.state.config.version += 1
+    }
+
+    it('can carry out every step of the show the portal writes', async ({ server }) => {
+      inDemo(server)
+      const r = passed(await run(server, await makeRobot(server.url), 'shows:every_step'))
+      expect(r.acts).toEqual(['hello', 'feelings', 'think', 'lights', 'clock', 'dance', 'bye'])
+      expect(r.screen_errors).toEqual([])
+      expect(r.seconds).toBe(Math.floor(showMs(buildShow({ greeting: 'HELLO OFFICE', message: 'Pico-Bot says hi!' })) / 1000))
+      expect(r.mode).toBe('eyes')
+    })
+
+    it('plays an act by itself, start to finish, and is its usual self afterwards', async ({ server }) => {
+      inDemo(server)
+      const r = passed(await run(server, await makeRobot(server.url), 'shows:one_act'))
+      expect(r.mode).toBe('idle')
+      expect(r.events).toEqual(['show', 'show_end'])
+      // "Waking up" is a little over seven seconds of waits; the eyes keep moving all through it.
+      expect(r.took).toBeGreaterThan(6500)
+      expect(r.took).toBeLessThan(11_000)
+      expect(r.frames).toBeGreaterThan(80)
+      expect(r.tune).toBeGreaterThan(0)
+      expect(r.fidget_ok).toBe(true)
+      expect(r.screen_errors).toEqual([])
+      expect(r.loaded).toBe(false)
+    })
+
+    it('plays the show without a speaker or arms', async ({ server }) => {
+      inDemo(server)
+      const r = passed(await run(server, await makeRobot(server.url, { audio: false, servos: false, matrix: 'none' }), 'shows:one_act'))
+      expect(r.mode).toBe('idle')
+      expect(r.tune).toBe(0)
+    })
+
+    it('stops the show for the talk button, the portal, and anything it has to say', async ({ server }) => {
+      inDemo(server)
+      const r = passed(await run(server, await makeRobot(server.url), 'shows:stops'))
+      expect(r).toMatchObject({ by_button: 'idle', listened: 0, said: true, show: true })
+    })
+
+    it('is not tripped up by a show that makes no sense', async ({ server }) => {
+      inDemo(server)
+      const r = passed(await run(server, await makeRobot(server.url), 'shows:odd_scores'))
+      // Nothing to play is refused; steps that can't be done are skipped.
+      expect(r.results).toEqual([true, false, false, false, false, false, true, true])
+      expect(r.still_fine).toBe(true)
+      expect(r.screen_errors).toEqual([])
+    })
+
+    it('keeps a brave face when the hotspot drops, and plays the show from its button', async ({ server }) => {
+      inDemo(server)
+      const r = passed(await run(server, await makeRobot(server.url), 'shows:hotspot_drops'))
+      expect(r.chests).not.toContain('wifi')
+      expect(r.chests).not.toContain('warning')
+      expect(r.texts).toEqual([])
+      // It did things by itself while nobody could reach it.
+      expect(r.fidgets).toBeGreaterThan(1)
+      expect(r.screen_errors).toEqual([])
+    })
+
+    it('starts alone when switched on before the hotspot is up, then joins it', async ({ server }) => {
+      inDemo(server)
+      const dir = await makeRobot(server.url)
+      passed(await run(server, dir, 'shows:curly'))     // a first start at home: paired, settings kept
+      server.state.mode = 'refuse'      // (on the bench the server is always in reach; out there, no Wi-Fi means no server)
+      const r = passed(await run(server, dir, 'shows:cold_start', { BENCH_AIR: '{}' }))
+      expect(r).toMatchObject({ offline: false, face: 'eyes', alone: false })
+    })
+
+    it('joins a hotspot whose name has a curly apostrophe, typed with a straight one', async ({ server }) => {
+      const dir = await makeRobot(server.url, { wifiSsid: "Sam's iPhone" })
+      const r = passed(await run(server, dir, 'shows:curly', { BENCH_AIR: JSON.stringify({ 'Sam\u2019s iPhone': ['secret', -50] }) }))
+      expect(r.ssid).toBe('Sam\u2019s iPhone')
     })
   })
 })

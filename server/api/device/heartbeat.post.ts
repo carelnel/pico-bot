@@ -12,6 +12,8 @@ import { checkUpdate, onHealth, report, setUpdate, updateOf } from '../../utils/
 import { countHeartbeat, tally } from '../../utils/stats'
 import { onEventHook } from '../../utils/hooks'
 import { viaDoor } from '../../utils/door'
+import { demoFor, noteAway, noteDemo } from '../../utils/demo'
+import { writeDiary } from '../../utils/ai'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
 // gets new ones (and its settings, when they changed).
@@ -67,9 +69,16 @@ export default defineEventHandler(async (event) => {
   // How it came in is this server's to say, not the robot's: through the door means encrypted, and
   // only through the door can it be away (another tunnel than Funnel carries no mark, so there its word counts).
   const door = viaDoor(event)
-  touchRobot(robot.id, state ? { ...state, secure: Boolean(door), link: !door ? 'home' : door.away || state.link === 'away' ? 'away' : 'door' } : state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
-  const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot), bright: wakeLightFor(robot.id) })
-  const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
+  const link = !door ? 'home' : door.away || state?.link === 'away' ? 'away' : 'door'
+  touchRobot(robot.id, state ? { ...state, secure: Boolean(door), link } : state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
+  // Away from home, or the Demo page's switch: it is among other people (server/utils/demo.ts).
+  const seenNow = { id: robot.id, state: { ...robot.state, link } }
+  const settings = getSettings()
+  noteAway(robot.id, link)
+  // What was said before the demo still gets its diary line; what is said during it never does.
+  if (noteDemo(seenNow, settings) === 'began' && settings.demo.hide.memory) void writeDiary(robot.id, true).catch(() => null)
+  const config = robotConfig(robotOverrides(robot.id), settings, { demo: demoFor(seenNow, settings).on, focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot), bright: wakeLightFor(robot.id) })
+  const commands = takeCommands(robot.id, demoFor(seenNow, settings).on).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
   // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).
