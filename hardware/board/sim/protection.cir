@@ -1,0 +1,87 @@
+* pico-bot body board: power input protection (F1, Q1, Q2, Q3, U3 and friends)
+* Run:  ngspice -b protection.cir
+* Generic models, good for "does the idea work and how fast", not for exact numbers.
+
+.model PFET PMOS (LEVEL=1 VTO=-1.8 KP=40 LAMBDA=0.01 CGSO=2.5e-6 CGDO=0.4e-6 W=1m L=1u RD=5m RS=5m)
+.model DBODY D (IS=1e-11 RS=0.02 CJO=400p BV=30)
+.model DZ10 D (IS=1e-14 RS=5 BV=10 IBV=5m)
+.model Q3906 PNP (IS=1.41f BF=180 VAF=18.7 IKF=80m ISE=0 NE=1.5 BR=4.977 RB=10 RC=2.5 CJE=8.063p CJC=9.728p TF=179.3p TR=33.42n)
+
+* TL431 as a behavioural part: sinks cathode current once REF passes 2.495 V, cannot pull its
+* cathode below about 1.9 V, 2 uA into REF.
+.subckt TL431 ref a k
+Iref ref a 2u
+Bk k a I = max(0, min(0.1, 5*(V(ref,a)-2.495))) * max(0, min(1, (V(k,a)-1.9)*5))
+Rleak k a 10meg
+.ends
+
+.subckt PROT vin out gnd
+Rf   vin   vfuse 0.06
+M1   vfuse gate vmid vmid PFET
+D1b  vfuse vmid DBODY
+M2   out   gate vmid vmid PFET
+D2b  out   vmid DBODY
+R1   gate  gnd  100k
+C1   vmid  gate 100n
+Dz   gate  vmid DZ10
+Q3   gate  ovb  vmid Q3906
+R5   vmid  ovb  1k
+R4   ovb   ovk  3.3k
+X3   ovref gnd  ovk TL431
+R2   vmid  ovref 20k
+R3   ovref gnd  15k
+C2   ovref gnd  1n
+.ends
+
+* --- the supply, with a little cable resistance, and the board's load ---
+Vsup src 0 PWL(0 0 1m 0 1.05m {VSTEP} 60m {VSTEP} 60.02m {VSTEP2} 120m {VSTEP2})
+Rcab src vin 0.1
+Cbase vin 0 1500u ic=0
+Rcb  vin 0 100k
+X1 vin out 0 PROT
+Cout out 0 690u ic=0
+Rload out 0 10
+
+.param VSTEP=5 VSTEP2=5
+.control
+set noaskquit
+foreach case 1 2 3 4
+  if $case = 1
+    alterparam VSTEP=5
+    alterparam VSTEP2=5
+    echo "== case 1: normal 5 V switch-on"
+  end
+  if $case = 2
+    alterparam VSTEP=12
+    alterparam VSTEP2=12
+    echo "== case 2: 12 V adapter plugged in"
+  end
+  if $case = 3
+    alterparam VSTEP=-12
+    alterparam VSTEP2=-12
+    echo "== case 3: 12 V adapter with reversed polarity"
+  end
+  if $case = 4
+    alterparam VSTEP=5
+    alterparam VSTEP2=12
+    echo "== case 4: running on 5 V, supply jumps to 12 V"
+  end
+  reset
+  tran 20u 120m uic
+  meas tran out_max MAX v(out)
+  meas tran out_min MIN v(out)
+  meas tran out_end FIND v(out) AT=119m
+  meas tran in_end FIND v(vin) AT=119m
+  meas tran i_end FIND i(Vsup) AT=119m
+  meas tran t_on WHEN v(out)=4.5 RISE=1
+end
+
+* trip point: raise the supply slowly
+echo "== case 5: slow ramp 4 V to 7 V, where does it switch off"
+alter @Vsup[pwl] = [ 0 4 300m 7 ]
+reset
+tran 100u 300m uic
+meas tran v_trip FIND v(vin) WHEN v(out)=3 FALL=1
+quit
+.endc
+.end
