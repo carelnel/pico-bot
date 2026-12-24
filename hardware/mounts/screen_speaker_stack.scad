@@ -110,6 +110,8 @@ module speaker_cap() {
         }
         screw_spots() hole(3.4, cap_t + speaker_h);
         translate([0, 0, cap_t]) cylinder(d = speaker_d + 2 * tol, h = 3);
+        // way out for pins or cable, in line with the gap in the clamp
+        rotate(cable_side) translate([-cable_w / 2, -out_h, -0.5]) cube([cable_w, out_h - in_h / 2 + press_w + 4, cap_t + 1]);
         // sound holes: a ring of slots leaves a centre disc to protect the cone
         for (a = [0 : 30 : 359]) rotate(a) hull() {
             translate([4.5, 0, 0]) hole(2.2, cap_t);

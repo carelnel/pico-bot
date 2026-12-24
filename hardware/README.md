@@ -4,6 +4,7 @@ Two things live here:
 
 - [`board/`](board/): a circuit board that replaces the hand-wired perfboard in the body. The FireBeetle plugs into it, and every other part connects with its own labelled plug.
 - [`mounts/`](mounts/): 3D-printable holders for the board, screen, speaker, matrix, microphone, servos, presence sensor and knob. They are separate small parts that you screw, glue or merge into your own body design.
+- [`body/`](body/): a complete 3D-printable robot around those two: head, chest, two arms, neck and base, with assembly steps. It has its own [README](body/README.md).
 
 > **Nothing in this folder has been built, printed or switched on.** The board passes KiCad's rule checks and a simulation, and the holders render without errors, but no copy exists yet. Read [Measure before you order or print](#measure-before-you-order-or-print) first, and treat the first board and the first prints as prototypes.
 
