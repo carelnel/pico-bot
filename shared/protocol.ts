@@ -71,6 +71,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('remove'), name: z.string().regex(/^error(\.old)?\.log$/) }),
   /** 0.12: use the away address for a few minutes although home is in reach (to try it out), or go back home. */
   z.object({ type: z.literal('route'), to: z.enum(['away', 'home']), minutes: z.number().min(1).max(30).optional() }),
+  /** A dial on its face that follows the speed test the server is running (it reads /api/device/speedtest until the test is over). */
+  z.object({ type: z.literal('speedtest') }),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -99,6 +101,7 @@ export const commandLabels: Record<CommandType, string> = {
   read: 'Diagnostics',
   remove: 'Diagnostics',
   route: 'Connection',
+  speedtest: 'Speed test',
 }
 
 export function describeCommand(c: Command): string {
@@ -149,6 +152,8 @@ export function describeCommand(c: Command): string {
       return `Delete ${c.name}`
     case 'route':
       return c.to === 'away' ? `Use the away address for ${c.minutes ?? 5} minutes` : 'Back to the home connection'
+    case 'speedtest':
+      return 'Show the speed test'
   }
 }
 
