@@ -206,7 +206,8 @@ class WakeSession {
   }
 }
 
-function accept(socket: Socket) {
+/** A robot's wake word connection: straight on port 8097, or handed over by the robots' door. */
+export function acceptWake(socket: Socket, first?: Buffer) {
   socket.setNoDelay(true)
   socket.setTimeout(30_000)
   let hello: Buffer = Buffer.alloc(0)
@@ -217,7 +218,7 @@ function accept(socket: Socket) {
   socket.on('timeout', () => socket.destroy())
   socket.on('error', () => session?.close())
   socket.on('close', () => session?.close())
-  socket.on('data', (chunk: Buffer) => {
+  const onData = (chunk: Buffer) => {
     if (session) return session.onData(chunk)
     hello = Buffer.concat([hello, chunk])
     const nl = hello.indexOf(0x0a)
@@ -243,12 +244,14 @@ function accept(socket: Socket) {
     socket.write(`${JSON.stringify({ event: 'hello', ok: true, chime: wake.chime })}\n`)
     const rest = hello.subarray(nl + 1)
     if (rest.length) session.onData(rest)
-  })
+  }
+  socket.on('data', onData)
+  if (first?.length) onData(first)
 }
 
 export function startWakeServer() {
   if (server) return
-  server = createServer(accept)
+  server = createServer((socket) => acceptWake(socket))
   server.on('error', (error) => console.error(`[wake] Can't listen on port ${wakePort()}:`, error.message))
   server.listen(wakePort(), '0.0.0.0')
 }

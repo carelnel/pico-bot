@@ -9,6 +9,10 @@ import { clockFaceKeys } from './clock'
 export const PROTOCOL_VERSION = 1
 /** UDP port robots broadcast their hello on, and the server answers from. */
 export const DISCOVERY_PORT = 41234
+/** The robots' door: the same /api/device routes as the portal's port, encrypted, for paired robots only. */
+export const DOOR_PORT = 8098
+/** The name on the door's own certificate. Robots check for it whatever the server's address is. */
+export const DOOR_NAME = 'pico-bot'
 
 /** Set on things the robot does by itself (a fidget, a countdown): they don't count as someone being there, so it still rests on time. */
 const ambient = z.boolean().optional()
@@ -65,6 +69,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('files') }),
   z.object({ type: z.literal('read'), name: z.string().regex(/^[\w.-]{1,40}$/) }),
   z.object({ type: z.literal('remove'), name: z.string().regex(/^error(\.old)?\.log$/) }),
+  /** 0.12: use the away address for a few minutes although home is in reach (to try it out), or go back home. */
+  z.object({ type: z.literal('route'), to: z.enum(['away', 'home']), minutes: z.number().min(1).max(30).optional() }),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -92,6 +98,7 @@ export const commandLabels: Record<CommandType, string> = {
   files: 'Diagnostics',
   read: 'Diagnostics',
   remove: 'Diagnostics',
+  route: 'Connection',
 }
 
 export function describeCommand(c: Command): string {
@@ -140,6 +147,8 @@ export function describeCommand(c: Command): string {
       return `Read ${c.name}`
     case 'remove':
       return `Delete ${c.name}`
+    case 'route':
+      return c.to === 'away' ? `Use the away address for ${c.minutes ?? 5} minutes` : 'Back to the home connection'
   }
 }
 
@@ -181,6 +190,12 @@ export const robotStateSchema = z.object({
   temp: z.number().nullish(),
   resetCause: z.string().max(12).nullish(),
   lag: z.number().nullish(),
+  /** How it reaches the server (0.12): 'home' (plain, as always), 'door' (home, encrypted) or 'away'
+   *  (the away address). `tlsMs` is how long its last encrypted connection took to set up. */
+  link: z.string().max(8).nullish(),
+  tlsMs: z.number().nullish(),
+  /** Set by the server, not the robot: this check-in came in through the encrypted door. */
+  secure: z.boolean().nullish(),
 })
 
 /** What a robot sends outside the heartbeat: a crash it wrote down, its file list, a file, update progress. */

@@ -6,6 +6,7 @@
 | Build the robot | [Building the robot](build.md), with [Wiring, part by part](wiring.md) next to you |
 | Find out why something doesn't work | [When something doesn't work](troubleshooting.md), or `pico-bot doctor` on the server |
 | Use it | [Living with the robot](user-guide.md) and [Things to say](things-to-say.md) |
+| Take it to the office | [Taking the robot away from home](away.md) |
 | Understand or change the code | [How it works](development.md) and [Contributing](../CONTRIBUTING.md) |
 | See what changed | [Changes](../CHANGELOG.md) |
 

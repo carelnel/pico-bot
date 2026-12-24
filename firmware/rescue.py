@@ -63,7 +63,22 @@ async def _main(fails):
             await asyncio.sleep(15)
     me = net.identity()
     state = net.load_state()
-    server = net.Server(state.get('server') or config.SERVER_URL, me['id'], me['secret'])
+    server = net.Server(state.get('server') or config.SERVER_URL, me['id'], me['secret'], state.get('link'))
+
+    async def discover():
+        return await net.discover(me['id'], config.ROBOT_NAME, config.BOARD)
+
+    def ssid():
+        try:
+            return wlan.config('ssid')
+        except Exception:
+            return None
+    if server.guarded():
+        # It knows an away address: home first, then that one, so it can be rescued from anywhere.
+        try:
+            await server.reach(ssid(), discover)
+        except Exception as e:
+            print('rescue:', e)
     try:
         from version import VERSION as version
     except Exception:
@@ -88,7 +103,7 @@ async def _main(fails):
     while True:
         body = {'state': {'mode': 'rescue', 'expression': 'rescue', 'uptime': time.ticks_ms() // 1000,
                           'freeMemory': gc.mem_free(), 'firmware': version, 'ip': net.address(wlan),
-                          'rssi': net.signal(wlan)},
+                          'rssi': net.signal(wlan), 'link': server.route},
                 'configVersion': version_seen, 'done': done[:], 'events': events[:]}
         try:
             answer = await server.request('POST', '/api/device/heartbeat', body)
@@ -122,12 +137,14 @@ async def _main(fails):
         except Exception as e:
             print('rescue: check-in failed:', e)
             failures += 1
-            if failures % 6 == 0:
+            if failures % 6 == 0 or (failures == 2 and server.guarded()):
                 try:
                     if not wlan.isconnected():
                         wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME) or wlan
+                    elif server.guarded():
+                        await server.reach(ssid(), discover)
                     else:
-                        found = await net.discover(me['id'], config.ROBOT_NAME, config.BOARD)
+                        found = await discover()
                         if found:
                             server.set_url(found)
                 except Exception as e2:

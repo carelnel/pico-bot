@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { Settings, SettingsSection, RobotOverrides } from '../../shared/settings'
-import { defaultSettings, faceLook, inSpan, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
+import { awayAddress, defaultSettings, faceLook, inSpan, secretFields, settingsSchema, settingsSections } from '../../shared/settings'
 import { clockPalette, validTimeZone, zonedDate } from '../../shared/clock'
 import { faceTheme, retiredThemes } from '../../shared/face'
 import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { WAKE_PORT } from '../../shared/wake'
-import { now, parseJson, useDb } from './db'
+import { kvGet, now, parseJson, useDb } from './db'
+import { doorIdentity, doorPort } from './cert'
 
 /** Every section, with the defaults filling in anything never saved (or added in a later version). */
 export function getSettings(): Settings {
@@ -86,7 +87,7 @@ export const POLL_MS = 2000
  * `live` is what is going on right now (a focus session shows on the chest).
  */
 export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number } = {}) {
-  const { face, chest, voice, motion, ai, wake, clock, startup, sound, presence } = settings
+  const { face, chest, voice, motion, ai, wake, clock, startup, sound, presence, away } = settings
   // What the quirks add for now (a mood on its face, a party theme) gives way to anything set for this robot by hand.
   const look = faceLook(face, live.faceTheme && !overrides.faceTheme ? { ...overrides, faceTheme: live.faceTheme } : overrides)
   const night = sound.quietEnabled && inSpan(zonedDate(validTimeZone(clock.timeZone)), sound.quietFrom, sound.quietTo)
@@ -120,9 +121,28 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings(),
     motion,
     startup: quiet ? { ...startup, chime: 'off' } : startup,
     wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime && !quiet },
+    link: robotLink(away),
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)
   return { ...config, version }
+}
+
+/**
+ * The other ways in, for firmware 0.12 and later (older robots ignore it): the away address, and
+ * the encrypted door at home with the one certificate to accept there. `ca` is only set when the
+ * away address is signed by somebody other than Let's Encrypt (see server/utils/away.ts).
+ */
+export function robotLink(away: Settings['away']) {
+  const url = away.enabled ? awayAddress(away.url) ?? '' : ''
+  const extra = kvGet<{ url: string; der: string } | null>('away-ca', null)
+  return {
+    away: url,
+    door: doorPort(),
+    tls: away.homeTls,
+    cert: away.homeTls ? doorIdentity().der : '',
+    ca: url && extra?.url === url ? extra.der : '',
+    wake: away.wake,
+  }
 }
 
 /** The time zone robots' clocks and spoken times use (undefined: the server's own). */

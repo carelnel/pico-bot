@@ -13,7 +13,8 @@
 #   - the default Whisper model, Piper voice and wake word models, downloaded ahead of time
 #
 # Ports robots use: 8095 (portal, HTTP), 8097 (wake word microphone stream, TCP; WAKE_PORT in the
-# env file) and 41234 (UDP, finding the server on the network).
+# env file), 8098 (the robots' encrypted door, HTTPS; DOOR_PORT) and 41234 (UDP, finding the
+# server on the network).
 #
 # After that:
 #   update                          # same as `pico-bot update`
@@ -382,6 +383,8 @@ SPEECH_URL=http://127.0.0.1:$SPEECH_PORT
 NODE_ENV=production
 # Robots stream their microphone here when the wake word is on (TCP):
 # WAKE_PORT=8097
+# The robots' encrypted door, for robots away from home and encryption at home (TCP, HTTPS):
+# DOOR_PORT=8098
 # The address robots use to reach this server, if the automatic guess is wrong (e.g. behind NAT):
 # PUBLIC_URL=http://192.168.1.50:$port
 # Only behind a reverse proxy that changes the address the browser sees: the portal addresses
@@ -1121,7 +1124,7 @@ cmd_doctor() {
     if grep -q "^$p" <<< "$firewall"; then
       report ok "The firewall (ufw) lets port $p through"
     else
-      report bad "The firewall (ufw) is on and doesn't mention port $p, so robots and browsers are shut out" "ufw allow $p/tcp && ufw allow 8097/tcp && ufw allow 41234/udp"
+      report bad "The firewall (ufw) is on and doesn't mention port $p, so robots and browsers are shut out" "ufw allow $p/tcp && ufw allow 8097/tcp && ufw allow 8098/tcp && ufw allow 41234/udp"
     fi
   fi
   if curl -fsS --max-time 8 -o /dev/null https://github.com 2> /dev/null; then

@@ -25,6 +25,8 @@ export interface TestServer {
   url: string
   dataDir: string
   wakePort: number
+  /** The robots' encrypted door (https, the server's own certificate). */
+  doorPort: number
   log: () => string
   stop: () => Promise<void>
   /** fetch with JSON in and out; `cookie` and other headers pass through. */
@@ -35,10 +37,11 @@ export async function startServer(env: Record<string, string> = {}): Promise<Tes
   if (!existsSync(entry)) throw new Error('Build the server first: pnpm build')
   const port = await freePort()
   const wakePort = await freePort()
+  const doorPort = await freePort()
   const dataDir = mkdtempSync(join(tmpdir(), 'pico-bot-api-'))
   let output = ''
   const child: ChildProcess = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', entry], {
-    env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), HOST: '127.0.0.1', NITRO_HOST: '127.0.0.1', WAKE_PORT: String(wakePort), PICO_BOT_DISCOVERY: 'off', SPEECH_URL: 'http://127.0.0.1:9', ...env },
+    env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), HOST: '127.0.0.1', NITRO_HOST: '127.0.0.1', WAKE_PORT: String(wakePort), DOOR_PORT: String(doorPort), DOOR_HOST: '127.0.0.1', PICO_BOT_DISCOVERY: 'off', SPEECH_URL: 'http://127.0.0.1:9', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   child.stdout?.on('data', (d) => (output += d))
@@ -56,6 +59,7 @@ export async function startServer(env: Record<string, string> = {}): Promise<Tes
     url,
     dataDir,
     wakePort,
+    doorPort,
     log: () => output,
     stop: () => new Promise((done) => {
       child.once('exit', () => done())

@@ -19,6 +19,13 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'x-sample-rate', live.sampleRate)
   // Robots ask the simple way (HTTP/1.0) and play until the connection closes, so the sound can be
   // sent while it is made. They want a length up front, so they are given one that is never reached.
+  if (!live.done && getHeader(event, 'x-stream')) {
+    // Firmware 0.12 says it plays until the connection closes. No length at all then, so this also
+    // survives a tunnel in between (which would cut off an answer that ends before its stated length).
+    setHeader(event, 'connection', 'close')
+    setHeader(event, 'x-streaming', '1')
+    return sendStream(event, Readable.from(liveClipChunks(live)))
+  }
   if (!live.done && event.node.req.httpVersion === '1.0') {
     setHeader(event, 'content-length', 64 * 1024 * 1024)
     setHeader(event, 'connection', 'close')

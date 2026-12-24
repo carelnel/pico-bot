@@ -7,6 +7,22 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 Nothing yet.
 
+## 0.12.0 (2026-12-24)
+
+The robot can leave the house, and its connection can be encrypted. Nothing changes until it is
+switched on under **Connections → Away from home**. Update the server first, then each robot.
+
+- **An away address.** Point Tailscale Funnel (or any HTTPS tunnel) at the server's new robots' door and save the address in the portal. A robot tries home first, uses the away address when home can't be reached, and returns to the home connection by itself, checking once a minute. It works on any Wi-Fi that needs only a password, and on a phone's hotspot (2.4 GHz); Wi-Fi with a sign-in page won't work.
+- **Encrypted connections in the firmware**, with the certificate checked: check-ins, speech, music, updates, rescue mode and the wake word. Away is always encrypted. **Encrypt at home too** is a switch, off as it comes: your Wi-Fi's own password already encrypts the air, and encryption costs the robot a second or so per connection. A robot that can't manage it falls back to the plain connection and says so on Diagnostics.
+- **The robots' door**: a second port (8098, `DOOR_PORT`) with a certificate of the server's own. It has the robot's routes and nothing else, and only for robots that are already paired; pairing a new robot is done at home. The portal's own port refuses whatever arrives through Funnel, so a tunnel pointed at the wrong port opens nothing.
+- **A test** on the page tries the address the way a robot would (reachable, leads to this server, certificate a robot accepts, wake word connection passes, portal not exposed), and **Try it now** makes a robot use the away address for five minutes while still at home.
+- The wake word travels through the same door while away (a steady stream, about 115 MB an hour on phone data; a switch turns it off for away only).
+- Before a robot sends its secret to a server on a Wi-Fi it doesn't know, it asks that server to prove it is its own. A server found at a strange Wi-Fi no longer replaces the saved home address.
+- Robots on older firmware are untouched: the plain connection and port 8097 stay as they were.
+- New checks: `scripts/away-check.mjs` runs the real firmware against the built server through a stand-in for Funnel (home, away, a stranger at the home address, back home, encrypted at home).
+
+Not yet tried on a real board or a real Funnel: see the pull request.
+
 ## 0.11.0 (2026-12-23)
 
 Five strands of work in one release. Robots on 0.8 or later fetch it over Wi-Fi from their page;

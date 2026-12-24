@@ -414,6 +414,7 @@ terminal.
 | [Building the robot](docs/build.md) | Parts, soldering, flashing, and a test after each part |
 | [Wiring, part by part](docs/wiring.md) | Every pin for every board, with power and ground |
 | [Living with the robot](docs/user-guide.md) | The first ten minutes, talking to it, where things are |
+| [Taking the robot away from home](docs/away.md) | An away address with Tailscale Funnel, encrypted connections |
 | [Things to say](docs/things-to-say.md) | Every built-in command |
 | [When something doesn't work](docs/troubleshooting.md) | By symptom, with the board tests |
 | [How it works](docs/development.md) | The parts, the robot protocol, running it on your own computer |

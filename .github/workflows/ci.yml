@@ -48,6 +48,10 @@ jobs:
         run: pnpm test:api
       - name: The real firmware against the built server (pairing, talking, interrupting, updating)
         run: node scripts/robot-check.mjs
+      - name: The real firmware away from home (through a stand-in for Tailscale Funnel, encrypted, and back)
+        run: |
+          echo "127.0.0.1 away.pico-bot.test" | sudo tee -a /etc/hosts
+          node scripts/away-check.mjs
       - name: Firmware zip and board tests from the built server hold real source
         run: node scripts/check-firmware-zip.mjs
       - name: Firmware, board tests and speech service compile

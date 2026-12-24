@@ -6,6 +6,7 @@
 // network. Browsers say where such a request comes from; one that comes from another site is refused.
 
 import type { H3Event } from 'h3'
+import { fromFunnel, viaDoor } from '../utils/door'
 
 const MB = 1024 * 1024
 /** The few places that take more than a little JSON, and how much. */
@@ -51,6 +52,9 @@ function fromAnotherSite(event: H3Event): boolean {
 }
 
 export default defineEventHandler((event) => {
+  // The portal's port is never for the internet: what Tailscale Funnel lets in belongs at the
+  // robots' door. (The door plugin already turns these away; this is the second lock.)
+  if (!viaDoor(event) && fromFunnel(event.node.req)) throw createError({ statusCode: 403, statusMessage: 'The portal is not open to the internet.' })
   const path = (event.path.split('?')[0] ?? '').replace(/\/+$/, '')
   if (!path.startsWith('/api/')) return
   setHeader(event, 'x-content-type-options', 'nosniff')

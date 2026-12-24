@@ -1,4 +1,5 @@
-# Wi-Fi, the robot's identity, and talking to the server over plain HTTP.
+# Wi-Fi, the robot's identity, and talking to the server: plain HTTP at home, and (from 0.12)
+# encrypted to the server's door at home or through an away address when home is out of reach.
 import binascii
 import json
 import os
@@ -211,59 +212,367 @@ def restart():
 
 # --- HTTP -----------------------------------------------------------------------------------
 
+DOOR_NAME = 'pico-bot'      # the name on the certificate of the server's own encrypted door
+
+
 class HttpError(Exception):
     def __init__(self, status, body=''):
         super().__init__('HTTP %d %s' % (status, body[:80]))
         self.status = status
 
 
-def split_url(url):
-    rest = url.split('://', 1)[-1]
+def parse_url(url):
+    """(encrypted?, host, port, path in front of everything)."""
+    scheme, _, rest = url.rpartition('://')
+    tls = scheme == 'https'
     host_port, _, base = rest.partition('/')
     host, _, port = host_port.partition(':')
-    return host, int(port or 80), ('/' + base).rstrip('/')
+    return tls, host, int(port or (443 if tls else 80)), ('/' + base).rstrip('/')
+
+
+def split_url(url):
+    return parse_url(url)[1:]
+
+
+def clock_set():
+    return time.localtime()[0] >= 2024
+
+
+def set_clock():
+    """A certificate is good between two dates, so checking one takes knowing today's. At home the
+    server sets the clock; away, the robot has to ask the internet before it can check who it is
+    talking to. Does nothing once the clock is set."""
+    if clock_set():
+        return True
+    try:
+        import ntptime
+        ntptime.timeout = 2
+        ntptime.settime()
+    except Exception as e:
+        print('no time from the internet (NTP):', e)
+    if not clock_set():
+        _clock_from_web()
+    return clock_set()
+
+
+def _clock_from_web():
+    # Some networks let nothing through but web pages. Any web server says what time it is.
+    s = None
+    try:
+        host = 'connectivitycheck.gstatic.com'
+        s = socket.socket()
+        s.settimeout(4)
+        s.connect(socket.getaddrinfo(host, 80)[0][-1])
+        s.write(('HEAD /generate_204 HTTP/1.0\r\nHost: %s\r\n\r\n' % host).encode())
+        headers = {}
+        read_head_blocking(s, headers)
+        d = headers.get('date', '').split()     # Thu, 24 Dec 2026 00:03:10 GMT
+        month = 'JanFebMarAprMayJunJulAugSepOctNovDec'.find(d[2]) // 3 + 1
+        h, m, sec = [int(x) for x in d[4].split(':')]
+        if month > 0:
+            machine.RTC().datetime((int(d[3]), month, int(d[1]), 0, h, m, sec, 0))
+    except Exception as e:
+        print('no time from the internet (web):', e)
+    finally:
+        if s:
+            s.close()
+
+
+def _hmac(key, text):
+    import hashlib
+    key = key + bytes(64 - len(key))
+    inner = hashlib.sha256(bytes([b ^ 0x36 for b in key]))
+    inner.update(text)
+    outer = hashlib.sha256(bytes([b ^ 0x5C for b in key]))
+    outer.update(inner.digest())
+    return binascii.hexlify(outer.digest()).decode()
+
+
+class Secure:
+    """An encrypted connection that can be used wherever a socket is (write, readinto, readline,
+    close). Timeouts are the socket's underneath; `io` is what asyncio can wait on."""
+
+    def __init__(self, sock, io):
+        self.sock = sock
+        self.io = io
+        self.write = io.write
+        self.readinto = io.readinto
+        self.readline = io.readline
+        self.read = io.read
+
+    def settimeout(self, seconds):
+        self.sock.settimeout(seconds)
+
+    def setblocking(self, on):
+        self.sock.setblocking(on)
+
+    def close(self):
+        try:
+            self.io.close()
+        except Exception:
+            pass
+        self.sock.close()
 
 
 class Server:
-    def __init__(self, url, robot_id, secret):
-        self.set_url(url)
+    """The way to the server. At home that is the address from config.py (or the one the network
+    gave), over plain HTTP as it always was. Since 0.12 there can be two more ways, which the server
+    tells the robot about (`link`, kept in robot.json):
+
+      'door'   the server's encrypted door at home (when "encrypt at home too" is on). The robot
+               accepts exactly one certificate there: the one its own server handed it.
+      'away'   an https address on the internet that leads to that same door, for when home is out
+               of reach. Its certificate is checked like a browser checks one.
+
+    `route` says which one is in use. With no link there is only 'home', and nothing is different."""
+
+    def __init__(self, url, robot_id, secret, link=None):
         self.id = robot_id
         self.secret = secret
+        self.link = {}
+        self.route = 'home'
+        self.moved = None           # the home server turned up at this new address (set by reach)
+        self.forced = None          # ticks until which the portal's "try the away address" holds
+        self.tls_ms = None          # how long the last encrypted connection took to set up
+        self.fails = 0              # requests in a row that failed on this route
+        self._door_off = None       # ticks until which the door at home is left alone (it kept failing)
+        self._conn = None           # the kept connection (encrypted routes check in over one)
+        self._lock = asyncio.Lock()
+        self._ctx = None
+        self.home = url.rstrip('/')
+        self.set_link(link)
+        self._aim()
+
+    # --- which way ---
 
     def set_url(self, url):
-        self.url = url.rstrip('/')
-        self.host, self.port, self.base = split_url(self.url)
+        """The address at home."""
+        self.home = url.rstrip('/')
+        self._aim()
 
-    def _headers(self, extra=''):
-        return ('Host: %s:%d\r\nX-Robot-Id: %s\r\nAuthorization: Bearer %s\r\nConnection: close\r\n%s'
-                % (self.host, self.port, self.id, self.secret, extra))
+    def set_link(self, link):
+        """What the server said about the other ways in. True if it changed."""
+        link = link if isinstance(link, dict) else {}
+        if link == self.link:
+            return False
+        self.link = link
+        if (self.route == 'away' and not link.get('away')) or (self.route == 'door' and not self._has_door()):
+            self.route = 'home'
+        self._aim()
+        return True
+
+    def guarded(self):
+        """There is an away address or encryption at home: the robot then checks who it is talking
+        to before it says anything, and looks for the best way by itself."""
+        return bool(self.link.get('away') or self._has_door())
+
+    def secure(self):
+        """Through the server's door (at home or away), where the wake word connection is an upgrade."""
+        return self.route != 'home'
+
+    def _has_door(self):
+        return bool(self.link.get('tls') and self.link.get('cert'))
+
+    def go(self, route):
+        if route != self.route:
+            self.route = route
+            self.fails = 0
+            self._aim()
+
+    def _aim(self):
+        if self.route == 'away':
+            self.tls, self.host, self.port, self.base = parse_url(self.link['away'])
+            self.sni = self.host
+        elif self.route == 'door':
+            self.host = parse_url(self.home)[1]
+            self.port = int(self.link.get('door') or 8098)
+            self.tls, self.base, self.sni = True, '', DOOR_NAME
+        else:
+            self.tls, self.host, self.port, self.base = parse_url(self.home)
+            self.sni = self.host
+        self.url = self.home
+        self.hang_up()
+        self._ctx = None
+
+    def _context(self):
+        if self._ctx is None:
+            try:
+                import tls
+            except ImportError:
+                import ssl as tls
+            ctx = tls.SSLContext(tls.PROTOCOL_TLS_CLIENT)
+            ctx.verify_mode = tls.CERT_REQUIRED
+            if self.route == 'door':
+                _trust(ctx, binascii.a2b_base64(self.link['cert']))
+            else:
+                import roots
+                for der in roots.ROOTS:
+                    _trust(ctx, der)
+                sys.modules.pop('roots', None)
+                if self.link.get('ca'):
+                    _trust(ctx, binascii.a2b_base64(self.link['ca']))
+            self._ctx = ctx
+        return self._ctx
+
+    async def knock(self, url=None, timeout=3):
+        """Asks an address at home "are you my server?" without giving the secret away (the server
+        proves it knows this robot). True: it is. False: nothing answered. 'old': something
+        answered that doesn't know the question (a server from before 0.12, or anything else).
+        'other': a Pico-Bot server answered, but not as this robot's own (or it has forgotten it)."""
+        tls, host, port, base = parse_url(url or self.home)
+        if tls:
+            return 'old'        # an https address proves itself with its certificate instead
+        import hashlib
+        nonce = binascii.hexlify(os.urandom(16)).decode()
+        data = json.dumps({'id': self.id, 'nonce': nonce}).encode()
+        head = 'POST %s/api/device/hello HTTP/1.0\r\nHost: %s:%d\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % (base, host, port, len(data))
+        try:
+            status, text = await asyncio.wait_for(_once(host, port, head.encode() + data), timeout)
+        except Exception:
+            return False
+        if status == 200:
+            try:
+                key = binascii.hexlify(hashlib.sha256(self.secret.encode()).digest())
+                return True if json.loads(text).get('proof') == _hmac(key, nonce.encode()) else 'other'
+            except Exception:
+                return 'other'
+        return 'old'
+
+    async def reach(self, ssid=None, discover=None):
+        """Looks for a way to the server: home first, then the away address. Returns the route it
+        settled on, or None when there is nothing but the home address to keep trying.
+
+        The home address is only ever replaced by one that proved to be this robot's server, and
+        on a network the robot doesn't know as home it says nothing to an address that didn't."""
+        self.moved = None
+        now = time.ticks_ms()
+        if self.forced is not None:
+            if time.ticks_diff(self.forced, now) > 0 and self.link.get('away'):
+                self.go('away')
+                return 'away'
+            self.forced = None
+        state = load_state()
+        nets = state.get('homeNets') or []
+        homely = (ssid in nets) if nets else True
+
+        def mine(k):
+            return k is True or (bool(k) and homely)
+
+        def settle(k):
+            if k is True and ssid and ssid not in nets:
+                remember_home(ssid)
+            if self.route == 'door' and self.fails >= 3:
+                # Its certificate isn't accepted (the server's data was replaced?) or the port is
+                # shut: use the plain way for a while, where the server can hand out the new one.
+                self._door_off = time.ticks_add(now, 600000)
+            off = self._door_off is not None and time.ticks_diff(self._door_off, now) > 0
+            self.go('door' if k is True and self._has_door() and not off else 'home')
+            return self.route
+
+        k = await self.knock()
+        if mine(k):
+            return settle(k)
+        if k is False and discover and homely:
+            found = await discover()
+            if found and found.rstrip('/') != self.home:
+                k = await self.knock(found)
+                if mine(k):
+                    self.moved = found.rstrip('/')
+                    self.set_url(found)
+                    return settle(k)
+        if self.link.get('away'):
+            self.go('away')
+            return 'away'
+        self.go('home')
+        return None
+
+    # --- talking ---
+
+    def _headers(self, extra='', conn='close'):
+        host = self.host if self.port in (80, 443) else '%s:%d' % (self.host, self.port)
+        return ('Host: %s\r\nX-Robot-Id: %s\r\nAuthorization: Bearer %s\r\nConnection: %s\r\n%s'
+                % (host, self.id, self.secret, conn, extra))
+
+    def head(self, method, path, length, extra='', keep=False):
+        """The request line and headers. Everything is asked the simple way (HTTP/1.0), which also
+        tells whatever is in between never to send an answer in pieces."""
+        return ('%s %s%s HTTP/1.0\r\n%sContent-Length: %d\r\n%s\r\n' % (
+            method, self.base, path, self._headers('', 'keep-alive' if keep else 'close'), length, extra)).encode()
 
     async def request(self, method, path, body=None, timeout=10):
         """JSON in, JSON out, without stopping the animations while waiting."""
-        return await asyncio.wait_for(self._request(method, path, body), timeout)
+        if self.tls and not self._conn:
+            timeout += 10       # an encrypted connection has to be set up first
+        try:
+            answer = await asyncio.wait_for(self._request(method, path, body), timeout)
+        except BaseException as e:
+            # An answer that says no (401, 404) still shows the way there works.
+            self.fails = 0 if isinstance(e, HttpError) and e.status else self.fails + 1
+            raise
+        self.fails = 0
+        return answer
 
     async def _request(self, method, path, body):
         data = json.dumps(body).encode() if body is not None else b''
-        reader, writer = await asyncio.open_connection(self.host, self.port)
-        try:
+        if self.tls:
+            status, text = await self._kept(self.head(method, path, len(data), 'Content-Type: application/json\r\n', True) + data)
+        else:
             head = '%s %s%s HTTP/1.0\r\n%sContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % (
                 method, self.base, path, self._headers(), len(data))
-            writer.write(head.encode() + data)
-            await writer.drain()
-            status, length = await read_head(reader)
-            raw = await read_body(reader, length)
-            text = raw.decode() if raw else ''
-            if status >= 400:
-                raise HttpError(status, text)
-            return json.loads(text) if text else {}
-        finally:
-            writer.close()
+            status, text = await _once(self.host, self.port, head.encode() + data)
+        if status >= 400:
+            raise HttpError(status, text)
+        return json.loads(text) if text else {}
+
+    async def _kept(self, message):
+        """One request over the kept encrypted connection. Setting one up costs a second or two
+        of the chip's full attention, so check-ins share one for as long as it lasts."""
+        async with self._lock:
+            for attempt in (0, 1):
+                fresh = self._conn is None
+                done = False
+                try:
+                    if fresh:
+                        self._conn = await self._open()
+                    conn = self._conn
+                    conn.write(message)
+                    await conn.drain()
+                    headers = {}
+                    status, length = await read_head(conn, headers)
+                    if fresh:
+                        self.tls_ms = time.ticks_diff(time.ticks_ms(), self._opened)
+                    if 'content-length' in headers:
+                        raw = await conn.readexactly(length) if length else b''
+                        if headers.get('connection', '').lower() != 'keep-alive':
+                            self.hang_up()
+                    else:
+                        raw = await read_all(conn)      # no length given: it ends when the connection does
+                        self.hang_up()
+                    done = True
+                    return status, (raw.decode() if raw else '')
+                except Exception:
+                    # A kept connection the other side closed meanwhile: once more on a new one.
+                    if fresh or attempt:
+                        raise
+                finally:
+                    if not done:        # (also when the wait ran out halfway through an answer)
+                        self.hang_up()
+
+    async def _open(self):
+        set_clock()
+        self._opened = time.ticks_ms()
+        reader, _ = await asyncio.open_connection(self.host, self.port, ssl=self._context(), server_hostname=self.sni)
+        return reader
+
+    def hang_up(self):
+        conn, self._conn = getattr(self, '_conn', None), None
+        if conn:
             try:
-                await writer.wait_closed()
+                conn.close()
             except Exception:
                 pass
 
-    def open_stream(self, method, path, length, extra_headers=''):
+    def open_stream(self, method, path, length, extra_headers='', keep=False):
         """A blocking socket with the request line and headers sent; the caller writes the body."""
         addr = socket.getaddrinfo(self.host, self.port)[0][-1]
         s = socket.socket()
@@ -273,16 +582,72 @@ class Server:
             s.settimeout(5)
             s.connect(addr)
             s.settimeout(30)
-            head = '%s %s%s HTTP/1.0\r\n%sContent-Length: %d\r\n%s\r\n' % (
-                method, self.base, path, self._headers(), length, extra_headers)
-            s.write(head.encode())
+            if self.tls:
+                set_clock()
+                began = time.ticks_ms()
+                s = Secure(s, self._context().wrap_socket(s, server_hostname=self.sni))
+                self.tls_ms = time.ticks_diff(time.ticks_ms(), began)
+            s.write(self.head(method, path, length, extra_headers, keep and self.tls))
         except Exception:
             s.close()
             raise
         return s
 
+    async def open_wake(self):
+        """The wake word connection through the server's door: asked for as an upgrade of an
+        ordinary request (so it fits through the same tunnel), and from then on the very same
+        conversation as on port 8097."""
+        set_clock()
+        reader, writer = await asyncio.open_connection(self.host, self.port, ssl=self._context(), server_hostname=self.sni)
+        try:
+            writer.write(('GET %s/api/device/wake HTTP/1.1\r\n%sUpgrade: picobot-wake\r\n\r\n' % (self.base, self._headers('', 'Upgrade'))).encode())
+            await writer.drain()
+            status, _ = await asyncio.wait_for(read_head(reader), 20)
+            if status != 101:
+                raise HttpError(status, 'the wake word connection was not passed on')
+        except BaseException:
+            writer.close()
+            raise
+        return reader, writer
 
-async def read_head(reader):
+
+def _trust(ctx, der):
+    try:
+        ctx.load_verify_locations(cadata=der)
+    except TypeError:
+        ctx.load_verify_locations(der)
+
+
+def remember_home(ssid):
+    """The Wi-Fi networks on which the home server has answered as itself. Anywhere else the robot
+    is more careful about who it talks to."""
+    state = load_state()
+    nets = state.get('homeNets') or []
+    if ssid and ssid not in nets:
+        state['homeNets'] = (nets + [ssid])[-8:]
+        save_state(state)
+
+
+async def _once(host, port, message):
+    """One plain request on its own connection: (status, text)."""
+    reader, writer = await asyncio.open_connection(host, port)
+    try:
+        writer.write(message)
+        await writer.drain()
+        status, length = await read_head(reader)
+        raw = await read_body(reader, length)
+        return status, (raw.decode() if raw else '')
+    finally:
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except Exception:
+            pass
+
+
+async def read_head(reader, headers=None):
+    """Status and content length of an answer. Give it a dict to also get the other headers
+    (names in lower case)."""
     line = await reader.readline()
     try:
         status = int(line.split(b' ')[1])
@@ -294,8 +659,11 @@ async def read_head(reader):
         if not line or line == b'\r\n':
             break
         k, _, v = line.decode().partition(':')
-        if k.strip().lower() == 'content-length':
+        k = k.strip().lower()
+        if k == 'content-length':
             length = int(v.strip())
+        if headers is not None:
+            headers[k] = v.strip()
     return status, length
 
 
@@ -337,7 +705,7 @@ def read_head_blocking(s, headers=None):
         k = k.strip().lower()
         if k == 'content-length':
             length = int(v.strip())
-        elif headers is not None:
+        if headers is not None:
             headers[k] = v.strip()
     return status, length
 

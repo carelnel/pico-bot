@@ -24,6 +24,9 @@ class WakeStream:
 
     def enabled(self):
         w = self.robot.cfg.get('wake') or {}
+        server = self.robot.server
+        if server and server.route == 'away' and not server.link.get('wake', True):
+            return False        # switched off for while it is away (it is a steady stream of data)
         return bool(w.get('enabled')) and self.robot.audio is not None
 
     async def run(self):
@@ -63,7 +66,11 @@ class WakeStream:
         robot = self.robot
         me = net.identity()
         port = robot.cfg['wake'].get('port', 8097)
-        reader, writer = await asyncio.open_connection(robot.server.host, port)
+        if robot.server.secure():
+            # Through the server's encrypted door (at home, or by way of the away address).
+            reader, writer = await robot.server.open_wake()
+        else:
+            reader, writer = await asyncio.open_connection(robot.server.host, port)
         self.writer = writer
         writer.write((json.dumps({'id': me['id'], 'secret': me['secret'], 'rate': 16000}) + '\n').encode())
         await writer.drain()
@@ -83,6 +90,7 @@ class WakeStream:
         head = b'A' + bytes(((CHUNK * 2) & 0xFF, (CHUNK * 2) >> 8))
         mic = None
         sreader = None
+        quiet = 0
         try:
             while self.enabled():
                 # Messages from the server, handled between reads so the microphone has one owner.
@@ -121,12 +129,28 @@ class WakeStream:
                         mic.deinit()
                         mic = None
                     await asyncio.sleep_ms(50)
+                    quiet += 1
+                    if quiet >= 200:
+                        # Ten seconds without sound (a long answer, a song): a word to say that the
+                        # connection is still in use, or whatever is in between may drop it.
+                        quiet = 0
+                        await self._send_json({'type': 'ping'})
                     continue
-                if mic is None:
-                    mic = audio._mic(16)
-                    sreader = asyncio.StreamReader(mic)
-                    await sreader.readinto(raw)  # the first moments are a pop
-                n = await sreader.readinto(raw)
+                quiet = 0
+                try:
+                    if mic is None:
+                        mic = audio._mic(16)
+                        sreader = asyncio.StreamReader(mic)
+                        await asyncio.wait_for(sreader.readinto(raw), 2)  # the first moments are a pop
+                    n = await asyncio.wait_for(sreader.readinto(raw), 2)
+                except asyncio.TimeoutError:
+                    # The microphone gave nothing for two seconds: let go of it and start it afresh,
+                    # rather than wait here for ever while the talk button does nothing.
+                    print('wake stream: the microphone went quiet')
+                    if mic:
+                        mic.deinit()
+                        mic = None
+                    continue
                 samples = n // 4
                 if not samples:
                     continue
