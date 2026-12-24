@@ -55,8 +55,8 @@ describe('arms only, no head servo', () => {
   })
 
   it('drops the neck settings saved by an older version', () => {
-    const r = motionSettings.parse({ gestureWithMood: false, neckCenter: 90, neckRange: 35, armRest: 25, armUp: 100 })
-    expect(r).toEqual({ gestureWithMood: false, armRest: 25, armUp: 100 })
+    const r = motionSettings.parse({ gestureWithMood: false, talkWithArms: true, neckCenter: 90, neckRange: 35, armRest: 25, armUp: 100 })
+    expect(r).toEqual({ gestureWithMood: false, talkWithArms: true, armRest: 25, armUp: 100 })
   })
 
   it('moves only the arms', () => {

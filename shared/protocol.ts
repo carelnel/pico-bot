@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { chestKeyPattern } from './chest'
 import { expressionKeys, gestureKeys } from './face'
 import { clockFaceKeys } from './clock'
+import { eyeMoveKeys } from './life'
+import { reaction, reactionKeys } from './reactions'
 
 export const PROTOCOL_VERSION = 1
 /** UDP port robots broadcast their hello on, and the server answers from. */
@@ -20,6 +22,10 @@ const ambient = z.boolean().optional()
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional(), ambient }),
   z.object({ type: z.literal('chest'), name: z.string().regex(chestKeyPattern), seconds: z.number().min(0).max(600).optional(), ambient }),
+  /** A reaction: the face, the chest and the arms doing one thing together (shared/reactions.ts). The robot keeps the time between them itself. */
+  z.object({ type: z.literal('react'), name: z.enum(reactionKeys), ambient }),
+  /** Something the eyes do by themselves, there being no neck: a nod, a shake, a roll (shared/life.ts). */
+  z.object({ type: z.literal('eyes'), name: z.enum(eyeMoveKeys), ambient }),
   /** Frames drawn by the server (scrolling words, a countdown): 16 hex digits per frame, 8 rows from the top. */
   z.object({
     type: z.literal('matrix'),
@@ -77,6 +83,8 @@ export type CommandType = Command['type']
 
 export const commandLabels: Record<CommandType, string> = {
   expression: 'Face',
+  react: 'Reaction',
+  eyes: 'Eyes',
   chest: 'Chest',
   matrix: 'Chest',
   say: 'Say',
@@ -105,6 +113,10 @@ export function describeCommand(c: Command): string {
   switch (c.type) {
     case 'expression':
       return `Face: ${c.name}`
+    case 'react':
+      return `Reaction: ${reaction(c.name)?.label ?? c.name}`
+    case 'eyes':
+      return `Eyes: ${c.name}`
     case 'chest':
       return `Chest: ${c.name}`
     case 'matrix':

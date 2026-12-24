@@ -114,7 +114,7 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
 
     it('self-test looks at every part and says what the microphone hears', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'basics:selftest'))
-      expect(r.note).toMatch(/^Self-test\|screen shown, chest shown, speaker played, mic hears sound \(\d+%\), arms moved, sensor saw nobody, knob not touched$/)
+      expect(r.note).toMatch(/^Self-test\|screen shown, \d+\/\d+\/\d+ ms a frame \(worst \d+\), chest shown, speaker played, mic hears sound \(\d+%\), arms moved, sensor saw nobody, knob not touched$/)
       expect(r.dead).toMatch(/^Self-test: the mic has a problem\|no signal at all/)
     })
 
@@ -206,7 +206,8 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
 
   describe('updating over Wi-Fi', () => {
     const newer = async (server: FakeServer, change: Record<string, string> = {}) => {
-      const files = { ...(await programFiles()), 'version.py': 'VERSION = "9.9.9"\n', ...change }
+      // (The file that differs comes first, so that an update cut short has always changed something.)
+      const files = { 'version.py': '', ...(await programFiles()), 'version.py': 'VERSION = "9.9.9"\n', ...change }
       server.state.files = files
       return { BENCH_FILES: Object.keys(files).join(',') }
     }

@@ -27,7 +27,7 @@ export const boardTests: BoardTest[] = [
 ]
 
 /** Every file a finished robot has on its board. A test checks this against the firmware bundle. */
-export const robotFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'checkup.py', 'chest_frames.py', 'face_data.py', 'clock_data.py', 'startup_data.py', 'setup_data.py', 'roots.py', 'version.py', 'config.py']
+export const robotFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'checkup.py', 'chest_frames.py', 'face_data.py', 'moves_data.py', 'season_data.py', 'clock_data.py', 'startup_data.py', 'setup_data.py', 'roots.py', 'version.py', 'config.py']
 
 const START = '# --- board (the portal\'s Help page fills this in for your board) ---'
 const END = '# --- end board ---'

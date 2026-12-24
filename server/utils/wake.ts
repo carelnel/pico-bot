@@ -6,6 +6,7 @@
 // Plain TCP rather than HTTP or websockets, because it is the easiest thing for MicroPython to keep
 // open and write to, and the robot needs no extra libraries for it.
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { eyesFor } from '../../shared/look'
 import { createServer } from 'node:net'
 import type { Server, Socket } from 'node:net'
 import { WAKE_PORT } from '../../shared/wake'
@@ -143,7 +144,7 @@ class WakeSession {
           const reply = await replyToRobot(this.robotId, heard, undefined, undefined, { noListen: true })
           const { wake } = getSettings()
           this.followUp = wake.followUp && !!heard && !['stop', 'sleep', 'switch'].includes(reply.command ?? '')
-          this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, audio: reply.audio, after: reply.after ?? null })
+          this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, eyes: eyesFor(reply.say), audio: reply.audio, after: reply.after ?? null })
         } catch (error) {
           console.error('[wake] reply failed', error)
           this.send({ event: 'idle' })

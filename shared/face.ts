@@ -201,6 +201,12 @@ export const pixelMouths: Record<Exclude<MouthKey, 'none'>, string[]> = {
   small: ['#..#', '.##.'],
 }
 
+/** The Pixel theme's mouth while it talks: at rest between words, then four openings for louder and louder. */
+export const pixelTalk: string[][] = [['.##.'], ['####'], ['.##.', '####'], ['.##.', '#..#', '.##.'], ['.##.', '#..#', '#..#', '.##.']]
+
+/** The happy eye: a tall arch, as in the design drawings. Half width, height, thickness, and how far below the eye's middle its feet stand. */
+export const happyArch = { rx: 32, ry: 33, t: 14, dy: 14 }
+
 // --- Shapes both renderers share ---------------------------------------------------------------
 
 /** Points of the dizzy spiral, around (0, 0), turned by `turn` radians. */
@@ -238,6 +244,10 @@ export const gestures = [
   { key: 'dance', label: 'Dance' },
   { key: 'cheer', label: 'Cheer' },
   { key: 'droop', label: 'Droop arms' },
+  { key: 'shrug', label: 'Shrug' },
+  { key: 'startle', label: 'Jump' },
+  { key: 'stretch', label: 'Stretch' },
+  { key: 'giggle', label: 'Giggle' },
   { key: 'center', label: 'Back to rest' },
 ] as const
 

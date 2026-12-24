@@ -5,6 +5,7 @@ import { clockPalette, validTimeZone, zonedDate } from '../../shared/clock'
 import { faceTheme, retiredThemes } from '../../shared/face'
 import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { WAKE_PORT } from '../../shared/wake'
+import { seasonFor } from '../../shared/seasons'
 import { kvGet, now, parseJson, useDb } from './db'
 import { doorIdentity, doorPort } from './cert'
 
@@ -86,7 +87,7 @@ export const POLL_MS = 2000
  * how night mode dims it and mute silences its own beeps: the settings it gets simply change.
  * `live` is what is going on right now (a focus session shows on the chest).
  */
-export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number } = {}) {
+export function robotConfig(overrides: RobotOverrides, settings = getSettings(), live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number; special?: string } = {}) {
   const { face, chest, voice, motion, ai, wake, clock, startup, sound, presence, away } = settings
   // What the quirks add for now (a mood on its face, a party theme) gives way to anything set for this robot by hand.
   const look = faceLook(face, live.faceTheme && !overrides.faceTheme ? { ...overrides, faceTheme: live.faceTheme } : overrides)
@@ -99,10 +100,13 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings(),
   const colors = Object.fromEntries(allChestAnimations(chest.custom).map((a) => [a.key, chest.colors[a.key] ?? a.color]))
   // Drawn animations travel in the config: each frame as 8 row bytes, like chest_frames.py.
   const custom = Object.fromEntries(chest.custom.map((c) => [c.key, { frames: c.frames.map(frameBytes), ms: c.frameMs }]))
+  // A seasonal look (snow, hearts, bats): the one chosen, or today's own when it follows the calendar.
+  const today = zonedDate(validTimeZone(clock.timeZone))
+  const season = seasonFor(face.seasonal, today.getMonth() + 1, today.getDate(), live.special) ?? ''
   const config = {
     name: ai.robotName,
     pollMs: POLL_MS,
-    face: { ...face, ...look, brightness: live.bright ?? Math.max(3, Math.round(face.brightness * dim)), idleExpression: overrides.idleExpression ?? live.idleExpression ?? face.idleExpression },
+    face: { ...face, ...look, season, brightness: live.bright ?? Math.max(3, Math.round(face.brightness * dim)), idleExpression: overrides.idleExpression ?? live.idleExpression ?? face.idleExpression },
     clock: {
       enabled: clock.enabled,
       face: clockFace,

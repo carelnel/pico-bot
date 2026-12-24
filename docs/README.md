@@ -8,6 +8,7 @@
 | Use it | [Living with the robot](user-guide.md) and [Things to say](things-to-say.md) |
 | Take it to the office | [Taking the robot away from home](away.md) |
 | Understand or change the code | [How it works](development.md) and [Contributing](../CONTRIBUTING.md) |
+| Know how the face moves, and what it costs the board | [How the face, chest and arms move](face-life.md) |
 | See what changed | [Changes](../CHANGELOG.md) |
 
 The portal carries the same help where you need it: **Build & flash** for wiring and flashing with

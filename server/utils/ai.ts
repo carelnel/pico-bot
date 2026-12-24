@@ -58,7 +58,7 @@ const jsonSchema = {
   required: ['expression', 'gesture', 'chest', 'actions', 'say'],
   properties: {
     expression: { type: 'string', enum: [...expressionKeys], description: `The face to show while speaking: ${expressions.map((e) => `${e.key} (${e.use})`).join(', ')}.` },
-    gesture: { type: 'string', enum: [...gestureKeys], description: 'A small arm movement that fits the mood: wave (hello, goodbye), flap (pleased), cheer (celebrating), dance, droop (sad, sorry, tired). Use none for plain answers.' },
+    gesture: { type: 'string', enum: [...gestureKeys], description: 'A small arm movement that fits the mood: wave (hello, goodbye), flap (pleased), cheer (celebrating), dance, droop (sad, sorry, tired), shrug (not knowing), startle (a fright), stretch (waking, a yawn), giggle (something funny). Use none for plain answers.' },
     chest: { type: 'string', enum: [...chestKeys], description: `The 8x8 chest drawing to show after speaking. Pick one that fits what you said: ${chestKeys.filter((k) => !['listening', 'speaking', 'startup', 'wifi'].includes(k)).map((k) => `${k} (${(chestWhen[k] ?? '').replace(/\.$/, '').toLowerCase()})`).join('; ')}.` },
     actions: {
       type: 'array',

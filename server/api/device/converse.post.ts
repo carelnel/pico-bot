@@ -2,6 +2,7 @@ import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
 import { interruptRobot, replyToRobot } from '../../utils/respond'
 import { pcmToWav, transcribe } from '../../utils/speech'
 import { listPersonalities } from '../../utils/personality'
+import { eyesFor } from '../../../shared/look'
 
 // The robot heard someone: it sends what its microphone recorded (raw 16-bit mono samples), and gets
 // back what to say (as a sound to fetch), which face to pull and which gesture to make.
@@ -24,6 +25,8 @@ export default defineEventHandler(async (event) => {
   const names = [ai.robotName, ai.ownerName, ...(await listPersonalities()).map((p) => p.name), ...chat.corrections.map((c) => c.meant)].filter(Boolean)
   const hotwords = [...new Set(names)].join(' ')
   const { text } = pcm.length > 3200 ? await transcribe(pcmToWav(pcm, recordRate), { hotwords }) : { text: '' }
-  return replyToRobot(robot.id, text.trim(), playRate, started)
+  const reply = await replyToRobot(robot.id, text.trim(), playRate, started)
+  // A nod of the eyes with a yes, a shake with a no (firmware that doesn't know this leaves it out).
+  return { ...reply, eyes: eyesFor(reply.say) }
 })
 

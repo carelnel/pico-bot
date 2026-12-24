@@ -6,6 +6,8 @@
 #   that worked. For a part that didn't, it lists which wire goes to which pin. One part alone:
 #   checkup.run('mic')  (screen, chest, speaker, mic, arms, sensor, knob, touch, button).
 #
+#   How quickly the board draws the moving face:  checkup.pace()
+#
 #   From the portal: "Run a self-test" does the same without the questions (quick()), and what it
 #   measured (how loud the microphone hears, whether the sensor sees someone) lands on the
 #   Diagnostics page.
@@ -34,7 +36,72 @@ def screen(r):
         time.sleep_ms(500)
     r.face.show_text('^ ^ ^', 'THIS WAY', 'UP')
     time.sleep_ms(1200)
-    return None, 'red, green and blue, then THIS WAY UP', 'shown'
+    r.face.set(r.face.expression)
+    got = pace(r, 1200, None)
+    # Resting, talking, changing face: milliseconds a frame (40 is the aim), and the slowest frame of all.
+    return None, 'red, green and blue, then THIS WAY UP', 'shown, %s ms a frame (worst %d)' % ('/'.join(str(g[1]) for g in got), max(g[2] for g in got))
+
+
+def pace(r=None, ms=3000, say=print):
+    """How quickly this board draws the moving face: `import checkup; checkup.pace()` in Thonny.
+    Plays a few scenes as fast as it can and says, for each, how long a frame took (on average and at
+    worst) and how much memory a frame used up. The robot aims for a frame every 40 ms; anything
+    under that is as smooth as it gets, and at 80 ms it still moves at the right speed, only in
+    bigger steps. Returns [(scene, average ms, worst ms, bytes of memory a frame), ...]."""
+    if r is None:
+        import picobot
+        r = picobot.Robot()
+    from life import N
+    face = r.face
+    voice = N['pretend']
+    faces = ('happy', 'sad', 'angry', 'surprised', 'neutral')
+    cfg = face.cfg
+    scenes = [('resting', 0), ('talking', 1), ('changing face', 2)]
+    if ms >= 2000:
+        scenes.append(('snowing', 3))
+    out = []
+    for name, kind in scenes:
+        if kind == 3:
+            snowy = dict(cfg)
+            snowy['season'] = 'christmas'
+            face.configure(snowy)
+        face.set('neutral')
+        for _ in range(4):
+            face.tick()
+        gc.collect()
+        used = gc.mem_alloc()
+        start = time.ticks_ms()
+        n = worst = spent = 0
+        while True:
+            t = time.ticks_ms()
+            at = time.ticks_diff(t, start)
+            if at >= ms:
+                break
+            if kind == 1:
+                face.speak(voice[(at // N['pretendMs']) % len(voice)])
+            elif kind == 2 and at // 600 != (at - 40) // 600:
+                face.set(faces[(at // 600) % len(faces)])
+            face.tick()
+            took = time.ticks_diff(time.ticks_ms(), t)
+            if took > worst:
+                worst = took
+            spent += took
+            n += 1
+            if took < 5:
+                time.sleep_ms(5 - took)     # nothing changed: don't spin (the eyes move by the clock anyway)
+        used = gc.mem_alloc() - used
+        face.speak(-1)
+        if kind == 3:
+            face.configure(cfg)
+        row = (name, (spent + n // 2) // max(1, n), worst, used // max(1, n) if used > 0 else 0)
+        out.append(row)
+        if say:
+            say('%-14s %3d ms a frame, %3d ms at worst, %5d bytes of memory a frame' % row)
+        gc.collect()
+    face.set(face.expression)
+    if say:
+        say('free memory: %d bytes' % gc.mem_free())
+    return out
 
 
 def chest(r):
