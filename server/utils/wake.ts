@@ -41,6 +41,11 @@ function checkRobot(id: string, secret: string): boolean {
   return row.secret_hash.length === hash.length && timingSafeEqual(Buffer.from(row.secret_hash), Buffer.from(hash))
 }
 
+function isPaired(id: string): boolean {
+  const row = useDb().prepare('SELECT status FROM robots WHERE id = ?').get(id) as { status: string } | undefined
+  return row?.status === 'paired'
+}
+
 class WakeSession {
   info: SessionInfo
   private upstream: WebSocket | null = null
@@ -58,7 +63,9 @@ class WakeSession {
     this.connectUpstream()
     // Settings changed in the portal (another word, the engine, sensitivity): start listening afresh.
     this.timer = setInterval(() => {
-      if (!getSettings().wake.enabled) return this.close()
+      // A robot removed in the portal (lost, or given away) stops being listened to at once, not
+      // whenever its connection happens to end.
+      if (!getSettings().wake.enabled || !isPaired(this.robotId)) return this.close()
       if (wakeKey() !== this.key) this.connectUpstream()
     }, 3000)
   }

@@ -2,7 +2,7 @@
 // a robot to pair, check in, fetch sound and update itself, and it can be told to misbehave the way
 // real networks do (go away, hang, answer in dribs and drabs, cut a download short).
 // A scenario steers it over POST /_ctl; everything a robot sent is kept for the test to look at.
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import net from 'node:net'
 
 export function startFakeServer() {
@@ -24,6 +24,9 @@ export function startFakeServer() {
     reply: { say: 'Hello there', expression: 'happy', audio: { id: 'a1' } },
     converseDelay: 200,
     unauthorised: [],        // paths asked for without the robot's id and secret
+    proves: false,           // true: answers "are you my server?" (/api/device/hello) as the robot's own server; false: as a server from before 0.12 would
+    secret: '',              // the robot's secret, for that proof (a scenario sets it)
+    told: [],                // paths of the requests that carried the robot's secret
     heartbeats: [], announces: [], reports: [], done: [], events: [], fetched: [], converse: [],
   }
   const sockets = new Set()
@@ -51,14 +54,19 @@ export function startFakeServer() {
       const c = body.length ? JSON.parse(body.toString()) : {}
       if (c.audio_seconds) { s.audio = Buffer.alloc(32000 * c.audio_seconds); delete c.audio_seconds }
       if (c.command) { const cmd = { id: s.nextId++, ...c.command }; s.queue.push(cmd); delete c.command; Object.assign(s, c); return send(sock, 200, { id: cmd.id }) }
-      if (c.clear) { for (const k of ['heartbeats', 'announces', 'reports', 'done', 'events', 'fetched', 'converse']) s[k] = []; delete c.clear }
+      if (c.clear) { for (const k of ['heartbeats', 'announces', 'reports', 'done', 'events', 'fetched', 'converse', 'told']) s[k] = []; delete c.clear }
       Object.assign(s, c)
       const last = s.heartbeats.at(-1)
-      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0 })
+      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0, told: s.told })
     }
     if (s.mode === 'hang') return
     if (s.mode === 'refuse') return sock.destroy()
     if (s.mode === 'error') return send(sock, 500, { statusMessage: 'the server is having a bad day' })
+    if (headers.authorization || (s.secret && body.includes(s.secret))) s.told.push(path)
+    if (path === '/api/device/hello' && s.proves) {
+      const { nonce } = JSON.parse(body.toString())
+      return send(sock, 200, { proof: createHmac('sha256', createHash('sha256').update(s.secret).digest('hex')).update(nonce).digest('hex') })
+    }
     // Everything under /api/device/ but the first hello needs the robot's id and secret, as on the real server.
     if (path !== '/api/device/announce' && !(headers['x-robot-id'] && /^Bearer \w{16,}$/.test(headers.authorization ?? ''))) {
       s.unauthorised.push(path)

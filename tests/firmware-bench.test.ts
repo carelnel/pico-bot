@@ -204,6 +204,35 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
     })
   })
 
+  describe('away from home', () => {
+    it('tells a stranger at home\'s address nothing when there is no away address to use', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'away:stranger'))
+      expect(r.asked).toBeGreaterThan(0)
+      expect(server.state.told).toEqual([])
+    })
+
+    it('keeps quiet when the Wi-Fi changes under it, and talks again at home', async ({ server }) => {
+      const dir = await makeRobot(server.url)
+      const r = passed(await boot(mp!, dir, 'away:roams', server.port, {}, 220_000))
+      expect(r.route).toBe('home')
+      expect(JSON.parse(read(dir, 'robot.json')).secret).toMatch(/^5ec7e7/)
+    })
+
+    it('finds a server that moved on a Wi-Fi it has never seen, once that server proves itself', async ({ server }) => {
+      const udp = dgram.createSocket('udp4')
+      await new Promise<void>((resolve) => udp.bind(0, '127.0.0.1', resolve))
+      udp.on('message', (msg, from) => {
+        if (JSON.parse(msg.toString()).type === 'picobot.hello') udp.send(JSON.stringify({ type: 'picobot.server', url: server.url }), from.port, from.address)
+      })
+      try {
+        const r = passed(await run(server, await makeRobot('http://127.0.0.1:9'), 'away:moved', { BENCH_UDP: String(udp.address().port) }))
+        expect(r.saved).toBe(server.url)
+        expect(r.nets).toEqual(['home', 'office'])
+        expect(r.told.every((path: string) => path !== '/api/device/hello')).toBe(true)
+      } finally { udp.close() }
+    })
+  })
+
   describe('updating over Wi-Fi', () => {
     const newer = async (server: FakeServer, change: Record<string, string> = {}) => {
       const files = { ...(await programFiles()), 'version.py': 'VERSION = "9.9.9"\n', ...change }

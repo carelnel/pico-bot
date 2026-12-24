@@ -14,6 +14,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'
+import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { H3Event } from 'h3'
 import { doorIdentity, doorPort } from './cert'
@@ -90,6 +91,44 @@ function refuse(res: ServerResponse, status: number, message: string, slow = fal
   }, 2000)
 }
 
+// Room at the door. Anybody can open a connection and then say nothing, and a few hundred of those
+// would otherwise fill every place there is and leave a robot standing outside. So a connection is a
+// guest until a paired robot has spoken on it: a guest gets a short while to do that, there is room
+// for only so many, and when they are all taken the one who has waited longest makes way. A robot's
+// own connection, once it has shown who it is, is never the one to go.
+const GUEST_MS = 20_000
+const MAX_GUESTS = 128
+const guests = new Map<string, { socket: Socket; timer: ReturnType<typeof setTimeout> }>()
+const nameOf = (socket: { remoteAddress?: string; remotePort?: number }) => `${socket.remoteAddress}|${socket.remotePort}`
+
+function onConnection(socket: Socket): void {
+  const name = nameOf(socket)
+  const leave = () => {
+    const guest = guests.get(name)
+    if (guest?.socket !== socket) return
+    clearTimeout(guest.timer)
+    guests.delete(name)
+  }
+  const timer = setTimeout(() => socket.destroy(), GUEST_MS)
+  timer.unref()
+  guests.set(name, { socket, timer })
+  socket.once('close', leave)
+  if (guests.size > MAX_GUESTS) {
+    const [longest] = guests.values()
+    longest?.socket.destroy()
+  }
+}
+
+/** A paired robot has spoken on this connection: it stays for as long as the robot keeps it. */
+function known(req: IncomingMessage): void {
+  const guest = guests.get(nameOf(req.socket))
+  if (!guest) return
+  clearTimeout(guest.timer)
+  guests.delete(nameOf(req.socket))
+}
+
+export const doorGuests = () => guests.size
+
 function onRequest(app: RequestListener, req: DoorRequest, res: ServerResponse): void {
   const [path = '', query = ''] = (req.url ?? '').split('?')
   res.setHeader('x-pico-door', '1')
@@ -97,11 +136,12 @@ function onRequest(app: RequestListener, req: DoorRequest, res: ServerResponse):
     // The portal's "Test" asks this of the away address: is it this server's door at the other end?
     const nonce = new URLSearchParams(query).get('n') ?? ''
     const body = JSON.stringify({ door: true, proof: /^[0-9a-f]{16,64}$/.test(nonce) ? doorProof(nonce) : null })
-    res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store' })
+    res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', connection: 'close' })
     return void res.end(body)
   }
   if (!robotRoute.test(path)) return refuse(res, 404, 'Not here.')
   if (!pairedRobot(req)) return refuse(res, 401, 'This door is for paired robots.', true)
+  known(req)
   req.picoDoor = { away: fromFunnel(req) }
   app(req, res)
 }
@@ -119,6 +159,7 @@ function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
     return
   }
+  known(req)
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: ${WAKE_UPGRADE}\r\n\r\n`)
   // From here on it is the wake word connection exactly as on port 8097, hello line and all.
   acceptWake(socket as import('node:net').Socket, head)
@@ -134,7 +175,8 @@ export function startDoor(app: RequestListener): void {
     console.error(`[door] ${problem}`)
     return
   }
-  server = createServer({ key: id.key, cert: id.cert, minVersion: 'TLSv1.2' }, (req, res) => onRequest(app, req, res))
+  server = createServer({ key: id.key, cert: id.cert, minVersion: 'TLSv1.2', handshakeTimeout: GUEST_MS }, (req, res) => onRequest(app, req, res))
+  server.on('connection', onConnection)
   server.on('upgrade', onUpgrade)
   // A robot keeps one connection open and checks in on it every couple of seconds.
   server.keepAliveTimeout = 75_000

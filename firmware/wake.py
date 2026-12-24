@@ -70,6 +70,7 @@ class WakeStream:
             # Through the server's encrypted door (at home, or by way of the away address).
             reader, writer = await robot.server.open_wake()
         else:
+            robot.server._check()       # (the hello below carries the secret)
             reader, writer = await asyncio.open_connection(robot.server.host, port)
         self.writer = writer
         writer.write((json.dumps({'id': me['id'], 'secret': me['secret'], 'rate': 16000}) + '\n').encode())
