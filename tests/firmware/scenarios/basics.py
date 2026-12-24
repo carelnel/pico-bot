@@ -116,6 +116,26 @@ async def talk(b):
     b.finish(bytes=got[0]['bytes'], peak=got[0]['peak'])
 
 
+async def heard_enough(b):
+    """The server says it has heard the end of the sentence: the recording stops there, the rest is
+    sent as silence at once, and the answer is played. A server that says nothing gets all of it."""
+    r = await up(b)
+    r.cfg['voice']['recordSeconds'] = 4
+    b.ctl(heardEnoughAt=32000)              # one second in
+    began = time.ticks_ms()
+    r.listen()
+    got = await b.wait(lambda: b.ctl()['converse'], 20, 'the recording to reach the server')
+    took = time.ticks_diff(time.ticks_ms(), began)
+    await b.wait(lambda: r.mode == 'idle' and machine.sound.played >= 16000, 20, 'the answer to be played')
+    b.ctl(heardEnoughAt=0, clear=True)
+    began = time.ticks_ms()
+    r.listen()
+    whole = await b.wait(lambda: b.ctl()['converse'], 20, 'the second recording to reach the server')
+    took_whole = time.ticks_diff(time.ticks_ms(), began)
+    await b.wait(lambda: r.mode == 'idle', 20, 'the second answer to be played')
+    b.finish(early=got[0]['early'], bytes=got[0]['bytes'], sound=got[0]['sound'], ms=took, whole_sound=whole[0]['sound'], whole_ms=took_whole)
+
+
 async def knob_and_sensor(b):
     """The knob changes the volume and tells the server; the sensor reports comings and goings."""
     r = await up(b)

@@ -28,6 +28,7 @@ log = logging.getLogger("pico-bot-speech")
 
 RATE = 16000
 FRAME = 1280  # 80 ms, what openWakeWord works in
+QUIET_ENDS = 0.8  # seconds without a voice that end a command
 
 PRESETS = {
     "hey_jarvis": "Hey Jarvis",
@@ -182,6 +183,8 @@ class Listener:
         self.stt_model = opts.get("stt_model", "base")
         self.language = opts.get("language", "en")
         self.max_seconds = float(opts.get("max_seconds", 8))
+        # How long a quiet moment ends the command.
+        self.quiet_limit = max(1, round(float(opts.get("quiet", QUIET_ENDS)) * RATE / FRAME))
         self.detector = self.models.load_detector(self.model_name) if self.engine == "openwakeword" else None
         self.vad = self.models.load_vad()
         self.pending = np.zeros(0, dtype=np.int16)
@@ -275,7 +278,7 @@ class Listener:
         if not self.heard_speech and self.capture_frames >= self.start_timeout:
             self.reset()
             return [("nothing", None)]
-        if (self.heard_speech and self.quiet_frames >= 10) or seconds >= self.max_seconds:  # 0.8 s of quiet
+        if (self.heard_speech and self.quiet_frames >= self.quiet_limit) or seconds >= self.max_seconds:
             audio = np.concatenate(self.capture)
             self.state = "busy"
             return [("audio", audio)]
@@ -348,6 +351,45 @@ async def serve(ws, models: WakeModels, transcribe, opts: dict):
         for t in tasks:
             t.cancel()
         log.info("Wake word stream closed")
+
+
+async def hear(ws, models: WakeModels, transcribe, opts: dict):
+    """The /hear websocket: one recording, sent while it is made (binary messages, 16 kHz 16-bit).
+    Answers {"event": "end"} the moment the speaker has stopped, so whoever is recording can stop
+    too, and then {"event": "text"} with the words. {"type": "end"} from the sender means that was
+    all of it."""
+    loop = asyncio.get_running_loop()
+    try:
+        listener = await loop.run_in_executor(None, lambda: Listener(models, transcribe, dict(opts, engine="none")))
+    except Exception as error:
+        log.exception("Listening setup failed")
+        await ws.send_text(json.dumps({"event": "error", "message": f"Couldn't start listening: {error}"}))
+        await ws.close()
+        return
+    listener.listen(3600)  # nobody speaking is the sender's call: it knows how long it records
+    await ws.send_text(json.dumps({"event": "ready"}))
+    audio = None
+    try:
+        while audio is None:
+            message = await ws.receive()
+            if message.get("type") == "websocket.disconnect":
+                return
+            if message.get("text"):
+                if json.loads(message["text"]).get("type") == "end":
+                    audio = np.concatenate(listener.capture + [listener.pending]) if listener.capture else listener.pending
+                continue
+            for kind, payload in listener.feed(message.get("bytes") or b""):
+                if kind == "audio":
+                    audio = payload
+                    await ws.send_text(json.dumps({"event": "end", "seconds": round(len(audio) / RATE, 2)}))
+        started = time.time()
+        text = ""
+        if len(audio) >= RATE // 5:
+            text = await loop.run_in_executor(None, transcribe, to_float(audio), listener.stt_model, listener.language, opts.get("hotwords") or None)
+        await ws.send_text(json.dumps({"event": "text", "text": text.strip(), "seconds": round(time.time() - started, 2), "heard": round(len(audio) / RATE, 2)}))
+        await ws.close()
+    except Exception as error:  # the sender went away, or Whisper failed: the sender falls back
+        log.info("Live recording ended early: %s", error)
 
 
 def test_clip(models: WakeModels, transcribe, opts: dict, samples: np.ndarray) -> dict:

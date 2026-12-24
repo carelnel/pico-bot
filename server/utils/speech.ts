@@ -79,6 +79,107 @@ export async function transcribe(wav: Buffer, overrides: { model?: string; langu
   return (await response.json()) as { text: string; language?: string }
 }
 
+/**
+ * Hears a robot's recording while it is still arriving. The speech service follows along and says
+ * when the speaker has stopped; from that moment the answer can be worked on, although the robot
+ * may go on recording the room for seconds more. `onEnd` is the moment to tell the robot it can stop.
+ *
+ * `text` is known as early as that allows; `done` is when the whole recording has arrived.
+ * Anything that goes wrong on the way (an older speech service, a dropped connection) falls back
+ * to the old way: the whole recording, once it is all here.
+ */
+export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; onEnd?: () => void }): { text: Promise<string>; done: Promise<number> } {
+  const { voice } = getSettings()
+  const chunks: Buffer[] = []
+  let bytes = 0
+  let ws: WebSocket | null = null
+  let open = false
+  let ended = false // the speech service has heard enough
+  let finished = false // the recording has all arrived
+  let settled = false
+  let sent = 0
+  let settle: (text: string) => void = () => {}
+  const text = new Promise<string>((resolve) => { settle = resolve })
+  const answer = (value: string) => {
+    if (settled) return
+    settled = true
+    settle(value)
+    try {
+      ws?.close()
+    } catch {
+      /* already gone */
+    }
+  }
+  const whole = async () => {
+    if (settled) return
+    const pcm = Buffer.concat(chunks)
+    try {
+      answer(pcm.length > 3200 ? (await transcribe(pcmToWav(pcm, opts.sampleRate), { hotwords: opts.hotwords })).text : '')
+    } catch {
+      answer('')
+    }
+  }
+  const fallBack = () => {
+    ws = null
+    if (finished) void whole()
+  }
+  const flush = () => {
+    if (!ws || !open || ended) return
+    while (sent < chunks.length) ws.send(new Uint8Array(chunks[sent++]!))
+    if (finished) ws.send(JSON.stringify({ type: 'end' }))
+  }
+  // The speech service listens at 16 kHz, which is what every robot records at.
+  if (opts.sampleRate === 16000) {
+    try {
+      const params = new URLSearchParams({ stt_model: voice.sttModel, language: voice.language, max_seconds: String(opts.maxSeconds ?? 30), hotwords: (opts.hotwords ?? '').slice(0, 300) })
+      const socket = new WebSocket(`${speechUrl().replace(/^http/, 'ws')}/hear?${params}`)
+      ws = socket
+      socket.addEventListener('open', () => {
+        open = true
+        flush()
+      })
+      socket.addEventListener('message', (m) => {
+        if (socket !== ws || typeof m.data !== 'string') return
+        let message: { event?: string; text?: string }
+        try {
+          message = JSON.parse(m.data) as { event?: string; text?: string }
+        } catch {
+          return
+        }
+        if (message.event === 'end' && !ended) {
+          ended = true
+          if (!finished) opts.onEnd?.()
+        } else if (message.event === 'text') answer(String(message.text ?? ''))
+        else if (message.event === 'error') fallBack()
+      })
+      socket.addEventListener('close', () => socket === ws && !settled && fallBack())
+      socket.addEventListener('error', () => socket === ws && !settled && fallBack())
+    } catch {
+      ws = null
+    }
+  }
+  const done = (async () => {
+    try {
+      for await (const chunk of body as AsyncIterable<Buffer>) {
+        chunks.push(chunk)
+        bytes += chunk.length
+        flush()
+      }
+    } catch {
+      /* the robot went away mid-recording: what arrived is what there is */
+    }
+    finished = true
+    if (bytes <= 3200) answer('')
+    else if (ws) {
+      flush()
+      // Whisper has a minute for it; after that the old way gets its turn.
+      setTimeout(() => void whole(), 60_000).unref()
+    } else void whole()
+    return bytes
+  })()
+  return { text, done }
+}
+
 export async function synthesize(text: string, options: { voice?: string; speaker?: number; speed?: number; sampleRate?: number; effects?: VoiceEffects | null } = {}): Promise<Buffer> {
   const { voice } = getSettings()
   const response = await speechFetch('/tts', {

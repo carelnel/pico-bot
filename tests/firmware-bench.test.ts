@@ -90,6 +90,18 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.peak).toBeGreaterThan(1000)
     })
 
+    it('stops recording when the server has heard the end of the sentence, and records it all otherwise', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:heard_enough'))
+      expect(r.early).toBe('1')
+      // All four seconds arrive, but the sound in them ends soon after the first, and so does the wait.
+      expect(r.bytes).toBe(128000)
+      expect(r.sound).toBeGreaterThanOrEqual(32000)
+      expect(r.sound).toBeLessThan(48000)
+      expect(r.ms).toBeLessThan(2500)
+      expect(r.whole_sound).toBe(128000)
+      expect(r.whole_ms).toBeGreaterThan(3900)
+    })
+
     it('turns the knob into volume and the sensor into comings and goings', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'basics:knob_and_sensor'))
       expect(r.turned).toBeGreaterThan(0)

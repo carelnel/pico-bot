@@ -23,6 +23,7 @@ export function startFakeServer() {
     audio: Buffer.alloc(16000),   // half a second of quiet
     reply: { say: 'Hello there', expression: 'happy', audio: { id: 'a1' } },
     converseDelay: 200,
+    heardEnoughAt: 0,        // bytes of a recording after which the server says it has heard enough
     unauthorised: [],        // paths asked for without the robot's id and secret
     heartbeats: [], announces: [], reports: [], done: [], events: [], fetched: [], converse: [],
   }
@@ -93,7 +94,10 @@ export function startFakeServer() {
     }
     if (path.startsWith('/api/device/audio/') || path.startsWith('/api/device/music/')) return send(sock, 200, s.audio)
     if (path === '/api/device/converse') {
-      s.converse.push({ cut: headers['x-cut'] ?? null, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
+      // Where the sound stops and the silence the robot fills the rest with begins.
+      let sound = body.length
+      while (sound >= 2 && body.readInt16LE(sound - 2) === 0) sound -= 2
+      s.converse.push({ cut: headers['x-cut'] ?? null, early: headers['x-early-stop'] ?? null, sound, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
       return setTimeout(() => send(sock, 200, s.reply), s.converseDelay)
     }
     send(sock, 404, { statusMessage: 'not found' })
@@ -115,6 +119,11 @@ export function startFakeServer() {
         const headers = Object.fromEntries(lines.slice(1).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()] }))
         head = { method, path, headers, length: Number(headers['content-length'] ?? 0) }
         buf = buf.subarray(end + 4)
+      }
+      // "I have heard enough": an interim answer in the middle of a recording, for a robot that asked.
+      if (head.path === '/api/device/converse' && s.heardEnoughAt && !head.told && head.headers?.['x-early-stop'] && buf.length >= s.heardEnoughAt && buf.length < head.length) {
+        head.told = true
+        sock.write('HTTP/1.1 102 Processing\r\n\r\n')
       }
       if (buf.length >= head.length) {
         const h = head

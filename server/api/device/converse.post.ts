@@ -1,6 +1,6 @@
 import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
 import { interruptRobot, replyToRobot } from '../../utils/respond'
-import { pcmToWav, transcribe } from '../../utils/speech'
+import { hearLive } from '../../utils/speech'
 import { listPersonalities } from '../../utils/personality'
 
 // The robot heard someone: it sends what its microphone recorded (raw 16-bit mono samples), and gets
@@ -8,7 +8,6 @@ import { listPersonalities } from '../../utils/personality'
 export default defineEventHandler(async (event) => {
   const robot = authenticateRobot(event)
   const started = Date.now()
-  const pcm = (await readRawBody(event, false)) ?? Buffer.alloc(0)
   // What the robot says its microphone and speaker run at, kept to rates that exist.
   const rate = (header: string) => Math.max(8000, Math.min(48000, Math.round(Number(getHeader(event, header))) || 16000))
   const recordRate = rate('x-sample-rate')
@@ -16,14 +15,29 @@ export default defineEventHandler(async (event) => {
   // It was cut short to be told this ("wait, I meant..."): the reply it was giving ends where it got to.
   const cut = getHeader(event, 'x-cut')
   if (cut !== undefined) interruptRobot(robot.id, Number(cut))
-  touchRobot(robot.id, { mode: 'thinking' }, undefined, true)
+  touchRobot(robot.id, { mode: 'listening' }, undefined, true)
   markActive(robot.id)
 
   // The names it is likely to hear, and the words the owner has had to correct before.
   const { ai, chat } = getSettings()
   const names = [ai.robotName, ai.ownerName, ...(await listPersonalities()).map((p) => p.name), ...chat.corrections.map((c) => c.meant)].filter(Boolean)
   const hotwords = [...new Set(names)].join(' ')
-  const { text } = pcm.length > 3200 ? await transcribe(pcmToWav(pcm, recordRate), { hotwords }) : { text: '' }
-  return replyToRobot(robot.id, text.trim(), playRate, started)
+  // The recording is listened to while it arrives. When the speaker has stopped, a robot that asked
+  // to be told (X-Early-Stop) gets an interim "102" and stops recording; either way the answer is
+  // worked on from that moment, not from the end of the recording.
+  const early = getHeader(event, 'x-early-stop') !== undefined
+  const res = event.node.res
+  const hearing = hearLive(event.node.req, {
+    sampleRate: recordRate,
+    hotwords,
+    onEnd: () => {
+      if (early && !res.headersSent && !res.writableEnded) res.writeProcessing()
+    },
+  })
+  const text = (await hearing.text).trim()
+  touchRobot(robot.id, { mode: 'thinking' }, undefined, true)
+  const reply = await replyToRobot(robot.id, text, playRate, started)
+  // The answer goes out once the robot has finished sending: it does not read before that.
+  await hearing.done
+  return reply
 })
-

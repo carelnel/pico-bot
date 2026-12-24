@@ -1148,7 +1148,9 @@ class Robot:
             self.chest.play('listening')
         seconds = self.cfg['voice'].get('recordSeconds', 5)
         total = int(seconds * 16000) * 2
-        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\n'
+        # X-Early-Stop: the server may say (with an interim "102") that it has heard the end of the
+        # sentence, and the recording stops there instead of running its full length.
+        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 1\r\n'
         # Cut short a moment ago to say this: the server hears of it with the recording, not from a
         # check-in that could arrive while it is already working on the new answer.
         cut = [e for e in self.events if e['type'] == 'interrupt']
@@ -1166,7 +1168,7 @@ class Robot:
                 self.face.set('listening')
                 self.chest.play('listening')
             self.busy = True
-            self.audio.record_to(s, seconds, keep_going, self.tick)
+            self.audio.record_to(s, seconds, keep_going, self.tick, net.answering(s))
             self.busy = False
             self.thinking(True)
             # Waiting for Whisper + the AI + Piper takes a few seconds: keep animating meanwhile.
