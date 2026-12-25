@@ -138,9 +138,9 @@ async function forget(name: string) {
           </div>
         </div>
         <div class="flex flex-wrap items-end gap-3 rounded-2xl bg-muted/50 p-4">
-          <Field label="A quiz on one topic" :hint="data.ai ? 'Pick one, or type any subject: the AI writes the questions.' : 'These are the topics it knows by itself. With an AI set up, any subject works.'" class="min-w-0 flex-1">
+          <Field label="A quiz on one topic" :hint="data.ai ? 'Pick one, or type any subject: the AI writes the questions.' : 'These are the topics it knows by itself. With an AI set up, any subject works.'" class="min-w-56 flex-1">
             <div class="flex flex-wrap gap-1.5">
-              <button v-for="t in data.quiz.topics" :key="t.key" type="button" class="rounded-full border px-3 py-1 text-xs font-bold transition-colors" :class="topic.toLowerCase() === t.label.toLowerCase() ? 'border-primary bg-primary/10' : 'bg-background/40 hover:border-primary/50'" @click="topic = t.label">{{ t.label }}</button>
+              <button v-for="t in data.quiz.topics" :key="t.key" type="button" class="rounded-full border px-3 py-1.5 text-xs font-bold transition-colors sm:py-1" :class="topic.toLowerCase() === t.label.toLowerCase() ? 'border-primary bg-primary/10' : 'bg-background/40 hover:border-primary/50'" @click="topic = t.label">{{ t.label }}</button>
             </div>
             <Input v-if="data.ai" v-model="topic" maxlength="60" placeholder="Formula One, dinosaurs, the eighties…" aria-label="Quiz topic" class="mt-2 max-w-sm" @keydown.enter="quizOn" />
           </Field>

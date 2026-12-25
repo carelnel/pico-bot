@@ -2,6 +2,8 @@
 import { LoaderCircle, Sparkles, BarChart3, CircleAlert, CircleCheck, CircleMinus, CircleX, Download, Eraser, ExternalLink, Gift, KeyRound, RefreshCw, Server, Stethoscope, TerminalSquare, Upload } from '@lucide/vue'
 import { releases } from '~~/shared/whatsnew'
 
+const olderShown = ref(false)
+
 const version = useRuntimeConfig().public.version
 const health = ref<{ ok: boolean; version: string; speech: boolean } | null>(null)
 onMounted(async () => (health.value = await $fetch<typeof health.value>('/api/health').catch(() => null)))
@@ -191,7 +193,7 @@ async function clearHistory(what: 'conversations' | 'all') {
             <p v-if="!updates?.robots.length" class="text-sm text-muted-foreground">No robots paired yet.</p>
             <div class="flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3">
               <Switch aria-label="Robots update themselves" :model-value="settings.system.autoUpdate" @update:model-value="(v: boolean) => setSystem({ autoUpdate: v })" />
-              <div class="min-w-0 flex-1"><p class="text-sm font-bold">Robots update themselves</p><p class="text-xs text-muted-foreground">At night, when a newer version is on this server and nobody is using the robot.</p></div>
+              <div class="min-w-40 flex-1"><p class="text-sm font-bold">Robots update themselves</p><p class="text-xs text-muted-foreground">At night, when a newer version is on this server and nobody is using the robot.</p></div>
               <Select :model-value="settings.system.updateHour" class="w-28" aria-label="Hour of the night to update" :disabled="!settings.system.autoUpdate" @update:model-value="(v: unknown) => setSystem({ updateHour: Number(v) })"><option v-for="h in hoursOfDay" :key="h" :value="h">{{ String(h).padStart(2, '0') }}:00</option></Select>
             </div>
           </div>
@@ -244,7 +246,7 @@ async function clearHistory(what: 'conversations' | 'all') {
         <div v-if="settings" class="rounded-2xl border px-4 py-3">
           <div class="flex flex-wrap items-center gap-3">
             <Switch aria-label="A backup every day" :model-value="settings.system.autoBackup" @update:model-value="(v: boolean) => setSystem({ autoBackup: v })" />
-            <div class="min-w-0 flex-1"><p class="text-sm font-bold">A backup every day</p><p class="text-xs text-muted-foreground">Kept on the server, in its data folder under <code class="font-mono">backups</code>. The newest {{ settings.system.keepBackups }} stay.</p></div>
+            <div class="min-w-40 flex-1"><p class="text-sm font-bold">A backup every day</p><p class="text-xs text-muted-foreground">Kept on the server, in its data folder under <code class="font-mono">backups</code>. The newest {{ settings.system.keepBackups }} stay.</p></div>
             <Button variant="ghost" size="sm" @click="backupNow">Back up now</Button>
           </div>
           <ul v-if="backups.length" class="mt-3 max-h-40 space-y-1 overflow-auto text-sm">
@@ -301,7 +303,7 @@ async function clearHistory(what: 'conversations' | 'all') {
       <Card class="gap-4 px-6 lg:col-span-2">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><Gift class="size-5 text-primary" /> What's new</h2>
         <div class="grid gap-5 md:grid-cols-3">
-          <div v-for="r in releases" :key="r.version" class="space-y-2">
+          <div v-for="r in olderShown ? releases : releases.slice(0, 3)" :key="r.version" class="space-y-2">
             <p class="text-xs font-bold tracking-wide text-primary uppercase">{{ r.version }}</p>
             <p class="font-extrabold">{{ r.title }}</p>
             <ul class="space-y-1.5 text-sm text-muted-foreground">
@@ -310,6 +312,8 @@ async function clearHistory(what: 'conversations' | 'all') {
             <p v-if="r.note" class="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{{ r.note }}</p>
           </div>
         </div>
+        <!-- The whole history is a long read on a phone: the last three versions, and the rest when asked for. -->
+        <Button v-if="releases.length > 3" variant="outline" size="sm" class="self-start rounded-full" :aria-expanded="olderShown" @click="olderShown = !olderShown">{{ olderShown ? 'Show only the latest' : `Show ${releases.length - 3} earlier versions` }}</Button>
       </Card>
     </div>
   </div>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlarmClock, Bot, Link2, Music, Plus, Trash2, Wand2, Search, CalendarDays, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
+import { AlarmClock, Bot, ChevronDown, Link2, Music, Plus, Trash2, Wand2, Search, CalendarDays, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
 import type { VoiceCommand } from '~~/shared/commands'
 import { commandGroups, voiceCommands } from '~~/shared/commands'
 import { wakePresets } from '~~/shared/wake'
@@ -85,9 +85,22 @@ async function tryIt() {
   trying.value = false
 }
 const printPage = () => window.print()
-function example(text: string) {
+// On a phone a card opens with a tap; a search opens what it found.
+const opened = ref(new Set<string>())
+const isOpen = (key: string) => opened.value.has(key) || Boolean(find.value.trim())
+function toggle(key: string) {
+  const next = new Set(opened.value)
+  if (!next.delete(key)) next.add(key)
+  opened.value = next
+}
+// The answer appears in the box at the top. Tapped from far down the page, that box is out of
+// sight, so the answer is also shown where you are.
+const tryBox = ref<HTMLElement>()
+async function example(text: string) {
   phrase.value = text
-  tryIt()
+  await tryIt()
+  const box = tryBox.value?.getBoundingClientRect()
+  if (tried.value && box && (box.bottom < 60 || box.top > window.innerHeight)) useToast().show(tried.value.command ? `“${tried.value.say}”` : tried.value.note ?? '', 'info', 6000)
 }
 </script>
 
@@ -99,7 +112,7 @@ function example(text: string) {
 
     <div class="mb-6 grid gap-4 lg:grid-cols-[1fr_auto] print:hidden">
       <Card class="gap-3 px-5">
-        <form class="flex gap-2" @submit.prevent="tryIt">
+        <form ref="tryBox" class="flex gap-2" @submit.prevent="tryIt">
           <Input v-model="phrase" placeholder="Try a phrase, like &quot;set a timer for ten minutes&quot;" />
           <Button type="submit" :disabled="trying || !phrase.trim()" aria-label="Try"><LoaderCircle v-if="trying" class="animate-spin" /><Send v-else /></Button>
         </form>
@@ -136,7 +149,7 @@ function example(text: string) {
       Nothing built in matches “{{ find }}”. You can still just say it: anything that isn't on this page goes to the AI.
     </p>
     <nav class="mb-6 flex flex-wrap gap-2 print:hidden" aria-label="Kinds of command">
-      <a v-for="[group, commands] in groups" :key="group" :href="`#${group.replace(/\W+/g, '-')}`" class="inline-flex items-center gap-1.5 rounded-full border bg-background/40 px-3 py-1 text-sm font-semibold transition-colors hover:border-primary/60 hover:text-primary">
+      <a v-for="[group, commands] in groups" :key="group" :href="`#${group.replace(/\W+/g, '-')}`" class="inline-flex items-center gap-1.5 rounded-full border bg-background/40 px-3 py-1.5 text-sm font-semibold md:py-1 transition-colors hover:border-primary/60 hover:text-primary">
         <component :is="icons[group]" class="size-3.5" /> {{ group }} <span class="text-xs text-muted-foreground">{{ commands.length }}</span>
       </a>
     </nav>
@@ -149,23 +162,27 @@ function example(text: string) {
         </h2>
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3 print:grid-cols-2">
           <Card v-for="c in commands" :key="c.key" class="gap-2 px-4 py-4 break-inside-avoid">
-            <div class="flex items-start justify-between gap-2">
+            <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
               <p class="font-extrabold">{{ c.title }}</p>
-              <Badge v-if="c.needs" tone="warn" class="text-[10px]">{{ c.needs }}</Badge>
+              <Badge v-if="c.needs" tone="warn" class="text-[11px] whitespace-normal">{{ c.needs }}</Badge>
             </div>
             <div class="flex flex-wrap gap-1.5">
               <button
                 v-for="e in c.examples"
                 :key="e"
                 type="button"
-                class="rounded-full border bg-background/60 px-2.5 py-0.5 text-sm font-semibold transition hover:border-primary hover:text-primary"
+                class="rounded-full border bg-background/60 px-2.5 py-1 text-left text-sm font-semibold transition hover:border-primary hover:text-primary md:py-0.5"
                 @click="example(e)"
               >
                 “{{ e }}”
               </button>
             </div>
-            <p class="text-sm text-muted-foreground">{{ c.does }}</p>
-            <p v-if="sampleFor(c)" class="mt-auto rounded-xl bg-primary/8 px-3 py-2 text-sm italic">{{ samples?.personality.name }}: “{{ sampleFor(c) }}”</p>
+            <!-- A phone shows the name and what to say; what it does and its answer open with a tap, so 124 cards stay a list you can thumb through. -->
+            <button type="button" class="-my-1 flex items-center gap-1 self-start py-1 text-xs font-bold text-primary md:hidden print:hidden" :aria-expanded="isOpen(c.key)" @click="toggle(c.key)">
+              <ChevronDown class="size-4 transition-transform" :class="isOpen(c.key) && 'rotate-180'" /> {{ isOpen(c.key) ? 'Less' : 'What it does, and its answer' }}
+            </button>
+            <p class="text-sm text-muted-foreground print:block" :class="!isOpen(c.key) && 'max-md:hidden'">{{ c.does }}</p>
+            <p v-if="sampleFor(c)" class="mt-auto rounded-xl bg-primary/8 px-3 py-2 text-sm italic print:block" :class="!isOpen(c.key) && 'max-md:hidden'">{{ samples?.personality.name }}: “{{ sampleFor(c) }}”</p>
           </Card>
         </div>
       </section>

@@ -190,7 +190,7 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         <Button type="submit" class="h-11 rounded-xl" :disabled="talking || !said.trim()"><LoaderCircle v-if="talking" class="animate-spin" /><Send v-else /> Say</Button>
       </form>
       <div class="flex flex-wrap gap-2">
-        <button v-for="idea in ideas" :key="idea" type="button" class="rounded-full border bg-background/40 px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground" @click="say(idea)">{{ idea }}</button>
+        <button v-for="idea in ideas" :key="idea" type="button" class="rounded-full border bg-background/40 px-3 py-2 text-xs font-medium text-muted-foreground sm:py-1 transition-colors hover:border-primary/50 hover:text-foreground" @click="say(idea)">{{ idea }}</button>
       </div>
       <div v-if="answer" class="rounded-2xl bg-muted/60 px-4 py-3 text-sm" aria-live="polite">
         <p class="text-muted-foreground">“{{ answer.heard }}”</p>
@@ -234,7 +234,7 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         </div>
         <div class="flex flex-wrap items-center gap-3 rounded-2xl bg-muted/50 px-4 py-3">
           <Target class="size-5 shrink-0 text-primary" />
-          <div class="min-w-0 flex-1">
+          <div class="min-w-48 flex-1">
             <p class="text-sm font-bold">Focus session</p>
             <p v-if="focusing.length" class="text-xs text-muted-foreground">
               <span v-for="r in focusing" :key="r.id">{{ r.name }}: {{ focusWords(r.focus!) }}. </span>
@@ -323,9 +323,9 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
 
       <!-- Lists -->
       <Card class="gap-4 px-6">
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><component :is="list === 'shopping' ? ShoppingBasket : ListChecks" class="size-5" /></span>
-          <div class="min-w-0 flex-1">
+          <div class="min-w-48 flex-1">
             <h2 class="text-lg font-extrabold">Lists</h2>
             <p class="text-sm text-muted-foreground">“Add milk to the shopping list.” “What's on my to-do list?”</p>
           </div>
@@ -335,7 +335,7 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
           <li v-for="i in items" :key="i.id" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2">
             <button
               type="button"
-              class="flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors"
+              class="relative flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors after:absolute after:-inset-2.5"
               :class="i.done ? 'border-primary bg-primary text-primary-foreground' : 'border-input hover:border-primary'"
               role="checkbox"
               :aria-checked="i.done"
@@ -379,9 +379,9 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
 
       <!-- What it told you -->
       <Card class="gap-4 px-6">
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><BellOff class="size-5" /></span>
-          <div class="min-w-0 flex-1">
+          <div class="min-w-48 flex-1">
             <h2 class="text-lg font-extrabold">What it told you</h2>
             <p class="text-sm text-muted-foreground">Everything it brought up by itself, and how. Ask “what did I miss?” to hear what was held back.</p>
           </div>

@@ -40,7 +40,7 @@ watch(active, (id) => {
         :key="s.id"
         :href="`#${s.id}`"
         :data-id="s.id"
-        class="shrink-0 rounded-full border px-3 py-1 text-sm font-semibold whitespace-nowrap transition-colors"
+        class="shrink-0 rounded-full border px-3 py-1.5 text-sm lg:py-1 font-semibold whitespace-nowrap transition-colors"
         :class="active === s.id ? 'border-primary bg-primary/12 text-primary' : 'border-transparent bg-muted/70 text-muted-foreground hover:text-foreground'"
         :aria-current="active === s.id ? 'location' : undefined"
         @click.prevent="go(s.id)"

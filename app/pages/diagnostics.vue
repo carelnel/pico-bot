@@ -173,10 +173,10 @@ const what = (name: string) => ({ 'error.log': 'crashes it wrote down', 'error.o
       </Card>
 
       <Card class="gap-3 px-6 xl:col-span-3">
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="flex items-center gap-2 text-lg font-extrabold"><CircleAlert class="size-5 text-primary" /> What went wrong</h2>
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <h2 class="flex items-center gap-2 text-lg font-extrabold whitespace-nowrap"><CircleAlert class="size-5 text-primary" /> What went wrong</h2>
           <div class="flex items-center gap-3 text-xs">
-            <label class="flex items-center gap-1.5 text-muted-foreground"><input v-model="showInfo" type="checkbox"> also restarts and updates</label>
+            <label class="flex items-center gap-2 py-1.5 text-muted-foreground"><input v-model="showInfo" type="checkbox" class="size-4"> also restarts and updates</label>
             <button v-if="diag.reports.length" type="button" class="flex items-center gap-1 font-semibold text-muted-foreground hover:text-foreground" @click="clearReports"><Eraser class="size-3.5" /> Clear</button>
           </div>
         </div>

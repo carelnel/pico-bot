@@ -14,7 +14,7 @@ const hour = (h: number) => `${String(h).padStart(2, '0')}:00`
     <div class="grid gap-[3px]" style="grid-template-columns: 2.25rem repeat(24, minmax(0, 1fr))" @mouseleave="hover = null">
       <template v-for="(row, d) in cells" :key="d">
         <span class="self-center text-[11px] text-muted-foreground">{{ days[d] }}</span>
-        <span v-for="(n, h) in row" :key="h" class="aspect-square rounded-[4px] bg-muted/70" :class="hover?.d === d && hover?.h === h ? 'ring-2 ring-foreground/60' : ''" :style="{ background: shade(n) }" :title="`${days[d]} ${hour(h)}: ${n}`" @mouseenter="hover = { d, h }" />
+        <span v-for="(n, h) in row" :key="h" class="aspect-square rounded-[4px] bg-muted/70" :class="hover?.d === d && hover?.h === h ? 'ring-2 ring-foreground/60' : ''" :style="{ background: shade(n) }" :title="`${days[d]} ${hour(h)}: ${n}`" @mouseenter="hover = { d, h }" @click="hover = { d, h }" />
       </template>
       <span />
       <span v-for="h in 24" :key="h" class="text-center text-[10px] text-muted-foreground">{{ (h - 1) % 3 === 0 ? h - 1 : '' }}</span>
