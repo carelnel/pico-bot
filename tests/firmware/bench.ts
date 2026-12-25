@@ -33,9 +33,9 @@ export interface FakeServer {
 /** A pretend server that hands out the settings a real one would (all the defaults). */
 export async function fakeServer(): Promise<FakeServer> {
   process.env.DATA_DIR ??= mkdtempSync(join(tmpdir(), 'pico-bot-bench-data-'))
-  const { getSettings, robotConfig } = await import('../../server/utils/settings')
+  const { baseSettings, robotConfig } = await import('../../server/utils/settings')
   const server: FakeServer = await startFakeServer()
-  server.state.config = JSON.parse(JSON.stringify(robotConfig({}, getSettings())))
+  server.state.config = JSON.parse(JSON.stringify(robotConfig(baseSettings())))
   return server
 }
 
