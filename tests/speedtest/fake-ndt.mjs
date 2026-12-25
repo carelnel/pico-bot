@@ -45,7 +45,7 @@ function reader(onBytes, onClose) {
 }
 
 /**
- * @param {{ down?: number, up?: number, seconds?: number, rtt?: number, refuse?: boolean }} how
+ * @param {{ down?: number, up?: number, seconds?: number, rtt?: number, refuse?: boolean, reports?: number }} how
  * down/up in megabits a second; `seconds` is how long the download lasts; `refuse` turns every test away.
  */
 export async function startFakeNdt(how = {}) {
@@ -120,7 +120,13 @@ export async function startFakeNdt(how = {}) {
         allowed = (Date.now() - start) / 1000 * up * 1e6 / 8
         if (got <= allowed) socket.resume()
       }, 10))
-      timers.push(setInterval(() => socket.write(frame(1, Buffer.from(JSON.stringify({ TCPInfo: { BytesReceived: got, ElapsedTime: (Date.now() - start) * 1000 } })))), 250))
+      let reports = 0
+      timers.push(setInterval(() => {
+        // `reports`: how many times it says what arrived before it goes quiet (real test servers have been seen to stop after one).
+        if (how.reports !== undefined && reports >= how.reports) return
+        reports++
+        socket.write(frame(1, Buffer.from(JSON.stringify({ TCPInfo: { BytesReceived: got, ElapsedTime: (Date.now() - start) * 1000 } }))))
+      }, 250))
     }
   })
   await new Promise((resolve) => server.listen(how.port ?? 0, '127.0.0.1', resolve))
@@ -128,6 +134,8 @@ export async function startFakeNdt(how = {}) {
   return {
     port,
     seen,
+    /** How it behaves, which a test may change between runs. */
+    how,
     ws: `ws://127.0.0.1:${port}`,
     locate: `http://127.0.0.1:${port}/v2/nearest/ndt/ndt7`,
     close: () => new Promise((resolve) => {

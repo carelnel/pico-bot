@@ -8,7 +8,7 @@ import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor, voiceFor } from './character'
 import { kvGet, kvSet } from './db'
 import { FIRMWARE_VERSION } from './firmware'
-import { findServers, measureDownload, measureUpload } from './ndt7'
+import { findServers, measureDownload, measurePing, measureUpload } from './ndt7'
 import { getRobot, holdCommand, queueCommand } from './robots'
 import { getSettings } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
@@ -19,6 +19,8 @@ const AGREED = 'speedtest:agreed'
 const DAILY_LIMIT = 20
 /** How long the test waits for the robot to show its dial (it has to finish talking and check in first). */
 const ROBOT_WAIT_MS = 12_000
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 export type StartRefusal = 'setup' | 'busy' | 'limit'
 
@@ -124,19 +126,26 @@ async function run(robotId: string | null, announce: boolean) {
     let failure: unknown = null
     for (const server of servers.slice(0, 3)) {
       try {
-        tell({ phase: 'download', mbps: 0, progress: 0, place: server.place })
+        // The ping first, with a moment for it to be read off the dial.
+        tell({ phase: 'ping', mbps: 0, progress: 0, ping: null, place: server.place })
+        const [knock] = await Promise.all([measurePing(server.download), pause(700)])
+        tell({ ping: knock })
+        if (knock !== null) await pause(1500)
+        tell({ phase: 'download', mbps: 0, progress: 0 })
         const down = await measureDownload(server.download, (s) => tell({ mbps: s.mbps, progress: s.progress }))
-        tell({ phase: 'upload', mbps: 0, progress: 0, down: down.mbps, ping: down.ping })
+        // What the test server measured on its side of the connection is the better figure.
+        const ping = down.ping ?? knock
+        tell({ phase: 'upload', mbps: 0, progress: 0, down: down.mbps, ping })
         const up = await measureUpload(server.upload, (s) => tell({ mbps: s.mbps, progress: s.progress }))
-        const result: SpeedResult = { at: new Date().toISOString(), down: down.mbps, up: up.mbps, ping: down.ping, place: server.place, robotId }
+        const result: SpeedResult = { at: new Date().toISOString(), down: down.mbps, up: up.mbps, ping, place: server.place, robotId }
         const earlier = speedHistory()
         kvSet(HISTORY, [result, ...earlier].slice(0, 30))
         tell({ running: false, phase: 'done', up: up.mbps, mbps: 0, progress: 1 })
         if (robot && announce) {
           const slow = slowerThanUsual(result, earlier)
-          const ping = result.ping === null ? '' : `${Math.max(1, Math.round(result.ping))} milliseconds`
+          const said = result.ping === null ? '' : `${Math.max(1, Math.round(result.ping))} milliseconds`
           // A moment for the result to sit on its face before it starts talking.
-          setTimeout(() => void say(robot.id, slow ? 'speedtest_slow' : ping ? 'speedtest_done' : 'speedtest_done_plain', { down: speedWords(result.down), up: speedWords(result.up), ping }, slow ? 'sad' : 'happy').catch((error) => console.error('[speedtest]', error)), 1200)
+          setTimeout(() => void say(robot.id, slow ? 'speedtest_slow' : said ? 'speedtest_done' : 'speedtest_done_plain', { down: speedWords(result.down), up: speedWords(result.up), ping: said }, slow ? 'sad' : 'happy').catch((error) => console.error('[speedtest]', error)), 1200)
         }
         return
       } catch (error) {

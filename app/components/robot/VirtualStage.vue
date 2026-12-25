@@ -33,7 +33,8 @@ const speed = computed(() => {
   return {
     mbps: g.mbps,
     uploading: g.phase === 'up',
-    caption: g.phase === 'down' ? `${unit} down` : g.phase === 'up' ? `${unit} up` : g.phase === 'fail' ? 'No luck' : 'Get ready',
+    caption: g.phase === 'down' ? `${unit} down` : g.phase === 'up' ? `${unit} up` : g.phase === 'ping' ? 'ms ping' : g.phase === 'fail' ? 'No luck' : 'Get ready',
+    figure: g.phase === 'ping' ? (g.ping === null ? '--' : String(g.ping)) : undefined,
     result: g.phase === 'done' ? { down: words(g.down), up: words(g.up), ping: g.ping === null ? '' : `PING ${Math.max(1, Math.round(g.ping))} MS` } : null,
   }
 })

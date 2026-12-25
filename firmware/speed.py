@@ -56,7 +56,9 @@ def arrows(up):
 class Gauge:
     def __init__(self, face):
         self.f = face
-        self.phase = 'wait'         # wait, find, down, up, done, fail
+        self.phase = 'wait'         # wait, find, ping, down, up, done, fail
+        self.ping = -1              # milliseconds, while the ping is shown (-1: still being measured)
+        self._pulse = 0
         self.mbps = 0.0
         self.target = 0.0           # where the needle is heading, 0 to 1
         self.at = 0.0               # where it is
@@ -77,9 +79,10 @@ class Gauge:
             self.phase = kind
             self.result = (float(parts[1]), float(parts[2]), int(parts[3]))
             self.fresh = True
-        elif kind in ('wait', 'find', 'fail'):
+        elif kind in ('wait', 'find', 'fail', 'ping'):
             self.phase = kind
             self.mbps = self.target = 0.0
+            self.ping = int(parts[1]) if kind == 'ping' and len(parts) > 1 else -1
 
     # --- drawing --------------------------------------------------------------------------
 
@@ -104,7 +107,7 @@ class Gauge:
         f = self.f
         dim = rgb565(mix(f.bg_hex, f.fg_hex, 0.22))
         soft = rgb565(mix(f.bg_hex, f.fg_hex, 0.5))
-        return dim, soft, (f.accent if self.phase == 'up' else f.fg)
+        return dim, soft, (f.accent if self.phase == 'up' else f.white if self.phase == 'ping' else f.fg)
 
     def tick(self):
         """Called many times a second by the face: moves the needle a step and redraws what changed."""
@@ -130,7 +133,21 @@ class Gauge:
             a += (random.random() - 0.5) * 0.01
         a = max(0.0, min(1.0, a))
         lit = (int(a * DOTS + 0.5), color)
-        if lit != self._lit:
+        if self.phase == 'ping':
+            # The ping: one dot runs round the ring, like a knock going out and coming back.
+            self._pulse += 1
+            lit = ('ping', (self._pulse // 2) % DOTS)
+            if lit != self._lit:
+                was = self._lit[1] if self._lit and self._lit[0] == 'ping' else None
+                for i in ([lit[1]] if self._lit is not None else list(range(DOTS))) + ([was] if was is not None else []):
+                    t = math.radians(135 + 270 * i / (DOTS - 1))
+                    f._dot(120 + int(R_DOTS * math.cos(t)), 120 + int(R_DOTS * math.sin(t)), color if i == lit[1] else dim)
+                self._lit = lit
+        elif self._lit and self._lit[0] == 'ping':
+            t = math.radians(135 + 270 * self._lit[1] / (DOTS - 1))
+            f._dot(120 + int(R_DOTS * math.cos(t)), 120 + int(R_DOTS * math.sin(t)), dim)
+            self._lit = (0, color)
+        elif lit != self._lit:
             was, was_color = self._lit or (-1, None)
             for i in range(DOTS):
                 on = i < lit[0]
@@ -141,8 +158,10 @@ class Gauge:
             self._lit = lit
         self._needle(a, color)
         text, unit = figure(self.mbps)
-        label = {'wait': 'GET READY', 'find': 'GET READY', 'down': unit + ' DOWN', 'up': unit + ' UP'}.get(self.phase, '')
-        if self.phase not in ('down', 'up'):
+        label = {'wait': 'GET READY', 'find': 'GET READY', 'ping': 'MS PING', 'down': unit + ' DOWN', 'up': unit + ' UP'}.get(self.phase, '')
+        if self.phase == 'ping':
+            text = str(self.ping) if self.ping >= 0 else '--'
+        elif self.phase not in ('down', 'up'):
             text = '0'
         if (text, label, color) != self._shown:
             was = self._shown or (None, None, None)

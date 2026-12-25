@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { matchCommand } from '../../shared/commands'
 import { DIAL_MARKS, dialAmount, speedFigure, speedLine, speedWords } from '../../shared/speedtest'
-import { findServers, measureDownload, measureUpload } from '../../server/utils/ndt7'
+import { findServers, measureDownload, measurePing, measureUpload } from '../../server/utils/ndt7'
 import { kvSet } from '../../server/utils/db'
 import { announce, pair, takeCommands } from '../../server/utils/robots'
 import { agreeToSpeedTests, speedHistory, speedLines, speedState, startSpeedTest } from '../../server/utils/speedtest'
@@ -44,6 +44,8 @@ describe('the dial', () => {
     expect(speedLine(s)).toBe('down 245.3 40')
     expect(speedLine({ ...s, phase: 'done', down: 245.26, up: 38.14, ping: 11.6 })).toBe('done 245.3 38.1 12')
     expect(speedLine({ ...s, phase: 'done', down: 245.26, up: 38.14 })).toBe('done 245.3 38.1 -1')
+    expect(speedLine({ ...s, phase: 'ping' })).toBe('ping -1')
+    expect(speedLine({ ...s, phase: 'ping', ping: 0.3 })).toBe('ping 1')
   })
 
   const mp = findMicropython()
@@ -89,6 +91,31 @@ describe('measuring', () => {
     expect(fake.seen.protocols).toEqual(['net.measurementlab.ndt.v7', 'net.measurementlab.ndt.v7'])
   }, 30_000)
 
+  // Seen on the real service: one report of what arrived, then silence. The dial stayed at nought
+  // for the whole upload, and the result was whatever the first quarter second had been.
+  it.each([[1], [0]])('shows the upload as it goes when the test server reports only %i time(s)', async (reports) => {
+    fake = await startFakeNdt({ up: 16, reports })
+    const live: number[] = []
+    const up = await measureUpload(`${fake.ws}/ndt/v7/upload`, (s) => live.push(s.mbps))
+    // (Counted on this side, on a machine busy with other tests: near enough, and nowhere near the first moment's figure.)
+    expect(up.mbps).toBeGreaterThan(10)
+    expect(up.mbps).toBeLessThan(20)
+    const later = live.slice(Math.floor(live.length / 3))
+    const seen = later.map((v) => v.toFixed(0)).join(' ')
+    expect(later.every((v) => v > 0 && v < 48), seen).toBe(true)
+    const mean = later.reduce((a, b) => a + b, 0) / later.length
+    expect(mean, seen).toBeGreaterThan(8)
+    expect(mean, seen).toBeLessThan(24)
+  }, 30_000)
+
+  it('measures the ping by knocking on the test server\'s door', async () => {
+    fake = await startFakeNdt({})
+    const ping = await measurePing(`${fake.ws}/ndt/v7/download`)
+    expect(ping).toBeGreaterThan(0)
+    expect(ping).toBeLessThan(200)
+    expect(await measurePing('ws://127.0.0.1:9/ndt/v7/download')).toBeNull()
+  })
+
   it('says so when the test server turns it away', async () => {
     fake = await startFakeNdt({ refuse: true })
     await expect(measureDownload(`${fake.ws}/ndt/v7/download`, () => {})).rejects.toThrow(/did not send/)
@@ -113,6 +140,10 @@ describe('a speed test from start to end', () => {
     const lines: string[] = []
     for await (const l of speedLines()) lines.push(l.trim())
     expect(lines[0]).toMatch(/^(wait|find)$/)
+    // The ping has its own moment on the dial: first that it is being measured, then the figure.
+    expect(lines.indexOf('ping -1')).toBeGreaterThan(0)
+    expect(lines.findIndex((l) => /^ping [1-9]/.test(l))).toBeGreaterThan(lines.indexOf('ping -1'))
+    expect(lines.findIndex((l) => /^down /.test(l))).toBeGreaterThan(lines.findIndex((l) => /^ping [1-9]/.test(l)))
     expect(lines.some((l) => /^down \d/.test(l))).toBe(true)
     expect(lines.some((l) => /^up \d/.test(l))).toBe(true)
     expect(lines.at(-1)).toMatch(/^done (39|4\d)\.\d [78]\.\d 12$/)

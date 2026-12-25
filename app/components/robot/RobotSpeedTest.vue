@@ -42,8 +42,11 @@ const caption = computed(() => {
   if (!s?.running) return last.value ? `${figure.value.unit} down` : 'No test yet'
   if (s.phase === 'download') return `${figure.value.unit} down`
   if (s.phase === 'upload') return `${figure.value.unit} up`
+  if (s.phase === 'ping') return 'ms ping'
   return 'Get ready'
 })
+/** While the ping is measured, the dial shows it instead of a speed. */
+const pinging = computed(() => (state.value?.running && state.value.phase === 'ping' ? (state.value.ping === null ? '--' : String(Math.max(1, Math.round(state.value.ping)))) : undefined))
 const show = (mbps: number) => {
   const f = speedFigure(mbps)
   return `${f.figure} ${f.unit}`
@@ -75,7 +78,7 @@ const show = (mbps: number) => {
     </div>
 
     <div v-else class="flex flex-wrap items-center gap-x-8 gap-y-4">
-      <SpeedDial class="size-44 shrink-0 rounded-full sm:size-52" :mbps="shown" :caption="caption" :uploading="uploading" :zero="state.running && !measuring" :fg="fg" :bg="bg" :accent="accent" :label="state.running ? `Speed test running: ${show(shown)}` : last ? `Last download speed: ${show(last.down)}` : 'Speed dial'" />
+      <SpeedDial class="size-44 shrink-0 rounded-full sm:size-52" :mbps="shown" :caption="caption" :uploading="uploading" :zero="state.running && !measuring" :figure="pinging" :fg="fg" :bg="bg" :accent="accent" :label="state.running ? `Speed test running: ${show(shown)}` : last ? `Last download speed: ${show(last.down)}` : 'Speed dial'" />
 
       <div class="min-w-[14rem] flex-1 space-y-3 text-sm">
         <p v-if="state.phase === 'failed' && !state.running" class="font-semibold text-destructive">The last test didn't work: {{ state.error }}</p>
@@ -85,7 +88,7 @@ const show = (mbps: number) => {
           <div class="rounded-xl border bg-background/40 px-3 py-2"><p class="text-xs font-bold text-muted-foreground">Ping</p><p class="text-base font-extrabold tabular-nums">{{ last.ping === null ? '-' : `${Math.max(1, Math.round(last.ping))} ms` }}</p></div>
         </div>
         <p v-if="last" class="text-muted-foreground">Measured {{ ago(last.at) }}{{ last.place ? `, against a test server in ${last.place}` : '' }}.</p>
-        <p v-if="state.running" class="font-semibold">{{ state.phase === 'download' ? 'Measuring the download...' : state.phase === 'upload' ? 'Measuring the upload...' : online ? `Waiting for ${name} to show its dial...` : 'Finding a test server...' }}</p>
+        <p v-if="state.running" class="font-semibold">{{ state.phase === 'download' ? 'Measuring the download...' : state.phase === 'upload' ? 'Measuring the upload...' : state.phase === 'ping' ? 'Measuring the ping...' : online ? `Waiting for ${name} to show its dial...` : 'Finding a test server...' }}</p>
         <p v-else-if="!last" class="text-muted-foreground">Nothing measured yet. Press the button, or say "run a speed test" to {{ name }}.</p>
         <ul v-if="state.history.length > 1" class="space-y-0.5 text-xs text-muted-foreground">
           <li v-for="r in state.history.slice(1, 5)" :key="r.at" class="tabular-nums">{{ ago(r.at) }}: {{ show(r.down) }} down, {{ show(r.up) }} up</li>

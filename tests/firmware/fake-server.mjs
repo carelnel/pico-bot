@@ -112,7 +112,7 @@ export function startFakeServer() {
     if (path.startsWith('/api/device/audio/') || path.startsWith('/api/device/music/')) return send(sock, 200, s.audio)
     if (path === '/api/device/speedtest') {
       // The speed test as the real server tells it: one line at a time down a connection that stays open.
-      const lines = s.speedLines ?? ['wait', 'find', 'down 12.5 20', 'down 180.2 60', 'down 245.3 100', 'up 20.1 30', 'up 38.1 100', 'done 245.3 38.1 12']
+      const lines = s.speedLines ?? ['wait', 'find', 'ping -1', 'ping 12', 'down 12.5 20', 'down 180.2 60', 'down 245.3 100', 'up 20.1 30', 'up 38.1 100', 'done 245.3 38.1 12']
       sock.write('HTTP/1.1 200 X\r\ncontent-type: text/plain\r\nconnection: close\r\n\r\n')
       let i = 0
       const next = () => {

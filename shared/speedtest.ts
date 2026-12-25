@@ -2,7 +2,7 @@
 // The server does the measuring (the robot's own Wi-Fi chip is far slower than a home line), with
 // Measurement Lab's open NDT test, and tells whoever is watching how it is going.
 
-export type SpeedPhase = 'waiting' | 'finding' | 'download' | 'upload' | 'done' | 'failed'
+export type SpeedPhase = 'waiting' | 'finding' | 'ping' | 'download' | 'upload' | 'done' | 'failed'
 
 export interface SpeedResult {
   at: string
@@ -67,16 +67,20 @@ export function speedWords(mbps: number): string {
 
 /**
  * One line for the robot, which it reads off a connection that stays open for the whole test:
- * "wait", "find", "down 245.3 40", "up 38.1 75" (speed, percent done), "done 245.3 38.1 12"
- * (down, up, ping or -1) and "fail".
+ * "wait", "find", "ping 12" (milliseconds, -1 while it is being measured), "down 245.3 40",
+ * "up 38.1 75" (speed, percent done), "done 245.3 38.1 12" (down, up, ping or -1) and "fail".
  */
+/** A ping as shown: whole milliseconds, never 0 (a line in the same building still takes a moment). */
+const ms = (ping: number | null) => (ping === null ? -1 : Math.max(1, Math.round(ping)))
+
 export function speedLine(s: Pick<SpeedState, 'phase' | 'mbps' | 'progress' | 'down' | 'up' | 'ping'>): string {
   switch (s.phase) {
     case 'waiting': return 'wait'
     case 'finding': return 'find'
+    case 'ping': return `ping ${ms(s.ping)}`
     case 'download': return `down ${s.mbps.toFixed(1)} ${Math.round(s.progress * 100)}`
     case 'upload': return `up ${s.mbps.toFixed(1)} ${Math.round(s.progress * 100)}`
-    case 'done': return `done ${(s.down ?? 0).toFixed(1)} ${(s.up ?? 0).toFixed(1)} ${s.ping === null ? -1 : Math.round(s.ping)}`
+    case 'done': return `done ${(s.down ?? 0).toFixed(1)} ${(s.up ?? 0).toFixed(1)} ${ms(s.ping)}`
     case 'failed': return 'fail'
   }
 }
