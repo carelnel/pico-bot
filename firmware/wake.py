@@ -14,6 +14,8 @@ except ImportError:
 import net
 from audio import CHUNK, _to16, peak
 
+STUCK_S = 5         # how long the server may take no sound before the connection is given up on
+
 
 class WakeStream:
     def __init__(self, robot):
@@ -38,6 +40,10 @@ class WakeStream:
                     print('wake stream:', e)
                 self.connected = False
                 self.writer = None
+                if any(m.get('event') == '_listen' for m in self.inbox) and not self.robot.busy:
+                    # The talk button was pressed just as the connection went: the press still counts.
+                    asyncio.create_task(self.robot.converse())
+                del self.inbox[:]
                 await asyncio.sleep_ms(5000)
             else:
                 await asyncio.sleep_ms(2000)
@@ -49,7 +55,17 @@ class WakeStream:
     async def _send_json(self, obj):
         data = json.dumps(obj).encode()
         self.writer.write(b'J' + bytes((len(data) & 0xFF, len(data) >> 8)) + data)
-        await self.writer.drain()
+        await self._sent()
+
+    async def _sent(self):
+        """Waits for what was written to be on its way, but not for ever. A connection that died
+        without a word (the Wi-Fi dropped, the robot was carried out of range) takes nothing more
+        and says nothing for minutes, and all that time the talk button would be handing its
+        presses to a connection nobody is listening on."""
+        try:
+            await asyncio.wait_for(self.writer.drain(), STUCK_S)
+        except asyncio.TimeoutError:
+            raise OSError('the connection takes no more sound')
 
     async def _receive(self, reader):
         while True:
@@ -73,6 +89,7 @@ class WakeStream:
             robot.server._check()       # (the hello below carries the secret)
             reader, writer = await asyncio.open_connection(robot.server.host, port)
         self.writer = writer
+        del self.inbox[:]       # (what was meant for the connection before this one)
         writer.write((json.dumps({'id': me['id'], 'secret': me['secret'], 'rate': 16000}) + '\n').encode())
         await writer.drain()
         hello = json.loads(await asyncio.wait_for(reader.readline(), 10))
@@ -167,7 +184,7 @@ class WakeStream:
                 else:
                     writer.write(b'A' + bytes(((samples * 2) & 0xFF, (samples * 2) >> 8)))
                     writer.write(bytes(pcm[:samples * 2]))
-                await writer.drain()
+                await self._sent()
         finally:
             receiver.cancel()
             if mic:

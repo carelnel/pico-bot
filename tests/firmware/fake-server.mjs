@@ -29,6 +29,10 @@ export function startFakeServer() {
     secret: '',              // the robot's secret, for that proof (a scenario sets it)
     told: [],                // paths of the requests that carried the robot's secret
     heartbeats: [], announces: [], reports: [], done: [], events: [], fetched: [], converse: [],
+    // The wake word connection (the real server's port 8097): what arrived on it, and how it behaves.
+    wake: { sessions: 0, open: 0, bytes: 0, listens: 0, ready: 0, pings: 0 },
+    wakeCall: 0,             // set to a new number: the server "hears the wake word" and answers
+    wakeDead: false,         // true: it stops reading and says nothing more, without hanging up (a dead connection)
   }
   const sockets = new Set()
 
@@ -58,7 +62,7 @@ export function startFakeServer() {
       if (c.clear) { for (const k of ['heartbeats', 'announces', 'reports', 'done', 'events', 'fetched', 'converse', 'told']) s[k] = []; delete c.clear }
       Object.assign(s, c)
       const last = s.heartbeats.at(-1)
-      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0, told: s.told })
+      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0, told: s.told, wake: s.wake, wakePort: s.wakePort })
     }
     if (s.mode === 'hang') return
     if (s.mode === 'refuse') return sock.destroy()
@@ -100,7 +104,25 @@ export function startFakeServer() {
       if (name in s.cut) { headers['content-length'] = data.length; data = data.subarray(0, s.cut[name]) }
       return send(sock, 200, data, headers)
     }
+    if ((path.startsWith('/api/device/audio/') || path.startsWith('/api/device/music/')) && s.audioStall) {
+      // The Wi-Fi gives out in the middle of a sentence: the first part arrives, then nothing, and nobody hangs up.
+      sock.write(`HTTP/1.1 200 X\r\ncontent-type: application/octet-stream\r\ncontent-length: ${s.audio.length}\r\nconnection: close\r\n\r\n`)
+      return sock.write(s.audio.subarray(0, s.audioStall))
+    }
     if (path.startsWith('/api/device/audio/') || path.startsWith('/api/device/music/')) return send(sock, 200, s.audio)
+    if (path === '/api/device/speedtest') {
+      // The speed test as the real server tells it: one line at a time down a connection that stays open.
+      const lines = s.speedLines ?? ['wait', 'find', 'down 12.5 20', 'down 180.2 60', 'down 245.3 100', 'up 20.1 30', 'up 38.1 100', 'done 245.3 38.1 12']
+      sock.write('HTTP/1.1 200 X\r\ncontent-type: text/plain\r\nconnection: close\r\n\r\n')
+      let i = 0
+      const next = () => {
+        if (sock.destroyed) return
+        if (i >= lines.length) return sock.end()
+        sock.write(lines[i++] + '\n')
+        setTimeout(next, s.speedEvery ?? 250)
+      }
+      return next()
+    }
     if (path === '/api/device/converse') {
       // Where the sound stops and the silence the robot fills the rest with begins.
       let sound = body.length
@@ -141,15 +163,63 @@ export function startFakeServer() {
     })
   })
 
+  // The wake word listener: a robot says who it is, then sends its microphone as it goes
+  // ('A' + length + samples) with a word now and then ('J' + length + JSON); the server answers in lines of JSON.
+  const wake = net.createServer((sock) => {
+    sockets.add(sock)
+    s.wake.sessions++
+    s.wake.open++
+    sock.on('close', () => { sockets.delete(sock); s.wake.open-- })
+    sock.on('error', () => {})
+    let buf = Buffer.alloc(0)
+    let greeted = false
+    let called = s.wakeCall
+    const say = (o) => { if (!sock.destroyed && !s.wakeDead) sock.write(JSON.stringify(o) + '\n') }
+    const answer = () => {
+      say({ event: 'wake' })
+      setTimeout(() => say({ event: 'thinking' }), 600)
+      setTimeout(() => say({ event: 'reply', ...s.reply }), 900)
+    }
+    const timer = setInterval(() => {
+      if (s.wakeDead) sock.pause()
+      else if (sock.isPaused()) sock.resume()
+      if (s.wakeCall !== called) { called = s.wakeCall; answer() }
+    }, 50)
+    sock.on('close', () => clearInterval(timer))
+    sock.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk])
+      if (!greeted) {
+        const end = buf.indexOf('\n')
+        if (end < 0) return
+        greeted = true
+        buf = buf.subarray(end + 1)
+        say({ ok: true, chime: false })
+      }
+      while (buf.length >= 3) {
+        const n = buf[1] | (buf[2] << 8)
+        if (buf.length < 3 + n) break
+        if (buf[0] === 0x41) s.wake.bytes += n
+        else {
+          const word = JSON.parse(buf.subarray(3, 3 + n).toString())
+          if (word.type === 'listen') { s.wake.listens++; answer() }
+          if (word.type === 'ready') s.wake.ready++
+          if (word.type === 'ping') s.wake.pings++
+        }
+        buf = buf.subarray(3 + n)
+      }
+    })
+  })
+
   return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(0, '127.0.0.1', () => wake.listen(0, '127.0.0.1', () => {
       const port = server.address().port
+      s.wakePort = wake.address().port
       resolve({
         port, state: s, url: `http://127.0.0.1:${port}`,
         /** Gone from the network: nothing listens, connections are refused. */
-        stop: () => new Promise((r) => { for (const k of sockets) k.destroy(); server.close(() => r()) }),
+        stop: () => new Promise((r) => { for (const k of sockets) k.destroy(); wake.close(); server.close(() => r()) }),
       })
-    })
+    }))
   })
 }
 

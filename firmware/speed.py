@@ -274,3 +274,6 @@ async def run(robot):
                 face.set(face.expression)
         face._speed = None
         robot.speed = None
+        # Only needed while a test runs: its memory goes back.
+        import sys
+        sys.modules.pop('speed', None)

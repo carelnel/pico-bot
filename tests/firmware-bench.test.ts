@@ -454,6 +454,91 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
     })
   })
 
+  describe('how it runs', () => {
+    it('asks the radio to join before the power-on show, and is on the Wi-Fi when the show ends', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'running:quick_join'))
+      // One request to join, no looking around first, nothing called off.
+      expect(r.calls).toEqual([['connect', 'home']])
+      expect(r.last).toBeNull()       // (the network it was built with: nothing to write down)
+      expect(r.joined_ms).toBeLessThan(2000)   // (the show takes three seconds)
+    })
+
+    it('joins another network it knows when the one from last time is not there', async ({ server }) => {
+      const state = JSON.stringify({ lastNet: 'office', networks: [{ ssid: 'office', password: 'x' }, { ssid: 'cafe', password: 'latte' }] })
+      const dir = await makeRobot(server.url, { files: { 'robot.json': state } })
+      const r = passed(await run(server, dir, 'running:quick_join', { BENCH_AIR: JSON.stringify({ cafe: ['latte', -60] }) }))
+      expect(r.calls[0]).toEqual(['connect', 'office'])
+      expect(r.on).toBe(true)
+      expect(r.last).toBe('cafe')
+    })
+
+    it('keeps its face moving when its voice stops arriving, gives up in seconds, and can be hushed while it waits', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'running:stalls'))
+      expect(r.held).toBeGreaterThan(6000)      // the second that arrived, then six of waiting
+      expect(r.held).toBeLessThan(11_000)       // not the connection's own half minute, and no miming afterwards
+      expect(r.stood).toBeLessThan(400)
+      expect(r.hush).toBeLessThan(4500)         // "be quiet" two and a half seconds into waiting for a sound that never comes
+      expect(r.hush_frames).toBeGreaterThan(30)
+      expect(r.interrupted).toBe(true)
+      expect(r.mode).toBe('idle')
+      expect(r.speaker_left_on).toEqual([])
+    })
+
+    it('lets go of music that stops arriving, without standing still while it waits', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'running:music_stalls'))
+      expect(r.lag).toBeLessThan(400)
+      expect(r.beats).toBeGreaterThan(5)
+      expect(r.frames).toBeGreaterThan(60)
+      expect(r.gave_up).toBeLessThan(9000)
+      expect(r.speaker_left_on).toEqual([])
+    })
+
+    it('notices a wake word connection that died without a word, so the talk button works again', async ({ server }) => {
+      server.state.config.wake = { enabled: true, port: server.state.wakePort }
+      const r = passed(await run(server, await makeRobot(server.url), 'running:wake_word'))
+      expect(r.noticed).toBeLessThan(30_000)
+      expect(r.sessions).toBeGreaterThanOrEqual(2)
+    })
+
+    it('still works properly after weeks without a restart', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'running:weeks'))
+      expect(r).toMatchObject({ volume: 33, away: true, beat: true, door_off: null, uptime_days: 20 })
+    })
+
+    it('stays quick with nothing plugged in yet, and says which part does not answer', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { touch: 'cst816s', presence: false, knob: false }), 'running:bare', { BENCH_I2C_SLOW: '50' }))
+      expect(r.asked).toBeLessThan(8)           // not seventeen times a second, 50 ms each
+      expect(r.lag).toBeLessThan(150)
+      expect(r.frames_a_second).toBeGreaterThan(15)
+      expect(r.notes.join('\n')).toContain('Its touch sensor is not answering')
+      expect(r.trouble).toEqual([])
+      expect(r.peak).toBe(0)
+    })
+
+    it('does not read its files or measure its storage at every check-in', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'running:thrifty'))
+      expect(r.state_reads).toBeLessThanOrEqual(3)       // (the ones for adding the network)
+      expect(r.storage_reads).toBeLessThanOrEqual(1)
+      expect(r.networks).toEqual(['office', 'home'])
+    })
+  })
+
+  describe('everything at once', () => {
+    // Each seed is another order of the same things. BENCH_SEEDS=11,12,13 tries others; BENCH_SECONDS makes it longer.
+    const seeds = (process.env.BENCH_SEEDS ?? '1,2,3').split(',').map(Number)
+    it.for(seeds)('comes to rest as its usual self after a minute of everything in a random order (seed %d)', { timeout: 460_000 }, async (seed, { server }) => {
+      server.state.config.demo = { on: false, score: JSON.parse(JSON.stringify(buildShow({ greeting: 'HELLO', message: 'Hi!' }))) }
+      server.state.audio = Buffer.alloc(24000)
+      const r = passed(await boot(mp!, await makeRobot(server.url, { touch: 'pad' }), 'together:mayhem', server.port, { BENCH_SEED: String(seed) }, 450_000))
+      if (process.env.BENCH_SHOW) console.log(JSON.stringify(r))
+      expect(r.screen_errors).toEqual([])
+      expect(r.log).toBe('')
+      expect(r.trouble).toEqual([])
+      expect(r.grew).toBeLessThan(40_000)
+      expect(r.modules).toEqual([])
+    })
+  })
+
   describe('demo mode', () => {
     /** The settings a robot gets while a demo is on: the show travels with them. */
     const inDemo = (server: FakeServer) => {

@@ -32,6 +32,8 @@ def load_state():
 
 
 def save_state(state):
+    global _nets
+    _nets = None
     with open(STATE_FILE + '.new', 'w') as f:
         json.dump(state, f)
     os.rename(STATE_FILE + '.new', STATE_FILE)
@@ -93,9 +95,16 @@ def forget_pairing():
 
 # --- Wi-Fi ----------------------------------------------------------------------------------
 
+_nets = None        # the networks in robot.json, as last read (save_state forgets them)
+
+
 def known_networks(first_ssid, first_password):
-    """The network it was built with, then every one it was given since (portal or setup page)."""
-    nets = [n for n in load_state().get('networks', []) if n.get('ssid')]
+    """The network it was built with, then every one it was given since (portal or setup page).
+    Asked for with every check-in, so the file is only read again after it was written."""
+    global _nets
+    if _nets is None:
+        _nets = [n for n in load_state().get('networks', []) if n.get('ssid')]
+    nets = _nets[:]
     if first_ssid and not any(n['ssid'] == first_ssid for n in nets):
         nets.append({'ssid': first_ssid, 'password': first_password})
     return nets
@@ -116,13 +125,80 @@ def radio():
     return wlan
 
 
+_early = None       # when join_early() asked the radio to join, until join_known() has looked at how it went
+
+
+def join_early(first_ssid, first_password, hostname):
+    """At power-on, before the little show: asks the radio to join the network it was on last time
+    and comes straight back. The chip joins by itself while the show plays, so the robot is on the
+    Wi-Fi a few seconds sooner. Nothing is lost when it doesn't work out: join_known() then looks
+    around as it always did."""
+    global _early
+    try:
+        nets = known_networks(first_ssid, first_password)
+        if not nets:
+            return
+        last = load_state().get('lastNet')
+        pick = nets[-1]
+        for n in nets:
+            if n['ssid'] == last:
+                pick = n
+        try:
+            network.hostname(hostname[:30])
+        except Exception:
+            pass
+        wlan = radio()
+        try:
+            wlan.config(pm=0xA11140 if sys.platform == 'rp2' else wlan.PM_NONE)
+        except Exception:
+            pass
+        if not wlan.isconnected():
+            wlan.connect(pick['ssid'], pick.get('password', ''))
+            _early = time.ticks_ms()
+    except Exception as e:
+        print('wifi (early):', e)
+
+
+def _await_early(wlan, tick):
+    """Gives a join that join_early() started the time it would have had anyway. True once it is on."""
+    global _early
+    began, _early = _early, None
+    if began is None:
+        return False
+    wrong = getattr(network, 'STAT_WRONG_PASSWORD', None)
+    absent = getattr(network, 'STAT_NO_AP_FOUND', None)
+    while not wlan.isconnected():
+        waited = time.ticks_diff(time.ticks_ms(), began)
+        try:
+            st = wlan.status()
+        except Exception:
+            st = None
+        if waited > 9000 or (st is not None and st in (wrong, absent) and waited > 4000):
+            return False
+        if tick:
+            tick()
+        time.sleep_ms(50)
+    return True
+
+
+def _joined(ssid):
+    """Remembers the network it is on, for join_early() at the next power-on. Written only when it changes."""
+    try:
+        state = load_state()
+        if ssid and state.get('lastNet') != ssid:
+            state['lastNet'] = ssid
+            save_state(state)
+    except Exception as e:
+        print('wifi:', e)
+
+
 def join_known(first_ssid, first_password, hostname, tick=None, timeout_s=20, only_seen=False):
     """Joins the strongest network it knows that is in range. None when there is none (or none let it in).
     `only_seen`: when the scan worked and shows none of them, don't try any (a quick, quiet look)."""
     nets = known_networks(first_ssid, first_password)
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
-    if wlan.isconnected():
+    if wlan.isconnected() or _await_early(wlan, tick):
         return wlan
     # A chip that lost its network keeps trying to get back by itself, and while it does it refuses
     # both a scan and a new connect() (ESP32). Stop that first.
@@ -146,6 +222,7 @@ def join_known(first_ssid, first_password, hostname, tick=None, timeout_s=20, on
         tried.append(n['ssid'])
         joined = connect_wifi(n['ssid'], n.get('password', ''), hostname, tick, timeout_s)
         if joined:
+            _joined(n['ssid'])
             return joined
         _stop_trying(wlan)
     return None
@@ -508,6 +585,9 @@ class Server:
                 # shut: use the plain way for a while, where the server can hand out the new one.
                 self._door_off = time.ticks_add(now, 600000)
             off = self._door_off is not None and time.ticks_diff(self._door_off, now) > 0
+            if not off:
+                # (Forgotten once it is over: a time kept for days comes round again on the chip's clock.)
+                self._door_off = None
             self.silent = False
             self._on = ssid
             self.go('door' if k is True and self._has_door() and not off else 'home')
@@ -696,6 +776,70 @@ async def _once(host, port, message):
             await writer.wait_closed()
         except Exception:
             pass
+
+
+class Patient:
+    """A blocking download that doesn't hold the whole robot still while the other end is slow.
+    Before every read it waits for something to have arrived, calling tick() meanwhile (the face
+    keeps moving, a press on the talk button is noticed), and after `seconds` of nothing it calls
+    the download over instead of waiting out the connection's own half minute."""
+
+    def __init__(self, s, tick, seconds=8, stop=None):
+        import select
+        self.s = s
+        self.tick = tick
+        self.ms = int(seconds * 1000)
+        self.close = s.close
+        self.stalled = False        # it gave up waiting
+        self.stop = stop            # asked while it waits: true when a person wants it to be quiet
+        self.cut = False            # ... and that is why it ended
+        self._flow = False
+        self.got = 0                # bytes handed over since flow()
+        self._poll = select.poll()
+        self._poll.register(getattr(s, 'io', s), select.POLLIN)
+
+    def wait(self):
+        """True once there is something to read (or the other end hung up)."""
+        return self._wait(None)
+
+    def _wait(self, began):
+        poll = self._poll
+        while True:
+            for _ in poll.ipoll(0 if began is None else 30):
+                return True
+            now = time.ticks_ms()
+            if began is None:
+                began = now
+            elif time.ticks_diff(now, began) > self.ms:
+                self.stalled = True
+                return False
+            self.tick()
+            if self.stop and self.stop():
+                self.cut = True
+                return False
+
+    def flow(self):
+        """From here on (the answer's first lines are in) reads take what has arrived and no more.
+        A blocking read waits until its whole buffer is full, so one that begins with the last
+        bytes that ever arrive would sit there for the connection's full half minute."""
+        self.s.setblocking(False)
+        self._flow = True
+
+    def readinto(self, buf):
+        if not self._flow:
+            return self.s.readinto(buf) if self.wait() else 0
+        while True:
+            n = self.s.readinto(buf)
+            if n is not None:
+                self.got += n
+                return n
+            if not self._wait(time.ticks_ms()):
+                return 0
+
+    def readline(self):
+        if not self.wait():
+            raise OSError('nothing came')
+        return self.s.readline()
 
 
 def answering(s):
