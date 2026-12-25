@@ -145,6 +145,9 @@ async def mayhem(b):
     b.ctl(config=cfg)
     b.command(type='music_stop')
     b.command(type='show_stop')
+    # (A "thinking" that was switched on by command stays until it is switched off again: nothing
+    # from the portal ends it, so when the random order stops on one, its other half is sent.)
+    b.command(type='thinking', on=False)
     last = b.command(type='clock', on=False)
     await b.done(last, 60)
     quiet = time.ticks_ms()
@@ -157,7 +160,7 @@ async def mayhem(b):
         if time.ticks_diff(time.ticks_ms(), quiet) > 75000:
             b.fail('seed %d: never came to rest: mode %s, busy %s, show %s, music %s, speed %s, scene %s, face %s (%s), settings %s/%s; did %s' % (
                 seed, r.mode, r.busy, bool(r.show), bool(r.music), bool(r.speed), bool(r.scene), r.face.mode, r.face.expression, r.config_version, version, did[-12:]))
-        if r.mode in ('sleeping', 'clock', 'thinking'):
+        if r.mode in ('sleeping', 'clock'):
             b.command(type='expression', name='neutral')        # anything from the portal wakes it
             await b.asyncio.sleep(1)
         await b.asyncio.sleep_ms(200)

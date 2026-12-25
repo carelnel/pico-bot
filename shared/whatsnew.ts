@@ -5,6 +5,18 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.14.0',
+    title: 'A voice library, a portal that fits your phone, and a steadier robot',
+    note: 'Update the server first, then each robot from its page: the quicker start and the steadier sound need firmware 0.14.0.',
+    items: [
+      { what: 'Voice library: browse the 190 Piper voices on Hugging Face, hear a sample of each, read where a voice came from, and download or remove voices from the portal. Voices that other people published are checked before they are kept.', to: '/voices' },
+      { what: 'On a phone: pictures that show what each robot really shows, a preview that follows you down Face & chest, a live robot and Stop button on Remote, and pages that read well on a small screen.', to: '/remote' },
+      { what: 'A steadier robot: on the Wi-Fi sooner after power-on, no freezing when sound or music arrives slowly, and no odd behaviour after weeks without a restart.' },
+      { what: 'Fixed: reminders that appeared without their voice, the robot in the browser "missing" alerts while its page was closed, and signing in at the secure address locking out the plain one.' },
+      { what: 'Demo mode: it no longer tells the room how long it is until your birthday, or anyone else\'s.', to: '/demo' },
+    ],
+  },
+  {
     version: '0.13.1',
     title: 'Answers two seconds sooner, and the eyes you chose',
     note: 'Update the server first, then each robot from its page: stopping the recording early and steady eyes need firmware 0.13.1.',

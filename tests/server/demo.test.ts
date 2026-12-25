@@ -102,6 +102,29 @@ describe('when a demo is on', () => {
     expect(pendingReminders({ robotId: 'pb-one', kind: 'timer' })).toHaveLength(1)
   })
 
+  it('does not count down to a birthday for the room, but still does to Christmas and to its own', async () => {
+    await replyToRobot('pb-one', "Sam's birthday is on the 3rd of March")
+    updateSection('quirks', { ownerBirthday: '05-17' })
+    expect(isLine('days_until', (await replyToRobot('pb-one', "how many days until Sam's birthday")).say)).toBe(true)
+    startDemo()
+    noteDemo(robot())
+    const pinned = useDb().prepare("SELECT value FROM kv WHERE key = 'countdown'").get()
+    for (const heard of ["how many days until Sam's birthday", 'how long until my birthday', "count down to Sam's birthday", 'count down to my birthday']) {
+      const answer = await replyToRobot('pb-one', heard)
+      expect(isLine('private', answer.say), `${heard}: ${answer.say}`).toBe(true)
+      // Nothing shows the number on the chest either.
+      expect(answer.then ?? []).toHaveLength(0)
+    }
+    expect(useDb().prepare("SELECT value FROM kv WHERE key = 'countdown'").get()).toEqual(pinned)
+    for (const heard of ['how many days until christmas', 'how many days until your birthday']) {
+      const answer = await replyToRobot('pb-one', heard)
+      expect(isLine('private', answer.say), `${heard}: ${answer.say}`).toBe(false)
+    }
+    // With memories not kept private in this demo, birthdays are not either.
+    updateSection('demo', { hide: { ...getSettings().demo.hide, memory: false } })
+    expect(isLine('private', (await replyToRobot('pb-one', "how many days until Sam's birthday")).say)).toBe(false)
+  })
+
   it('only lets a guest make a reminder that will go off soon', () => {
     const hide = getSettings().demo.hide
     expect(privateCommand('remind_set', hide, { minutes: 5 })).toBe(false)

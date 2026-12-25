@@ -188,7 +188,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
   const guests = dry ? null : demoForId(robotId, settings)
   if (guests?.on) {
     const minutes = match.key === 'remind_set' && match.when ? (whenToDate(match.when).getTime() - Date.now()) / 60_000 : null
-    if (privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made) })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
+    if (privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
   }
 
   switch (match.key) {
