@@ -3,6 +3,13 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.16.2 (2026-12-25)
+
+The speed test on the robot's face. Update the server first, then each robot from its page.
+
+- **The dial stays from the download into the upload.** The robot's resting look changes by itself (its mood, the hour); when that happened during a test, the resting face flashed up in the middle.
+- **The chest keeps its arrows.** For the same reason the chest could show its resting animation during the upload instead of the upward arrows.
+
 ## 0.16.1 (2026-12-25)
 
 The speed test on the robot's face. Update the server first, then each robot from its page.

@@ -123,14 +123,31 @@ try {
   ndt.how.reports = 1
   await api('POST', '/api/speedtest', { robotId: id })
   const ups = []
+  // New settings arriving halfway (its mood changes its resting look by itself) used to put the
+  // resting face and chest back in the middle of the test.
+  let changed = false
+  let lost = 0
+  let arrows = 0
   const quiet = await until(async () => {
     const s = await api('GET', '/api/speedtest')
+    if (s.phase === 'download' && s.progress > 0.3 && !changed) {
+      changed = true
+      const was = robot.see.config
+      await api('PUT', '/api/settings/chest', { idleAnimation: 'sleeping' })
+      await until(() => robot.see.config !== was, 10, 'the new settings to reach it')
+    }
+    if (changed && s.running && (s.phase === 'download' || s.phase === 'upload')) {
+      if (robot.see.screen !== 'speed') lost += 1
+      if (robot.see.chest === '_matrix') arrows += 1
+      else if (s.progress > 0.1) lost += 1
+    }
     if (s.phase === 'upload' && s.progress > 0.2) ups.push(s.mbps)
     return !s.running && s
   }, 60, 'the test to finish')
   const moving = ups.filter((v) => v > 2).length
   check('the upload still shows on the dial as it goes', ups.length > 10 && moving >= ups.length * 0.9, `${moving} of ${ups.length} looks showed a speed`)
   check('and the result is the whole upload, not its first moment', near(quiet.up, 20), `${quiet.up?.toFixed(1)} Mbps`)
+  check('new settings halfway leave the dial and the arrows where they are', changed && arrows > 10 && lost === 0, `${lost} looks without them, ${arrows} with the arrows`)
   delete ndt.how.reports
   await until(() => robot.plays.length > before + 1, 30, 'it to say the second result')
 
