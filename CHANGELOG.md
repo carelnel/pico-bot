@@ -3,9 +3,47 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
-## Not released yet
+## 0.14.0 (2026-12-25)
 
-Nothing yet.
+A voice library, and a round of refining: the portal on a phone, how the robot itself runs, and
+faults found where the newest features meet. Update the server first, then each robot from its page.
+
+- **A voice library.** A new page, **Voice library**, shows the 190 voices the Piper project keeps on Hugging Face: language, accent, size, number of speakers, and what each voice's card says about whose recordings it learned from and under what licence. Every voice has a recorded sample, and every speaker of a voice with several, which plays without downloading anything. A download runs in the background with a progress bar and can be stopped; the page shows what is on the server, how much room the voices take and how much disk is left, and removes the ones you don't use.
+- **Voices other people published.** The same page searches the Piper voices that anybody has put on Hugging Face (an Australian accent, languages Piper has none for, characters). Nobody checks those, so the server does: it fetches only the voice's two files at the exact version it showed you, checks the settings file, reads the model file through and throws it away unless it is a plain Piper voice that needs nothing else from the server. A voice Hugging Face's own scan has flagged is not downloaded. Their descriptions are shown as plain text. The licence shown is the publisher's own choice, and the page says so.
+- The model file of a voice you upload, or fetch from a link, is read through in the same way before it is kept.
+- The **Voice** page now lists the voices on the server and sends you to the library for more. Pressing play there no longer downloads a voice you only wanted to hear.
+- Piper's voice list is refreshed once a day again (it was only read once per start), and when the server is offline it is asked for again after five minutes rather than a day.
+
+On a phone:
+
+- **The picture of the robot is the robot.** Home, the robot in the browser and **Remote** now draw what each robot really shows: its dressed-up face, its seasonal look, its resting clock with the weather, its own chest. Remote keeps a small live robot and a Stop button at the top while you scroll, and shows what you sent at once.
+- **A preview that follows you.** On **Face & chest** the preview shrinks into the top corner once its card has scrolled away, so a change far down the page can still be seen.
+- **Readable at 360 pixels.** Text beside a button no longer folds into one-word columns, option rows wrap evenly, switches are easier to hit, and charts are drawn at the width they are shown at, so their labels can be read.
+- **Things to say** is shorter on a phone (a card opens on a tap), and every example answer reads the way the robot would say it.
+
+How the robot runs (firmware 0.14.0):
+
+- **On the Wi-Fi sooner.** The radio starts joining the network it was on last time before the power-on show, instead of after it.
+- **No standing still on a weak connection.** While sound is on its way the face keeps moving and the talk button still stops it; sound that stops arriving is given up on in seconds instead of half a minute, and what was said counts as said. Music and radio no longer hold the robot still when the station pauses.
+- **A wake word connection that died without a word** is noticed after five seconds, and a press of the talk button at that moment still counts.
+- **Weeks without a restart.** Timers that outlive the chip's own clock (12 days) no longer misfire, and the time it has been running is counted properly.
+- **Lighter check-ins**, a touch sensor that is not plugged in no longer makes the robot sluggish, and the speed test gives its memory back.
+
+Fixed on the server:
+
+- A reminder, an alert or a speed test result could reach the robot a moment before its voice, and was then shown in silence.
+- A story or a show step whose voice takes long to make no longer makes the robot think the server is gone.
+- The robot in the browser, while its page is closed, no longer collects the house's reminders and alerts as "missed", and what is told to it alone no longer sets off webhooks.
+- In a demo that keeps memories private, the diary no longer gets a line about what the room said, and a demo ends when it is switched off even if the robot is out of reach.
+- A speed test no longer stays on "running" when its robot is removed half-way.
+- Diagnostics no longer counts a long answer or a story as late check-ins.
+- Signing in at the portal's secure address no longer locks you out of the plain one.
+
+Where the four met:
+
+- **In a demo, it no longer counts down to birthdays.** "How long until Sam's birthday?" or "until my birthday?" told the room the date. With memories kept private it now declines, as it does for the calendar; Christmas, Friday and the robot's own birthday still work.
+
+Not yet tried on a real board: see the pull request.
 
 ## 0.13.1 (2026-12-25)
 

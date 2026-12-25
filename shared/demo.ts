@@ -193,7 +193,7 @@ export const privateGroups = [
   { key: 'calendar', label: 'Calendar', blurb: 'What\'s on today, your next meeting, the morning briefing, meeting alerts.' },
   { key: 'reminders', label: 'Reminders and alarms', blurb: 'The ones you set before the demo: it won\'t read them out, ring them or change them.' },
   { key: 'lists', label: 'Shopping and to-do lists', blurb: 'It won\'t read them out, and nobody can add to them or clear them.' },
-  { key: 'memory', label: 'Memories and diary', blurb: 'What it knows about you stays out of its answers, and it learns nothing new from the room.' },
+  { key: 'memory', label: 'Memories and diary', blurb: 'What it knows about you stays out of its answers, birthdays included, and it learns nothing new from the room.' },
   { key: 'messages', label: 'Messages from other systems', blurb: 'Home Assistant, scripts and anything else that sends it a message.' },
 ] as const
 export type PrivateGroup = (typeof privateGroups)[number]['key']
@@ -214,12 +214,20 @@ export const ownerOnlyCommands = ['update_self']
 /** A reminder set during a demo ("remind me in a minute to clap") is part of the fun, if it is soon. */
 export const DEMO_REMINDER_MINUTES = 60
 
+/** Whether a date somebody asks about is a person's birthday (the owner's, or one it was told), not the robot's own. */
+export const somebodysBirthday = (text?: string | null): boolean => /\bbirthday\b/i.test(text ?? '') && !/^\s*your (own )?birthday\s*$/i.test(text ?? '')
+
 /**
  * Whether a built-in command is off limits during a demo. `soon` is, for a reminder being set, how
- * many minutes away it is; `justMade` is true when it cancels the thing that was made a moment ago.
+ * many minutes away it is; `justMade` is true when it cancels the thing that was made a moment ago;
+ * `text` is what a countdown is to.
  */
-export function privateCommand(key: string, hidden: Hidden, detail: { minutes?: number | null; justMade?: boolean } = {}): boolean {
+export function privateCommand(key: string, hidden: Hidden, detail: { minutes?: number | null; justMade?: boolean; text?: string | null } = {}): boolean {
   if (ownerOnlyCommands.includes(key)) return true
+  // "How long until Anna's birthday?" would tell the room when it is, and "my birthday" the
+  // owner's. Counting down to Christmas or to Friday gives nothing away, and neither does the
+  // robot's own birthday ("your birthday").
+  if ((key === 'days_until' || key === 'countdown_pin') && hidden.memory && somebodysBirthday(detail.text)) return true
   if (key === 'remind_set') return hidden.reminders && !(detail.minutes != null && detail.minutes <= DEMO_REMINDER_MINUTES)
   if ((key === 'remind_cancel' || key === 'alarm_cancel') && detail.justMade) return false
   const group = privateCommands[key]

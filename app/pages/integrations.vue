@@ -314,11 +314,11 @@ const fmt = (e: Event) =>
         </Field>
         <Field label="Warn me when rain is on the way" hint="Its chest shows rain and it says so, once, before the first shower of the day." inline><Switch v-model="plans.rainAlerts" aria-label="Rain alerts" /></Field>
         <Field label="Tell me about very hot or freezing days" inline><Switch v-model="plans.temperatureAlerts" aria-label="Temperature alerts" /></Field>
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid gap-4 sm:grid-cols-2">
           <Field :label="`Focus session: ${plans.focusMinutes} min`"><input v-model.number="plans.focusMinutes" type="range" min="5" max="90" step="5" class="w-full" aria-label="Focus minutes" /></Field>
           <Field :label="`Break after it: ${plans.breakMinutes} min`"><input v-model.number="plans.breakMinutes" type="range" min="1" max="30" step="1" class="w-full" aria-label="Break minutes" /></Field>
         </div>
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid gap-4 sm:grid-cols-2">
           <Field :label="`“Pomodoro”: ${plans.focusRounds} ${plans.focusRounds === 1 ? 'round' : 'rounds'}`" hint="How many sessions in a row, with a break after each."><input v-model.number="plans.focusRounds" type="range" min="1" max="8" step="1" class="w-full" aria-label="Rounds in a pomodoro" /></Field>
           <Field label="Suggests what to do with a break" hint="A stretch, water, a look out of the window." inline><Switch v-model="plans.breakIdeas" aria-label="Break ideas" /></Field>
         </div>

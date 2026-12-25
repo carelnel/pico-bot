@@ -91,7 +91,8 @@ export function tickLamp(): void {
 
 // --- badges and the weekly recap -------------------------------------------------------------------------
 
-const anyRobot = () => listRobots('paired').find((r) => r.online) ?? null
+// (A real robot before the one in a browser: the week's recap belongs on the desk.)
+const anyRobot = () => listRobots('paired').filter((r) => r.online).sort((a, b) => Number(Boolean(a.virtual)) - Number(Boolean(b.virtual)))[0] ?? null
 
 export async function tickBadges(): Promise<void> {
   const fresh = newBadges()

@@ -135,7 +135,14 @@ export const searchEntries: SearchEntry[] = [
     ['Robot voice effects', 'Make it sound like a robot', 'pitch warble metallic droid cute tin can retro glitch preset'],
     ['Chirps and beeps', 'Make it sound like a robot', 'r2d2 sounds'],
     ['Upload your own voice', 'Your own voices', 'custom piper onnx'],
-    ['Download more voices', 'Choose a voice', 'language accent english afrikaans'],
+    ['Voices on the server', 'Choose a voice', 'pick change installed'],
+  ]),
+  ...on('Voice library', '/voices', [
+    ['Download more voices', 'Piper\'s collection', 'language accent english afrikaans hugging face browse marketplace catalogue new voice'],
+    ['Listen to a voice before downloading it', 'Piper\'s collection', 'sample preview hear try'],
+    ['Voice licences', 'Piper\'s collection', 'license free commercial model card dataset who made'],
+    ['Downloaded voices and disk space', 'On this server', 'remove delete installed storage room free'],
+    ['Community voices from Hugging Face', 'Voices other people made', 'custom character accent search unofficial third party australian'],
   ]),
   ...on('Wake word', '/wake', [
     ['Choose the wake word', 'Which word?', 'hey jarvis alexa name call hotword'],

@@ -196,7 +196,7 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
               </div>
               <ul class="space-y-1">
                 <li v-for="(l, i) in r.lines" :key="i" class="group flex items-start gap-2 text-sm">
-                  <button type="button" class="mt-0.5 shrink-0 rounded-full p-0.5 text-muted-foreground opacity-60 transition hover:bg-primary/15 hover:text-primary hover:opacity-100" :aria-label="`Hear: ${l}`" @click="hear(l, `${key}${i}`)">
+                  <button type="button" class="relative mt-0.5 shrink-0 rounded-full p-0.5 text-muted-foreground opacity-60 after:absolute after:-inset-2 transition hover:bg-primary/15 hover:text-primary hover:opacity-100" :aria-label="`Hear: ${l}`" @click="hear(l, `${key}${i}`)">
                     <LoaderCircle v-if="playing === `${key}${i}`" class="size-3.5 animate-spin" /><Volume2 v-else class="size-3.5" />
                   </button>
                   <span>{{ l }}</span>

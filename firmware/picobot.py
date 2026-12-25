@@ -134,6 +134,13 @@ class Robot:
         self.knob_at = None         # when the knob was last used: for a moment its volume wins over the server's
         self.away_sleep = False     # asleep because nobody is there (and not for another reason)
         self.lag = 0                # the longest the input loop was held up since the last heartbeat (ms)
+        # How long it has been running. Counted up here: the chip's own millisecond clock starts
+        # again from nothing every 12 days, and a robot left on for a month would seem to have restarted.
+        self._up_ms = time.ticks_ms()
+        self._up_at = self._up_ms
+        self._storage = (None, None)        # free and total flash, looked up once a minute
+        self._storage_at = None
+        self._utc = None                    # the time zone the server last told it
         self.reset_cause = diag.reset_cause()
         self.mode = 'idle'
         self.done = []
@@ -466,7 +473,9 @@ class Robot:
         self.cfg = cfg
         self.config_version = cfg.get('version')
         # Just after the knob was turned, the server may still be sending the volume from before.
-        if not (self.knob_at and time.ticks_diff(time.ticks_ms(), self.knob_at) < 8000):
+        if self.knob_at is not None and not 0 <= time.ticks_diff(time.ticks_ms(), self.knob_at) < 8000:
+            self.knob_at = None     # (not kept: days later the chip's clock comes round to it again)
+        if self.knob_at is None:
             self.volume = cfg['voice'].get('level', cfg['voice'].get('volume', 70))
             self.muted = bool(cfg['voice'].get('muted'))
             if self.audio:
@@ -742,6 +751,10 @@ class Robot:
                 self.hold_until = None
             if self.mode in ('idle', 'clock') and not self.hold_until:
                 quiet = time.ticks_diff(now, self.last_active)
+                if quiet < 0:
+                    # Left alone for most of a week: the chip's clock has come round. Still "a long time".
+                    quiet = 1 << 28
+                    self.last_active = time.ticks_add(now, -quiet)
                 sleep_after = self.cfg['face'].get('sleepAfterMinutes', 30)
                 c = self._clock_cfg()
                 pres = self.cfg.get('presence') or {}
@@ -775,6 +788,9 @@ class Robot:
                 self.use_knob()
             if self.touch:
                 t = self.touch.poll()
+                if self.touch.slow:
+                    self.touch.slow = None      # (said once)
+                    self.note('Its touch sensor is not answering', 'Nothing answers on the touch wires, so it only looks there every two seconds. Fine if the touch screen is not fitted yet; otherwise check the SDA and SCL wires.')
                 if t == 'tap':
                     self.event('touch')
                     if self.music:
@@ -814,10 +830,17 @@ class Robot:
         while True:
             if self.fatal:
                 raise self.fatal
-            free, total = diag.storage()
+            now = time.ticks_ms()
+            self._up_ms += time.ticks_diff(now, self._up_at)
+            self._up_at = now
+            if self._storage_at is None or not 0 <= time.ticks_diff(now, self._storage_at) < 60000:
+                # Asking the flash how full it is means walking through it: once a minute is plenty.
+                self._storage = diag.storage()
+                self._storage_at = now
+            free, total = self._storage
             body = {
                 'state': {'expression': self.face.expression if self.face.mode in ('eyes', 'speed') else self.face.mode,
-                          'chest': self.chest.key, 'mode': self.mode, 'uptime': time.ticks_ms() // 1000,
+                          'chest': self.chest.key, 'mode': self.mode, 'uptime': self._up_ms // 1000,
                           'freeMemory': gc.mem_free(), 'rssi': net.signal(self.wlan),
                           'ip': net.address(self.wlan), 'firmware': self.version,
                           'ssid': self._ssid(), 'networks': [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)][:8],
@@ -856,8 +879,10 @@ class Robot:
                 self.alone_start = False
                 self.net_seen = time.ticks_ms()
                 poll = answer.get('pollMs', 2000)
-                if 'utcOffset' in answer:
+                if 'utcOffset' in answer and answer['utcOffset'] != self._utc:
+                    # (Compared with what it was told last time, not with the file, at every check-in.)
                     self._keep('utcOffset', answer['utcOffset'])
+                    self._utc = answer['utcOffset']
                 if answer.get('config'):
                     self.apply_config(answer['config'])
                     await self.use_link(answer['config'].get('link'))
@@ -1233,23 +1258,40 @@ class Robot:
             status, _ = net.read_head_blocking(s)
             if status != 200:
                 raise OSError('HTTP %d' % status)
-            s.settimeout(8)
+            # From here on a read takes what has arrived and comes straight back. Waiting for more
+            # is done the way everything else waits (asleep, with the face, the check-ins and a tap
+            # to stop it carrying on), not with the whole robot standing still until the radio
+            # station's next piece turns up.
+            s.setblocking(False)
             amp = self.audio.amp(32)
             buf = bytearray(2048)
             mv = memoryview(buf)
             from audio import scale
+            got = 0
+            quiet = 0
             while not self.music_stop:
-                got = 0
-                while got < len(buf):
-                    n = s.readinto(mv[got:])
-                    if not n:
-                        break
-                    got += n
-                got -= got % 2
-                if not got:
+                n = s.readinto(mv[got:])
+                if n is None:
+                    if got < 2:
+                        quiet += 20
+                        if quiet > 8000:
+                            raise OSError('nothing more arrived')
+                        await asyncio.sleep_ms(20)
+                        continue
+                elif not n:
                     break
-                scale(buf, got // 2, int(self.audio.volume * 256 // 100))
-                amp.write(mv[:got])
+                else:
+                    quiet = 0
+                    got += n
+                    if got < len(buf):
+                        continue        # (more may be waiting; if not, what there is gets played)
+                even = got - got % 2
+                scale(buf, even // 2, int(self.audio.volume * 256 // 100))
+                amp.write(mv[:even])
+                # Half a sample at the end waits for its other half.
+                if got % 2:
+                    buf[0] = buf[got - 1]
+                got = got % 2
                 await asyncio.sleep_ms(0)
         except Exception as e:
             print('music stopped:', e)
@@ -1299,32 +1341,56 @@ class Robot:
                 link.setblocking(True)
                 link.settimeout(30)
                 link.write(server.head('GET', path, 0, extra))
+                # (Patient: while the sound is on its way the face keeps moving, and a connection
+                # that has gone quiet is given up on in seconds rather than half a minute.)
+                link = net.Patient(link, self._wait_tick, 20, self._cut_in)
                 status, length = net.read_head_blocking(link, headers)
                 s = link
             except Exception:
                 link.close()        # it went stale while the answer was being made: a new one, then
+                if getattr(link, 'cut', False):
+                    return self._hushed()
         if s is None:
-            s = server.open_stream('GET', path, 0, extra)
+            s = net.Patient(server.open_stream('GET', path, 0, extra), self._wait_tick, 20, self._cut_in)
             try:
                 headers = {}
                 status, length = net.read_head_blocking(s, headers)
             except Exception:
                 s.close()
+                if s.cut:
+                    return self._hushed()
                 raise
         try:
             if status != 200:
                 return False
+            waits = s
+            waits.flow()
+            # Sound that already exists arrives in one go: a gap of a few seconds means the rest
+            # isn't coming. An answer still being made, sentence by sentence, may pause for longer.
+            waits.ms = 25000 if 'content-length' not in headers or headers.get('x-streaming') else 6000
             if 'content-length' not in headers:
                 # Until it closes. Over an encrypted connection the end can look like an error
                 # (a tunnel that hangs up without saying goodbye): what was said still counts.
                 length = 64 * 1024 * 1024
                 s = _UntilClosed(s)
             self.busy = True
-            if not self.audio.play_from(s, length, self._talk_tick, self._cut_in):
+            self.audio.cut_at = 0
+            try:
+                whole = self.audio.play_from(s, length, self._talk_tick, self._cut_in)
+            except Exception as e:
+                if not waits.got:
+                    raise
+                # The connection broke off in the middle. What came out was said: it doesn't go
+                # through the motions of saying it all again without a sound.
+                print('playback stopped early:', e)
+                return True
+            if not whole or waits.cut:
                 # Cut short by a person. The server hears of it, and whatever else it had
                 # lined up to say in this go is dropped.
                 self.interrupted = True
                 self.event('interrupt', str(getattr(self.audio, 'cut_at', 0)))
+            elif waits.stalled:
+                self.note('Its voice was cut short', 'The sound stopped arriving in the middle of a sentence. The Wi-Fi is probably weak where the robot stands.')
             return True
         finally:
             self.busy = False
@@ -1340,9 +1406,23 @@ class Robot:
         m = self.motion
         if m and level >= M.TALK_BEAT_LEVEL and not GENTLE and not m.busy() and self.cfg['motion'].get('talkWithArms', True):
             now = time.ticks_ms()
-            if time.ticks_diff(now, self.beat_at) > M.TALK_BEAT_GAP_MS:
+            since = time.ticks_diff(now, self.beat_at)
+            if since > M.TALK_BEAT_GAP_MS or since < 0:     # (below nothing: the last one was days ago)
                 self.beat_at = now
                 m.play(M.TALK_BEATS[self.face.life.rand(len(M.TALK_BEATS))])
+        self.tick()
+
+    def _hushed(self):
+        """Told to be quiet before the first word was out: as good as said, and the rest is dropped."""
+        self.interrupted = True
+        self.event('interrupt', '0')
+        return True
+
+    def _wait_tick(self):
+        """While the sound of what it is about to say (or the rest of it) is still on its way."""
+        self.audio.level = 0
+        self.face.speak(0)
+        self.chest.voice(0)
         self.tick()
 
     def _listen_tick(self):
@@ -1494,6 +1574,8 @@ class Robot:
             # at that moment (the chime, the arms), so it at least gets on the Wi-Fi to say so.
             self.note('It keeps losing power just after starting', 'It started without its chime and without moving its arms. Check the power supply and cable: the arms and the speaker need a steady 5 V.')
         else:
+            # The radio starts joining the Wi-Fi now and gets on with it by itself while the show plays.
+            net.join_early(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME)
             import startup
             played = startup.play(self, self.cfg.get('startup'))
             for m in ('startup', 'startup_data'):   # only needed once: give their memory back

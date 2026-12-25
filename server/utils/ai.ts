@@ -911,7 +911,12 @@ export async function writeDiary(robotId: string, force = false): Promise<string
   const settings = getSettings()
   if (!settings.chat.diary || settings.ai.provider === 'none' || writing.has(robotId)) return null
   const mark = kvGet<number>(`diary-mark:${robotId}`, 0)
-  const turns = conversations(robotId, 40).filter((c) => c.id > mark).reverse()
+  let turns = conversations(robotId, 40).filter((c) => c.id > mark).reverse()
+  // In a demo that keeps its memory to itself, what the room says never reaches the diary: not by
+  // a timer that was set before the demo began, and not by the button on the Memory page. Only
+  // what was said before the demo can still get its line.
+  const guests = demoForId(robotId, settings)
+  if (guests.on && guests.hide.memory) turns = guests.since ? turns.filter((c) => Date.parse(c.createdAt) < Date.parse(guests.since)) : []
   if (!turns.length) return null
   const newest = turns.at(-1)!
   // Still talking: wait for the quiet.

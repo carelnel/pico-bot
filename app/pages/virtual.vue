@@ -215,9 +215,9 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
 
         <!-- Microphone -->
         <Card class="gap-4 px-6">
-          <div class="flex items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-              <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><component :is="mic === 'ok' ? Mic : MicOff" class="size-5" /></span>
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div class="flex min-w-56 flex-1 items-center gap-3">
+              <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><component :is="mic === 'ok' ? Mic : MicOff" class="size-5" /></span>
               <div>
                 <h2 class="text-lg font-extrabold">Microphone</h2>
                 <p class="text-sm text-muted-foreground">Talk to it through this computer's microphone; it answers through your speakers.</p>

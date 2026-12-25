@@ -383,6 +383,10 @@ export async function speechForRobot(text: string, voiceOverride?: RobotSpeechOp
 // Voice clips made for queued "say" commands, by command id, handed over with the command.
 const commandClips = new Map<number, { id: string; bytes: number; sampleRate: number }>()
 export function setCommandAudio(commandId: number, clip: { id: string; bytes: number; sampleRate: number }) {
+  // A command that was never picked up (the robot was off) leaves its entry behind; the sound
+  // itself is gone after five minutes, so entries far older than the newest are dropped. Command
+  // ids only go up.
+  if (commandClips.size > 200) for (const id of commandClips.keys()) if (id < commandId - 2000) commandClips.delete(id)
   commandClips.set(commandId, clip)
 }
 export function commandAudio(commandId: number) {

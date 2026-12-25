@@ -7,6 +7,13 @@ import { kvGet, kvSet } from './db'
 
 interface Stored { salt: string; hash: string }
 const COOKIE = 'picobot'
+// The portal can be open at two addresses on one machine: plain http, and https (the secure address
+// for the virtual robot's microphone, or a reverse proxy). Browsers keep one cookie jar for both,
+// and will not let a plain page replace a cookie that was set as "secure". With one name for both,
+// signing in at the https address made it impossible to sign in at the plain one for 90 days. So
+// each has its own.
+const SECURE_COOKIE = 'picobot_s'
+const isSecure = (event: H3Event) => getRequestProtocol(event, { xForwardedProto: true }) === 'https'
 const sessions = () => kvGet<Record<string, number>>('portal-sessions', {})
 
 export const passwordSet = () => Boolean(kvGet<Stored | null>('portal-password', null))
@@ -38,20 +45,22 @@ export function signIn(event: H3Event): void {
   all[token] = Date.now() + 90 * 86400_000
   kvSet('portal-sessions', all)
   // Reached over https (a reverse proxy in front): the browser then never sends the cookie over plain http.
-  const secure = getRequestProtocol(event, { xForwardedProto: true }) === 'https'
-  setCookie(event, COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 90 * 86400, secure })
+  const secure = isSecure(event)
+  setCookie(event, secure ? SECURE_COOKIE : COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 90 * 86400, secure })
 }
 
 export function signOut(event: H3Event): void {
-  const token = getCookie(event, COOKIE)
-  if (token) kvSet('portal-sessions', Object.fromEntries(Object.entries(sessions()).filter(([t]) => t !== token)))
+  const tokens = [getCookie(event, COOKIE), getCookie(event, SECURE_COOKIE)].filter(Boolean)
+  if (tokens.length) kvSet('portal-sessions', Object.fromEntries(Object.entries(sessions()).filter(([t]) => !tokens.includes(t))))
   deleteCookie(event, COOKIE, { path: '/' })
+  if (isSecure(event)) deleteCookie(event, SECURE_COOKIE, { path: '/', secure: true })
 }
 
 export function signedIn(event: H3Event): boolean {
   if (!passwordSet()) return true
-  const token = getCookie(event, COOKIE)
-  return Boolean(token && (sessions()[token] ?? 0) > Date.now())
+  const all = sessions()
+  // (A sign-in from before the two names existed carries the first name over https too.)
+  return [getCookie(event, COOKIE), getCookie(event, SECURE_COOKIE)].some((token) => Boolean(token && (all[token] ?? 0) > Date.now()))
 }
 
 /** Compares two secrets without the time it takes giving away how much of a guess was right. */

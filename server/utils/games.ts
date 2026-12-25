@@ -5,7 +5,7 @@ import type { QuizQuestion, QuizTopic } from '../../shared/quiz'
 import { pickQuestions } from '../../shared/quiz'
 import type { Guesser, Thing } from '../../shared/twenty'
 import { newGuesser, things } from '../../shared/twenty'
-import { kvGet, kvSet } from './db'
+import { kvGet, kvSet, useDb } from './db'
 import { timeZone } from './settings'
 import { zonedDate } from '../../shared/clock'
 
@@ -123,6 +123,8 @@ export function quizScore(right?: boolean): { right: number; total: number } {
   if (right === undefined) return s
   const next = { right: s.right + (right ? 1 : 0), total: s.total + 1 }
   kvSet(scoreKey(), next)
+  // Only today's is ever read: earlier days' are cleared out with the day's first answer.
+  if (next.total === 1) useDb().prepare("DELETE FROM kv WHERE key LIKE 'quiz-score:%' AND key != ?").run(scoreKey())
   return next
 }
 

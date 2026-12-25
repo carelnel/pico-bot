@@ -5,7 +5,6 @@ import { Activity, AlarmClock, ArrowRight, Check, ChevronDown, Circle, CircleChe
 import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
 import { faceLook, soundModes } from '~~/shared/settings'
-import { clockPalette } from '~~/shared/clock'
 import { weatherEmoji } from '~~/shared/weather'
 
 const { settings } = useSettings()
@@ -83,13 +82,8 @@ const hour = new Date().getHours()
 const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 const face = computed(() => settings.value?.face)
 const mono = computed(() => settings.value?.chest.driver === 'max7219')
-/** A resting robot shows its clock face; so does its card. */
-function clockFor(r: RobotSummary) {
-  const c = settings.value?.clock
-  if (!c) return null
-  const key = (r.overrides.clockFace as string) || c.face
-  return { face: key, colors: clockPalette(key, c.matchFace, faceLook(face.value, r.overrides)), options: c, timeZone: c.timeZone }
-}
+// Each card shows what its robot is showing: the face it wears today, its clock while it rests, its mouth while it talks.
+const { view } = useRobotView()
 
 // The robot in the hero waves hello when the page opens.
 const heroGesture = ref<string | null>(null)
@@ -224,16 +218,12 @@ function dismissSetup() {
           <div class="flex justify-center">
             <RobotPreview
               :size="150"
-              :expression="flash.get(r.id)?.expression ?? (r.state.expression && r.state.expression !== 'neural' && r.state.expression !== 'text' ? r.state.expression : face?.idleExpression)"
-              :thinking="!flash.has(r.id) && r.state.mode === 'thinking'"
-              :chest="flash.get(r.id)?.chest ?? r.state.chest ?? 'heartbeat'"
+              v-bind="view(r)"
+              :expression="flash.get(r.id)?.expression ?? view(r).expression"
+              :thinking="!flash.has(r.id) && view(r).thinking"
+              :chest="flash.get(r.id)?.chest ?? view(r).chest"
               :gesture="flash.get(r.id)?.gesture"
-              :look="faceLook(face, r.overrides)"
-              :shell="(r.overrides.shell as string) ?? face?.shell"
-              :mono="mono"
-              :offline="!r.online"
-              :clock="!flash.has(r.id) && r.online && r.state.expression === 'clock' ? clockFor(r) : null"
-              :text="r.online && r.state.mode === 'rescue' ? ['RESCUE', 'MODE'] : null"
+              :clock="flash.has(r.id) ? null : view(r).clock"
             />
           </div>
           <div class="flex justify-center gap-1.5 px-5">
@@ -273,7 +263,7 @@ function dismissSetup() {
             <h2 class="text-lg font-extrabold" data-no-section>{{ virtual.name }}</h2>
             <span class="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">Virtual</span>
           </div>
-          <RobotPreview :size="110" :expression="virtual.online && virtual.state.expression && virtual.state.expression !== 'clock' && virtual.state.expression !== 'text' ? virtual.state.expression : face?.idleExpression" :chest="virtual.state.chest ?? 'heartbeat'" :look="faceLook(face, virtual.overrides)" :shell="(virtual.overrides.shell as string) ?? face?.shell" :mono="mono" :offline="!virtual.online" />
+          <RobotPreview :size="110" v-bind="view(virtual)" />
           <p class="max-w-56 text-xs text-muted-foreground">{{ virtual.online ? 'Switched on in a browser window.' : 'Lives in this browser. Open it to switch it on.' }} It is not counted with your real robots.</p>
         </Card>
       </NuxtLink>

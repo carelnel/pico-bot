@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { CircleCheck, CircleAlert, Download, Ear, Link2, LoaderCircle, Mic, Play, RotateCcw, Search, Square, Trash2, Upload, Volume2, Wand2 } from '@lucide/vue'
+import { CircleCheck, CircleAlert, Download, Ear, LibraryBig, Link2, LoaderCircle, Mic, Play, RotateCcw, Square, Trash2, Upload, Volume2, Wand2 } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
 import { defaultEffects, effectKnobs, effectPresets, effectsOff } from '~~/shared/effects'
 import type { VoiceEffects } from '~~/shared/effects'
@@ -17,6 +17,8 @@ interface Voice {
   sizeMb?: number
   installed: boolean
   custom?: boolean
+  /** "community": downloaded from somebody's page on Hugging Face through the voice library. */
+  source?: string
 }
 
 const { settings, save } = useSettings()
@@ -53,21 +55,8 @@ const languages = [
   ['ru', 'Russian'], ['uk', 'Ukrainian'], ['tr', 'Turkish'], ['ar', 'Arabic'], ['hi', 'Hindi'], ['zh', 'Chinese'], ['ja', 'Japanese'], ['ko', 'Korean'],
 ]
 
-// Voice browser
-const filter = ref('')
-const langFilter = ref('en')
-const languagesAvailable = computed(() => {
-  const m = new Map<string, string>()
-  for (const v of voices.value) if (v.language) m.set(v.language.split('_')[0]!, v.languageName ?? v.language)
-  return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]))
-})
-const shown = computed(() =>
-  voices.value.filter(
-    (v) =>
-      (!langFilter.value || v.language?.startsWith(`${langFilter.value}_`) || v.language === langFilter.value || (!v.language && langFilter.value === '')) &&
-      (!filter.value || `${v.name} ${v.region} ${v.key}`.toLowerCase().includes(filter.value.toLowerCase())),
-  ),
-)
+// The voices on the server. Everything else (browsing, samples, downloading) is the Voice library page.
+const shown = computed(() => voices.value.filter((v) => v.installed))
 const current = computed(() => voices.value.find((v) => v.key === voice.value?.ttsVoice))
 
 const busy = ref<string | null>(null)
@@ -369,7 +358,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
         <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Upload class="size-5" /></span>
         <div class="min-w-0 flex-1 basis-64">
           <h2 class="text-lg font-extrabold">Your own voices</h2>
-          <p class="text-sm text-muted-foreground">Any Piper voice works: one you trained, or one you downloaded. A voice is two files with the same name, ending in <code class="rounded bg-muted px-1">.onnx</code> and <code class="rounded bg-muted px-1">.onnx.json</code>.</p>
+          <p class="text-sm text-muted-foreground">Any Piper voice works: one you trained, or one you were given. A voice is two files with the same name, ending in <code class="rounded bg-muted px-1">.onnx</code> and <code class="rounded bg-muted px-1">.onnx.json</code>.</p>
         </div>
         <input ref="picker" type="file" multiple accept=".onnx,.json" class="hidden" @change="upload(($event.target as HTMLInputElement).files)" />
         <Button class="rounded-full" :disabled="!!uploading" @click="picker?.click()"><LoaderCircle v-if="uploading" class="animate-spin" /><Upload v-else /> Upload both files</Button>
@@ -389,7 +378,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
           </button>
           <button type="button" class="min-w-0 flex-1 text-left" @click="choose(v)">
             <p class="truncate text-sm font-bold">{{ v.key }}</p>
-            <p class="truncate text-xs text-muted-foreground">{{ v.quality ?? 'your voice' }} · {{ v.sizeMb }} MB{{ v.key === voice.ttsVoice ? ' · chosen' : ' · click to use' }}</p>
+            <p class="truncate text-xs text-muted-foreground">{{ v.source === 'community' ? 'from the voice library' : (v.quality ?? 'your voice') }} · {{ v.sizeMb }} MB{{ v.key === voice.ttsVoice ? ' · chosen' : ' · click to use' }}</p>
           </button>
           <Button variant="ghost" size="icon-sm" :aria-label="`Delete ${v.key}`" :disabled="v.key === settings?.voice.ttsVoice" @click="removeVoice(v)"><Trash2 /></Button>
         </li>
@@ -397,27 +386,18 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
       <p class="text-xs text-muted-foreground">Voices of film and game characters that people share online usually come with no licence, which is why none are built in. If you add one, that is your call, and it stays on your own server. The link fetch also takes the <code class="rounded bg-muted px-1">.onnx.json</code> next to it by itself.</p>
     </Card>
 
-    <!-- Voice browser -->
+    <!-- The voices on the server -->
     <Card class="mt-6 gap-5 px-6">
-      <div class="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="min-w-0 flex-1 basis-64">
           <h2 class="text-lg font-extrabold">Choose a voice</h2>
-          <p class="text-sm text-muted-foreground">Piper has voices in dozens of languages and accents. A voice downloads (20 to 110 MB) the first time you hear it.</p>
+          <p class="text-sm text-muted-foreground">The voices on your server. Hundreds more, in dozens of languages and accents, are in the voice library: listen to a sample first, then download the ones you like.</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <Select v-model="langFilter" class="w-44" aria-label="Language of the voices">
-            <option value="">All languages</option>
-            <option v-for="[code, name] in languagesAvailable" :key="code" :value="code">{{ name }}</option>
-          </Select>
-          <div class="relative">
-            <Search class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input v-model="filter" placeholder="Name or accent" class="w-48 pl-9" />
-          </div>
-        </div>
+        <NuxtLink to="/voices"><Button variant="outline" class="rounded-full"><LibraryBig /> Open the voice library</Button></NuxtLink>
       </div>
-      <p v-if="loadingVoices" class="py-6 text-center text-sm text-muted-foreground">Fetching Piper's voice list…</p>
-      <p v-else-if="!voices.some((v) => !v.custom)" class="py-6 text-center text-sm text-muted-foreground">No voice list: the speech service is offline or can't reach huggingface.co. Your own voices above still work.</p>
-      <div v-else class="grid max-h-[32rem] gap-2 overflow-y-auto sm:grid-cols-2 xl:grid-cols-3">
+      <p v-if="loadingVoices" class="py-6 text-center text-sm text-muted-foreground">Looking at the voices on the server…</p>
+      <p v-else-if="!shown.length" class="py-6 text-center text-sm text-muted-foreground">No voice is on the server yet. Download one from the voice library.</p>
+      <div v-else class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         <div
           v-for="v in shown"
           :key="v.key"
@@ -428,11 +408,11 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             <LoaderCircle v-if="busy === v.key" class="size-4 animate-spin" /><Play v-else class="size-4" />
           </button>
           <button type="button" class="min-w-0 flex-1 text-left" @click="choose(v)">
-            <p class="truncate text-sm font-bold capitalize">{{ v.name.replace(/_/g, ' ') }}</p>
-            <p class="truncate text-xs text-muted-foreground">{{ v.region }} · {{ v.quality }}{{ v.speakers > 1 ? ` · ${v.speakers} speakers` : '' }} · {{ v.sizeMb }} MB</p>
+            <p class="truncate text-sm font-bold" :class="!v.custom && 'capitalize'">{{ v.custom ? v.key : v.name.replace(/_/g, ' ') }}</p>
+            <p class="truncate text-xs text-muted-foreground">{{ [v.custom ? '' : `${v.languageName}, ${v.region}`, v.quality, v.speakers > 1 ? `${v.speakers} speakers` : '', v.sizeMb ? `${v.sizeMb} MB` : ''].filter(Boolean).join(' · ') }}</p>
           </button>
-          <Badge v-if="v.custom" tone="brand">yours</Badge>
-          <Badge v-else-if="v.installed" tone="good">on server</Badge>
+          <Badge v-if="v.key === voice.ttsVoice" tone="brand">chosen</Badge>
+          <Badge v-else-if="v.custom" tone="neutral">{{ v.source === 'community' ? 'from the library' : 'yours' }}</Badge>
         </div>
       </div>
     </Card>

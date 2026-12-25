@@ -9,7 +9,7 @@ import { baseVars, line, personalityFor, voiceFor } from './character'
 import { kvGet, kvSet } from './db'
 import { FIRMWARE_VERSION } from './firmware'
 import { findServers, measureDownload, measureUpload } from './ndt7'
-import { getRobot, queueCommand } from './robots'
+import { getRobot, holdCommand, queueCommand } from './robots'
 import { getSettings } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
 
@@ -92,12 +92,22 @@ async function say(robotId: string, key: string, vars: Record<string, string>, e
   const text = speechify(await line(p, key, { ...baseVars(p, robotId), ...vars })).text
   if (!text) return
   const command = queueCommand(robotId, { type: 'say', text: text.slice(0, 1000), expression, chest: expression === 'sad' ? 'sad' : 'happy' }, 'system')
-  const clip = await speechForRobot(text, await voiceFor(robotId)).catch(() => null)
-  if (clip) setCommandAudio(command.id, clip)
+  // Not handed to the robot before its voice is made.
+  const release = holdCommand(command.id)
+  try {
+    const clip = await speechForRobot(text, await voiceFor(robotId)).catch(() => null)
+    if (clip) setCommandAudio(command.id, clip)
+  } finally {
+    release()
+  }
 }
 
 async function run(robotId: string | null, announce: boolean) {
-  const robot = robotId ? getRobot(robotId) : null
+  // (A robot that was removed a moment ago must not leave the test "running" for ever.)
+  let robot: ReturnType<typeof getRobot> | null = null
+  try {
+    robot = robotId ? getRobot(robotId) : null
+  } catch { /* gone: the test runs without a face to show it on */ }
   const shows = Boolean(robot?.online && robot.capabilities.speedtest)
   try {
     if (robot && shows) {

@@ -127,6 +127,11 @@ export function stopDemo(): Settings['demo'] {
 export function tickDemo(): void {
   const { demo } = getSettings()
   if (demo.on && demo.until && Date.parse(demo.until) <= Date.now()) stopDemo()
+  // A demo that was switched off while a robot was out of reach ends then, not whenever that robot
+  // next checks in: what its owner says to it first, back home, is not "what the room said".
+  // (A robot that went quiet while away is still away until it shows up at home.)
+  const settings = getSettings()
+  for (const robot of listRobots('paired')) if (!robot.online && demoRun(robot.id) && !demoRun(robot.id)!.ended) noteDemo(robot, settings)
 }
 
 // --- the show -----------------------------------------------------------------------------------
@@ -158,7 +163,8 @@ export function playShow(robotId: string, act?: string, source: CommandRecord['s
   return queueCommand(robotId, showCommand(act), source)
 }
 
-export function stopShow(robotId: string, source: CommandRecord['source'] = 'portal'): CommandRecord {
+/** Stops the show on a robot. (Named apart from stopShow in perform.ts, which ends a story or a stretch.) */
+export function stopDemoShow(robotId: string, source: CommandRecord['source'] = 'portal'): CommandRecord {
   return queueCommand(robotId, { type: 'show_stop' }, source)
 }
 

@@ -12,7 +12,7 @@ import { baseVars, line, listWords, personalityFor } from './character'
 import { kvGet, kvSet } from './db'
 import { alert, modernFirmware, setSoundMode } from './notify'
 import { pendingReminders, toWallClock } from './reminders'
-import { listRobots, queueCommand } from './robots'
+import { listRobots, queueCommand, robotsToTell } from './robots'
 import { getSettings, timeZone } from './settings'
 import { getWeather } from './weather'
 import { birthdaysToday, pinnedCountdown } from './people'
@@ -156,7 +156,7 @@ export async function tickMeetings(): Promise<void> {
     kvSet('meetings-told', [...told.slice(-40), key])
     told.push(key)
     const left = Math.max(0, Math.round(minutes))
-    for (const robot of listRobots('paired')) {
+    for (const robot of robotsToTell()) {
       const p = await personalityFor(robot.id)
       const text = speechify(await line(p, left >= 1 ? 'meeting_soon' : 'meeting_now', { ...baseVars(p, robot.id), event: e.title, duration: spokenDuration(left * 60) })).text
       await alert({ kind: 'calendar', text, scroll: left >= 1 ? `${e.title} in ${left} min` : `${e.title} now`, expression: 'surprised', chest: 'calendar', robotId: robot.id })
@@ -213,7 +213,7 @@ export async function tickBirthdays(): Promise<void> {
   if (hour < 9 || hour >= 20) return
   const born = birthdaysToday()
   if (!born.length || doneToday('briefing') || !firstToday('birthdays')) return
-  for (const robot of listRobots('paired')) {
+  for (const robot of robotsToTell()) {
     const p = await personalityFor(robot.id)
     for (const b of born) await alert({ kind: 'reminder', text: speechify(await line(p, 'birthday_today', { ...baseVars(p, robot.id), what: b.name })).text, scroll: `${b.name}'s birthday`, expression: 'excited', chest: 'cake', gesture: 'cheer', robotId: robot.id })
   }
@@ -233,7 +233,7 @@ export async function tickWeather(): Promise<void> {
     const last = kvGet<number>('rain-told', 0)
     if (soon && Date.now() - last > 6 * 3600_000) {
       kvSet('rain-told', Date.now())
-      for (const robot of listRobots('paired')) {
+      for (const robot of robotsToTell()) {
         const p = await personalityFor(robot.id)
         await alert({ kind: 'weather', text: speechify(await line(p, 'rain_soon', baseVars(p, robot.id))).text, scroll: 'Rain soon', expression: 'surprised', chest: 'rain', robotId: robot.id })
       }
@@ -245,7 +245,7 @@ export async function tickWeather(): Promise<void> {
     const cold = report.units === 'metric' ? 2 : 36
     const which = today.max >= hot ? 'hot_day' : today.min <= cold ? 'cold_day' : null
     if (which && firstToday('temperature')) {
-      for (const robot of listRobots('paired')) {
+      for (const robot of robotsToTell()) {
         const p = await personalityFor(robot.id)
         await alert({ kind: 'weather', text: speechify(await line(p, which, { ...baseVars(p, robot.id), temp: numberWords(which === 'hot_day' ? today.max : today.min) })).text, scroll: which === 'hot_day' ? `Hot today: ${today.max}°` : `Cold today: ${today.min}°`, expression: which === 'hot_day' ? 'dizzy' : 'scared', chest: which === 'hot_day' ? 'sun' : 'snow', robotId: robot.id })
       }
@@ -261,7 +261,7 @@ export async function tickBriefing(): Promise<void> {
   const [h, m] = day.briefingTime.split(':').map(Number)
   const minutes = t.getHours() * 60 + t.getMinutes() - (h! * 60 + m!)
   if (minutes < 0 || minutes > 30 || !firstToday('briefing')) return
-  for (const robot of listRobots('paired')) {
+  for (const robot of robotsToTell()) {
     await alert({ kind: 'briefing', text: await briefingText(robot.id), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
   }
 }

@@ -39,7 +39,7 @@ import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
 import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling, presenceOf } from './quirks'
 import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
-import { getRobot, queueCommand, robotOverrides, saveConversation, shortenConversation, updateRobot } from './robots'
+import { getRobot, holdCommand, queueCommand, robotOverrides, saveConversation, shortenConversation, updateRobot } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
 import { demoForId, showCommand, canShow } from './demo'
 import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../shared/demo'
@@ -188,7 +188,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
   const guests = dry ? null : demoForId(robotId, settings)
   if (guests?.on) {
     const minutes = match.key === 'remind_set' && match.when ? (whenToDate(match.when).getTime() - Date.now()) / 60_000 : null
-    if (privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made) })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
+    if (privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
   }
 
   switch (match.key) {
@@ -1296,7 +1296,8 @@ export async function sampleReplies(personalityId: string) {
   for (const key of allReplyKeys) {
     const own = p.replies[key]
     const lines = own?.length ? own : defaultReplies[key] ?? pico.replies[key] ?? []
-    const v = key === 'dice' ? { ...vars, result: 'four' } : vars
+    // A placeholder means something else from one reply to the next, so each reply can have its own examples.
+    const v = { ...vars, ...(key === 'dice' ? { result: 'four' } : {}), ...sampleVarsFor[key] }
     out[key] = { lines: lines.map((l) => speechify(fillTemplate(l, v)).text), fromPico: !own?.length }
   }
   return { personality: p, replies: out }
@@ -1489,13 +1490,19 @@ export async function tellRobot(robotId: string, text: string) {
   const silent = wasMuted && getSettings().sound.muted
   const robot = getRobot(robotId)
   const say = queueCommand(robotId, { type: 'say', text: reply.say.slice(0, 1000) || '...', expression: reply.expression as ExpressionKey, chest: reply.chest, gesture: reply.gesture as GestureKey }, 'portal')
-  if (!silent && speaker) {
-    if (await speaker.first) setCommandAudio(say.id, { id: speaker.clip.id, bytes: speaker.clip.bytes, sampleRate: speaker.clip.sampleRate })
-  } else if (!silent) {
-    // It was muted when this began and the sentence ended that ("unmute"): the answer is said after all.
-    const clip = await speechForRobot(reply.say, await voiceFor(robotId)).catch(() => null)
-    if (clip) setCommandAudio(say.id, clip)
-  } else scrollWhenSilent(robotId, reply.say)
+  // The robot is not handed the words before their voice is there.
+  const release = holdCommand(say.id)
+  try {
+    if (!silent && speaker) {
+      if (await speaker.first) setCommandAudio(say.id, { id: speaker.clip.id, bytes: speaker.clip.bytes, sampleRate: speaker.clip.sampleRate })
+    } else if (!silent) {
+      // It was muted when this began and the sentence ended that ("unmute"): the answer is said after all.
+      const clip = await speechForRobot(reply.say, await voiceFor(robotId)).catch(() => null)
+      if (clip) setCommandAudio(say.id, clip)
+    } else scrollWhenSilent(robotId, reply.say)
+  } finally {
+    release()
+  }
   armShow(robotId, say.id)
   if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
   else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
