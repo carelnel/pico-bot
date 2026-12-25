@@ -152,6 +152,9 @@ async function main() {
     }, seconds, `the robot to check in by way of "${link}"`)
     const talk = async (sentence, seconds = 40) => {
       speech.heard = sentence
+      // Just switched on, it checks in before it looks at its buttons: a short press in between is lost.
+      await until(() => robot.see.config && robot.see.mode === 'idle', 20, 'the robot to be ready to talk')
+      await new Promise((done) => setTimeout(done, 1000))
       const plays = robot.plays.length
       await robot.press()
       await until(() => robot.plays.length > plays, seconds, `an answer to "${sentence}"`)
@@ -160,6 +163,8 @@ async function main() {
 
     console.log('\nAt home, before anything is set up')
     const id = await pair(portal, robot, 'Pico')
+    // No greetings of its own: on a holiday "Merry Christmas!" would be taken for the answer to a question.
+    await api('PUT', '/api/settings/quirks', { enabled: false })
     let s = await by('home', false)
     check('it checks in the plain way, as it always did', s.able && !onRobot().link?.away)
     check('the door is open, with its own certificate', (await api('GET', '/api/away')).door.open)
