@@ -12,7 +12,8 @@ import { diaryLines } from '../../server/utils/memory'
 import { alert } from '../../server/utils/notify'
 import { showOnHeartbeat, startShow, stopShow } from '../../server/utils/perform'
 import { addReminder } from '../../server/utils/reminders'
-import { announce, commandHistory, getRobot, holdCommand, pair, queueCommand, returnCommands, robotsToTell, saveConversation, takeCommands, touchRobot } from '../../server/utils/robots'
+import { announce, commandHistory, getRobot, holdCommand, markActive, pair, queueCommand, returnCommands, robotSpeaks, robotsToTell, saveConversation, takeCommands, touchRobot } from '../../server/utils/robots'
+import { onHealth } from '../../server/utils/diagnostics'
 import { fire } from '../../server/utils/scheduler'
 import { updateSection } from '../../server/utils/settings'
 import { commandAudio, pcmToWav, setCommandAudio } from '../../server/utils/speech'
@@ -229,5 +230,35 @@ describe('a server that runs for months', () => {
     expect(kept).toHaveLength(1)
     expect(quizScore()).toEqual({ right: 1, total: 1 })
     expect(kvGet('quiz-score:2026-01-03', null)).toBeNull()
+  })
+
+  it('counts a check-in as late only when nothing explains the gap', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const beat = () => onHealth(getRobot('pb-one'), { uptime: 100 }, 2000)
+      const lates = () => (useDb().prepare("SELECT late FROM health WHERE robot_id = 'pb-one' ORDER BY id DESC LIMIT 1").get() as { late: number }).late
+      beat()
+      // Ten seconds of silence for no reason: late.
+      vi.advanceTimersByTime(10_000)
+      beat()
+      // It was handed twelve seconds of a story to say: not late.
+      robotSpeaks('pb-one', 12_000)
+      vi.advanceTimersByTime(13_000)
+      beat()
+      // Someone talked to it (recording, thinking): not late either.
+      vi.advanceTimersByTime(2000)
+      markActive('pb-one')
+      vi.advanceTimersByTime(9000)
+      beat()
+      // The next sample (one every five minutes) carries the count.
+      for (let s = 0; s < 5 * 60; s += 2) {
+        vi.advanceTimersByTime(2000)
+        beat()
+      }
+      // One late check-in in all: the first gap. (On main this said three.)
+      expect(lates()).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

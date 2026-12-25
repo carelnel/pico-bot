@@ -45,6 +45,8 @@ const speakingUntil = new Map<string, number>()
 export function robotSpeaks(id: string, ms: number): void {
   if (ms > 0) speakingUntil.set(id, Math.max(speakingUntil.get(id) ?? 0, Date.now()) + Math.min(ms, 120_000))
 }
+/** Was this robot handed sound that was still playing after `since` (ms)? It does not check in while it speaks. */
+export const spokeAfter = (id: string, since: number): boolean => (speakingUntil.get(id) ?? 0) > since
 function heardFrom(row: RobotRow): number {
   const seen = row.last_seen ? Date.parse(row.last_seen) : 0
   // (Three minutes at most: a robot that was switched off in the middle of a sentence is offline.)
