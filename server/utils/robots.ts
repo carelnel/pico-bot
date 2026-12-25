@@ -80,6 +80,15 @@ export function listRobots(status?: 'pending' | 'paired'): RobotSummary[] {
   return status === 'pending' ? [...list, ...claims()] : list
 }
 
+/**
+ * The robots that something for the whole house is told to (a reminder for everyone, a meeting, the
+ * weather). The robot in the browser counts while its page is open; with the page closed it is not
+ * a robot that "missed" anything, and what the real robots said is not kept for it to say again.
+ */
+export function robotsToTell(): RobotSummary[] {
+  return listRobots('paired').filter((r) => !(r.virtual && !r.online))
+}
+
 function row(id: string): RobotRow | undefined {
   return useDb().prepare('SELECT * FROM robots WHERE id = ?').get(id) as unknown as RobotRow | undefined
 }
@@ -334,6 +343,28 @@ export function queueCommand(robotId: string, command: Command, source: CommandR
   return commandRecord(useDb().prepare('SELECT * FROM commands WHERE id = ?').get(result.lastInsertRowid) as unknown as CommandRow)
 }
 
+// A "say" is put on the list first and gets its voice a moment later (the speech service takes from
+// a fraction of a second to several). A robot that checked in during that moment used to be handed
+// the words without the sound, and showed a reminder in silence. So such a command is held back,
+// with everything queued after it (the order stays), until its voice is there. Not for ever: with
+// no speech service the robot still gets the look.
+const VOICE_WAIT_MS = 20_000
+const awaitingVoice = new Map<number, number>()
+
+/** Keeps a queued command (and those behind it) from being handed over until the returned function is called. */
+export function holdCommand(id: number, forMs = VOICE_WAIT_MS): () => void {
+  awaitingVoice.set(id, Date.now() + forMs)
+  return () => void awaitingVoice.delete(id)
+}
+
+function held(id: number): boolean {
+  const until = awaitingVoice.get(id)
+  if (until === undefined) return false
+  if (Date.now() < until) return true
+  awaitingVoice.delete(id)
+  return false
+}
+
 /** Commands waiting for this robot, marked as sent. Ones nobody picked up in 5 minutes are dropped. */
 export function takeCommands(robotId: string, quick = false): CommandRecord[] {
   const db = useDb()
@@ -350,13 +381,25 @@ export function takeCommands(robotId: string, quick = false): CommandRecord[] {
   const lost = new Date(Date.now() - 2 * 60_000).toISOString()
   const unanswered = db.prepare("UPDATE commands SET status = 'expired', error = 'No answer from the robot' WHERE robot_id = ? AND status = 'sent' AND sent_at < ?").run(robotId, lost)
   if (Number(dropped.changes) + Number(unanswered.changes) > 0) forgetWifiPasswords(robotId)
-  const rows = db.prepare("SELECT * FROM commands WHERE robot_id = ? AND status = 'queued' ORDER BY id LIMIT 10").all(robotId) as unknown as CommandRow[]
+  let rows = db.prepare("SELECT * FROM commands WHERE robot_id = ? AND status = 'queued' ORDER BY id LIMIT 10").all(robotId) as unknown as CommandRow[]
+  const waiting = rows.findIndex((r) => held(r.id))
+  if (waiting >= 0) rows = rows.slice(0, waiting)
   if (rows.length) {
     const t = now()
     const mark = db.prepare("UPDATE commands SET status = 'sent', sent_at = ? WHERE id = ?")
     for (const r of rows) mark.run(t, r.id)
   }
   return rows.map(commandRecord)
+}
+
+/**
+ * Commands that were taken for a robot whose connection turned out to be gone before the answer
+ * could be written (it gave up waiting): back on the list, for its next check-in. Without this
+ * they would count as sent, never arrive, and be written off two minutes later.
+ */
+export function returnCommands(robotId: string, ids: number[]): void {
+  const back = useDb().prepare("UPDATE commands SET status = 'queued', sent_at = NULL WHERE id = ? AND robot_id = ? AND status = 'sent'")
+  for (const id of ids) back.run(id, robotId)
 }
 
 export function finishCommand(robotId: string, id: number, ok: boolean, error?: string): void {
