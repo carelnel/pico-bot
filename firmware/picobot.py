@@ -510,7 +510,9 @@ class Robot:
         if self.motion:
             self.motion.configure(cfg['motion'])
         self._keep_startup(cfg.get('startup'))
-        if self.mode == 'idle':
+        if self.mode == 'idle' and self.speed and self.face.mode == 'speed':
+            pass    # a speed test is on its face and chest: they stay, and the new look comes when it ends
+        elif self.mode == 'idle':
             self.idle()
         elif self.face.mode == 'clock':
             if self._clock_cfg().get('enabled'):

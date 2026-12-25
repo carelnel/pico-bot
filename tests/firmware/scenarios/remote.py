@@ -77,6 +77,7 @@ async def scenario(b):
             'config': getattr(r, 'config_version', None),
             'face': getattr(face, 'expression', None),
             'screen': getattr(face, 'mode', None),
+            'chest': getattr(getattr(r, 'chest', None), 'key', None),
             'text': list(face.text_lines) if face and getattr(face, 'mode', None) == 'text' and face.text_lines else None,
             'offline': getattr(r, 'offline', None),
             'busy': bool(getattr(r, 'busy', False)),

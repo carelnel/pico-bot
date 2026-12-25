@@ -251,10 +251,12 @@ async def run(robot):
                 continue
             g.take(parts)
             robot.last_active = time.ticks_ms()     # it doesn't nod off halfway
-            if g.phase in ('down', 'up') and g.phase != chest:
+            mine = robot.mode == 'idle' and not robot.busy
+            if g.phase in ('down', 'up') and (g.phase != chest or (mine and robot.chest.key != '_matrix')):
+                # (Also when something else took the chest meanwhile: the arrows come back, like the dial.)
                 chest = g.phase
-                robot.chest.play_frames(arrows(chest == 'up'), 80, 0, 14)
-            if face.mode != 'speed' and robot.mode == 'idle' and not robot.busy:
+                robot.chest.play_frames(arrows(chest == 'up'), 80, 0, 20)
+            if face.mode != 'speed' and mine:
                 # Something else had the face for a moment (it spoke, someone patted it): back to the dial.
                 # (A reaction that is still playing is dropped, or its next step would take the face again.)
                 robot.scene = None
