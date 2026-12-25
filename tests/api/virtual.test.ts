@@ -363,7 +363,9 @@ describe('the virtual robot\'s engine against the real server', () => {
     await send({ type: 'eyes', name: 'nod' })
     await until(() => view.eyes.n > e && view.eyes.name === 'nod', 'the nod')
     // Another face ends a reaction that is still playing: the picture is told to drop it.
-    await send({ type: 'expression', name: 'love', seconds: 1 })
+    // (A long reaction, with the face sent straight after it, so the one is still playing when the other arrives.)
+    await send({ type: 'react', name: 'yawn' })
+    await send({ type: 'expression', name: 'love', seconds: 30 })
     await until(() => view.scene.name === '' && view.expression === 'love', 'the reaction to give way')
   })
 
