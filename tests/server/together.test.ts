@@ -105,13 +105,13 @@ describe('a voice that is still being made', () => {
     expect(takeCommands('pb-one').map((x) => x.id)).toEqual([c.id])
   })
 
-  it('never makes a check-in wait while a story step gets its voice', async () => {
+  it('makes a check-in wait only a moment while a story step gets its voice', async () => {
     speech = 'held'
     startShow('pb-one', { kind: 'story', title: 'A test', steps: [{ say: 'Once upon a time.' }, { say: 'The end.' }] })
     const started = Date.now()
     await showOnHeartbeat('pb-one', 'idle')
     await showOnHeartbeat('pb-one', 'idle')
-    expect(Date.now() - started).toBeLessThan(500)
+    expect(Date.now() - started).toBeLessThan(4000)
     expect(says()).toHaveLength(0)
     voiceReady()
     await vi.waitFor(async () => {
@@ -154,6 +154,18 @@ describe('the robot in the browser, among the others', () => {
     expect(robotsToTell().map((r) => r.id).sort()).toEqual(['pb-one', v.id].sort())
     await alert({ kind: 'weather', text: 'Very hot today.' })
     expect(says(v.id)).toHaveLength(1)
+  })
+
+  it('keeps what is told to it alone from other systems', async () => {
+    const v = ensureVirtual('0.0.0')
+    touchRobot(v.id, { mode: 'idle' }, undefined)
+    updateSection('hooks', { enabled: true, url: 'http://hooks.test/in', events: ['alert'] })
+    const calls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith('http://hooks.test')).length
+    const before = calls()
+    await alert({ kind: 'timer', text: 'Your timer is done.', robotId: v.id })
+    expect(calls()).toBe(before)
+    await alert({ kind: 'timer', text: 'Your timer is done.', robotId: 'pb-one' })
+    expect(calls()).toBe(before + 1)
   })
 
   it('hands a reminder that was set on it to the real robots once its page is closed', async () => {

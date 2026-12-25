@@ -17,6 +17,7 @@ import { getSettings, timeZone, updateSection } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
 import { speechify } from '../../shared/personality'
 import { demoHolds, demoKeepsQuiet } from './demo'
+import { isVirtual } from './virtual'
 
 export interface Alert {
   kind: AlertKind
@@ -200,7 +201,8 @@ function safeRobot(id: string): RobotSummary | undefined {
 
 /** Tells one robot, or every paired robot, something: in the way the sound mode says. */
 export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Promise<Delivery[]> {
-  void fireHook('alert', null, { kind: a.kind, text: a.text, robotId: a.robotId ?? null })
+  // (What is told to the robot in the browser alone is somebody trying things out: other systems are not told.)
+  if (!(a.robotId && isVirtual(a.robotId))) void fireHook('alert', null, { kind: a.kind, text: a.text, robotId: a.robotId ?? null })
   const settings = getSettings()
   const how = deliveryFor(settings.sound, a.kind, isNight(settings))
   const robots = a.robotId ? [safeRobot(a.robotId)].filter((r): r is RobotSummary => Boolean(r)) : robotsToTell()

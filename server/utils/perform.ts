@@ -37,6 +37,9 @@ export interface ShowPlan {
 
 type Clip = { id: string; bytes: number; sampleRate: number } | null
 
+/** How long a check-in waits for a step's voice before it answers without the step. */
+const VOICE_WAIT_MS = 1500
+
 interface Show extends ShowPlan {
   robotId: string
   /** The step that goes out next. */
@@ -190,13 +193,15 @@ export async function showOnHeartbeat(robotId: string, mode: string | null | und
     show.waiting = null
   }
   if (show.waiting !== null || Date.now() < show.readyAt) return
-  // A check-in never waits for a voice to be made: a long step on a small server can take longer
-  // than the robot waits for its answer, and the robot would take the server for gone (and the
-  // step would be handed to a connection nobody is reading any more). It checks in again in a
+  // A check-in waits only a moment for a voice to be made: a long step on a small server can take
+  // longer than the robot waits for its answer, and the robot would take the server for gone (and
+  // the step would be handed to a connection nobody is reading any more). It checks in again in a
   // moment, and gets the step then.
   if (show.steps[show.at] && !show.voiced.has(show.at)) {
-    void voice(show, show.at)
-    return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([voice(show, show.at), new Promise((resolve) => { timer = setTimeout(resolve, VOICE_WAIT_MS) })])
+    clearTimeout(timer)
+    if (shows.get(robotId) !== show || !show.voiced.has(show.at)) return
   }
   await next(show)
 }
