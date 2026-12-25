@@ -83,7 +83,14 @@ class Presence:
 
     def away_ms(self):
         """How long nobody has been there (0 while somebody is)."""
-        return 0 if self.present else time.ticks_diff(time.ticks_ms(), self.since)
+        if self.present:
+            return 0
+        away = time.ticks_diff(time.ticks_ms(), self.since)
+        if away < 0:
+            # Nobody for most of a week: the chip's clock has come round. Still "a long time".
+            away = 1 << 28
+            self.since = time.ticks_add(time.ticks_ms(), -away)
+        return away
 
 
 # What each change of the two knob pins means: +1 one way, -1 the other, 0 for a bounce.

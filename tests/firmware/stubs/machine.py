@@ -16,6 +16,7 @@ if PLATFORM == 'esp32':
     DEEPSLEEP_RESET = 4
     SOFT_RESET = 5
 
+started = time.ticks_ms()       # when the board got power
 log = []            # things a test may want to look at: ('reset',), ('pwm', pin, ns), ...
 
 
@@ -98,6 +99,8 @@ class Pin:
 
     def value(self, v=None):
         if v is None:
+            if plan:
+                _due()      # a press that was planned for this moment has happened by now
             return self.level
         self.level = 1 if v else 0
 
@@ -185,7 +188,15 @@ class I2C:
     def __init__(self, *a, **k):
         pass
 
+    reads = 0
+
     def readfrom_mem(self, addr, reg, n):
+        I2C.reads += 1
+        # BENCH_I2C_SLOW=50: nothing is on the wires, and every question takes that long to give up.
+        slow = int(os.getenv('BENCH_I2C_SLOW') or 0)
+        if slow:
+            time.sleep_ms(slow)
+            raise OSError(116)
         raise OSError(19)
 
     def scan(self):
@@ -392,7 +403,7 @@ class I2S(io.IOBase):
     def ioctl(self, req, arg):
         if req == 3:    # poll: always something to read, always room to write
             return arg & 5
-        return 0
+        return -1       # (anything else, such as "which file are you?": not known here)
 
     def deinit(self):
         Sound.busy.discard(self.bus)

@@ -47,6 +47,7 @@ class WLAN:
         self.state = 'idle'         # idle, connecting, connected, failed
         self.since = 0
         self.ap_name = None
+        self.joined_ms = None
         return self
 
     def __init__(self, which=STA_IF):
@@ -64,6 +65,8 @@ class WLAN:
             ap = Air.aps.get(self.ssid)
             if ap and ap[0] == self.password:
                 self.state = 'connected'
+                if getattr(self, 'joined_ms', None) is None:
+                    self.joined_ms = time.ticks_add(self.since, Air.join_ms)    # when it first got on (the radio does this by itself, asked or not)
             else:
                 self.why = STAT_WRONG_PASSWORD if ap else STAT_NO_AP_FOUND
                 # like the chip, it keeps trying by itself
