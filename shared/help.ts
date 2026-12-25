@@ -268,7 +268,7 @@ export const helpItems: HelpItem[] = [
     likely: 'Muted, no voice installed on the server, or the amplifier\'s wiring.',
     steps: [
       'Portal → **Sound & alerts**: is it muted, on *Visual only* or *Do not disturb*, or is the volume at 0? A volume knob that was pushed mutes it too.',
-      'Portal → **Voice** → press **Try**. No sound in the browser either means no voice is installed: pick one there, or run `pico-bot models` on the server.',
+      'Portal → **Voice** → press **Try**. No sound in the browser either means no voice is installed: download one in the **Voice library**, or run `pico-bot models` on the server.',
       'Sound in the browser but not from the robot: run board test 5. It plays four notes and, on an ESP32-S3, finds swapped wires.',
       'The speaker goes on the amplifier\'s two output terminals only. Neither wire goes to GND.',
       'FireBeetle: unplug the camera\'s ribbon cable. It shares the amplifier\'s pins.',
@@ -405,12 +405,22 @@ export const helpItems: HelpItem[] = [
     ],
   },
   {
+    id: 'voice-library', group: 'The portal and the server', symptom: 'The voice library is empty, or a voice won\'t download',
+    likely: 'The server can\'t reach huggingface.co, its disk is nearly full, or the file was refused.',
+    steps: [
+      'The library lives on huggingface.co. `pico-bot doctor` on the server says whether that can be reached. Voices already on the server work without it.',
+      'A download needs the voice\'s size plus 300 MB of free disk. The **Voice library** shows how much is free, and removes voices you don\'t use.',
+      'A voice from **Voices other people made** is read through before it is kept. One that is not a plain Piper voice is thrown away, and the message says why; that is the check working, not a fault. Pick another voice.',
+      '"The speech service is older than the portal": run `update` on the server, which brings both up to date.',
+    ],
+  },
+  {
     id: 'disk', group: 'The portal and the server', symptom: 'Settings don\'t save, history stops, or backups fail',
     likely: 'The server\'s disk is full.',
     steps: [
       '`pico-bot doctor` shows the free space.',
       'Old backups from updates are in `/var/backups/pico-bot`; the newest five are kept. Delete older ones, or give the container a bigger disk (Proxmox: Resources → Root Disk → Volume Action → Resize).',
-      'Voices you no longer use can be removed on the **Voice** page.',
+      'Voices you no longer use can be removed in the **Voice library**, which also shows how much room they take.',
     ],
   },
 

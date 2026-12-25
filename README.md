@@ -176,6 +176,10 @@ The BOOT button is the talk button.
 - **Voice**: Whisper model and language, Piper voice and accent, with try-it buttons; the robot
   effects with presets and sliders; and your own voices (upload the `.onnx` and `.onnx.json`, or
   paste a link).
+- **Voice library**: browse Piper's voices on Hugging Face by language, size and licence, hear a
+  recorded sample of each before downloading, read what its makers say about it, and see and
+  remove what is on the server. It also searches voices other people have published there; those
+  are read through and checked before one is kept.
 - **Brain (AI)**: Claude or OpenAI, model, which personality, and notes about you. Claude
   requests use server-side fallbacks, so a declined request is retried on a fallback model automatically.
 - **Personality**: six characters (Pico, Grumble, Sparky, Reginald, Captain Nova, Moss), each a
@@ -240,7 +244,9 @@ fires them and runs the day's habits (`server/utils/day.ts`) and the quirks
 (`server/utils/quirks.ts`). Times are parsed from speech in `shared/when.ts`. Words and numbers on
 the 8x8 chest are drawn on the server (`shared/marquee.ts`) and sent as frames, so the firmware
 only plays them. Voice effects are plain numpy/scipy in `speech/effects.py`; the knobs and presets
-are in `shared/effects.ts`.
+are in `shared/effects.ts`. The voice library is `speech/library.py`: the only code that fetches files
+strangers published, so it holds the checks on them (which hosts, which files, the settings file,
+and `inspect_onnx`, which reads a model file's outline before it is kept).
 
 To try it all without hardware: open **Virtual robot** in the portal (a robot in the browser with
 a face, chest, arms and voice; see the user guide), or run `pico-bot sim "Desk Pal" --quick` and type to it on the

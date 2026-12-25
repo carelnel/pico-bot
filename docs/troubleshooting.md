@@ -213,7 +213,7 @@ Board test 4 settles it: [`04_matrix.py`](../boardtests/04_matrix.py).
 **Most likely:** Muted, no voice installed on the server, or the amplifier's wiring.
 
 1. Portal → **Sound & alerts**: is it muted, on *Visual only* or *Do not disturb*, or is the volume at 0? A volume knob that was pushed mutes it too.
-2. Portal → **Voice** → press **Try**. No sound in the browser either means no voice is installed: pick one there, or run `pico-bot models` on the server.
+2. Portal → **Voice** → press **Try**. No sound in the browser either means no voice is installed: download one in the **Voice library**, or run `pico-bot models` on the server.
 3. Sound in the browser but not from the robot: run board test 5. It plays four notes and, on an ESP32-S3, finds swapped wires.
 4. The speaker goes on the amplifier's two output terminals only. Neither wire goes to GND.
 5. FireBeetle: unplug the camera's ribbon cable. It shares the amplifier's pins.
@@ -343,13 +343,22 @@ Board test 2 settles it: [`02_wifi.py`](../boardtests/02_wifi.py).
 2. Portal → **System** → the check-up has a row for the AI.
 3. The built-in commands (the **Things to say** page) never need a key.
 
+### The voice library is empty, or a voice won't download
+
+**Most likely:** The server can't reach huggingface.co, its disk is nearly full, or the file was refused.
+
+1. The library lives on huggingface.co. `pico-bot doctor` on the server says whether that can be reached. Voices already on the server work without it.
+2. A download needs the voice's size plus 300 MB of free disk. The **Voice library** shows how much is free, and removes voices you don't use.
+3. A voice from **Voices other people made** is read through before it is kept. One that is not a plain Piper voice is thrown away, and the message says why; that is the check working, not a fault. Pick another voice.
+4. "The speech service is older than the portal": run `update` on the server, which brings both up to date.
+
 ### Settings don't save, history stops, or backups fail
 
 **Most likely:** The server's disk is full.
 
 1. `pico-bot doctor` shows the free space.
 2. Old backups from updates are in `/var/backups/pico-bot`; the newest five are kept. Delete older ones, or give the container a bigger disk (Proxmox: Resources → Root Disk → Volume Action → Resize).
-3. Voices you no longer use can be removed on the **Voice** page.
+3. Voices you no longer use can be removed in the **Voice library**, which also shows how much room they take.
 
 ## Updates
 

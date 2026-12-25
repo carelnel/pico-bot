@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, LibraryBig, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
 import type { Component } from 'vue'
 
 export interface NavItem {
@@ -40,6 +40,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/studio', label: 'Face & chest', short: 'Look', icon: Palette, about: 'Eyes, colours, clock faces and chest drawings' },
       { to: '/voice', label: 'Voice', icon: Mic, about: 'How it hears, speaks and how robotic it sounds' },
+      { to: '/voices', label: 'Voice library', short: 'Voices', icon: LibraryBig, about: 'Browse, hear and download voices from Hugging Face' },
       { to: '/wake', label: 'Wake word', icon: AudioLines, about: 'Call it by name instead of pressing a button' },
     ],
   },
