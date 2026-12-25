@@ -68,8 +68,13 @@ async def roams(b):
     b.check(not c['told'], 'it told a stranger its secret: %s' % c['told'])
     b.check(_secret() == SECRET, 'it threw its pairing away on a stranger\'s word')
     # Home again.
+    # Nothing answers while the Wi-Fi changes, for longer than a question to the address may take (3 s).
+    # Otherwise the server could prove itself in answer to one asked on 'office', and the robot would
+    # rightly take that for a home network.
+    b.ctl(mode='refuse')
     network.air.aps = {'home': HOME}
-    b.ctl(proves=True, unknown=False, clear=True)
+    await b.asyncio.sleep(4)
+    b.ctl(mode='ok', proves=True, unknown=False, clear=True)
     await b.wait(lambda: b.ctl()['heartbeats'] >= 2 and r.server.route == 'home', 80, 'check-ins once it is home again')
     with open('robot.json') as f:
         nets = json.load(f).get('homeNets')

@@ -80,7 +80,10 @@ export async function startPortal({ serverDir = root, dataDir, port, aiPort, spe
     if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${text.slice(0, 200)}`)
     return data
   }
-  await until(() => portal.api('GET', '/api/health').catch(() => null), 30, `the portal to start\n${portal.log}`)
+  await until(() => portal.api('GET', '/api/health').catch(() => null), 30, 'the portal to start').catch((error) => {
+    child.kill()
+    throw new Error(`${error.message}\n${portal.log}`)
+  })
   return portal
 }
 

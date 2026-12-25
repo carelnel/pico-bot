@@ -22,13 +22,22 @@ import { startFakeAi } from './fake-ai.mjs'
 import { boardFrom, findMicropython, pair, powerOn, root, startPortal, startSpeech, until } from './robot-check.mjs'
 
 const NAME = 'away.pico-bot.test'
-const spare = () => new Promise((done) => {
-  const s = createServer()
-  s.listen(0, '127.0.0.1', () => {
-    const { port } = s.address()
-    s.close(() => done(port))
-  })
-})
+const given = new Set()
+/** A free port that is given out once, below the range the system picks its own from: otherwise something
+ *  else could be handed the same one before it is used, and the portal would not start. */
+async function spare() {
+  for (;;) {
+    const port = 20000 + Math.floor(Math.random() * 10000)
+    if (given.has(port)) continue
+    given.add(port)
+    const free = await new Promise((done) => {
+      const s = createServer()
+      s.once('error', () => done(false))
+      s.listen(port, '127.0.0.1', () => s.close(() => done(true)))
+    })
+    if (free) return port
+  }
+}
 
 /** The robot's "home address": passes on to the portal, is gone, or is somebody else's machine. */
 async function startGate(to) {
@@ -152,6 +161,9 @@ async function main() {
     }, seconds, `the robot to check in by way of "${link}"`)
     const talk = async (sentence, seconds = 40) => {
       speech.heard = sentence
+      // Just switched on, it checks in before it looks at its buttons: a short press in between is lost.
+      await until(() => robot.see.config && robot.see.mode === 'idle', 20, 'the robot to be ready to talk')
+      await new Promise((done) => setTimeout(done, 1000))
       const plays = robot.plays.length
       await robot.press()
       await until(() => robot.plays.length > plays, seconds, `an answer to "${sentence}"`)
@@ -160,6 +172,8 @@ async function main() {
 
     console.log('\nAt home, before anything is set up')
     const id = await pair(portal, robot, 'Pico')
+    // No greetings of its own: on a holiday "Merry Christmas!" would be taken for the answer to a question.
+    await api('PUT', '/api/settings/quirks', { enabled: false })
     let s = await by('home', false)
     check('it checks in the plain way, as it always did', s.able && !onRobot().link?.away)
     check('the door is open, with its own certificate', (await api('GET', '/api/away')).door.open)
