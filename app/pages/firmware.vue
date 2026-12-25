@@ -7,7 +7,7 @@ import type { Board, BoardKey, FirmwareRequest, PinDef } from '~~/shared/boards'
 
 interface Meta { boards: Board[]; pinDefs: PinDef[]; files: string[]; version: string; serverUrl: string }
 const meta = ref<Meta | null>(null)
-const { settings } = useSettings()
+useSettings()
 const form = reactive<FirmwareRequest>({
   board: 'pico_w',
   robotName: 'Pico',
@@ -29,7 +29,8 @@ onMounted(async () => {
   const saved = localStorage.getItem('pico-bot-firmware')
   if (saved) Object.assign(form, JSON.parse(saved), { wifiPassword: '' })
 })
-watch(settings, (s) => s && form.robotName === 'Pico' && (form.robotName = s.ai.robotName), { immediate: true })
+// (A new robot: the usual name, not that of one you have.)
+watch(() => settingsOf(null)?.ai.robotName, (name) => name && form.robotName === 'Pico' && (form.robotName = name), { immediate: true })
 // Remember the choices (never the Wi-Fi password) for next time.
 watch(form, () => localStorage.setItem('pico-bot-firmware', JSON.stringify({ ...form, wifiPassword: undefined })), { deep: true })
 

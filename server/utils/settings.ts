@@ -85,8 +85,9 @@ export function settingsFor(robotId: string | null | undefined): Settings {
   return robotId ? withRobot(base, robotSettings(robotId)) : base
 }
 
+/** Real robots first, the one you have had longest at the front: that is the one the portal starts with. */
 function pairedIds(): string[] {
-  return (useDb().prepare("SELECT id FROM robots WHERE status = 'paired'").all() as { id: string }[]).map((r) => r.id)
+  return (useDb().prepare("SELECT id FROM robots WHERE status = 'paired' ORDER BY COALESCE(board, '') = 'virtual', paired_at, id").all() as { id: string }[]).map((r) => r.id)
 }
 
 /** Is this so for any robot? (Is a voice in use, is a wake word on.) */
@@ -98,13 +99,13 @@ export function anyRobot(test: (settings: Settings) => boolean): boolean {
 /** What isn't copied to another robot: what is going on right now, and how this one happens to be built. */
 const stays: { [S in RobotSection]?: string[] } = { ai: ['robotName'], sound: ['mode', 'modeUntil', 'muted'], chest: ['driver', 'rotate', 'mirror', 'serpentine'], motion: ['armRest', 'armUp'] }
 
-/** Copies whole parts of one robot's settings to another: from then on they are the other one's own. */
-export function copySettings(from: string | null, to: string, sections: readonly RobotSection[]): void {
+/** Copies whole parts of one robot's settings to another: from then on they are the other one's own. With `keys`, only those values. */
+export function copySettings(from: string | null, to: string, sections: readonly RobotSection[], keys?: readonly string[]): void {
   const source = settingsFor(from)
   for (const section of sections) {
     const { own } = splitPatch(section, source[section] as Record<string, unknown>)
-    for (const key of stays[section] ?? []) delete own[key]
-    saveOwn(to, section, own)
+    const taken = Object.entries(own).filter(([key]) => !stays[section]?.includes(key) && (!keys || keys.includes(key)))
+    saveOwn(to, section, Object.fromEntries(taken))
   }
 }
 

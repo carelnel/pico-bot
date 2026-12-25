@@ -16,10 +16,10 @@ import { reactions } from '~~/shared/reactions'
 import { eyeMoveKeys } from '~~/shared/life'
 import { season as seasonOf, seasonFor, seasons } from '~~/shared/seasons'
 
-const { settings, save } = useSettings()
+const { settings, robotId, save } = useSettings({ hold: true })
 const { today, refresh: refreshToday } = useToday()
 /** Robots wearing another face than the one chosen here today (the "Dresses up" habit). */
-const dressed = computed(() => today.value?.robots.find((r) => r.dressed)?.dressed ?? null)
+const dressed = computed(() => today.value?.robots.find((r) => r.id === robotId.value)?.dressed ?? null)
 // The "Dresses up" habit puts the Sparkle face on for birthdays and holidays. Said here, because a
 // robot that suddenly has other eyes than the ones picked looks like a fault.
 async function stopDressingUp() {
@@ -76,7 +76,7 @@ async function saveAll() {
     (await save('startup', startup.value, true)) &&
     (await save('motion', motion.value, true))
   saving.value = false
-  if (ok) useToast().good('Saved. Your robots change their look within a few seconds.')
+  if (ok) useToast().good('Saved. It changes its look within a few seconds.')
   return Boolean(ok)
 }
 
@@ -653,7 +653,7 @@ const groups = [
                   ]"
                 />
               </Field>
-              <Field label="Time zone" :hint="zoneNow ? `It's ${zoneNow} there. Also used when it tells you the time.` : undefined">
+              <Field label="Time zone" shared :hint="zoneNow ? `It's ${zoneNow} there. Also used when it tells you the time.` : undefined">
                 <Select v-model="clock.timeZone" @change="showClock">
                   <option value="">This server's ({{ settings?.serverTimeZone ?? 'unknown' }})</option>
                   <option v-for="tz in timeZones" :key="tz" :value="tz">{{ tz.replaceAll('_', ' ') }}</option>
@@ -758,7 +758,7 @@ const groups = [
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Brush class="size-5" /></span>
             <div>
-              <h2 class="text-lg font-extrabold">Draw your own</h2>
+              <h2 class="flex flex-wrap items-center gap-2 text-lg font-extrabold">Draw your own <SharedMark /></h2>
               <p class="text-sm text-muted-foreground">Paint chest animations dot by dot. Robots get them when you save; no re-flashing needed.</p>
             </div>
           </div>

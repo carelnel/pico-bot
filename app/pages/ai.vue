@@ -6,7 +6,7 @@ import type { Settings } from '~~/shared/settings'
 import type { Personality } from '~~/shared/personality'
 import { defaultPersona, faceLook } from '~~/shared/settings'
 
-const { settings, save } = useSettings()
+const { settings, robotId, load, save } = useSettings({ hold: true })
 const ai = ref<Settings['ai'] | null>(null)
 watch(
   settings,
@@ -34,7 +34,7 @@ const openaiModels = [
 // What the AI has cost.
 interface DayUse { day: string; calls: number; cents: number; input: number; output: number; cached: number; unpriced: number; searches?: number }
 const usage = ref<{ days: DayUse[]; today: DayUse; priced: boolean } | null>(null)
-const loadUsage = async () => (usage.value = (await $fetch<typeof usage.value>('/api/ai/usage').catch(() => null)) ?? usage.value)
+const loadUsage = async () => (usage.value = (await $fetch<typeof usage.value>('/api/ai/usage', { query: robotId.value ? { robot: robotId.value } : {} }).catch(() => null)) ?? usage.value)
 onMounted(loadUsage)
 const weekCents = computed(() => (usage.value?.days ?? []).slice(0, 7).reduce((n, d) => n + d.cents, 0))
 const busiest = computed(() => Math.max(0.01, ...(usage.value?.days ?? []).map((d) => d.cents)))
@@ -47,6 +47,7 @@ async function saveAi() {
   if (!ai.value) return false
   if (talkChanged.value && talk.value && !(await save('chat', talk.value, true))) return false
   const s = await save('ai', ai.value)
+  if (s) void useRobots().refresh() // its name may have changed
   if (s && ai.value) {
     ai.value.anthropicKey = ''
     ai.value.openaiKey = ''
@@ -87,7 +88,7 @@ async function ask() {
   chat.value.push(turn)
   thinking.value = true
   look.chest = 'thinking'
-  const r = await api<Turn['reply']>('/api/ai/test', { method: 'POST', body: { message: text } })
+  const r = await api<Turn['reply']>('/api/ai/test', { method: 'POST', body: { message: text, ...(robotId.value ? { robot: robotId.value } : {}) } })
   thinking.value = false
   if (!r) {
     chat.value.pop()
@@ -96,7 +97,10 @@ async function ask() {
   }
   turn.reply = r
   if (r.ai) loadUsage()
-  if (r.command === 'switch' && r.personality && ai.value) ai.value.personality = r.personality
+  if (r.command === 'switch' && r.personality && ai.value) {
+    ai.value.personality = r.personality
+    void load()
+  }
   chat.value = [...chat.value]
   Object.assign(look, { expression: r.expression, chest: 'speaking', gesture: null })
   nextTick(() => (look.gesture = r.gesture))
@@ -150,7 +154,7 @@ async function ask() {
                 </button>
               </div>
             </Field>
-            <Field label="Claude API key" :hint="keySet['ai.anthropicKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at console.anthropic.com → API keys. Stored on your server only.'">
+            <Field label="Claude API key" shared :hint="keySet['ai.anthropicKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at console.anthropic.com → API keys. Stored on your server only.'">
               <SecretInput v-model="ai.anthropicKey" :placeholder="keySet['ai.anthropicKey'] ? '•••••••••••• (saved)' : 'sk-ant-…'" />
             </Field>
           </template>
@@ -171,14 +175,14 @@ async function ask() {
               </div>
               <Input v-model="ai.openaiModel" placeholder="gpt-6.1-terra" />
             </Field>
-            <Field label="OpenAI API key" :hint="keySet['ai.openaiKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at platform.openai.com → API keys. Stored on your server only.'">
+            <Field label="OpenAI API key" shared :hint="keySet['ai.openaiKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at platform.openai.com → API keys. Stored on your server only.'">
               <SecretInput v-model="ai.openaiKey" :placeholder="keySet['ai.openaiKey'] ? '•••••••••••• (saved)' : 'sk-…'" />
             </Field>
-            <Field v-if="talk" label="Your own AI server (optional)" hint="For Ollama, LM Studio and other OpenAI-compatible servers on your network, e.g. http://192.168.1.20:11434. Leave empty for OpenAI itself. No key needed.">
+            <Field v-if="talk" label="Your own AI server (optional)" shared hint="For Ollama, LM Studio and other OpenAI-compatible servers on your network, e.g. http://192.168.1.20:11434. Leave empty for OpenAI itself. No key needed.">
               <Input v-model="talk.openaiBaseUrl" placeholder="http://192.168.1.20:11434" />
             </Field>
           </template>
-          <Field v-if="talk && ai.provider !== 'none'" label="If it can't be reached, try the other AI" hint="Only when the other one has a key saved too." inline><Switch v-model="talk.useOtherAi" /></Field>
+          <Field v-if="talk && ai.provider !== 'none'" label="If it can't be reached, try the other AI" shared hint="Only when the other one has a key saved too." inline><Switch v-model="talk.useOtherAi" /></Field>
         </Card>
 
         <Card v-if="talk" class="gap-5 px-6">
@@ -192,7 +196,7 @@ async function ask() {
           <Field label="Looks things up on the web" :hint="ai.provider === 'openai' && talk.openaiBaseUrl ? 'Not with an AI server of your own: only Claude and OpenAI can search.' : 'For today\'s news, scores, prices and opening hours it says “let me check”, searches, and tells you what it found. Each search costs about a cent on top of the answer.'" inline><Switch v-model="talk.webSearch" :disabled="ai.provider === 'none'" aria-label="Looks things up on the web" /></Field>
 
           <div>
-            <p class="text-sm font-bold">Words it keeps mishearing</p>
+            <p class="flex flex-wrap items-center gap-2 text-sm font-bold">Words it keeps mishearing <SharedMark /></p>
             <p class="mb-2 text-xs text-muted-foreground">Names and odd words the microphone gets wrong. "When you hear this, I said that." It already copes with most slips by itself.</p>
             <div v-for="(c, i) in talk.corrections" :key="i" class="mb-2 flex items-center gap-2">
               <Input v-model="c.heard" maxlength="60" placeholder="it hears: dune" aria-label="What it hears" />
@@ -206,7 +210,7 @@ async function ask() {
         </Card>
 
         <Card v-if="talk && ai.provider !== 'none'" class="gap-5 px-6">
-          <h2 class="text-lg font-extrabold">Cost</h2>
+          <h2 class="flex flex-wrap items-center gap-2 text-lg font-extrabold">Cost <SharedMark /></h2>
           <div v-if="usage" class="grid gap-3 sm:grid-cols-3">
             <div class="rounded-2xl bg-background/40 p-4"><p class="text-xs font-semibold text-muted-foreground">Today</p><p class="text-xl font-extrabold">{{ money(usage.today.cents) }}</p><p class="text-xs text-muted-foreground">{{ usage.today.calls }} {{ usage.today.calls === 1 ? 'answer' : 'answers' }}<template v-if="usage.today.searches">, {{ usage.today.searches }} web {{ usage.today.searches === 1 ? 'search' : 'searches' }}</template></p></div>
             <div class="rounded-2xl bg-background/40 p-4"><p class="text-xs font-semibold text-muted-foreground">Last 7 days</p><p class="text-xl font-extrabold">{{ money(weekCents) }}</p><p class="text-xs text-muted-foreground">worked out from tokens</p></div>
@@ -236,8 +240,8 @@ async function ask() {
         <Card class="gap-5 px-6">
           <h2 class="text-lg font-extrabold">Personality</h2>
           <div class="grid gap-5 sm:grid-cols-2">
-            <Field label="Robot's name" hint="What it calls itself."><Input v-model="ai.robotName" maxlength="40" /></Field>
-            <Field label="Your name" hint="So it can greet you."><Input v-model="ai.ownerName" maxlength="60" placeholder="e.g. Carel" /></Field>
+            <Field label="Robot's name" hint="What it calls itself, here and out loud."><Input v-model="ai.robotName" maxlength="40" /></Field>
+            <Field label="Your name" shared hint="So it can greet you."><Input v-model="ai.ownerName" maxlength="60" placeholder="e.g. Carel" /></Field>
           </div>
           <Field label="Who is it?" hint="Each personality has its own way of talking, quirks and replies to the voice commands.">
             <Select v-model="ai.personality">
@@ -245,8 +249,8 @@ async function ask() {
             </Select>
             <NuxtLink to="/personality" class="mt-1 inline-block text-xs font-semibold text-primary">Meet the personalities, or write your own</NuxtLink>
           </Field>
-          <Field label="Notes for every personality" hint="Things it should know whoever it is: about you, your home, your pets, words to avoid.">
-            <Textarea v-model="ai.persona" rows="3" placeholder="e.g. I work from home and drink too much coffee. The cat is called Biscuit." />
+          <Field label="Notes for this robot" hint="Things it should know whichever personality it has: where it stands, about you, words to avoid.">
+            <Textarea v-model="ai.persona" rows="3" placeholder="e.g. You live in the kitchen and keep an eye on the kettle. The cat is called Biscuit." />
           </Field>
           <Field :label="ai.rememberTurns ? `Remembers the last ${ai.rememberTurns} exchanges` : 'Forgets after every answer'" hint="More memory means more natural chats, and a little more cost per answer.">
             <input v-model.number="ai.rememberTurns" type="range" min="0" max="30" class="w-full" />

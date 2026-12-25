@@ -17,9 +17,10 @@ interface PlayData {
   stories: PlayStory[]
 }
 
-const { settings, save } = useSettings()
+// What is on this page is shared; the robot picked at the top is who plays.
+const { settings, robotId, save } = useSettings({ hold: true })
 const data = ref<PlayData | null>(null)
-const load = async () => (data.value = (await $fetch<PlayData>('/api/play').catch(() => null)) ?? data.value)
+const load = async () => (data.value = (await $fetch<PlayData>('/api/play', { query: robotId.value ? { robot: robotId.value } : {} }).catch(() => null)) ?? data.value)
 usePoll(load, 3000)
 
 // The settings on this page.
@@ -29,11 +30,6 @@ const changed = computed(() => settings.value && play.value && JSON.stringify(se
 const saveAll = async () => Boolean(play.value && (await save('play', play.value)))
 const undo = () => settings.value && (play.value = clone(settings.value.play))
 
-// Which robot the buttons are for.
-const robotId = ref('')
-watch(data, (d) => {
-  if (d && !d.robots.some((r) => r.id === robotId.value)) robotId.value = (d.robots.find((r) => r.online) ?? d.robots[0])?.id ?? ''
-}, { immediate: true })
 const robot = computed(() => data.value?.robots.find((r) => r.id === robotId.value) ?? null)
 const busy = ref('')
 async function start(what: 'story' | 'stretch' | 'game' | 'resume' | 'stop', more: { id?: string; text?: string } = {}, toast = 'Sent. Watch your robot.') {
@@ -119,9 +115,6 @@ async function forget(name: string) {
             <h2 class="text-lg font-extrabold">Play now</h2>
             <p class="text-sm text-muted-foreground">{{ doing || (robot?.online ? 'It asks out loud and listens for your answer.' : `${robot?.name ?? 'It'} is switched off or out of reach.`) }}</p>
           </div>
-          <Select v-if="data.robots.length > 1" v-model="robotId" class="w-44" aria-label="Which robot">
-            <option v-for="r in data.robots" :key="r.id" :value="r.id">{{ r.name }}{{ r.online ? '' : ' (off)' }}</option>
-          </Select>
           <Button v-if="robot?.paused && !robot.show" variant="outline" size="sm" class="rounded-full" @click="start('resume', {}, 'Carrying on.')"><Play /> Carry on</Button>
           <Button v-if="robot?.show || robot?.game" variant="outline" size="sm" class="rounded-full" @click="start('stop', {}, robot?.show ? 'It stops after this sentence.' : 'Game over.')"><Square /> Stop</Button>
         </div>
@@ -213,7 +206,7 @@ async function forget(name: string) {
               <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Trophy class="size-5" /></span>
               <div>
                 <h2 class="text-lg font-extrabold">Scores</h2>
-                <p class="text-sm text-muted-foreground">Since you started playing.</p>
+                <p class="text-sm text-muted-foreground">With all your robots, since you started playing.</p>
               </div>
             </div>
             <div class="grid grid-cols-3 gap-3 text-center">
@@ -246,7 +239,7 @@ async function forget(name: string) {
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Pause class="size-5" /></span>
               <div>
-                <h2 class="text-lg font-extrabold">How it plays</h2>
+                <h2 class="flex flex-wrap items-center gap-2 text-lg font-extrabold">How it plays <SharedMark /></h2>
                 <p class="text-sm text-muted-foreground">Everything here works without an AI.</p>
               </div>
             </div>

@@ -10,35 +10,34 @@ import { faceLook } from '~~/shared/settings'
  * clock or weather face while it rests, its mouth while it talks, its own kind of chest lights.
  */
 export function useRobotView() {
-  const { settings } = useSettings()
   const { today } = useToday()
   const { live: weather } = useWeather()
 
   function view(r: RobotSummary) {
-    const face = settings.value?.face
-    const clock = settings.value?.clock
+    const own = settingsOf(r.id)
+    const face = own?.face
+    const clock = own?.clock
     const s = r.state ?? {}
     const caps = r.capabilities ?? {}
-    const dressed = today.value?.robots.find((x) => x.id === r.id)?.dressed
-    const look = faceLook(face, dressed ? { ...r.overrides, faceTheme: dressed.theme } : r.overrides)
+    const look = faceLook(face, today.value?.robots.find((x) => x.id === r.id)?.dressed?.theme)
     const rescue = r.online && s.mode === 'rescue'
     const now = new Date()
-    const clockKey = (r.overrides.clockFace as string) || clock?.face
     return {
       look,
-      shell: (r.overrides.shell as string) ?? face?.shell,
-      mono: (caps.matrix ?? settings.value?.chest.driver) === 'max7219',
+      shell: face?.shell,
+      mono: (caps.matrix ?? own?.chest.driver) === 'max7219',
       offline: !r.online,
-      expression: s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : (r.overrides.idleExpression as string) || face?.idleExpression || 'neutral',
+      expression: s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : face?.idleExpression || 'neutral',
       thinking: s.mode === 'thinking' || s.expression === 'neural',
-      chest: s.chest || (r.overrides.idleAnimation as string) || settings.value?.chest.idleAnimation || 'heartbeat',
+      chestWeatherTemp: own?.chest.weatherTemp,
+      chest: s.chest || own?.chest.idleAnimation || 'heartbeat',
       speaking: r.online && s.mode === 'speaking',
       hearing: r.online && s.mode === 'listening',
       talkingMouth: face?.talkingMouth,
-      talkWithArms: Boolean(caps.servos) && settings.value?.motion.talkWithArms,
+      talkWithArms: Boolean(caps.servos) && own?.motion.talkWithArms,
       // Seasonal looks are drawn by the robot itself, so only by firmware that knows how.
       season: caps.life && face ? seasonFor(face.seasonal, now.getMonth() + 1, now.getDate()) : null,
-      clock: !rescue && r.online && s.expression === 'clock' && clock && clockKey ? { face: clockKey, colors: clockPalette(clockKey, clock.matchFace, look), options: clock, timeZone: clock.timeZone, weather: weather.value } : null,
+      clock: !rescue && r.online && s.expression === 'clock' && clock ? { face: clock.face, colors: clockPalette(clock.face, clock.matchFace, look), options: clock, timeZone: clock.timeZone, weather: weather.value } : null,
       text: rescue ? ['RESCUE', 'MODE'] : null,
     }
   }

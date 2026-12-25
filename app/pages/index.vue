@@ -7,22 +7,19 @@ import { ago } from '~/lib/time'
 import { faceLook, soundModes } from '~~/shared/settings'
 import { weatherEmoji } from '~~/shared/weather'
 
-const { settings } = useSettings()
-const robots = ref<RobotSummary[] | null>(null)
+const { settings, load: loadSettings } = useSettings()
+const { robots: all, refresh: refreshRobots } = useRobots()
+usePoll(refreshRobots, 3000)
+const robots = computed(() => all.value?.filter((r) => !r.virtual) ?? null)
 // The virtual robot lives in a browser window, not on a desk: it gets its own small card and is not counted.
-const virtual = ref<RobotSummary | null>(null)
-usePoll(async () => {
-  const r = await $fetch<RobotSummary[]>('/api/robots').catch(() => null)
-  if (!r) return
-  robots.value = r.filter((x) => !x.virtual)
-  virtual.value = r.find((x) => x.virtual) ?? null
-}, 3000)
+const virtual = computed(() => all.value?.find((r) => r.virtual) ?? null)
 
 useHead({ title: 'My robots · Pico-Bot' })
 
 // Robots that are switched on and showing a code, waiting to be paired: the code can be typed right here.
 const waiting = ref<RobotSummary[]>([])
 const codes = reactive<Record<string, string>>({})
+const likes = reactive<Record<string, string>>({})
 const pairing = ref<string | null>(null)
 usePoll(async () => {
   const d = await $fetch<{ pending: RobotSummary[] }>('/api/discovery').catch(() => null)
@@ -30,9 +27,10 @@ usePoll(async () => {
 }, 4000)
 async function pair(r: RobotSummary) {
   pairing.value = r.id
-  const done = await api<RobotSummary>(`/api/discovery/${r.id}`, { method: 'POST', body: { code: codes[r.id] ?? '', name: r.name } })
+  const done = await api<RobotSummary>(`/api/discovery/${r.id}`, { method: 'POST', body: { code: codes[r.id] ?? '', name: r.name, ...(likes[r.id] ? { copyFrom: likes[r.id] } : {}) } })
   pairing.value = null
   if (done) {
+    await Promise.all([loadSettings(), refreshRobots()])
     useToast().good(`${done.name} is paired! Say hello 👋`)
     await navigateTo(`/robots/${done.id}`)
   }
@@ -47,8 +45,21 @@ const steps = [
 const { today, refresh } = useToday()
 usePoll(refresh, 5000)
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: today.value?.timeZone }).toLowerCase()
-async function setSound(body: Record<string, unknown>) {
-  if (await api('/api/sound', { method: 'POST', body })) await Promise.all([refresh(), useSettings().load()])
+// Each robot has its own sound mode and mute.
+const soundOf = (id: string) => today.value?.robots.find((r) => r.id === id)?.sound
+const modeOf = (id: string) => soundModes.find((m) => m.key === soundOf(id)?.mode)
+async function toggleMute(r: RobotSummary) {
+  const muted = !soundOf(r.id)?.muted
+  if (!(await api('/api/sound', { method: 'POST', body: { muted, robot: r.id } }))) return
+  await Promise.all([refresh(), loadSettings()])
+  useToast().good(muted ? `${r.name} is muted.` : `${r.name} may speak again.`)
+}
+const allMuted = computed(() => Boolean(robots.value?.length && robots.value.every((r) => soundOf(r.id)?.muted)))
+async function muteAll() {
+  const muted = !allMuted.value
+  if (!(await api('/api/sound', { method: 'POST', body: { muted } }))) return
+  await Promise.all([refresh(), loadSettings()])
+  useToast().good(muted ? 'Every robot is muted.' : 'They may all speak again.')
 }
 const nextTimer = computed(() => today.value?.reminders.find((r) => r.kind === 'timer'))
 const nextReminder = computed(() => today.value?.reminders.find((r) => r.kind !== 'timer'))
@@ -190,6 +201,10 @@ function dismissSetup() {
           <p v-if="w.again" class="text-sm font-semibold">You already have this robot. Pair it again only if it was reset and is showing this code on its own face.</p>
           <p class="text-sm text-muted-foreground">Type the four digits on its face. That proves it is the robot in front of you.</p>
         </div>
+        <Select v-if="robots?.length" v-model="likes[w.id]" class="h-11 w-auto max-w-full" :aria-label="`What ${w.name} starts with`">
+          <option :value="undefined">Start fresh</option>
+          <option v-for="r in robots" :key="r.id" :value="r.id">Start with {{ r.name }}'s settings</option>
+        </Select>
         <div class="flex items-center gap-2">
           <Input v-model="codes[w.id]" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off" :aria-label="`Code on ${w.name}'s face`" class="h-11 w-32 bg-background/60 text-center font-mono text-xl tracking-[0.4em]" />
           <Button type="submit" size="lg" class="h-11 rounded-xl" :disabled="(codes[w.id] ?? '').length !== 4 || pairing === w.id"><Check /> Pair</Button>
@@ -237,6 +252,17 @@ function dismissSetup() {
             >
               <component :is="q.icon" class="size-3.5" /> {{ q.label }}
             </button>
+            <button
+              type="button"
+              class="inline-flex items-center rounded-full border px-2.5 py-1.5 transition-colors"
+              :class="soundOf(r.id)?.muted ? 'border-destructive/40 bg-destructive/15 text-destructive' : 'bg-background/60 hover:border-primary/60 hover:text-primary'"
+              :aria-pressed="Boolean(soundOf(r.id)?.muted)"
+              :aria-label="soundOf(r.id)?.muted ? `Unmute ${r.name}` : `Mute ${r.name}`"
+              :title="soundOf(r.id)?.muted ? 'Muted. Tap to unmute' : 'Mute'"
+              @click.prevent.stop="toggleMute(r)"
+            >
+              <VolumeX v-if="soundOf(r.id)?.muted" class="size-3.5" /><Volume2 v-else class="size-3.5" />
+            </button>
           </div>
           <dl class="grid grid-cols-3 gap-2 px-5 text-center text-xs">
             <div class="rounded-xl bg-muted/60 p-2">
@@ -276,32 +302,30 @@ function dismissSetup() {
 
     <!-- Today, at a glance -->
     <div v-if="today" class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <Card class="justify-center gap-2 px-5 py-4 sm:col-span-2">
+      <Card v-if="robots?.length" class="justify-center gap-2 px-5 py-4 sm:col-span-2">
         <p class="flex items-center gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase"><BellRing class="size-4 text-primary" /> Sound</p>
         <div class="flex flex-wrap items-center gap-2">
-          <button
-            v-for="m in soundModes"
-            :key="m.key"
-            type="button"
-            class="rounded-full border px-3 py-1 text-sm font-bold transition-colors"
-            :class="today.sound.mode === m.key ? 'border-primary bg-primary/10 text-primary' : 'bg-background/40 hover:border-primary/50'"
-            :aria-pressed="today.sound.mode === m.key"
-            :title="m.blurb"
-            @click="setSound({ mode: m.key })"
+          <NuxtLink
+            v-for="r in robots"
+            :key="r.id"
+            :to="`/sound?robot=${r.id}`"
+            class="inline-flex items-center gap-1.5 rounded-full border bg-background/40 px-3 py-1 text-sm transition-colors hover:border-primary/50"
           >
-            {{ m.label }}
-          </button>
+            <VolumeX v-if="soundOf(r.id)?.muted" class="size-4 text-destructive" /><Volume2 v-else class="size-4 text-primary" />
+            <span class="font-bold">{{ r.name }}</span>
+            <span class="text-muted-foreground">{{ soundOf(r.id)?.muted ? 'Muted' : `${modeOf(r.id)?.label ?? ''}${soundOf(r.id)?.night ? ', night' : ''}` }}</span>
+          </NuxtLink>
           <button
             type="button"
             class="ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-bold transition-colors"
-            :class="today.sound.muted ? 'border-destructive/40 bg-destructive/15 text-destructive' : 'bg-background/40 hover:border-primary/50'"
-            :aria-pressed="today.sound.muted"
-            @click="setSound({ muted: !today.sound.muted })"
+            :class="allMuted ? 'border-destructive/40 bg-destructive/15 text-destructive' : 'bg-background/40 hover:border-primary/50'"
+            :aria-pressed="allMuted"
+            @click="muteAll"
           >
-            <VolumeX v-if="today.sound.muted" class="size-4" /><Volume2 v-else class="size-4" /> {{ today.sound.muted ? 'Muted' : 'Mute' }}
+            <VolumeX v-if="!allMuted" class="size-4" /><Volume2 v-else class="size-4" /> {{ allMuted ? 'Unmute' : 'Mute' }}{{ robots.length > 1 ? ' all' : '' }}
           </button>
         </div>
-        <p class="text-xs text-muted-foreground">{{ today.sound.night ? 'Night mode is on: quieter and dimmer. ' : '' }}Volume, brightness and what counts as an alert are on <NuxtLink to="/sound" class="font-semibold text-primary">Sound &amp; alerts</NuxtLink>.</p>
+        <p class="text-xs text-muted-foreground">Each robot has its own volume, brightness and alerts. Tap one to change them.</p>
       </Card>
       <NuxtLink to="/today" class="group rounded-2xl">
         <Card class="h-full justify-center gap-2 px-5 py-4 transition-colors group-hover:border-primary/50">

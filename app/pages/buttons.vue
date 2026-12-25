@@ -2,10 +2,9 @@
 import { Cable, Hand, Info, LoaderCircle, Mic, Play, RotateCcw } from '@lucide/vue'
 import { buttonAction, buttonActionGroups, buttonActions, buttonKeys, buttonLabels, defaultButtons, pressKeys, pressLabels, slotUsed, tapWaits } from '~~/shared/buttons'
 import type { ButtonKey, ButtonSettings, ButtonSlot, PressKey } from '~~/shared/buttons'
-import type { RobotSummary } from '~~/shared/protocol'
 import { clone } from '~/lib/utils'
 
-const { settings, save } = useSettings()
+const { settings, robotId, save } = useSettings({ hold: true })
 const buttons = ref<ButtonSettings | null>(null)
 watch(settings, (s) => s && !buttons.value && (buttons.value = clone(s.buttons)), { immediate: true })
 const changed = computed(() => settings.value && buttons.value && JSON.stringify(settings.value.buttons) !== JSON.stringify(buttons.value))
@@ -26,17 +25,10 @@ const isDefault = (b: ButtonKey) => JSON.stringify(buttons.value?.[b]) === JSON.
 const reset = (b: ButtonKey) => buttons.value && (buttons.value[b] = clone(defaultButtons[b]))
 const talks = (b: ButtonKey) => pressKeys.some((p) => buttons.value?.[b][p].do === 'talk')
 
-// "Try it" on a robot that is on, buttons or not.
-const robots = ref<RobotSummary[]>([])
-const robotId = ref('')
-async function load() {
-  robots.value = ((await $fetch<RobotSummary[]>('/api/robots').catch(() => null)) ?? robots.value).filter((r) => r.status === 'paired')
-  if (!online.value.some((r) => r.id === robotId.value)) robotId.value = online.value[0]?.id ?? ''
-}
-const online = computed(() => robots.value.filter((r) => r.online))
-const fitted = computed(() => robots.value.filter((r) => r.capabilities.buttons))
-onMounted(load)
-usePoll(load, 5000)
+// "Try it" works on this robot whenever it is on, buttons or not.
+const { robots } = useRobots()
+const robot = computed(() => robots.value?.find((r) => r.id === robotId.value) ?? null)
+const fitted = computed(() => Boolean(robot.value?.capabilities.buttons))
 const trying = ref('')
 async function tryIt(b: ButtonKey, p: PressKey) {
   trying.value = `${b} ${p}`
@@ -47,9 +39,7 @@ async function tryIt(b: ButtonKey, p: PressKey) {
 
 <template>
   <div v-if="buttons" class="mx-auto max-w-6xl">
-    <PageHeader title="Buttons" subtitle="Three touch buttons on the robot's base. Each one tells a tap, a double tap, a triple tap and a long press apart, and you decide what they do.">
-      <label v-if="online.length > 1" class="flex items-center gap-2 text-sm font-semibold">Try on <Select v-model="robotId" class="w-40"><option v-for="r in online" :key="r.id" :value="r.id">{{ r.name }}</option></Select></label>
-    </PageHeader>
+    <PageHeader title="Buttons" subtitle="Three touch buttons on the robot's base. Each one tells a tap, a double tap, a triple tap and a long press apart, and you decide what they do." />
 
     <h2 id="what-they-do" class="mb-3 text-lg font-extrabold">What they do</h2>
     <div class="grid gap-6 xl:grid-cols-3">
@@ -80,7 +70,7 @@ async function tryIt(b: ButtonKey, p: PressKey) {
                 <option v-for="a in g.actions" :key="a.key" :value="a.key">{{ a.label }}</option>
               </optgroup>
             </Select>
-            <Button variant="outline" size="sm" class="size-9 shrink-0 p-0" :disabled="!robotId || !slotUsed(buttons[b][p]) || Boolean(trying)" :aria-label="`Try: ${buttonLabels[b]}, ${pressLabels[p].toLowerCase()}`" :title="robotId ? 'Try it now' : 'No robot is on'" @click="tryIt(b, p)">
+            <Button variant="outline" size="sm" class="size-9 shrink-0 p-0" :disabled="!robot?.online || !slotUsed(buttons[b][p]) || Boolean(trying)" :aria-label="`Try: ${buttonLabels[b]}, ${pressLabels[p].toLowerCase()}`" :title="robot?.online ? 'Try it now' : robot ? `${robot.name} is off` : 'No robot yet'" @click="tryIt(b, p)">
               <LoaderCircle v-if="trying === `${b} ${p}`" class="animate-spin" /><Play v-else />
             </Button>
           </div>
@@ -116,11 +106,11 @@ async function tryIt(b: ButtonKey, p: PressKey) {
       <Card class="gap-4 px-6">
         <div>
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><Cable class="size-5 text-primary" /> Fitting them</h2>
-          <p class="text-sm text-muted-foreground">{{ fitted.length ? `Fitted: ${fitted.map((r) => r.name).join(', ')}.` : 'No robot has them yet. Set them up here all the same: they are used once the buttons are in.' }}</p>
+          <p class="text-sm text-muted-foreground">{{ fitted ? `${robot?.name} has them.` : `${robot?.name ?? 'Your robot'} doesn't have them yet. Set them up here all the same: they are used once the buttons are in.` }}</p>
         </div>
         <ul class="list-disc space-y-1.5 pl-4 text-sm text-muted-foreground">
           <li>New robot: switch on "Touch buttons" on <NuxtLink to="/firmware" class="font-semibold text-primary">Build &amp; flash</NuxtLink>; the wiring is there too.</li>
-          <li>Robot already running: update it, then set the three pins on its own page, under Wi-Fi &amp; update.</li>
+          <li>Robot already running: update it, then set the three pins on its <NuxtLink v-if="robot" :to="`/robots/${robot.id}?tab=wifi`" class="font-semibold text-primary">Overview</NuxtLink><template v-else>Overview</template> page, under Wi-Fi &amp; update.</li>
           <li>Nothing to solder yet? The <NuxtLink to="/virtual" class="font-semibold text-primary">virtual robot</NuxtLink> has the same three buttons.</li>
         </ul>
       </Card>

@@ -4,7 +4,7 @@ import { alertKinds, deliveryFor, alarmTunes } from '~~/shared/settings'
 import type { AlertKind, Delivery, Settings } from '~~/shared/settings'
 import { clone } from '~/lib/utils'
 
-const { settings, save } = useSettings()
+const { settings, robotId, save } = useSettings({ hold: true })
 const { today, refresh } = useToday()
 
 // The parts of "sound" this page edits. Mute and the mode itself are changed live by the controls at the top.
@@ -14,17 +14,18 @@ const pickEdited = (s: Settings['sound']): Edited => {
   return rest
 }
 const sound = ref<Edited | null>(null)
-const day = ref<Pick<Settings['day'], 'timerOnChest' | 'snoozeMinutes'> | null>(null)
+const pickDay = ({ timerOnChest, wakeLight, wakeLightMinutes, snoozeMinutes }: Settings['day']) => ({ timerOnChest, wakeLight, wakeLightMinutes, snoozeMinutes })
+const day = ref<ReturnType<typeof pickDay> | null>(null)
 watch(settings, (s) => {
   if (!s || sound.value) return
   sound.value = pickEdited(s.sound)
-  day.value = { timerOnChest: s.day.timerOnChest, snoozeMinutes: s.day.snoozeMinutes }
+  day.value = pickDay(s.day)
 }, { immediate: true })
 
 const changed = computed(() => {
   const s = settings.value
   if (!s || !sound.value || !day.value) return false
-  return JSON.stringify(pickEdited(s.sound)) !== JSON.stringify(sound.value) || s.day.timerOnChest !== day.value.timerOnChest || s.day.snoozeMinutes !== day.value.snoozeMinutes
+  return JSON.stringify(pickEdited(s.sound)) !== JSON.stringify(sound.value) || JSON.stringify(pickDay(s.day)) !== JSON.stringify(day.value)
 })
 async function saveAll() {
   if (!sound.value || !day.value) return false
@@ -36,7 +37,7 @@ function undo() {
   const s = settings.value
   if (!s) return
   sound.value = pickEdited(s.sound)
-  day.value = { timerOnChest: s.day.timerOnChest, snoozeMinutes: s.day.snoozeMinutes }
+  day.value = pickDay(s.day)
 }
 
 const choices = [
@@ -57,13 +58,13 @@ const outcome: Record<Delivery, { text: string; tone: 'good' | 'brand' | 'warn' 
 function rightNow(kind: AlertKind): Delivery {
   const s = settings.value
   if (!s || !sound.value) return 'speak'
-  return deliveryFor({ ...s.sound, ...sound.value }, kind, today.value?.sound.night ?? false)
+  return deliveryFor({ ...s.sound, ...sound.value }, kind, today.value?.robots.find((r) => r.id === robotId.value)?.sound.night ?? false)
 }
 const trying = ref<string | null>(null)
 async function tryIt(kind: AlertKind) {
   if (changed.value) await saveAll()
   trying.value = kind
-  const r = await api<{ delivered: Delivery[] }>('/api/notify/test', { method: 'POST', body: { kind } })
+  const r = await api<{ delivered: Delivery[] }>('/api/notify/test', { method: 'POST', body: { kind, ...(robotId.value ? { robotId: robotId.value } : {}) } })
   trying.value = null
   if (!r) return
   if (!r.delivered.length) useToast().show('No robot is paired yet, so there was nobody to tell.')
@@ -84,10 +85,10 @@ const priorityLabel = { urgent: 'You set it', normal: 'Worth knowing', low: 'Nic
         <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><SlidersHorizontal class="size-5" /></span>
         <div>
           <h2 class="text-lg font-extrabold">Right now</h2>
-          <p class="text-sm text-muted-foreground">These apply at once, to every robot. You can also say “mute”, “quiet mode”, “do not disturb for an hour” or “back to normal”.</p>
+          <p class="text-sm text-muted-foreground">These apply at once. You can also say it to the robot: “mute”, “quiet mode”, “do not disturb for an hour” or “back to normal”.</p>
         </div>
       </div>
-      <QuickControls />
+      <QuickControls :key="robotId ?? ''" />
     </Card>
 
     <div class="grid gap-6 xl:grid-cols-5">
@@ -178,7 +179,11 @@ const priorityLabel = { urgent: 'You set it', normal: 'Worth knowing', low: 'Nic
           </Field>
           <Field label="Catch me up afterwards" hint="When do not disturb ends, it tells you what it held back." inline><Switch v-model="sound.catchUp" aria-label="Catch up after do not disturb" /></Field>
           <Field label="Show a running timer on the chest" hint="The minutes left, and the seconds in the last minute." inline><Switch v-model="day.timerOnChest" aria-label="Timer on the chest" /></Field>
-          <Field :label="`“Snooze” pushes a reminder back ${day.snoozeMinutes} minutes`">
+          <Field label="Sunrise before an alarm" hint="In the minutes before an alarm its face and chest slowly brighten, with a sun on its chest, so the alarm is less of a shock." inline><Switch v-model="day.wakeLight" aria-label="Sunrise before an alarm" /></Field>
+          <Field v-if="day.wakeLight" :label="`Starts ${day.wakeLightMinutes} minutes before`">
+            <input v-model.number="day.wakeLightMinutes" type="range" min="2" max="30" step="1" class="w-full" aria-label="Minutes of sunrise" />
+          </Field>
+          <Field :label="`“Snooze” pushes a reminder back ${day.snoozeMinutes} minutes`" shared>
             <input v-model.number="day.snoozeMinutes" type="range" min="1" max="60" step="1" class="w-full" aria-label="Snooze length" />
           </Field>
         </Card>

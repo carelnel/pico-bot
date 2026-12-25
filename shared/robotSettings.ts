@@ -56,6 +56,9 @@ export function splitPatch(section: SettingsSection, patch: Record<string, unkno
   return { own, shared }
 }
 
+/** A section without the parts that are a robot's own: all that a page about shared things may keep and save. */
+export const sharedOnly = <S extends RobotSection>(section: S, value: Settings[S]) => splitPatch(section, value as Record<string, unknown>).shared as HouseSettings[S]
+
 /** The starting point with a robot's own values on top: everything there is to know about that robot. */
 export function withRobot<T extends Settings>(base: T, own: RobotSettings | null | undefined): T {
   if (!own) return base

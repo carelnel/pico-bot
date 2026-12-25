@@ -66,7 +66,7 @@ export async function aiQuestions(subject: string, count: number, robotId?: stri
       ].join('\n'),
       `Subject: ${subject.slice(0, 80)}`,
       900,
-      { timeoutMs: 20_000 },
+      { timeoutMs: 20_000, robotId },
     )
     const questions = text
       .split(/\r?\n/)
@@ -172,7 +172,7 @@ async function aiMove(game: Extract<Game, { kind: 'twenty_guess' }>, robotId: st
       ].join('\n'),
       `${so ? `So far:\n${so}\n\n` : ''}That was ${game.g.asked} of ${MAX_QUESTIONS}. Your next line:`,
       120,
-      { timeoutMs: 9000 },
+      { timeoutMs: 9000, robotId },
     )
     const m = /^\s*(ASK|GUESS)\s*:\s*(.+?)\s*$/im.exec(line)
     if (!m) return null
@@ -286,7 +286,7 @@ async function aiAnswers(secret: string, heard: string, robotId: string | null):
       ].join('\n'),
       heard.slice(0, 200),
       20,
-      { timeoutMs: 8000 },
+      { timeoutMs: 8000, robotId },
     )
     const w = word.toLowerCase().replace(/[^a-z]/g, '')
     return w === 'yes' ? 1 : w === 'no' ? 0 : w === 'sometimes' ? 0.5 : w === 'correct' ? 'correct' : null
@@ -415,7 +415,7 @@ export async function aiStory(about: string, kind: StoryKind | null, name: strin
       ].filter(Boolean).join('\n'),
       `A story about: ${about.slice(0, 120) || 'anything you like'}`,
       1200,
-      { timeoutMs: 30_000 },
+      { timeoutMs: 30_000, robotId },
     )
     const title = /^\s*TITLE\s*:\s*(.+)$/im.exec(text)?.[1]?.replace(/^["'*]+|["'*.]+$/g, '').trim()
     const scenes = parseScenes(text.split(/\r?\n/).filter((l) => !/^\s*TITLE\s*:/i.test(l) && /\S/.test(l)).join('\n'))

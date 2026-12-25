@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { BellOff, BellRing, Bot, Ellipsis, Eye, EyeOff, Palette, Presentation, Plus, Search, SlidersHorizontal, Volume1, Volume2, VolumeX, WifiOff } from '@lucide/vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { isActivePath, navGroups, navItems, tabBar } from '~/lib/nav'
+import type { NavGroup } from '~/lib/nav'
+import { isActivePath, navGroups, navItems, ownPage, tabBar } from '~/lib/nav'
 import { soundModes } from '~~/shared/settings'
 
 const { toasts } = useToast()
@@ -9,6 +10,20 @@ const route = useRoute()
 const { show: showSearch } = useSearch()
 const isActive = (to: string) => isActivePath(route.path, to)
 startSections()
+
+// The robot the settings pages are about: named above them in the menu, and switched there.
+const { robots, robot, robotId, name } = useCurrentRobot()
+const { refresh: refreshRobots } = useRobots()
+usePoll(refreshRobots, 8000)
+const itemsOf = (group: NavGroup) => (group.key === 'robot' && robotId.value ? [ownPage(robotId.value), ...group.items] : group.items)
+// A link can say whose settings it means: /voice?robot=pb-1
+const { settings, load: loadSettings } = useSettings()
+watch([() => route.query.robot, settings], async ([id]) => {
+  if (typeof id !== 'string' || !settings.value) return
+  if (settings.value.robots[id]) setCurrentRobot(id)
+  const { robot: _, ...query } = route.query
+  await navigateTo({ path: route.path, query, hash: route.hash }, { replace: true })
+}, { immediate: true })
 
 // Pages without a big header of their own still name themselves in the browser tab.
 useHead({ titleTemplate: (t) => t || 'Pico-Bot' })
@@ -39,15 +54,16 @@ watch(demoNow, (on) => !on && (demoReveal.value = false))
 const reveal = (on: boolean) => (demoReveal.value = on)
 usePoll(refresh, 8000)
 // Back after an outage: fetch what the page could not get while it was away.
-watch(reachable, (up) => up && useSettings().load())
+watch(reachable, (up) => up && loadSettings())
 const quickOpen = ref(false)
+const sound = computed(() => today.value?.robots.find((r) => r.id === robotId.value)?.sound ?? settings.value?.sound)
 const soundIcon = computed(() => {
-  const s = today.value?.sound
+  const s = sound.value
   if (s?.muted) return VolumeX
   return { normal: Volume2, soft: Volume1, visual: Eye, dnd: BellOff }[s?.mode ?? 'normal']
 })
 const soundLabel = computed(() => {
-  const s = today.value?.sound
+  const s = sound.value
   if (s?.muted) return 'Muted'
   return soundModes.find((m) => m.key === (s?.mode ?? 'normal'))?.label ?? 'Normal'
 })
@@ -111,10 +127,11 @@ onMounted(() => useVirtualRobot().resume())
       <div class="relative flex min-h-0 flex-1 flex-col">
         <nav ref="sideNav" class="no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1 pt-1 pb-2" aria-label="Pages" @scroll.passive="measure">
           <div v-for="group in navGroups" :key="group.label">
-            <p class="mb-0.5 px-3 text-[11px] font-bold tracking-widest text-muted-foreground/80 uppercase">{{ group.label }}</p>
+            <div v-if="group.key === 'robot'" class="mt-1 mb-1"><RobotSwitcher wide /></div>
+            <p v-else class="mb-0.5 px-3 text-[11px] font-bold tracking-widest text-muted-foreground/80 uppercase">{{ group.label }}</p>
             <div class="flex flex-col gap-px">
               <NuxtLink
-                v-for="item in group.items"
+                v-for="item in itemsOf(group)"
                 :key="item.to"
                 :to="item.to"
                 class="flex items-center gap-3 rounded-xl px-3 py-[5px] text-sm font-semibold transition-colors"
@@ -136,13 +153,13 @@ onMounted(() => useVirtualRobot().resume())
         <button
           type="button"
           class="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl border px-2.5 py-2 text-left transition-colors hover:border-primary/50"
-          :class="today?.sound.muted ? 'border-destructive/40 bg-destructive/10' : 'bg-background/50'"
+          :class="sound?.muted ? 'border-destructive/40 bg-destructive/10' : 'bg-background/50'"
           @click="quickOpen = true"
         >
-          <span class="flex size-8 shrink-0 items-center justify-center rounded-xl" :class="today?.sound.muted ? 'bg-destructive/15 text-destructive' : 'bg-primary/15 text-primary'"><component :is="soundIcon" class="size-[18px]" /></span>
+          <span class="flex size-8 shrink-0 items-center justify-center rounded-xl" :class="sound?.muted ? 'bg-destructive/15 text-destructive' : 'bg-primary/15 text-primary'"><component :is="soundIcon" class="size-[18px]" /></span>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm leading-tight font-bold">{{ soundLabel }}</span>
-            <span class="block truncate text-xs text-muted-foreground">Sound, brightness</span>
+            <span class="block truncate text-xs text-muted-foreground">{{ robot && robots && robots.length > 1 ? robot.name : 'Sound, brightness' }}</span>
           </span>
           <SlidersHorizontal class="size-4 shrink-0 text-muted-foreground" />
         </button>
@@ -168,7 +185,7 @@ onMounted(() => useVirtualRobot().resume())
       </NuxtLink>
       <div class="flex items-center gap-1">
         <button type="button" class="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Search" @click="showSearch"><Search class="size-5" /></button>
-        <button type="button" class="rounded-lg p-2 hover:bg-accent" :class="today?.sound.muted ? 'text-destructive' : 'text-muted-foreground'" :aria-label="`Sound and brightness (${soundLabel})`" @click="quickOpen = true">
+        <button type="button" class="rounded-lg p-2 hover:bg-accent" :class="sound?.muted ? 'text-destructive' : 'text-muted-foreground'" :aria-label="`Sound and brightness of ${name} (${soundLabel})`" @click="quickOpen = true">
           <component :is="soundIcon" class="size-5" />
         </button>
         <NuxtLink to="/robots/add" class="ml-1 rounded-lg bg-primary p-2 text-primary-foreground" aria-label="Add a robot"><Plus class="size-5" /></NuxtLink>
@@ -211,9 +228,10 @@ onMounted(() => useVirtualRobot().resume())
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Sound and brightness</DialogTitle>
-          <DialogDescription>For every robot. Changes are saved as you make them.</DialogDescription>
+          <DialogDescription>Of {{ name }}. Changes are saved as you make them.</DialogDescription>
         </DialogHeader>
-        <QuickControls compact />
+        <RobotSwitcher v-if="robots && robots.length > 1" wide lead="For" />
+        <QuickControls :key="robotId ?? ''" compact />
         <DialogFooter>
           <Button variant="outline" as-child><NuxtLink to="/sound" @click="quickOpen = false">All sound and alert settings</NuxtLink></Button>
         </DialogFooter>
@@ -232,10 +250,11 @@ onMounted(() => useVirtualRobot().resume())
         </button>
         <nav aria-label="All pages" class="space-y-4">
           <div v-for="group in navGroups" :key="group.label">
-            <p class="mb-1.5 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">{{ group.label }}</p>
+            <div v-if="group.key === 'robot'" class="mb-2"><RobotSwitcher wide /></div>
+            <p v-else class="mb-1.5 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">{{ group.label }}</p>
             <div class="grid grid-cols-2 gap-2">
               <NuxtLink
-                v-for="item in group.items"
+                v-for="item in itemsOf(group)"
                 :key="item.to"
                 :to="item.to"
                 class="relative flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-bold"

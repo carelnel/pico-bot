@@ -7,7 +7,10 @@ import type { VirtualParts } from '~/lib/virtual/engine'
 
 const v = useVirtualRobot()
 const { view, parts, quick, status, mic, on } = v
-const { settings } = useSettings()
+useSettings()
+// Its own settings, whichever robot is picked in the menu; a link to a settings page picks this one.
+const settings = computed(() => settingsOf(status.value?.robot?.id ?? null))
+const its = (path: string) => (status.value?.robot ? `${path}?robot=${status.value.robot.id}` : path)
 
 onMounted(v.refresh)
 usePoll(v.refresh, 15_000)
@@ -227,7 +230,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
         </Card>
 
         <p v-if="status?.robot" class="px-2 text-sm text-pretty text-muted-foreground">
-          It shows up in the portal as <NuxtLink :to="`/robots/${status.robot.id}`" class="font-semibold text-primary">{{ status.robot.name }}</NuxtLink>: its own page has the buttons for faces, arms and things to say.
+          It shows up in the portal as <NuxtLink :to="`/robots/${status.robot.id}`" class="font-semibold text-primary">{{ status.robot.name }}</NuxtLink>: its overview has the buttons for faces, arms and things to say.
           It is online while this tab is open, and follows you around the portal in a corner.
         </p>
       </div>
@@ -246,10 +249,10 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
             <Button v-for="t in tricks" :key="t" variant="outline" size="sm" class="rounded-full" :disabled="view.power !== 'on' || !parts.audio" @click="send(t)">{{ t }}</Button>
           </div>
           <ul class="grid gap-x-6 gap-y-1.5 text-sm text-muted-foreground sm:grid-cols-2">
-            <li>Change its eyes or chest on <NuxtLink to="/studio" class="font-semibold text-primary">Face &amp; chest</NuxtLink>: it changes in the corner as you save.</li>
-            <li>Pick a voice and a robot effect on <NuxtLink to="/voice" class="font-semibold text-primary">Voice</NuxtLink>, then ask it something.</li>
+            <li>Change its eyes or chest on <NuxtLink :to="its('/studio')" class="font-semibold text-primary">Face &amp; chest</NuxtLink>: it changes in the corner as you save.</li>
+            <li>Pick a voice and a robot effect on <NuxtLink :to="its('/voice')" class="font-semibold text-primary">Voice</NuxtLink>, then ask it something.</li>
             <li>Set a reminder on <NuxtLink to="/today" class="font-semibold text-primary">Today</NuxtLink> and wait for it to speak up.</li>
-            <li>Let it fidget: <NuxtLink to="/quirks" class="font-semibold text-primary">Quirks &amp; habits</NuxtLink> has a "try it" for each one.</li>
+            <li>Let it fidget: <NuxtLink :to="its('/quirks')" class="font-semibold text-primary">Quirks &amp; habits</NuxtLink> has a "try it" for each one.</li>
           </ul>
           <Field inline label="Rest sooner" hint="Minutes count as seconds, so you can watch it show its clock and doze off without the wait.">
             <Switch v-model="quick" aria-label="Rest sooner" />
@@ -277,7 +280,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
               <Button variant="secondary" size="sm" class="rounded-xl" :disabled="checking" @click="checkMic"><LoaderCircle v-if="checking" class="animate-spin" /><Mic v-else /> Check the microphone</Button>
               <p class="text-sm" :class="view.wake === 'problem' ? 'text-warn-text' : 'text-muted-foreground'">
                 <AudioLines class="mr-1 inline size-4" />
-                <template v-if="!settings?.wake.enabled">The wake word is off. <NuxtLink to="/wake" class="font-semibold text-primary">Switch it on</NuxtLink> and it works here too.</template>
+                <template v-if="!settings?.wake.enabled">The wake word is off. <NuxtLink :to="its('/wake')" class="font-semibold text-primary">Switch it on</NuxtLink> and it works here too.</template>
                 <template v-else-if="view.wake === 'listening'">Listening for the wake word: say it, then your question.</template>
                 <template v-else-if="view.wake === 'problem'">Wake word: {{ view.wakeNote }}</template>
                 <template v-else-if="on">Starting to listen for the wake word…</template>

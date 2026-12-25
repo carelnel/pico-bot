@@ -9,7 +9,7 @@ import { speedFigure } from '~~/shared/speedtest'
 
 const props = withDefaults(defineProps<{ size?: number }>(), { size: 320 })
 const { view, parts, status, pat, hold } = useVirtualRobot()
-const { settings } = useSettings()
+const settings = computed(() => settingsOf(status.value?.robot?.id ?? null))
 
 const look = computed(() => view.look as Partial<FaceLook> | null)
 const clock = computed(() => {
@@ -70,7 +70,7 @@ onBeforeUnmount(() => clearTimeout(pressTimer))
       :text="view.screen === 'text' ? view.text : null"
       :clock="clock"
       :look="look"
-      :shell="(status?.robot?.overrides.shell as string) ?? settings?.face.shell"
+      :shell="settings?.face.shell"
       :chest="view.chest === '_matrix' ? 'off' : view.chest"
       :chest-play="(view.chestFrames as ChestAnimation | null)"
       :chest-color="view.chestColor"

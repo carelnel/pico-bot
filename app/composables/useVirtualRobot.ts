@@ -73,13 +73,15 @@ async function switchOn(show = true): Promise<boolean> {
     if (!me) return false
     if (status.value) status.value.robot = me.robot
     else void refresh()
-    const settings = useSettings().settings.value ?? (await useSettings().load())
+    // It is a robot of its own, with its own settings (made with it, the first time).
+    if (!settingsOf(me.id)?.robots[me.id]) await useSettings().load()
+    const settings = settingsOf(me.id)
     localStorage.setItem(ON_KEY, '1')
     tuckedAway.value = false
     r.quick = quick.value
     void r.start(
       { id: me.id, secret: me.secret, session: me.session, firmware: me.firmware },
-      { show: show && settings?.startup.enabled !== false, chime: settings?.sound.muted ? 'off' : settings?.startup.chime, volume: settings?.voice.volume, look: settings ? { ...faceLook(settings.face, me.robot.overrides) } : null },
+      { show: show && settings?.startup.enabled !== false, chime: settings?.sound.muted ? 'off' : settings?.startup.chime, volume: settings?.voice.volume, look: settings ? { ...faceLook(settings.face) } : null },
     )
     return true
   } finally {

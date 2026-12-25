@@ -117,28 +117,33 @@ Night mode switches to one of these, and dims the lights, between hours you choo
 
 ## Where things are in the portal
 
+With more than one robot, each has settings of its own: another face, another voice, another wake
+word. The pages marked **per robot** below are about one robot at a time. Its name is at the top of
+the page and in the menu; tap it to switch to another robot. **Copy to**, next to the name, hands over what is on that page. Everything else is shared by all your robots.
+
 | Page | For |
 | --- | --- |
-| My robots | Every robot, whether it is online, and a page each to control and set it up |
+| My robots | Every robot, whether it is online, a mute for each, and an Overview to play with it and set up its Wi-Fi |
 | Today | Timers, reminders, alarms, calendar, lists, notes; a box to type to it |
-| Sound & alerts | Volume, brightness, sound modes, night mode, what it alerts you about |
-| Remote | One screen of buttons for your phone |
+| Sound & alerts (per robot) | Volume, brightness, sound modes, night mode, what it alerts you about |
+| Remote (per robot) | One screen of buttons for your phone |
 | Stats | How much you talk, when, about what; badges |
-| Personality | Its character: pick one, edit one, write your own |
-| Quirks & habits | What it does unasked, and the presence sensor's behaviour |
-| Brain (AI) | Claude or OpenAI key, model, notes about you |
+| Personality (per robot) | Its character: pick one, edit one, write your own |
+| Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |
+| Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot. The keys, your name and the spending limit are shared |
 | Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Every line can be edited or deleted |
 | Things to say | The built-in commands, a box to try a phrase, commands of your own |
-| Face & chest | Face theme, colours, expressions, chest animations and editor, clock faces |
-| Voice | Listening (Whisper) and speaking (Piper) settings, robot effects, your own voices |
+| Face & chest (per robot) | Face theme, colours, expressions, chest animations and editor, clock faces |
+| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, your own voices |
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
-| Wake word | Hands-free listening |
+| Wake word (per robot) | Hands-free listening. Give two robots in one room different words |
+| Buttons (per robot) | What each press of the touch buttons does |
 | Weather & calendar | Place, calendar feeds, briefing, links to other systems |
 | Music | Spotify, radio, your own files |
 | Away from home | An address for when the robot leaves the house, encrypted connections, a test |
 | Add a robot | Pairing |
 | Build & flash | The robot's files for your board, wiring, flashing steps |
-| Diagnostics | A robot's health over time, crash reports, its files |
+| Diagnostics (per robot) | A robot's health over time, crash reports, its files |
 | Help | What to check for each symptom, and the board tests |
 | System | Check-up, updates, backup, password, what's new |
 

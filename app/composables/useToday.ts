@@ -19,13 +19,14 @@ export interface TodayRobot {
   /** The face theme it wears today instead of the chosen one (the "Dresses up" habit), and why. */
   dressed: { theme: string; why: string } | null
   nextFidgetIn: number | null
+  /** Its own sound mode and mute, and whether its night mode is on. */
+  sound: { mode: Settings['sound']['mode']; night: boolean; muted: boolean; until: string }
 }
 export interface Today {
   /** A demo is on: by the switch, or because these robots are away from home. */
   demo?: { on: boolean; until: string; away: string[] }
   now: string
   timeZone: string
-  sound: { mode: Settings['sound']['mode']; night: boolean; muted: boolean; until: string }
   reminders: TodayReminder[]
   past: TodayReminder[]
   lists: { shopping: TodayItem[]; todo: TodayItem[] }

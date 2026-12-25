@@ -3,6 +3,21 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.16.0 (2026-12-25)
+
+Every robot has settings of its own. Only the server changes; robots on 0.15.0 need no update, and
+each one keeps exactly what it had.
+
+- **One place for each setting.** Until now a setting was either on a page for all robots or in a short "Just for this robot" list on the robot's own page. Now the settings pages are about one robot: **Face & chest**, **Voice**, **Wake word**, **Personality**, **Brain (AI)**, **Quirks & habits**, **Sound & alerts**, **Buttons** and **Diagnostics**. The menu and the top of each page name that robot, and a tap on the name switches to another. Unsaved changes are asked about first. **Remote** and **Games & stories** work the same way.
+- **Shared by all robots** is a group of its own in the menu: weather and calendar, music, memory, things to say, the voice library, away from home, demo mode. On a robot's page the few things that are shared (AI keys and costs, the Whisper model, the time zone, your own drawings and voices, your name and birthday, how long a snooze is) carry a mark that says so.
+- **Copy to another robot**, on every settings page: what is on that page, for the robots you tick. A new robot can start with the settings of one you have. How a robot is built (its kind of chest lights, which way they are turned, its arms) is never copied.
+- **My robots** has a mute on each robot, one for all of them, and the sound mode of each. A robot's own page is now its **Overview**: what it is doing, playing with it, Wi-Fi and updates, history, and the way to its settings.
+- By voice too: "mute", "louder", "do not disturb for an hour" and "switch to Grumble" change the robot you say them to. A focus session quiets the robot that keeps the time, not the others.
+- A robot has one name: what you call it in the portal is what it calls itself.
+- A personality that brings its own voice or effects can be used without them, with a switch on **Voice**. Choosing a voice by hand does the same.
+- Your own systems: `POST /api/sound` and `PUT /api/settings/<section>` take a robot (`robot` in the body, `?robot=` in the address). Without one they set every robot, as before.
+- **Sunrise before an alarm** moved from Weather & calendar to **Sound & alerts**, because it is something one robot does.
+
 ## 0.15.0 (2026-12-25)
 
 Three touch buttons. Update the server first, then each robot from its page.

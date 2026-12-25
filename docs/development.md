@@ -70,6 +70,10 @@ Things that surprise people:
   the setup page's QR code), so the portal's preview and the robot draw the same thing. Where
   logic exists twice (`shared/clock.ts` and `firmware/clock.py`), they must stay arithmetically
   identical.
+- **Whose settings?** Each robot has its own (`shared/robotSettings.ts` lists which values; the rest
+  is shared). On the server use `settingsFor(robotId)`; plain `getSettings()` has only the shared
+  part, so reading a face or a volume from it does not compile. In the portal, a page that edits a
+  robot's settings is marked `perRobot` in `app/lib/nav.ts` and calls `useSettings({ hold: true })`.
 - **Older robots keep working.** The server checks a robot's firmware version before sending it
   a command it may not know (`firmware08()`, `firmware09()` in `server/utils/notify.ts`).
 - **On an ESP32-S3, never open the screen's SPI bus without `miso=None`**, and never call

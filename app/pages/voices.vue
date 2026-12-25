@@ -26,7 +26,9 @@ interface Repo { repo: string; author: string; name: string; licence: string; us
 interface RepoVoice { file: string; key: string; sizeMb: number; installed: boolean; flagged: boolean; language?: string; quality?: string; speakers?: number; speakerNames?: string[]; problem?: string }
 interface RepoDetail extends Repo { revision: string; url: string; voiceList: RepoVoice[]; moreVoices: number; sampleList: { path: string; name: string }[]; description: string; tags: string[]; datasets: string[]; baseModel: string; scanned: boolean; flagged: boolean }
 
+// "Use this voice" is for the robot picked in the menu.
 const { settings, save } = useSettings()
+const { name } = useCurrentRobot()
 const toast = useToast()
 const library = ref<Library | null>(null)
 const failed = ref('')
@@ -143,10 +145,10 @@ const onServer = computed(() => {
 const pretty = (name: string) => name.replace(/_/g, ' ')
 const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`)
 async function useVoice(key: string, speaker = 0) {
-  if (await save('voice', { ttsVoice: key, speaker }, true)) toast.good('That is its voice now. Robots use it from their next sentence.')
+  if (await save('voice', { ttsVoice: key, speaker, personalityVoice: false }, true)) toast.good(`That is the voice of ${name.value} now, from its next sentence.`)
 }
 async function remove(key: string, title: string) {
-  if (!(await confirmIt({ title: `Remove “${title}”?`, text: 'It is deleted from the server\'s disk. A robot or character that used it goes back to the main voice.', yes: 'Remove', danger: true }))) return
+  if (!(await confirmIt({ title: `Remove “${title}”?`, text: 'It is deleted from the server\'s disk. A robot or character that used it goes back to the usual voice.', yes: 'Remove', danger: true }))) return
   if (await api(`/api/speech/voices/${encodeURIComponent(key)}`, { method: 'DELETE' })) {
     await load()
     if (repo.value) void openRepo(repo.value, true)
@@ -279,7 +281,8 @@ async function downloadTheirs(v: RepoVoice) {
 <template>
   <div v-if="library || failed">
     <PageHeader title="Voice library" subtitle="Hundreds of voices in dozens of languages, free on Hugging Face. Listen to a recorded sample first, read what its makers say about it, and download the ones you like onto your server.">
-      <NuxtLink to="/voice"><Button variant="outline" class="rounded-full"><Mic /> Voice settings</Button></NuxtLink>
+      <RobotSwitcher lead="Choosing for" />
+      <Button as-child variant="outline" class="h-12 rounded-2xl"><NuxtLink to="/voice"><Mic /> Voice settings</NuxtLink></Button>
     </PageHeader>
 
     <Card v-if="failed" class="mb-6 flex-row items-center gap-4 px-6 py-4">
@@ -329,7 +332,7 @@ async function downloadTheirs(v: RepoVoice) {
               <p class="truncate text-sm font-bold" :class="v.voice && 'capitalize'">{{ v.title }}</p>
               <p class="truncate text-xs text-muted-foreground">{{ v.about }} · {{ size(v.sizeMb) }}</p>
             </component>
-            <Badge v-if="v.key === inUse" tone="brand"><Check class="size-3" /> its voice</Badge>
+            <Badge v-if="v.key === inUse" tone="brand"><Check class="size-3" /> {{ name }}'s voice</Badge>
             <template v-else>
               <Button variant="outline" size="sm" class="rounded-full" @click="useVoice(v.key)">Use</Button>
               <Button variant="ghost" size="icon-sm" :aria-label="`Remove ${v.title}`" @click="remove(v.key, v.title)"><Trash2 /></Button>
@@ -497,7 +500,7 @@ async function downloadTheirs(v: RepoVoice) {
         <DialogFooter class="sm:justify-start">
           <template v-if="live.installed">
             <Button v-if="open.key !== inUse || speaker !== settings?.voice.speaker" class="rounded-full" @click="useVoice(open.key, speaker)"><Check /> Use this voice{{ open.speakers > 1 ? `, speaker ${speaker + 1}` : '' }}</Button>
-            <Badge v-else tone="brand" class="px-3 py-1.5 text-sm"><Check class="size-4" /> This is its voice</Badge>
+            <Badge v-else tone="brand" class="px-3 py-1.5 text-sm"><Check class="size-4" /> This is {{ name }}'s voice</Badge>
             <Button v-if="open.key !== inUse" variant="outline" class="rounded-full" @click="remove(open.key, pretty(open.name))"><Trash2 /> Remove</Button>
           </template>
           <Button v-else-if="!jobFor(open.key)" class="rounded-full" @click="download({ source: 'official', key: open.key })"><Download /> Download ({{ size(open.sizeMb) }})</Button>
@@ -548,7 +551,7 @@ async function downloadTheirs(v: RepoVoice) {
                 </div>
                 <template v-if="v.installed">
                   <Button variant="outline" size="sm" class="rounded-full" @click="sayIt(v.key)"><LoaderCircle v-if="loading === `say:${v.key}:0`" class="animate-spin" /><Pause v-else-if="playing === `say:${v.key}:0`" /><Play v-else /> Hear it</Button>
-                  <Badge v-if="v.key === inUse" tone="brand"><Check class="size-3" /> its voice</Badge>
+                  <Badge v-if="v.key === inUse" tone="brand"><Check class="size-3" /> {{ name }}'s voice</Badge>
                   <template v-else>
                     <Button size="sm" class="rounded-full" @click="useVoice(v.key)">Use</Button>
                     <Button variant="ghost" size="icon-sm" :aria-label="`Remove ${v.key}`" @click="remove(v.key, v.key)"><Trash2 /></Button>

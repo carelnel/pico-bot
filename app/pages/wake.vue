@@ -13,20 +13,26 @@ interface WakeInfo {
   sessions: { robotId: string; since: string; lastWake: string | null; lastHeard: string | null; upstream: string; error: string | null }[]
 }
 
-const { settings, save } = useSettings()
+const { settings, robotId, save } = useSettings({ hold: true })
 const wake = ref<Settings['wake'] | null>(null)
 watch(settings, (s) => s && !wake.value && (wake.value = clone(s.wake)), { immediate: true })
 const changed = computed(() => settings.value && wake.value && JSON.stringify(settings.value.wake) !== JSON.stringify(wake.value))
-// Robots by name, not by their id.
-const { today, refresh: refreshToday } = useToday()
-onMounted(() => !today.value && refreshToday())
-const nameOf = (id: string) => today.value?.robots.find((r) => r.id === id)?.name ?? id
+// Robots by name, not by their id. Two robots that answer to the same word both wake up: worth a line.
+const { robots } = useRobots()
+const nameOf = (id: string) => robots.value?.find((r) => r.id === id)?.name ?? id
+const name = computed(() => (robotId.value ? nameOf(robotId.value) : 'your robot'))
+const wordOf = (w: Settings['wake']) => (w.engine === 'whisper' ? w.phrase.trim().toLowerCase() : w.model)
+const sameWord = computed(() => (robots.value ?? []).filter((r) => {
+  const w = r.id === robotId.value ? null : settingsOf(r.id)?.wake
+  return w?.enabled && wake.value?.enabled && wordOf(w) === wordOf(wake.value)
+}))
 const info = ref<WakeInfo | null>(null)
 async function refresh() {
   info.value = (await $fetch<WakeInfo>('/api/wake').catch(() => null)) ?? info.value
 }
 usePoll(refresh, 5000)
 const customModels = computed(() => info.value?.models.filter((m) => !m.builtIn) ?? [])
+const session = computed(() => info.value?.sessions.find((s) => s.robotId === robotId.value))
 const installed = (key: string) => info.value?.models.find((m) => m.key === key)?.installed
 
 const busy = ref<string | null>(null)
@@ -63,7 +69,7 @@ async function removeModel(key: string) {
 const result = ref<{ engine: string; detected: boolean; score?: number; threshold?: number; heard?: string } | null>(null)
 const query = computed(() => {
   const w = wake.value!
-  return new URLSearchParams({ engine: w.engine, model: w.model, phrase: w.phrase, sensitivity: String(w.sensitivity) }).toString()
+  return new URLSearchParams({ ...(robotId.value ? { robot: robotId.value } : {}), engine: w.engine, model: w.model, phrase: w.phrase, sensitivity: String(w.sensitivity) }).toString()
 })
 const wakeText = computed(() => {
   const w = wake.value
@@ -126,12 +132,15 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
           <template v-else-if="!info.speechOnline">The speech service isn't answering</template>
           <template v-else-if="!info.available">openWakeWord isn't installed on the server yet</template>
           <template v-else-if="!settings?.wake.enabled">Wake word is off</template>
-          <template v-else>Listening on {{ info.sessions.length }} robot{{ info.sessions.length === 1 ? '' : 's' }}</template>
+          <template v-else-if="session">{{ name }} is listening for “{{ wakeText }}”</template>
+          <template v-else>Wake word is on, but {{ name }} isn't connected for it right now</template>
         </p>
         <p class="text-sm text-muted-foreground">
           <template v-if="info && !info.available && info.speechOnline">Run <code class="rounded bg-muted px-1">update --force</code> on the server to install it.</template>
-          <template v-else>Robots connect to port {{ info?.port ?? 8097 }} on this server. Robots need a microphone, and the new firmware from Build &amp; flash.</template>
+          <template v-else-if="session">Last woke {{ ago(session.lastWake) }}<template v-if="session.lastHeard">, heard “{{ session.lastHeard }}”</template>.</template>
+          <template v-else>It connects to port {{ info?.port ?? 8097 }} on this server, and needs a microphone.</template>
         </p>
+        <p v-if="sameWord.length" class="mt-1 text-sm">{{ sameWord.map((r) => r.name).join(' and ') }} {{ sameWord.length > 1 ? 'answer' : 'answers' }} to the same word: in one room they wake together. Give each its own word to call them apart.</p>
       </div>
       <label class="flex items-center gap-3 text-sm font-bold">Wake word <Switch v-model="wake.enabled" /></label>
     </Card>

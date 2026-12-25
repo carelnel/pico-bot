@@ -14,13 +14,12 @@ interface Diag { firmware: string; version: string; robots: Robot[]; reports: Re
 interface Sample { at: string; memory: number | null; rssi: number | null; storage: number | null; temp: number | null; lag: number | null; late: number }
 
 const diag = ref<Diag | null>(null)
-const robotId = ref('')
-const robot = computed(() => diag.value?.robots.find((r) => r.id === robotId.value) ?? diag.value?.robots[0] ?? null)
+const { robot: current, robotId, pick } = useCurrentRobot()
+const robot = computed(() => diag.value?.robots.find((r) => r.id === robotId.value) ?? null)
 async function load() {
   const d = await $fetch<Diag>('/api/diagnostics').catch(() => null)
   if (!d) return
   diag.value = d
-  if (!robotId.value && d.robots[0]) robotId.value = d.robots[0].id
 }
 usePoll(load, 5000)
 // Opening the page is reading the list.
@@ -67,11 +66,14 @@ const tone = { good: 'text-good', warn: 'text-warn-text', bad: 'text-destructive
 const levelIcon = { crash: CircleX, error: CircleX, warn: CircleAlert, info: Info }
 const levelTone = { crash: 'text-destructive', error: 'text-destructive', warn: 'text-warn-text', info: 'text-muted-foreground' }
 const showInfo = ref(false)
-const reports = computed(() => (diag.value?.reports ?? []).filter((r) => showInfo.value || r.level !== 'info'))
+const listed = computed(() => (diag.value?.reports ?? []).filter((r) => showInfo.value || r.level !== 'info'))
+const reports = computed(() => listed.value.filter((r) => !r.robotId || r.robotId === robotId.value))
+/** The other robots with something in the list: a way there, so nothing goes unnoticed. */
+const elsewhere = computed(() => (diag.value?.robots ?? []).filter((r) => r.id !== robotId.value).map((r) => ({ id: r.id, name: r.name, count: listed.value.filter((x) => x.robotId === r.id).length })).filter((r) => r.count))
 const open = ref<number | null>(null)
 const robotName = (id: string | null) => (id ? diag.value?.robots.find((r) => r.id === id)?.name ?? 'a robot' : 'this server')
 async function clearReports() {
-  if (!(await confirmIt({ title: 'Clear the whole list?', text: 'Every problem report on this page is removed. New ones still arrive.', yes: 'Clear the list', danger: true }))) return
+  if (!(await confirmIt({ title: 'Clear the whole list?', text: 'Every problem report of every robot and of this server is removed. New ones still arrive.', yes: 'Clear the list', danger: true }))) return
   await api('/api/diagnostics/reports', { method: 'DELETE' })
   load()
 }
@@ -120,10 +122,13 @@ const what = (name: string) => ({ 'error.log': 'crashes it wrote down', 'error.o
 <template>
   <div>
     <PageHeader eyebrow="Setup" title="Diagnostics" subtitle="How your robot is doing, what went wrong lately, and a look inside.">
-      <Select v-if="(diag?.robots.length ?? 0) > 1" v-model="robotId" class="w-44" aria-label="Which robot"><option v-for="r in diag!.robots" :key="r.id" :value="r.id">{{ r.name }}</option></Select>
       <a href="/api/diagnostics/bundle" class="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-muted" title="Everything somebody helping you would ask for. No passwords, keys or conversations."><Download class="size-4" /> Support file</a>
     </PageHeader>
     <div v-if="!diag" class="grid gap-6 xl:grid-cols-2" aria-busy="true"><div class="skeleton h-44 xl:col-span-2" /><div class="skeleton h-56" /><div class="skeleton h-56" /></div>
+    <EmptyState v-else-if="current?.virtual" :title="`${current.name} has nothing to check`" expression="happy" chest="heartbeat">
+      It lives in your browser, so there is no Wi-Fi signal, temperature or storage to keep an eye on. {{ diag.robots.length ? 'Pick another robot at the top to see how that one is doing.' : 'Once a real robot is paired, its health shows up here.' }}
+      <template #action><Button as-child class="rounded-xl"><NuxtLink to="/virtual">Open the virtual robot</NuxtLink></Button></template>
+    </EmptyState>
     <EmptyState v-else-if="!robot" title="No robot to check on yet" expression="thinking" chest="scan">
       Once a robot is paired, its Wi-Fi signal, memory, storage and temperature show up here, with anything that went wrong.
       <template #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
@@ -136,7 +141,7 @@ const what = (name: string) => ({ 'error.log': 'crashes it wrote down', 'error.o
           <Badge>firmware {{ robot.firmware ?? 'unknown' }}</Badge>
           <Badge v-if="robot.update === 'wifi'" tone="warn">{{ diag.firmware }} is waiting</Badge>
           <Badge v-else-if="robot.update === 'cable'" tone="warn">needs a cable update to {{ diag.firmware }}</Badge>
-          <NuxtLink :to="`/robots/${robot.id}`" class="ml-auto text-sm font-semibold text-primary">Open its page</NuxtLink>
+          <NuxtLink :to="`/robots/${robot.id}`" class="ml-auto text-sm font-semibold text-primary">Open its overview</NuxtLink>
         </div>
         <p v-if="!robot.reportsHealth" class="rounded-xl bg-warn/15 px-4 py-3 text-sm">This robot runs firmware from before 0.10, which reports only its Wi-Fi signal, memory and running time. Storage, temperature, crash reports and its files appear after the update.</p>
         <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -180,6 +185,10 @@ const what = (name: string) => ({ 'error.log': 'crashes it wrote down', 'error.o
             <button v-if="diag.reports.length" type="button" class="flex items-center gap-1 font-semibold text-muted-foreground hover:text-foreground" @click="clearReports"><Eraser class="size-3.5" /> Clear</button>
           </div>
         </div>
+        <p v-if="elsewhere.length" class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+          Also something on
+          <Button v-for="r in elsewhere" :key="r.id" variant="outline" size="sm" class="h-7 rounded-full px-2.5 text-xs" @click="pick(r.id)">{{ r.name }} ({{ r.count }})</Button>
+        </p>
         <p v-if="!reports.length" class="flex items-center gap-2 rounded-xl bg-background/40 px-4 py-4 text-sm"><CircleCheck class="size-5 text-good" /> Nothing. Crashes, failed updates, weak Wi-Fi and server errors are listed here when they happen.</p>
         <ul v-else class="max-h-[30rem] space-y-1.5 overflow-auto">
           <li v-for="r in reports" :key="r.id" class="rounded-xl bg-background/40 px-3 py-2">

@@ -61,10 +61,10 @@ const untilWords = computed(() => {
 const awayNow = computed(() => info.value?.robots.filter((r) => r.demo.on && r.demo.why === 'away') ?? [])
 
 // --- the robot this page plays on ---
-const robotId = ref('')
-watch(info, (i) => {
-  if (i && !i.robots.some((r) => r.id === robotId.value)) robotId.value = (i.robots.find((r) => r.online) ?? i.robots[0])?.id ?? ''
-}, { immediate: true })
+// (The one picked in the menu, if it can go to a demo.)
+const { robotId: current, pick } = useCurrentRobot()
+const robotId = computed(() => (info.value?.robots.find((r) => r.id === current.value) ?? info.value?.robots.find((r) => r.online) ?? info.value?.robots[0])?.id ?? null)
+const its = computed(() => settingsOf(robotId.value))
 const robot = computed(() => info.value?.robots.find((r) => r.id === robotId.value) ?? null)
 const seconds = ref(0)
 usePoll(() => (seconds.value = robot.value?.lastSeen ? Math.max(0, Math.round((Date.now() - Date.parse(robot.value.lastSeen)) / 1000)) : 0), 1000)
@@ -108,8 +108,8 @@ async function addWifi(id: string) {
 }
 
 // --- the show ---
-const face = computed(() => settings.value?.face)
-const score = computed(() => buildShow({ acts: edits.value?.acts, greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, clockFace: settings.value?.clock.face }))
+const face = computed(() => its.value?.face)
+const score = computed(() => buildShow({ acts: edits.value?.acts, greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, clockFace: its.value?.clock.face }))
 const total = computed(() => Math.round(showMs(score.value) / 1000))
 const lengthOf = (key: string) => Math.round(actMs(buildShow({ acts: [key], greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell })[0]!) / 1000)
 const actOn = (key: string) => !edits.value?.acts.length || edits.value.acts.includes(key)
@@ -125,7 +125,7 @@ function toggleAct(key: string, value: boolean) {
 const player = useShowPlayer()
 const { live: weather } = useWeather()
 const clockPreview = computed(() => {
-  const c = settings.value?.clock
+  const c = its.value?.clock
   if (player.look.clock === null || !c) return null
   const key = player.look.clock || c.face
   return { face: key, colors: clockPalette(key, c.matchFace, faceLook(face.value)), options: c, timeZone: c.timeZone, weather: weather.value }
@@ -151,7 +151,7 @@ player.onTune.value = (notes) => {
   }
 }
 onBeforeUnmount(() => audio?.close().catch(() => null))
-const preview = (key?: string) => player.play(key ? buildShow({ acts: [key], greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, clockFace: settings.value?.clock.face }) : score.value)
+const preview = (key?: string) => player.play(key ? buildShow({ acts: [key], greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, clockFace: its.value?.clock.face }) : score.value)
 const actLabel = computed(() => showActs.find((a) => a.key === player.act.value)?.label ?? '')
 
 const sending = ref('')
@@ -225,7 +225,7 @@ const span = (l: NonNullable<Ready['leftovers']>) => {
               <h2 class="text-lg font-extrabold">Ready to demo?</h2>
               <p class="text-sm text-muted-foreground">Look at this at home, the evening before. Everything it finds can be fixed from here.</p>
             </div>
-            <Select v-if="info && info.robots.length > 1" v-model="robotId" aria-label="Which robot" class="w-44">
+            <Select v-if="info && info.robots.length > 1" :model-value="robotId" aria-label="Which robot" class="w-44" @update:model-value="pick(String($event))">
               <option v-for="r in info.robots" :key="r.id" :value="r.id">{{ r.name }}</option>
             </Select>
           </div>

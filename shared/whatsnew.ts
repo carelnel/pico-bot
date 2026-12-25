@@ -5,6 +5,18 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.16.0',
+    title: 'Every robot its own settings',
+    note: 'Only the server changes: robots on 0.15.0 need no update. Each robot starts with exactly what it had.',
+    items: [
+      { what: 'Settings belong to a robot now: its face, chest, voice, wake word, personality, AI model, quirks, sound, buttons. The menu and the top of each page name the robot you are setting up; tap the name to switch.', to: '/studio' },
+      { what: 'Copy a page\'s settings to another robot with one button, or let a new robot start with the settings of one you have.', to: '/robots/add' },
+      { what: 'What is about you or your home stays shared: weather, calendar, Spotify and radio, memory, lists, your own commands and drawings, AI keys. On a robot\'s page a "Shared by all robots" mark says so.' },
+      { what: 'Mute, volume, sound mode and do not disturb count for one robot, whether you tap them or say them. My robots has a mute for each, and one for all.', to: '/' },
+      { what: 'A wake word for each robot, with a warning when two would wake at the same one.', to: '/wake' },
+    ],
+  },
+  {
     version: '0.15.0',
     title: 'Three touch buttons that do what you choose',
     note: 'Update the server first, then each robot from its page: the buttons need firmware 0.15.0.',

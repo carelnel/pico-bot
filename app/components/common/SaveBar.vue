@@ -3,8 +3,8 @@ import { LoaderCircle, Save, Undo2 } from '@lucide/vue'
 
 /**
  * Unsaved changes, the same on every page: a small bar that floats up from the bottom wherever you
- * are on the page, with Save and Undo. Ctrl S (⌘S) saves too. Leaving with changes unsaved asks
- * first, so an evening of tuning is never lost to a stray click.
+ * are on the page, with Save and Undo. Ctrl S (⌘S) saves too. Leaving, or picking another robot,
+ * with changes unsaved asks first, so an evening of tuning is never lost to a stray click.
  */
 const props = defineProps<{
   changed: unknown
@@ -50,13 +50,16 @@ onBeforeUnmount(() => {
 // Going to another page with changes unsaved: ask once, then do what was chosen.
 const asking = ref(false)
 let answer: ((go: boolean) => void) | undefined
-onBeforeRouteLeave(async () => {
+async function askFirst(): Promise<boolean> {
   if (!dirty.value) return true
   asking.value = true
   const go = await new Promise<boolean>((resolve) => (answer = resolve))
   asking.value = false
   return go
-})
+}
+onBeforeRouteLeave(askFirst)
+// Picking another robot swaps the page too.
+useLeaveGuard(askFirst)
 async function saveAndGo() {
   const ok = await run()
   // Give the page a beat to see its own save, so it no longer counts as changed.

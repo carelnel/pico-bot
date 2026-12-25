@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { isActivePath, navGroups } from '~/lib/nav'
+import { itemFor, navGroups } from '~/lib/nav'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{ title: string; subtitle?: string; eyebrow?: string; /** Leave out the row of "On this page" chips. */ plain?: boolean }>()
-// The small line above the title is the menu group the page lives in, so the two always agree.
+// The small line above the title is the menu group the page lives in, so the two always agree. A
+// page about one robot says which one instead, and lets you switch.
 const route = useRoute()
-const group = computed(() => navGroups.find((g) => g.items.some((i) => isActivePath(route.path, i.to)))?.label ?? props.eyebrow)
+const page = computed(() => itemFor(route.path))
+const home = computed(() => navGroups.find((g) => g.items.some((i) => i.to === page.value?.to)))
+const group = computed(() => home.value?.label ?? props.eyebrow)
 // The browser tab, the phone's task switcher and history all say which page this is.
 useHead({ title: () => `${props.title} · Pico-Bot` })
 </script>
@@ -13,7 +16,11 @@ useHead({ title: () => `${props.title} · Pico-Bot` })
 <template>
   <div v-bind="$attrs" class="mb-4 flex flex-wrap items-end justify-between gap-4">
     <div class="max-w-2xl">
-      <p v-if="group" class="mb-1 text-xs font-bold tracking-widest text-primary uppercase">{{ group }}</p>
+      <div v-if="page?.perRobot" class="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <RobotSwitcher :lead="home?.key === 'robot' ? (page.copies ? 'Settings of' : 'About') : 'With'" />
+        <CopySettings v-if="page.copies" :page="page" />
+      </div>
+      <p v-else-if="group" class="mb-1 text-xs font-bold tracking-widest text-primary uppercase">{{ group }}</p>
       <h1 class="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">{{ title }}</h1>
       <p v-if="subtitle" class="mt-2 text-pretty text-muted-foreground">{{ subtitle }}</p>
     </div>

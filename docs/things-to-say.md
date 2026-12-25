@@ -81,7 +81,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Do not disturb"<br>"Do not disturb for an hour"<br>"Leave me alone for 30 minutes" | Holds everything back except your own timers and alarms (which only show). Ask "what did I miss?" afterwards. |  |
 | "Normal mode"<br>"You can disturb me again"<br>"Back to normal" | Alerts are spoken again, and it tells you what it held back. |  |
 | "What mode are you in?"<br>"Are you muted?" | Says whether it is talking normally, keeping quiet, only showing things or on do not disturb. |  |
-| "Volume 50 percent"<br>"Set the volume to 80" | Sets the speaker volume (for every robot). | A speaker |
+| "Volume 50 percent"<br>"Set the volume to 80" | Sets the speaker volume. | A speaker |
 | "Brighter"<br>"Too dark"<br>"Turn the brightness up" | Screen and chest a notch brighter. |  |
 | "Dimmer"<br>"Too bright"<br>"Dim the screen" | Screen and chest a notch dimmer. |  |
 | "Brightness 40 percent" | Sets the screen brightness; the chest follows. |  |
@@ -116,8 +116,8 @@ Hold the talk button while you speak, or say the wake word first if you switched
 
 | Say | What happens | Needs |
 | --- | --- | --- |
-| "Louder"<br>"Volume up"<br>"Speak up" | Turns the speaker up a notch (for every robot). | A speaker |
-| "Quieter"<br>"Volume down"<br>"Too loud" | Turns the speaker down a notch (for every robot). | A speaker |
+| "Louder"<br>"Volume up"<br>"Speak up" | Turns the speaker up a notch. | A speaker |
+| "Quieter"<br>"Volume down"<br>"Too loud" | Turns the speaker down a notch. | A speaker |
 | "Go to sleep"<br>"Good night" | Sleepy face, dimmed screen, sleeping chest. The wake word or a tap wakes it. |  |
 | "Never mind"<br>"Stop"<br>"Be quiet" | A short "okay" and back to idle. |  |
 | "Say that again"<br>"What did you say?" | Repeats its last answer. |  |

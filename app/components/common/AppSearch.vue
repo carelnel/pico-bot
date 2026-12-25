@@ -26,21 +26,23 @@ const { open } = useSearch()
 const { today, refresh } = useToday()
 const { mode } = useTheme()
 const router = useRouter()
+const { robotId, name } = useCurrentRobot()
+const sound = computed(() => today.value?.robots.find((r) => r.id === robotId.value)?.sound)
 const query = ref('')
 const cursor = ref(0)
 
 async function setSound(body: Record<string, unknown>, done: string) {
-  if (await api('/api/sound', { method: 'POST', body })) {
+  if (await api('/api/sound', { method: 'POST', body: { ...body, ...(robotId.value ? { robot: robotId.value } : {}) } })) {
     await Promise.all([refresh(), useSettings().load()])
     useToast().good(done)
   }
 }
 
 const actions = computed<Omit<Result, 'score'>[]>(() => {
-  const muted = today.value?.sound.muted
+  const muted = sound.value?.muted
   return [
-    { key: 'a-mute', group: 'Do it now', title: muted ? 'Unmute the robots' : 'Mute the robots', detail: muted ? 'They may speak again' : 'Not a sound until you unmute', icon: muted ? Volume2 : VolumeX, run: () => setSound({ muted: !muted }, muted ? 'Unmuted.' : 'Muted.') },
-    ...soundModes.filter((m) => m.key !== today.value?.sound.mode).map((m) => ({ key: `a-mode-${m.key}`, group: 'Do it now' as const, title: `Sound mode: ${m.label}`, detail: m.blurb, icon: SlidersHorizontal, run: () => setSound({ mode: m.key }, `Sound mode: ${m.label}.`) })),
+    { key: 'a-mute', group: 'Do it now', title: muted ? `Unmute ${name.value}` : `Mute ${name.value}`, detail: muted ? 'It may speak again' : 'Not a sound until you unmute', icon: muted ? Volume2 : VolumeX, run: () => setSound({ muted: !muted }, muted ? `${name.value} is unmuted.` : `${name.value} is muted.`) },
+    ...soundModes.filter((m) => m.key !== sound.value?.mode).map((m) => ({ key: `a-mode-${m.key}`, group: 'Do it now' as const, title: `Sound mode of ${name.value}: ${m.label}`, detail: m.blurb, icon: SlidersHorizontal, run: () => setSound({ mode: m.key }, `Sound mode: ${m.label}.`) })),
     { key: 'a-light', group: 'Do it now', title: 'Light theme', detail: 'For this device', icon: Sun, run: () => (mode.value = 'light') },
     { key: 'a-dark', group: 'Do it now', title: 'Dark theme', detail: 'For this device', icon: Moon, run: () => (mode.value = 'dark') },
     { key: 'a-auto', group: 'Do it now', title: 'Theme follows this device', detail: 'Light by day, dark by night', icon: Monitor, run: () => (mode.value = 'system') },
@@ -52,9 +54,8 @@ const robotCorners: [title: string, to: string, words: string][] = [
   ['Wi-Fi networks and firmware update', '?tab=wifi', 'ota version new network ssid password self-test parts pins presence knob add'],
   ['Make it say something', '?tab=speak', 'speak talk text words'],
   ['Move its arms', '?tab=move', 'servo gesture wave flap dance'],
-  ['Its own eye colour, voice and personality', '#just-for', 'override only this robot face theme body colour resting clock notes'],
   ['Activity and conversations', '#activity', 'history commands log what it did said heard'],
-  ['Remove this robot', '#just-for', 'delete unpair forget'],
+  ['Remove this robot', '#remove-this-robot', 'delete unpair forget'],
 ]
 
 const results = computed<Result[]>(() => {
@@ -76,7 +77,7 @@ const results = computed<Result[]>(() => {
       // The corners of a robot's own page.
       for (const [title, to, words] of robotCorners) {
         const c = score(q, title, words, loose)
-        if (c) found.push({ key: `r-${r.id}-${to}`, group: 'Robots', title: `${r.name}: ${title}`, detail: 'On its own page', icon: Bot, to: `/robots/${r.id}${to}`, score: c - 0.5 })
+        if (c) found.push({ key: `r-${r.id}-${to}`, group: 'Robots', title: `${r.name}: ${title}`, detail: 'On its overview', icon: Bot, to: `/robots/${r.id}${to}`, score: c - 0.5 })
       }
     }
     for (const a of actions.value) {
@@ -91,7 +92,7 @@ const results = computed<Result[]>(() => {
       const s = score(q, e.title, `${e.words ?? ''} ${e.section ?? ''} ${e.page}`, loose)
       if (!s) continue
       const page = navItems.find((n) => n.to === e.to)
-      found.push({ key: `s-${e.to}-${e.title}`, group: 'Settings', title: e.title, detail: e.section && plain(e.section) !== plain(e.title) ? `${e.page} · ${e.section}` : e.page, icon: page?.icon ?? Search, to: e.section ? `${e.to}#${sectionId(e.section)}` : e.to, score: s })
+      found.push({ key: `s-${e.to}-${e.title}`, group: 'Settings', title: e.title, detail: (page?.perRobot && page.copies ? `${name.value} · ` : '') + (e.section && plain(e.section) !== plain(e.title) ? `${e.page} · ${e.section}` : e.page), icon: page?.icon ?? Search, to: e.section ? `${e.to}#${sectionId(e.section)}` : e.to, score: s })
     }
     for (const c of voiceCommands) {
       const s = score(q, `${c.title} ${c.examples[0]}`, `${c.examples.join(' ')} ${c.group}`, loose)
