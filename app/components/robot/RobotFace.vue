@@ -70,6 +70,7 @@ function step(now: number) {
   last = now
   life.blinkMs = Math.round(props.blinkEvery * 1000)
   life.lookAround = props.lookAround
+  life.steady = Boolean(L.value.steady)
   if (props.speaking) life.speak(props.level ?? pretendVoice(life.t))
   else if (life.talk >= 0) life.speak(-1)
   if (props.hearing) life.hear(props.hearing)

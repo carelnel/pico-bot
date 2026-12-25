@@ -16,6 +16,8 @@ export interface TodayRobot {
   mood: { key: string; label: string; why: string; emoji: string; expression: string }
   days: number
   special: string | null
+  /** The face theme it wears today instead of the chosen one (the "Dresses up" habit), and why. */
+  dressed: { theme: string; why: string } | null
   nextFidgetIn: number | null
 }
 export interface Today {

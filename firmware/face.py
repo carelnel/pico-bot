@@ -187,6 +187,7 @@ class Face:
         self.d.brightness(cfg.get('brightness', 80))
         self.life.blink_ms = int(cfg.get('blinkEverySeconds', 4) * 1000)
         self.life.look_around = bool(cfg.get('lookAround', True))
+        self.life.steady = bool(cfg.get('steadyEyes', False))
         self.talking_mouth = bool(cfg.get('talkingMouth', True))
         self._dress(season, cfg.get('season'))
         if self.mode == 'eyes':

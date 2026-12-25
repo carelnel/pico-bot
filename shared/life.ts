@@ -102,6 +102,8 @@ export class Life {
   /** About this long between blinks, in milliseconds. 0: never. */
   blinkMs = 4000
   lookAround = true
+  /** Steady eyes: they keep their exact shape (no leaning toward where they look, no breathing). */
+  steady = false
   /** The expression asked for, and the one whose mouth and extras are showing (it changes halfway through a blend). */
   key = 'neutral'
   shownKey = 'neutral'
@@ -399,8 +401,10 @@ export class Life {
       let open = e.sq
       if (e.shape === 'open' || e.shape === 'ring') {
         // The eye on the side it looks to is a little taller: the face seems to turn that way.
-        h += (h * (i ? this.gx : -this.gx) * 17) >> 16
-        if (this.blend < 0 && this.bt < 0) h += (h * N.breathe * tri) >> 18
+        if (!this.steady) {
+          h += (h * (i ? this.gx : -this.gx) * 17) >> 16
+          if (this.blend < 0 && this.bt < 0) h += (h * N.breathe * tri) >> 18
+        }
         open = (open * this.bo) >> 10
       }
       o[1] = h

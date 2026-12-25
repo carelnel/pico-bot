@@ -58,6 +58,7 @@ class Life:
         self.seed = (seed % 65536) + 1
         self.blink_ms = 4000
         self.look_around = True
+        self.steady = False     # steady eyes: no leaning toward where they look, no breathing
         self.key = 'neutral'        # the expression asked for
         self.shown_key = 'neutral'  # the one whose mouth and extras show (it changes halfway through a blend)
         self.shown = POSES['neutral']
@@ -348,9 +349,10 @@ class Life:
             op = e.sq
             if e.shape == 'open' or e.shape == 'ring':
                 # The eye on the side it looks to is a little taller: the face seems to turn that way.
-                h += (h * (self.gx if i else -self.gx) * 17) >> 16
-                if still:
-                    h += (h * BREATHE * tri) >> 18
+                if not self.steady:
+                    h += (h * (self.gx if i else -self.gx) * 17) >> 16
+                    if still:
+                        h += (h * BREATHE * tri) >> 18
                 op = (op * self.bo) >> 10
             o[1] = h
             o[2] = v[2]

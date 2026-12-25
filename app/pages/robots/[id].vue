@@ -14,7 +14,7 @@ import { seasonFor } from '~~/shared/seasons'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
-const { settings } = useSettings()
+const { settings, save } = useSettings()
 const personalities = ref<{ id: string; name: string }[]>([])
 onMounted(async () => (personalities.value = (await api<{ id: string; name: string }[]>('/api/personalities')) ?? []))
 const robot = ref<RobotSummary | null>(null)
@@ -100,7 +100,18 @@ async function clearChats() {
 // The preview follows what the robot says it is doing; right after a button press, it shows the
 // new look straight away instead of waiting for the next heartbeat.
 const face = computed(() => settings.value?.face)
-const look = computed(() => faceLook(face.value, robot.value?.overrides))
+const look = computed(() => faceLook(face.value, mine.value?.dressed ? { ...robot.value?.overrides, faceTheme: mine.value.dressed.theme } : robot.value?.overrides))
+// The "Dresses up" habit puts the Sparkle face on for birthdays and holidays. Said here, because a
+// robot that suddenly has other eyes than the ones picked looks like a fault.
+async function stopDressingUp() {
+  if (!settings.value) return
+  const ok = await save('quirks', { ...settings.value.quirks, on: { ...settings.value.quirks.on, dressUp: false } }, true)
+  if (ok) {
+    await refreshToday()
+    useToast().good('Done. It goes back to the face you chose within half a minute.')
+  }
+}
+
 const anims = computed(() => allChestAnimations(settings.value?.chest.custom ?? []))
 const shown = computed(() => {
   const s = robot.value?.state ?? {}
@@ -354,6 +365,10 @@ watch(robot, (r) => {
           />
           <p class="text-center text-xs text-muted-foreground">
             {{ robot.online ? `Live · ${modeWords[robot.state.mode ?? 'idle'] ?? robot.state.mode}` : `Offline · last seen ${ago(robot.lastSeen)}` }}<template v-if="mine && !rescue"> · feeling {{ mine.mood.label }} {{ mine.mood.emoji }}</template>
+          </p>
+          <p v-if="mine?.dressed && !rescue" class="flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-background/60 px-4 py-2 text-center text-xs">
+            <span>Dressed up for {{ mine.dressed.why }}: wearing the {{ faceTheme(mine.dressed.theme).label }} face today.</span>
+            <Button size="sm" variant="outline" class="h-7 rounded-full" @click="stopDressingUp">Stop dressing up</Button>
           </p>
           <Button v-if="mine?.ringing" variant="destructive" class="w-full rounded-xl" @click="stopRinging"><BellOff /> Stop ringing</Button>
           <div v-if="mine?.focus" class="flex w-full items-center gap-3 rounded-2xl bg-background/60 px-4 py-2.5 text-sm">

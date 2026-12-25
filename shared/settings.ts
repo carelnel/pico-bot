@@ -18,6 +18,8 @@ export const faceSettings = z.object({
   idleExpression: z.enum(expressionKeys),
   blinkEverySeconds: z.number().min(0).max(30),
   lookAround: z.boolean(),
+  /** Steady eyes: they keep their exact shape, for a plainer, more robotic look (no leaning, no breathing). */
+  steadyEyes: z.boolean(),
   /** "neural": a little neural network lights up on the face while the AI works; "face": the thinking face. */
   thinkingStyle: z.enum(['neural', 'face']),
   neuralColor: color,
@@ -539,6 +541,7 @@ export const defaultSettings: Settings = {
     idleExpression: 'neutral',
     blinkEverySeconds: 4,
     lookAround: true,
+    steadyEyes: false,
     thinkingStyle: 'neural',
     neuralColor: '#ab77ff',
     accentColor: '#ff6b9a',
@@ -703,6 +706,7 @@ export function faceLook(face: Settings['face'] | null | undefined, overrides: R
     backgroundColor: o.backgroundColor ?? own?.backgroundColor ?? f.backgroundColor,
     accentColor: own?.accentColor ?? f.accentColor,
     neuralColor: f.neuralColor,
+    steady: f.steadyEyes,
   }
 }
 

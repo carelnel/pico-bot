@@ -16,6 +16,19 @@ import { eyeMoveKeys } from '~~/shared/life'
 import { season as seasonOf, seasonFor, seasons } from '~~/shared/seasons'
 
 const { settings, save } = useSettings()
+const { today, refresh: refreshToday } = useToday()
+/** Robots wearing another face than the one chosen here today (the "Dresses up" habit). */
+const dressed = computed(() => today.value?.robots.find((r) => r.dressed)?.dressed ?? null)
+// The "Dresses up" habit puts the Sparkle face on for birthdays and holidays. Said here, because a
+// robot that suddenly has other eyes than the ones picked looks like a fault.
+async function stopDressingUp() {
+  if (!settings.value) return
+  const ok = await save('quirks', { ...settings.value.quirks, on: { ...settings.value.quirks.on, dressUp: false } }, true)
+  if (ok) {
+    await refreshToday()
+    useToast().good('Done. It goes back to the face you chose within half a minute.')
+  }
+}
 const face = ref<Settings['face'] | null>(null)
 const chest = ref<Settings['chest'] | null>(null)
 const clock = ref<Settings['clock'] | null>(null)
@@ -320,6 +333,10 @@ const groups = [
               <p class="text-sm text-muted-foreground">How the eyes are drawn. Every theme does every expression.</p>
             </div>
           </div>
+          <div v-if="dressed" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-warn/15 px-4 py-3 text-sm">
+            <span class="min-w-0 flex-1">Today your robot is dressed up for {{ dressed.why }}: it wears the <strong>{{ faceTheme(dressed.theme).label }}</strong> face instead of the one chosen here. That is the "Dresses up" habit, and tomorrow it is back to normal.</span>
+            <Button size="sm" variant="outline" class="rounded-full" @click="stopDressingUp">Stop dressing up</Button>
+          </div>
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <button
               v-for="t in faceThemes"
@@ -409,6 +426,7 @@ const groups = [
             </Field>
           </div>
           <Field label="Glance around" hint="The eyes wander now and then, like it's curious." inline><Switch v-model="face.lookAround" /></Field>
+          <Field label="Steady eyes" hint="A plainer, more robotic look: the eyes keep their exact shape and size. Off, they grow a touch taller on the side they look to and breathe very slightly." inline><Switch v-model="face.steadyEyes" /></Field>
           <div class="rounded-2xl border bg-background/40 p-4">
             <Field label="While the AI is thinking" hint="Shown between hearing you and answering (usually 2 to 5 seconds).">
               <Segmented
