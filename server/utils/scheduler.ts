@@ -9,7 +9,7 @@ import { alert, noteMissed, tickRinging, tickSound } from './notify'
 import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
 import { takeDue, toWallClock } from './reminders'
-import { getRobot, listRobots } from './robots'
+import { getRobot, robotsToTell } from './robots'
 import { zonedDate } from '../../shared/clock'
 import { tickAutoBackup } from './backup'
 import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './care'
@@ -25,12 +25,22 @@ let busy = false
 
 /** Says one reminder, alarm or timer that has come due. */
 export async function fire(r: Reminder): Promise<void> {
-  const robots = r.robotId ? [r.robotId] : listRobots('paired').map((x) => x.id)
+  // One that was set on the robot in the browser, whose page has since been closed, is said by the others.
+  let own: ReturnType<typeof getRobot> | null = null
+  try {
+    own = r.robotId ? getRobot(r.robotId) : null
+  } catch { /* removed */ }
+  const robots = r.robotId && !(own?.virtual && !own.online) ? [r.robotId] : robotsToTell().map((x) => x.id)
   // A reminder the server slept through (it was off) still gets said, as long as it isn't ancient.
   const late = Date.now() - Date.parse(r.dueAt)
   if (late > 12 * 3600_000) {
     // Too old to say out loud, but not to be lost: it shows under what was missed. (A timer that old is no use.)
     if (r.kind !== 'timer') noteMissed(r.robotId, r.kind, r.text ? `${r.kind === 'alarm' ? 'An alarm' : 'A reminder'}: ${r.text}` : r.kind === 'alarm' ? 'An alarm' : 'A reminder')
+    return
+  }
+  // Nobody to say it (no robot paired, or only the one in a browser, with its page closed): kept for "what did I miss?".
+  if (!robots.length) {
+    if (r.kind !== 'timer') noteMissed(null, r.kind, r.text ? `${r.kind === 'alarm' ? 'An alarm' : 'A reminder'}: ${r.text}` : r.kind === 'alarm' ? 'An alarm' : 'A reminder')
     return
   }
   // One for the whole house rings on every robot, and stops on all of them when one is tapped.

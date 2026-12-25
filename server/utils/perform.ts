@@ -37,6 +37,9 @@ export interface ShowPlan {
 
 type Clip = { id: string; bytes: number; sampleRate: number } | null
 
+/** How long a check-in waits for a step's voice before it answers without the step. */
+const VOICE_WAIT_MS = 1500
+
 interface Show extends ShowPlan {
   robotId: string
   /** The step that goes out next. */
@@ -46,6 +49,8 @@ interface Show extends ShowPlan {
   /** Not before this moment (a step's hold). */
   readyAt: number
   clips: Map<number, Promise<Clip>>
+  /** The steps whose voice is made (or could not be made). */
+  voiced: Set<number>
   touched: number
   /** Set while a step is being handed over, so two check-ins can't send it twice. */
   busy: boolean
@@ -97,9 +102,10 @@ function voice(show: Show, index: number): Promise<Clip> {
   let clip = show.clips.get(index)
   if (!clip) {
     const step = show.steps[index]
-    clip = step
+    clip = (step
       ? voiceFor(show.robotId).then((v) => speechForRobot(step.say, v, 16000, { gain: gainNow(), chime: 'off' })).catch(() => null)
       : Promise.resolve(null)
+    ).finally(() => show.voiced.add(index))
     show.clips.set(index, clip)
   }
   return clip
@@ -113,7 +119,7 @@ function voice(show: Show, index: number): Promise<Clip> {
 export function startShow(robotId: string, plan: ShowPlan, after: 'reply' | number | null = null, from = 0): void {
   paused.delete(robotId)
   if (from >= plan.steps.length) return
-  const show: Show = { ...plan, robotId, at: from, waiting: after, readyAt: 0, clips: new Map(), touched: Date.now(), busy: false }
+  const show: Show = { ...plan, robotId, at: from, waiting: after, readyAt: 0, clips: new Map(), voiced: new Set(), touched: Date.now(), busy: false }
   shows.set(robotId, show)
   // The first voice is made while the robot is still saying what came before.
   void voice(show, from)
@@ -186,7 +192,18 @@ export async function showOnHeartbeat(robotId: string, mode: string | null | und
     if (mode !== 'idle' && mode !== 'clock') return
     show.waiting = null
   }
-  if (show.waiting === null && Date.now() >= show.readyAt) await next(show)
+  if (show.waiting !== null || Date.now() < show.readyAt) return
+  // A check-in waits only a moment for a voice to be made: a long step on a small server can take
+  // longer than the robot waits for its answer, and the robot would take the server for gone (and
+  // the step would be handed to a connection nobody is reading any more). It checks in again in a
+  // moment, and gets the step then.
+  if (show.steps[show.at] && !show.voiced.has(show.at)) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([voice(show, show.at), new Promise((resolve) => { timer = setTimeout(resolve, VOICE_WAIT_MS) })])
+    clearTimeout(timer)
+    if (shows.get(robotId) !== show || !show.voiced.has(show.at)) return
+  }
+  await next(show)
 }
 
 /** A command came back from the robot: the step is over (next one, please), or it was cut short. */

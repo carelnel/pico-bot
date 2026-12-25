@@ -39,7 +39,7 @@ import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
 import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling, presenceOf } from './quirks'
 import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
-import { getRobot, queueCommand, robotOverrides, saveConversation, shortenConversation, updateRobot } from './robots'
+import { getRobot, holdCommand, queueCommand, robotOverrides, saveConversation, shortenConversation, updateRobot } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
 import { demoForId, showCommand, canShow } from './demo'
 import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../shared/demo'
@@ -1489,13 +1489,19 @@ export async function tellRobot(robotId: string, text: string) {
   const silent = wasMuted && getSettings().sound.muted
   const robot = getRobot(robotId)
   const say = queueCommand(robotId, { type: 'say', text: reply.say.slice(0, 1000) || '...', expression: reply.expression as ExpressionKey, chest: reply.chest, gesture: reply.gesture as GestureKey }, 'portal')
-  if (!silent && speaker) {
-    if (await speaker.first) setCommandAudio(say.id, { id: speaker.clip.id, bytes: speaker.clip.bytes, sampleRate: speaker.clip.sampleRate })
-  } else if (!silent) {
-    // It was muted when this began and the sentence ended that ("unmute"): the answer is said after all.
-    const clip = await speechForRobot(reply.say, await voiceFor(robotId)).catch(() => null)
-    if (clip) setCommandAudio(say.id, clip)
-  } else scrollWhenSilent(robotId, reply.say)
+  // The robot is not handed the words before their voice is there.
+  const release = holdCommand(say.id)
+  try {
+    if (!silent && speaker) {
+      if (await speaker.first) setCommandAudio(say.id, { id: speaker.clip.id, bytes: speaker.clip.bytes, sampleRate: speaker.clip.sampleRate })
+    } else if (!silent) {
+      // It was muted when this began and the sentence ended that ("unmute"): the answer is said after all.
+      const clip = await speechForRobot(reply.say, await voiceFor(robotId)).catch(() => null)
+      if (clip) setCommandAudio(say.id, clip)
+    } else scrollWhenSilent(robotId, reply.say)
+  } finally {
+    release()
+  }
   armShow(robotId, say.id)
   if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
   else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')

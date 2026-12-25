@@ -12,11 +12,12 @@ import type { AlertKind, Delivery, Settings, SoundMode } from '../../shared/sett
 import { deliveryFor, inSpan } from '../../shared/settings'
 import { baseVars, line, personalityFor, voiceFor } from './character'
 import { kvGet, kvSet, now, useDb } from './db'
-import { getRobot, listRobots, queueCommand } from './robots'
+import { getRobot, holdCommand, listRobots, queueCommand, robotsToTell } from './robots'
 import { getSettings, timeZone, updateSection } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
 import { speechify } from '../../shared/personality'
 import { demoHolds, demoKeepsQuiet } from './demo'
+import { isVirtual } from './virtual'
 
 export interface Alert {
   kind: AlertKind
@@ -138,11 +139,15 @@ async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'v
     return
   }
   const command = queueCommand(robot.id, { type: 'say', text: a.text.slice(0, 1000), expression, chest, gesture: a.gesture }, source)
+  // The robot is not handed it before its voice is made (it checks in every two seconds).
+  const release = holdCommand(command.id)
   try {
     const voice = await voiceFor(robot.id)
     setCommandAudio(command.id, await speechForRobot(a.text, voice, 16000, { gain: how === 'soft' ? sound.softVolume / 100 : 1, chime: how === 'soft' && sound.alertChime === 'ding' ? 'soft' : sound.alertChime, tune: a.kind === 'alarm' || a.kind === 'timer' ? sound.alarmTune : undefined }))
   } catch {
     // No speech service: the robot still shows the look.
+  } finally {
+    release()
   }
 }
 
@@ -196,10 +201,11 @@ function safeRobot(id: string): RobotSummary | undefined {
 
 /** Tells one robot, or every paired robot, something: in the way the sound mode says. */
 export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Promise<Delivery[]> {
-  void fireHook('alert', null, { kind: a.kind, text: a.text, robotId: a.robotId ?? null })
+  // (What is told to the robot in the browser alone is somebody trying things out: other systems are not told.)
+  if (!(a.robotId && isVirtual(a.robotId))) void fireHook('alert', null, { kind: a.kind, text: a.text, robotId: a.robotId ?? null })
   const settings = getSettings()
   const how = deliveryFor(settings.sound, a.kind, isNight(settings))
-  const robots = a.robotId ? [safeRobot(a.robotId)].filter((r): r is RobotSummary => Boolean(r)) : listRobots('paired')
+  const robots = a.robotId ? [safeRobot(a.robotId)].filter((r): r is RobotSummary => Boolean(r)) : robotsToTell()
   const out: Delivery[] = []
   const group = a.group ?? `alert-${++ringGroups}`
   for (const robot of robots) {

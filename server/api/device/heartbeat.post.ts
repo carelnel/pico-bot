@@ -2,7 +2,7 @@ import { heartbeatSchema } from '../../../shared/protocol'
 import { eyesFor } from '../../../shared/look'
 import { focusing, wakeLightFor } from '../../utils/day'
 import { onBackOnline, onPresence, onRobotEvent, restingLook } from '../../utils/quirks'
-import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
+import { authenticateRobot, finishCommand, logEvent, returnCommands, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
 import { clockTime } from '../../../shared/clock'
 import { POLL_MS, getSettings, robotConfig, timeZone, updateSection } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
@@ -91,7 +91,14 @@ export default defineEventHandler(async (event) => {
   const config = robotConfig(robotOverrides(robot.id), settings, { demo: demoFor(seenNow, settings).on, focus: focusing(robot.id), ...restingLook(robot), bright: wakeLightFor(robot.id) })
   // A story or a stretch in progress hands over its next step here.
   await showOnHeartbeat(robot.id, state?.mode).catch((error) => console.error('[show]', error))
-  const commands = takeCommands(robot.id, demoFor(seenNow, settings).on).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null, eyes: eyesFor(c.payload.type === 'say' ? c.payload.text : '') } : {}) }))
+  const taken = takeCommands(robot.id, demoFor(seenNow, settings).on)
+  // The robot gave up on this check-in (its connection is gone): what was taken for it goes back
+  // on the list for the next one, instead of being sent into thin air.
+  if (taken.length && (event.node.req.socket?.destroyed || event.node.res.destroyed)) {
+    returnCommands(robot.id, taken.map((c) => c.id))
+    return { commands: [] }
+  }
+  const commands = taken.map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null, eyes: eyesFor(c.payload.type === 'say' ? c.payload.text : '') } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
   // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).

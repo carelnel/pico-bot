@@ -6,6 +6,7 @@ import type { RobotState, RobotSummary } from '../../shared/protocol'
 import { dataDir, kvGet, kvSet, now, useDb } from './db'
 import { tally, tallyMax } from './stats'
 import { fireHook } from './hooks'
+import { spokeAfter } from './robots'
 
 export type Level = 'crash' | 'error' | 'warn' | 'info'
 export interface Report { id: number; robotId: string | null; source: 'robot' | 'server'; level: Level; title: string; detail: string | null; seen: boolean; createdAt: string }
@@ -71,7 +72,11 @@ export function onHealth(robot: RobotSummary, state: RobotState | undefined, pol
   if (!state) return
   const t = Date.now()
   const b = beats.get(robot.id) ?? { at: t, sampledAt: 0, late: 0, lag: 0, uptime: null }
-  if (b.at !== t && t - b.at > pollMs * 3 && t - b.at < 120_000) b.late += 1
+  // A robot that was being talked to, or was speaking, does not check in for the length of it: its
+  // one processor is busy with the sound. Only a gap that nothing explains is a late check-in (and
+  // says something about its Wi-Fi). A story of eight scenes used to count as eight.
+  const busy = spokeAfter(robot.id, b.at) || (robot.lastActive ? Date.parse(robot.lastActive) > b.at + 1000 : false)
+  if (b.at !== t && t - b.at > pollMs * 3 && t - b.at < 120_000 && !busy) b.late += 1
   b.at = t
   b.lag = Math.max(b.lag, state.lag ?? 0)
   const uptime = state.uptime ?? null
