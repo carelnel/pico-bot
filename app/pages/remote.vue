@@ -3,19 +3,12 @@ import { Hand, LoaderCircle, MessageCircle, Moon, Music, OctagonX, Send, SkipFor
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, gestures } from '~~/shared/face'
 import { framesToHex, marqueeFrames } from '~~/shared/marquee'
-import type { Command, RobotSummary } from '~~/shared/protocol'
+import type { Command } from '~~/shared/protocol'
 
 // A remote control for a phone: big buttons, one screen, nothing to configure.
 const { settings } = useSettings()
-const robots = ref<RobotSummary[]>([])
-const robotId = ref('')
-async function load() {
-  robots.value = ((await api<RobotSummary[]>('/api/robots')) ?? []).filter((r) => r.status === 'paired')
-  if (!robots.value.some((r) => r.id === robotId.value)) robotId.value = (robots.value.find((r) => r.online) ?? robots.value[0])?.id ?? ''
-}
-usePoll(load, 2500)
-onMounted(load)
-const robot = computed(() => robots.value.find((r) => r.id === robotId.value))
+const { robots, robot, robotId } = useCurrentRobot()
+usePoll(useRobots().refresh, 2500)
 
 // The robot itself, small and always in view: what it shows right now, and at once what you just
 // sent, so a button far down the page is seen to do something.
@@ -45,7 +38,7 @@ const doing = computed(() => {
   const r = robot.value
   if (!r) return ''
   if (!r.online) return 'Offline: it catches up when it is back.'
-  const sound = today.value?.sound
+  const sound = today.value?.robots.find((x) => x.id === r.id)?.sound
   const quiet = sound?.muted ? 'muted' : sound?.mode === 'dnd' ? 'do not disturb' : sound?.mode === 'visual' ? 'visual only' : sound?.mode === 'soft' ? 'soft voice' : ''
   return [modeWords[r.state.mode ?? 'idle'] ?? r.state.mode, quiet].filter(Boolean).join(' · ')
 })
@@ -116,24 +109,11 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', 'What\'s on today?', '
   <div class="mx-auto max-w-2xl">
     <PageHeader eyebrow="Everyday" title="Remote" subtitle="Your robot from your phone: type to it, make it talk, change its face. Add this page to your home screen to keep it one tap away." />
 
-    <EmptyState v-if="!robots.length" title="No robot to steer yet">
+    <EmptyState v-if="robots && !robots.length" title="No robot to steer yet">
       Once a robot is paired, this page is its remote: type to it, change its face, wave its arms.
       <template #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
     </EmptyState>
     <div v-else class="space-y-4">
-      <div v-if="robots.length > 1" class="flex flex-wrap items-center gap-2">
-        <button
-          v-for="r in robots"
-          :key="r.id"
-          type="button"
-          class="flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-bold transition"
-          :class="r.id === robotId ? 'border-primary bg-primary/15 text-primary' : 'bg-background/40 text-muted-foreground'"
-          @click="robotId = r.id"
-        >
-          <span class="size-2 rounded-full" :class="r.online ? 'bg-emerald-400' : 'bg-muted-foreground/40'" /> {{ r.name }}
-        </button>
-      </div>
-
       <div v-if="robot && live" class="sticky top-[4.25rem] z-20 flex items-center gap-3 rounded-2xl border bg-popover px-3 py-2 shadow-lg lg:top-3">
         <NuxtLink :to="`/robots/${robot.id}`" class="shrink-0" :aria-label="`Open ${robot.name}'s page`"><RobotPreview :size="64" v-bind="live" /></NuxtLink>
         <div class="min-w-0 flex-1" aria-live="polite">

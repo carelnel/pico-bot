@@ -155,8 +155,13 @@ The BOOT button is the talk button.
 
 ## The portal
 
-- **My robots**: every robot with online state, last active, last online, and a page each
-  to change its face, chest, make it speak or move, and see its command and conversation history.
+Every robot has settings of its own. The menu and the top of each settings page name the robot you
+are setting up, and a tap on the name switches to another. What is about you or your home (weather,
+calendar, music, memory, your own commands, AI keys) is shared by all of them.
+
+- **My robots**: every robot with online state, last active, last online and a mute, and an
+  **Overview** each to make it speak or move, set up its Wi-Fi, and see its command and
+  conversation history.
 - **Face & chest**: five face themes (Classic from the design, Soft, Sparkle, Scanner, Pixel), 16 expressions, eye, background and cheek colours, blinking, glancing, the "neural
   network" thinking animation, 40 chest animations (including **Current weather**, the live sky
   and then the temperature), and an editor to draw your own chest
@@ -189,7 +194,7 @@ The BOOT button is the talk button.
   Markdown file in `personalities/` with how it talks, its quirks, and its fixed lines for the voice
   commands. Edit them, reset them, or write your own. `_house-rules.md` holds the speaking rules
   every character follows (short, spoken, no chatbot phrases), and the server tidies every reply
-  before it's spoken. Each robot can have its own, or be told "switch to Grumble".
+  before it's spoken. Each robot has its own; "switch to Grumble" changes the one you say it to.
 - **Things to say**: a printable cheat sheet of the built-in commands, grouped (everyday,
   reminders and timers, your day, lists and notes, sound and light, focus, the robot, fun).
   They're answered instantly without the AI, in the current personality's words, with a

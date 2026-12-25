@@ -11,6 +11,10 @@ interface Discovery {
 const found = ref<Discovery>({ pending: [], heard: [] })
 const codes = reactive<Record<string, string>>({})
 const names = reactive<Record<string, string>>({})
+/** Whose settings a new robot starts with; '' for the usual ones. */
+const likes = reactive<Record<string, string>>({})
+const { robots, refresh: refreshRobots } = useRobots()
+const { load: loadSettings } = useSettings()
 const pairing = ref<string | null>(null)
 usePoll(async () => {
   const d = await $fetch<Discovery>('/api/discovery').catch(() => null)
@@ -19,9 +23,10 @@ usePoll(async () => {
 
 async function pair(robot: RobotSummary) {
   pairing.value = robot.id
-  const done = await api<RobotSummary>(`/api/discovery/${robot.id}`, { method: 'POST', body: { code: codes[robot.id] ?? '', name: names[robot.id] || robot.name } })
+  const done = await api<RobotSummary>(`/api/discovery/${robot.id}`, { method: 'POST', body: { code: codes[robot.id] ?? '', name: names[robot.id] || robot.name, ...(likes[robot.id] ? { copyFrom: likes[robot.id] } : {}) } })
   pairing.value = null
   if (done) {
+    await Promise.all([loadSettings(), refreshRobots()])
     useToast().good(`${done.name} is paired! Say hello 👋`)
     await navigateTo(`/robots/${done.id}`)
   }
@@ -79,6 +84,12 @@ const steps = [
           </Field>
           <Field label="Give it a name">
             <Input v-model="names[r.id]" :placeholder="r.name" maxlength="40" />
+          </Field>
+          <Field v-if="robots?.length" label="Start with" hint="Its face, voice, wake word and the rest. You can change everything afterwards, for this robot alone.">
+            <Select v-model="likes[r.id]" aria-label="Whose settings it starts with">
+              <option :value="undefined">The usual settings</option>
+              <option v-for="o in robots" :key="o.id" :value="o.id">The settings of {{ o.name }}</option>
+            </Select>
           </Field>
           <Button type="submit" size="lg" class="w-full rounded-xl" :disabled="(codes[r.id] ?? '').length !== 4 || pairing === r.id">
             <Check /> Pair this robot

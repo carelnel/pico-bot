@@ -2,6 +2,7 @@ import { FIRMWARE_VERSION } from '../utils/firmware'
 import { hasFfmpeg, spotifyConnected } from '../utils/music'
 import { passwordSet } from '../utils/auth'
 import { listRobots } from '../utils/robots'
+import { getSettings, settingsFor } from '../utils/settings'
 import { speechStatus } from '../utils/speech'
 import { getWeather } from '../utils/weather'
 import { listReports, signalWords } from '../utils/diagnostics'
@@ -51,13 +52,17 @@ export default defineEventHandler(async (): Promise<{ checks: Check[]; version: 
       : { key: 'voice', label: 'A voice', state: 'bad', detail: 'No voice is installed yet.', to: '/voice', setup: true })
   }
 
-  const ai = settings.ai
-  const key = ai.provider === 'anthropic' ? ai.anthropicKey : ai.provider === 'openai' ? ai.openaiKey : ''
-  checks.push(ai.provider === 'none'
+  // Each robot has its own brain and wake word. (With no robot yet: what the first one starts with.)
+  const each = robots.length ? robots.map((r) => ({ name: r.name, ...settingsFor(r.id) })) : [{ name: '', ...settingsFor(null) }]
+  const names = (some: typeof each) => some.length === each.length ? '' : some.map((s) => s.name).join(' and ')
+  const thinking = each.filter((s) => s.ai.provider !== 'none')
+  const noKey = thinking.filter((s) => !(s.ai.provider === 'anthropic' ? s.ai.anthropicKey : s.ai.openaiKey))
+  const brains = [...new Set(thinking.map((s) => (s.ai.provider === 'anthropic' ? 'Claude' : 'OpenAI')))].join(' and ')
+  checks.push(!thinking.length
     ? { key: 'ai', label: 'Brain (AI)', state: 'off', detail: 'Switched off: it answers the built-in commands only.', to: '/ai', setup: true }
-    : key
-      ? { key: 'ai', label: 'Brain (AI)', state: 'good', detail: `${ai.provider === 'anthropic' ? 'Claude' : 'OpenAI'}, with a key.`, to: '/ai', setup: true }
-      : { key: 'ai', label: 'Brain (AI)', state: 'bad', detail: 'No key yet, so it can only answer the built-in commands.', to: '/ai', setup: true })
+    : !noKey.length
+      ? { key: 'ai', label: 'Brain (AI)', state: 'good', detail: `${brains}, with a key${names(thinking) ? `, for ${names(thinking)}` : ''}.`, to: '/ai', setup: true }
+      : { key: 'ai', label: 'Brain (AI)', state: 'bad', detail: `No key yet${names(noKey) ? ` for the AI ${names(noKey)} uses` : ''}, so it can only answer the built-in commands.`, to: '/ai', setup: true })
 
   if (!settings.weather.enabled || settings.weather.latitude === null) {
     checks.push({ key: 'weather', label: 'Weather', state: 'off', detail: 'No place chosen yet.', to: '/integrations', setup: true })
@@ -68,8 +73,10 @@ export default defineEventHandler(async (): Promise<{ checks: Check[]; version: 
       : { key: 'weather', label: 'Weather', state: 'warn', detail: 'The forecast isn\'t arriving. Is the server online?', to: '/integrations', setup: true })
   }
 
-  checks.push(settings.wake.enabled
-    ? { key: 'wake', label: 'Wake word', state: detail.wakeWord === false && settings.wake.engine !== 'whisper' ? 'warn' : 'good', detail: detail.wakeWord === false && settings.wake.engine !== 'whisper' ? 'Switched on, but the listener isn\'t loaded on the server.' : 'Switched on.', to: '/wake', setup: true }
+  const waking = each.filter((s) => s.wake.enabled)
+  const unheard = detail.wakeWord === false && waking.some((s) => s.wake.engine !== 'whisper')
+  checks.push(waking.length
+    ? { key: 'wake', label: 'Wake word', state: unheard ? 'warn' : 'good', detail: unheard ? 'Switched on, but the listener isn\'t loaded on the server.' : `Switched on${names(waking) ? ` for ${names(waking)}` : ''}.`, to: '/wake', setup: true }
     : { key: 'wake', label: 'Wake word', state: 'off', detail: 'Off: you press the talk button (or hold its head) to speak.', to: '/wake', setup: true })
 
   const music = settings.music

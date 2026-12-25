@@ -13,7 +13,7 @@ import { deliveryFor, inSpan } from '../../shared/settings'
 import { baseVars, line, personalityFor, voiceFor } from './character'
 import { kvGet, kvSet, now, useDb } from './db'
 import { getRobot, holdCommand, listRobots, queueCommand, robotsToTell } from './robots'
-import { getSettings, timeZone, updateSection } from './settings'
+import { getSettings, timeZone, updateSection, settingsFor, updateBase } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
 import { speechify } from '../../shared/personality'
 import { demoHolds, demoKeepsQuiet } from './demo'
@@ -49,13 +49,13 @@ export interface NotificationRecord {
 }
 
 /** Whether night mode's hours are running. */
-export function isNight(settings: Settings = getSettings()): boolean {
+export function isNight(settings: Settings): boolean {
   const { sound } = settings
   return sound.quietEnabled && inSpan(zonedDate(timeZone(settings)), sound.quietFrom, sound.quietTo)
 }
 
 /** The mode in force right now: the chosen one, or night mode's when that is quieter. */
-export function soundNow(settings: Settings = getSettings()): { mode: SoundMode; night: boolean; muted: boolean; until: string } {
+export function soundNow(settings: Settings): { mode: SoundMode; night: boolean; muted: boolean; until: string } {
   const { sound } = settings
   const night = isNight(settings)
   const order: SoundMode[] = ['normal', 'soft', 'visual', 'dnd']
@@ -133,7 +133,7 @@ export function noteMissed(robotId: string | null, kind: AlertKind, text: string
 
 /** Sends one alert to one robot in the way that was decided. */
 async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'visual', source: 'system' | 'quirk' = 'system'): Promise<void> {
-  const { sound } = getSettings()
+  const { sound } = settingsFor(robot.id)
   const expression = a.expression ?? 'happy'
   const chest = a.chest ?? 'notification'
   if (how === 'visual') {
@@ -192,7 +192,7 @@ export async function tickRinging(): Promise<void> {
     ring.alert = { ...ring.alert, expression: look.expression, gesture: look.gesture }
     const robot = safeRobot(robotId)
     if (!robot?.online) continue
-    const settings = getSettings()
+    const settings = settingsFor(robotId)
     if (demoHolds(robot, ring.alert.kind, ring.alert.demoSafe, settings)) continue
     const how = deliveryFor(settings.sound, ring.alert.kind, isNight(settings))
     if (how === 'speak' || how === 'soft' || how === 'visual') await deliver(robot, ring.alert, how).catch((error) => console.error('[alert]', error))
@@ -211,12 +211,14 @@ function safeRobot(id: string): RobotSummary | undefined {
 export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Promise<Delivery[]> {
   // (What is told to the robot in the browser alone is somebody trying things out: other systems are not told.)
   if (!(a.robotId && isVirtual(a.robotId))) void fireHook('alert', null, { kind: a.kind, text: a.text, robotId: a.robotId ?? null })
-  const settings = getSettings()
-  const how = deliveryFor(settings.sound, a.kind, isNight(settings))
   const robots = a.robotId ? [safeRobot(a.robotId)].filter((r): r is RobotSummary => Boolean(r)) : robotsToTell()
   const out: Delivery[] = []
   const group = a.group ?? `alert-${++ringGroups}`
+  let wanted = false
   for (const robot of robots) {
+    // Each robot in its own way: one says it out loud, the one in the bedroom only shows it.
+    const settings = settingsFor(robot.id)
+    const how = deliveryFor(settings.sound, a.kind, isNight(settings))
     if (how === 'drop') {
       out.push('drop')
       continue
@@ -234,7 +236,11 @@ export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Pr
     await deliver(robot, a, how, source).catch((error) => console.error('[alert]', error))
     if (a.ring && settings.sound.repeatUrgent > 0) ringing.set(robot.id, { alert: a, left: settings.sound.repeatUrgent, nextAt: Date.now() + RING_EVERY_MS, rung: 0, group })
   }
-  if (!robots.length && how !== 'drop' && a.kind !== 'chatter' && a.kind !== 'chime') record(null, a, 'missed', false)
+  if (!robots.length) {
+    const settings = settingsFor(null)
+    wanted = deliveryFor(settings.sound, a.kind, isNight(settings)) !== 'drop'
+  }
+  if (wanted && a.kind !== 'chatter' && a.kind !== 'chime') record(null, a, 'missed', false)
   return out
 }
 
@@ -276,9 +282,9 @@ export function missedSentence(records: NotificationRecord[]): string {
 
 /** Do not disturb ended, or a robot is back on: each one says what it was holding (when "catch up" is on), in one go. */
 export async function flushHeld(): Promise<void> {
-  const settings = getSettings()
-  if (soundNow(settings).mode === 'dnd') return
   for (const robot of listRobots('paired')) {
+    const settings = settingsFor(robot.id)
+    if (soundNow(settings).mode === 'dnd') continue
     const held = heldFor(robot.id).filter((n) => (n.delivery === 'hold' || n.delivery === 'missed') && n.robotId === robot.id)
     if (!held.length || !robot.online || demoKeepsQuiet(robot, settings)) continue
     markTold(held, robot.id)
@@ -289,16 +295,20 @@ export async function flushHeld(): Promise<void> {
   }
 }
 
-/** Changes the sound mode, for a while or until changed back. Leaving do not disturb tells what was held. */
-export async function setSoundMode(mode: SoundMode, forSeconds?: number): Promise<void> {
-  const before = soundNow().mode
-  updateSection('sound', { mode, modeUntil: forSeconds ? new Date(Date.now() + forSeconds * 1000).toISOString() : '' })
-  if (before === 'dnd' && soundNow().mode !== 'dnd') await flushHeld()
+/** Changes a robot's sound mode (every robot's, without one), for a while or until changed back. Leaving do not disturb tells what was held. */
+export async function setSoundMode(robotId: string | null, mode: SoundMode, forSeconds?: number): Promise<void> {
+  updateSection('sound', { mode, modeUntil: forSeconds ? new Date(Date.now() + forSeconds * 1000).toISOString() : '' }, robotId)
+  if (mode !== 'dnd') await flushHeld()
 }
 
 /** Called every few seconds: ends a "for an hour" mode on time, and tells what was held once that's allowed. */
 export async function tickSound(): Promise<void> {
-  const { sound } = getSettings()
-  if (sound.modeUntil && Date.parse(sound.modeUntil) <= Date.now()) updateSection('sound', { mode: 'normal', modeUntil: '' })
+  const over = (robotId: string | null) => {
+    const { modeUntil } = settingsFor(robotId).sound
+    return Boolean(modeUntil) && Date.parse(modeUntil) <= Date.now()
+  }
+  // (The starting point first: when the mode was set for every robot at once, that is where it is kept.)
+  if (over(null)) updateBase('sound', { mode: 'normal', modeUntil: '' })
+  for (const robot of listRobots('paired')) if (over(robot.id)) updateSection('sound', { mode: 'normal', modeUntil: '' }, robot.id)
   await flushHeld()
 }

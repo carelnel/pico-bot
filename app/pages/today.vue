@@ -41,10 +41,7 @@ const reminders = computed(() => today.value?.reminders.filter((r) => r.kind ===
 const alarms = computed(() => today.value?.reminders.filter((r) => r.kind === 'alarm') ?? [])
 const robots = computed(() => today.value?.robots ?? [])
 const robotName = (id: string | null) => (id ? robots.value.find((r) => r.id === id)?.name : null)
-const robotId = ref<string>('')
-watch(robots, (list) => {
-  if (!robotId.value || !list.some((r) => r.id === robotId.value)) robotId.value = list.find((r) => r.online)?.id ?? list[0]?.id ?? ''
-}, { immediate: true })
+const { robotId, pick } = useCurrentRobot()
 
 // --- say it ---------------------------------------------------------------------------------------
 const said = ref('')
@@ -181,7 +178,7 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
           <h2 class="text-lg font-extrabold">Tell it something</h2>
           <p class="text-sm text-muted-foreground">Type it the way you would say it. {{ robots.length ? 'Your robot answers out loud and does it for real.' : 'With no robot paired yet, the answer just shows here.' }}</p>
         </div>
-        <Select v-if="robots.length > 1" v-model="robotId" class="w-40" aria-label="Which robot">
+        <Select v-if="robots.length > 1" :model-value="robotId" class="w-40" aria-label="Which robot" @update:model-value="pick(String($event))">
           <option v-for="r in robots" :key="r.id" :value="r.id">{{ r.name }}{{ r.online ? '' : ' (off)' }}</option>
         </Select>
       </div>

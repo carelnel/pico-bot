@@ -3,22 +3,24 @@ import { boardName, boards } from '~~/shared/boards'
 import { buttonKeys, buttonLabels } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
 import { AlarmClock, ArrowLeft, BellOff, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
-import { effectPresets } from '~~/shared/effects'
 import { allChestAnimations } from '~~/shared/chest'
-import { expressions, faceTheme, faceThemes, gestures } from '~~/shared/face'
-import { shellColor, shells } from '~~/shared/shell'
+import { expressions, faceTheme, gestures } from '~~/shared/face'
 import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~~/shared/protocol'
 import { ago, when } from '~/lib/time'
+import { navGroups } from '~/lib/nav'
 import { faceLook } from '~~/shared/settings'
-import { clockFace, clockFaces, clockPalette } from '~~/shared/clock'
+import { clockPalette } from '~~/shared/clock'
 import { reactions } from '~~/shared/reactions'
 import { seasonFor } from '~~/shared/seasons'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
-const { settings, save } = useSettings()
-const personalities = ref<{ id: string; name: string }[]>([])
-onMounted(async () => (personalities.value = (await api<{ id: string; name: string }[]>('/api/personalities')) ?? []))
+const { save, load: loadSettings } = useSettings()
+const { robots, refresh: refreshRobots } = useRobots()
+const settings = computed(() => settingsOf(id.value))
+// The settings pages in the menu are about the robot you opened last.
+watch(id, (now) => setCurrentRobot(now), { immediate: true })
+const settingsPages = navGroups.find((g) => g.key === 'robot')!.items
 const robot = ref<RobotSummary | null>(null)
 useHead({ title: () => `${robot.value?.name ?? 'Robot'} · Pico-Bot` })
 const history = ref<CommandRecord[]>([])
@@ -73,8 +75,6 @@ async function ask(text = askText.value) {
   asking.value = false
   refreshToday()
 }
-const voices = ref<{ key: string; name: string; installed: boolean; custom?: boolean }[]>([])
-onMounted(async () => (voices.value = ((await $fetch<{ voices: typeof voices.value }>('/api/speech/voices').catch(() => null))?.voices ?? []).filter((v) => v.installed)))
 
 async function load() {
   try {
@@ -102,7 +102,7 @@ async function clearChats() {
 // The preview follows what the robot says it is doing; right after a button press, it shows the
 // new look straight away instead of waiting for the next heartbeat.
 const face = computed(() => settings.value?.face)
-const look = computed(() => faceLook(face.value, mine.value?.dressed ? { ...robot.value?.overrides, faceTheme: mine.value.dressed.theme } : robot.value?.overrides))
+const look = computed(() => faceLook(face.value, mine.value?.dressed?.theme))
 // The "Dresses up" habit puts the Sparkle face on for birthdays and holidays. Said here, because a
 // robot that suddenly has other eyes than the ones picked looks like a fault.
 async function stopDressingUp() {
@@ -119,9 +119,9 @@ const shown = computed(() => {
   const s = robot.value?.state ?? {}
   const thinking = preview.thinking || s.mode === 'thinking' || s.expression === 'neural'
   return {
-    expression: preview.expression || (s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : (robot.value?.overrides.idleExpression as string) || face.value?.idleExpression || 'neutral'),
-    // Nothing reported (it is off): its own resting face and chest, not the shared ones.
-    chest: preview.chest || s.chest || (robot.value?.overrides.idleAnimation as string) || settings.value?.chest.idleAnimation || 'heartbeat',
+    expression: preview.expression || (s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : face.value?.idleExpression || 'neutral'),
+    // Nothing reported (it is off): its resting face and chest.
+    chest: preview.chest || s.chest || settings.value?.chest.idleAnimation || 'heartbeat',
     thinking,
   }
 })
@@ -132,8 +132,7 @@ const clockShown = computed(() => {
   const c = settings.value?.clock
   const s = robot.value?.state ?? {}
   if (!c || preview.expression || preview.thinking || !(s.expression === 'clock' || preview.clock)) return null
-  const key = (robot.value?.overrides.clockFace as string) || c.face
-  return { face: key, colors: clockPalette(key, c.matchFace, look.value), options: c, timeZone: c.timeZone, weather: liveWeather.value }
+  return { face: c.face, colors: clockPalette(c.face, c.matchFace, look.value), options: c, timeZone: c.timeZone, weather: liveWeather.value }
 })
 let resetPreview: ReturnType<typeof setTimeout> | undefined
 function hold() {
@@ -286,22 +285,17 @@ const editing = ref(false)
 const newName = ref('')
 async function rename() {
   const r = await api<RobotSummary>(`/api/robots/${id.value}`, { method: 'PATCH', body: { name: newName.value } })
-  if (r) robot.value = r
-  editing.value = false
-}
-async function saveOverrides(patch: Record<string, unknown>) {
-  const merged: Record<string, unknown> = { ...(robot.value?.overrides ?? {}), ...patch }
-  const overrides = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== '' && v !== null))
-  const r = await api<RobotSummary>(`/api/robots/${id.value}`, { method: 'PATCH', body: { overrides } })
   if (r) {
     robot.value = r
-    useToast().good('Saved for this robot.')
+    await Promise.all([loadSettings(), refreshRobots()])
   }
+  editing.value = false
 }
 const removeOpen = ref(false)
 async function remove() {
   if (await api(`/api/robots/${id.value}`, { method: 'DELETE' })) {
     useToast().good(robot.value?.virtual ? 'Removed. Switch it on again from the Virtual robot page whenever you like.' : 'Removed. Switch the robot off and on to pair it again.')
+    await Promise.all([loadSettings(), refreshRobots()])
     await navigateTo('/')
   }
 }
@@ -318,10 +312,6 @@ const tabs = [
 const statusTone: Record<string, string> = { done: 'bg-good/15 text-good', failed: 'bg-destructive/15 text-destructive', queued: 'bg-warn/20', sent: 'bg-primary/15 text-primary', expired: 'bg-muted text-muted-foreground' }
 const caps = computed(() => robot.value?.capabilities ?? {})
 const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) === 'max7219')
-const eyeOverride = ref('')
-watch(robot, (r) => {
-  if (r && !eyeOverride.value) eyeOverride.value = (r.overrides.eyeColor as string) ?? ''
-})
 </script>
 
 <template>
@@ -339,7 +329,10 @@ watch(robot, (r) => {
     <div class="space-y-6"><div class="skeleton h-64" /><div class="skeleton h-72" /></div>
   </div>
   <div v-else>
-    <NuxtLink to="/" class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> My robots</NuxtLink>
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <NuxtLink to="/" class="inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> My robots</NuxtLink>
+      <RobotSwitcher v-if="robots && robots.length > 1" lead="Overview of" />
+    </div>
     <p v-if="robot.virtual" class="mb-5 rounded-2xl border border-primary/40 bg-primary/10 px-5 py-3 text-sm">
       <span class="font-bold">This one is virtual.</span> It lives in a browser window and is kept out of stats, updates and the check-up. Everything you send from here shows on <NuxtLink to="/virtual" class="font-bold text-primary">the Virtual robot page</NuxtLink>.
     </p>
@@ -374,7 +367,7 @@ watch(robot, (r) => {
             :thinking="shown.thinking"
             :gesture="preview.gesture"
             :look="look"
-            :shell="(robot.overrides.shell as string) ?? face?.shell"
+            :shell="face?.shell"
             :mono="mono"
             :offline="!robot.online"
             :clock="rescue ? null : clockShown"
@@ -604,6 +597,23 @@ watch(robot, (r) => {
           </div>
         </Card>
 
+        <!-- Everything you can set for this robot -->
+        <Card class="gap-4 px-5 sm:px-6">
+          <div>
+            <h2 class="text-lg font-extrabold">Settings of {{ robot.name }}</h2>
+            <p v-if="robots && robots.length > 1" class="text-sm text-muted-foreground">Only for {{ robot.name }}. Your other robots keep their own.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2 xl:grid-cols-3">
+            <NuxtLink v-for="p in settingsPages" :key="p.to" :to="p.to" class="flex items-start gap-3 rounded-2xl border bg-background/40 px-3 py-3 transition-colors hover:border-primary/60">
+              <component :is="p.icon" class="mt-0.5 size-5 shrink-0 text-primary" />
+              <span class="min-w-0">
+                <span class="block text-sm leading-tight font-bold">{{ p.label }}</span>
+                <span class="mt-0.5 hidden text-xs text-muted-foreground sm:block">{{ p.about }}</span>
+              </span>
+            </NuxtLink>
+          </div>
+        </Card>
+
         <RobotSpeedTest :robot-id="robot.id" :name="robot.name" :online="robot.online" :fg="look.eyeColor" :bg="look.backgroundColor" :accent="look.accentColor" />
 
         <!-- Activity -->
@@ -648,81 +658,18 @@ watch(robot, (r) => {
           </div>
         </Card>
 
-        <!-- This robot's own settings -->
-        <Card class="gap-5 px-5 sm:px-6">
-          <div>
-            <h2 class="text-lg font-extrabold">Just for {{ robot.name }}</h2>
-            <p class="text-sm text-muted-foreground">Leave these empty to use the settings every robot shares.</p>
-          </div>
-          <div class="grid gap-5 sm:grid-cols-2">
-            <Field label="Eye colour">
-              <ColorField v-model="eyeOverride" />
-              <div class="mt-2 flex gap-2">
-                <Button size="sm" @click="saveOverrides({ eyeColor: eyeOverride })">Use this colour</Button>
-                <Button size="sm" variant="ghost" @click="(eyeOverride = ''), saveOverrides({ eyeColor: '' })">Shared colour</Button>
-              </div>
-            </Field>
-            <Field label="Face theme" hint="Its own theme brings that theme's colours, unless it has its own eye colour.">
-              <Select :model-value="(robot.overrides.faceTheme as string) ?? ''" @update:model-value="(v) => saveOverrides({ faceTheme: v })">
-                <option value="">Shared ({{ faceTheme(face?.theme).label }})</option>
-                <option v-for="t in faceThemes" :key="t.key" :value="t.key">{{ t.label }}</option>
-              </Select>
-            </Field>
-            <Field label="Resting face" hint="The clock or weather it shows while it rests (set up on the Face & chest page).">
-              <Select :model-value="(robot.overrides.clockFace as string) ?? ''" @update:model-value="(v) => saveOverrides({ clockFace: v })">
-                <option value="">Shared ({{ clockFace(settings?.clock.face).label }})</option>
-                <optgroup label="Clocks"><option v-for="c in clockFaces.filter((c) => c.kind !== 'weather')" :key="c.key" :value="c.key">{{ c.label }}</option></optgroup>
-                <optgroup label="Weather"><option v-for="c in clockFaces.filter((c) => c.kind === 'weather')" :key="c.key" :value="c.key">{{ c.label }}</option></optgroup>
-              </Select>
-            </Field>
-            <Field label="Body colour" hint="So its picture here matches the real one.">
-              <Select :model-value="(robot.overrides.shell as string) ?? ''" @update:model-value="(v) => saveOverrides({ shell: v })">
-                <option value="">Shared ({{ shellColor(face?.shell).label }})</option>
-                <option v-for="sh in shells" :key="sh.key" :value="sh.key">{{ sh.label }}</option>
-              </Select>
-            </Field>
-            <Field label="Resting expression">
-              <Select :model-value="(robot.overrides.idleExpression as string) ?? ''" @update:model-value="(v) => saveOverrides({ idleExpression: v })">
-                <option value="">Shared ({{ face?.idleExpression }})</option>
-                <option v-for="e in expressions" :key="e.key" :value="e.key">{{ e.emoji }} {{ e.label }}</option>
-              </Select>
-            </Field>
-            <Field label="Resting chest">
-              <Select :model-value="(robot.overrides.idleAnimation as string) ?? ''" @update:model-value="(v) => saveOverrides({ idleAnimation: v })">
-                <option value="">Shared ({{ settings?.chest.idleAnimation }})</option>
-                <option v-for="a in anims" :key="a.key" :value="a.key">{{ a.label }}</option>
-              </Select>
-            </Field>
-            <Field label="Voice" hint="One of the voices on the server. Hear and add them on the Voice page.">
-              <Select :model-value="(robot.overrides.ttsVoice as string) ?? ''" @update:model-value="(v) => saveOverrides({ ttsVoice: v })">
-                <option value="">Shared ({{ settings?.voice.ttsVoice }})</option>
-                <option v-if="robot.overrides.ttsVoice && !voices.some((v) => v.key === robot!.overrides.ttsVoice)" :value="robot.overrides.ttsVoice">{{ robot.overrides.ttsVoice }}</option>
-                <option v-for="v in voices" :key="v.key" :value="v.key">{{ v.key }}{{ v.custom ? ' (yours)' : '' }}</option>
-              </Select>
-            </Field>
-            <Field label="Robot voice effect" hint="Its own preset, so two robots don't sound alike.">
-              <Select :model-value="(robot.overrides.voiceEffects as string) ?? ''" @update:model-value="(v) => saveOverrides({ voiceEffects: v })">
-                <option value="">Shared ({{ effectPresets.find((p) => p.key === settings?.voice.effects.preset)?.label ?? 'your own mix' }})</option>
-                <option v-for="p in effectPresets" :key="p.key" :value="p.key">{{ p.emoji }} {{ p.label }}</option>
-              </Select>
-            </Field>
-            <Field label="Personality" hint="Or say “switch to Grumble” to the robot.">
-              <Select :model-value="(robot.overrides.personality as string) ?? ''" @update:model-value="(v) => saveOverrides({ personality: v })">
-                <option value="">Shared ({{ personalities.find((p) => p.id === settings?.ai.personality)?.name ?? settings?.ai.personality }})</option>
-                <option v-for="p in personalities" :key="p.id" :value="p.id">{{ p.name }}</option>
-              </Select>
-            </Field>
-            <Field label="Notes just for this robot" hint="Added to its personality, e.g. which room it's in." class="sm:col-span-2">
-              <Textarea :model-value="(robot.overrides.persona as string) ?? ''" rows="2" placeholder="e.g. You live in the kitchen and keep an eye on the kettle." @change="(e: Event) => saveOverrides({ persona: (e.target as HTMLTextAreaElement).value })" />
-            </Field>
-          </div>
-          <div class="flex justify-end border-t pt-4">
+        <Card class="px-5 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-48 flex-1">
+              <h2 class="text-lg font-extrabold">Remove this robot</h2>
+              <p class="text-sm text-muted-foreground">Given it away, or starting over? Its settings, history and conversations go with it.</p>
+            </div>
             <Dialog v-model:open="removeOpen">
               <DialogTrigger as-child><Button variant="ghost" class="text-destructive"><Trash2 /> Remove robot</Button></DialogTrigger>
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>Remove {{ robot.name }}?</DialogTitle>
-                  <DialogDescription>Its command history and conversations are deleted too. The robot will show a new pairing code the next time it starts.</DialogDescription>
+                  <DialogDescription>Its settings, command history and conversations are deleted too. The robot will show a new pairing code the next time it starts.</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                   <Button variant="outline" @click="removeOpen = false">Keep it</Button>

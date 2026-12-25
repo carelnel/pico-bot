@@ -10,7 +10,7 @@ import type { Personality } from '~~/shared/personality'
 
 interface Samples { personality: Personality; replies: Record<string, { lines: string[]; fromPico: boolean }> }
 
-const { settings, save } = useSettings()
+const { settings, robotId, save } = useSettings()
 
 // Commands of your own
 const own = ref<OwnCommand[]>([])
@@ -47,7 +47,8 @@ const samples = ref<Samples | null>(null)
 onMounted(async () => {
   personalities.value = (await api<Personality[]>('/api/personalities')) ?? []
 })
-watch(settings, (s) => s && !who.value && (who.value = s.ai.personality), { immediate: true })
+// In the words of the robot picked in the menu, until another personality is chosen here.
+watch(() => settings.value?.ai.personality, (p) => p && (who.value = p), { immediate: true })
 watch(who, async (id) => {
   if (id) samples.value = (await api<Samples>(`/api/personalities/${id}`)) ?? null
 })
@@ -81,7 +82,7 @@ const tried = ref<{ command: string | null; title?: string; say: string | null; 
 async function tryIt() {
   if (!phrase.value.trim()) return
   trying.value = true
-  tried.value = (await api<typeof tried.value>('/api/commands/try', { method: 'POST', body: { text: phrase.value, personality: who.value } })) ?? null
+  tried.value = (await api<typeof tried.value>('/api/commands/try', { method: 'POST', body: { text: phrase.value, personality: who.value, ...(robotId.value ? { robot: robotId.value } : {}) } })) ?? null
   trying.value = false
 }
 const printPage = () => window.print()

@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { fromOverrides } from '../../shared/overrides'
 
 let db: DatabaseSync | undefined
 
@@ -12,7 +13,7 @@ export function dataDir(): string {
 }
 
 /** Each entry runs once, in order; never edit one that has shipped, add a new one. */
-export const migrations = [
+export const migrations: (string | ((db: DatabaseSync) => void))[] = [
   `CREATE TABLE robots (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -163,7 +164,29 @@ export const migrations = [
     SELECT substr(created_at, 1, 10), robot_id, 'hour:' || substr(created_at, 12, 2), COUNT(*) FROM conversations GROUP BY 1, 2, 3;
   INSERT INTO tallies (day, robot_id, metric, value)
     SELECT substr(created_at, 1, 10), robot_id, 'pats', COUNT(*) FROM events WHERE type = 'touch' GROUP BY 1, 2;`,
+  // 0.16: every robot has settings of its own, a section at a time, instead of a handful of
+  // exceptions to the shared ones (the "overrides" column, which nothing reads any more).
+  (db) => {
+    db.exec(`CREATE TABLE robot_settings (
+      robot_id TEXT NOT NULL REFERENCES robots(id) ON DELETE CASCADE,
+      section TEXT NOT NULL,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (robot_id, section)
+    )`)
+    adoptOverrides(db)
+  },
 ]
+
+/** Turns the exceptions a robot had before 0.16 into settings of its own. Also for a backup from before then. */
+export function adoptOverrides(db: DatabaseSync): void {
+  const saved = Object.fromEntries((db.prepare('SELECT section, value FROM settings').all() as { section: string; value: string }[]).map((r) => [r.section, parseJson<Record<string, unknown>>(r.value, {})]))
+  for (const robot of db.prepare("SELECT id, overrides FROM robots WHERE overrides != '{}'").all() as { id: string; overrides: string }[]) {
+    for (const [section, value] of Object.entries(fromOverrides(parseJson(robot.overrides, {}), saved))) {
+      db.prepare('INSERT OR REPLACE INTO robot_settings (robot_id, section, value, updated_at) VALUES (?, ?, ?, ?)').run(robot.id, section, JSON.stringify(value), now())
+    }
+  }
+}
 
 export function useDb(): DatabaseSync {
   if (db) return db
@@ -174,7 +197,9 @@ export function useDb(): DatabaseSync {
   for (let version = row.user_version; version < migrations.length; version++) {
     db.exec('BEGIN')
     try {
-      db.exec(migrations[version]!)
+      const step = migrations[version]!
+      if (typeof step === 'string') db.exec(step)
+      else step(db)
       db.exec(`PRAGMA user_version = ${version + 1}`)
       db.exec('COMMIT')
     } catch (error) {

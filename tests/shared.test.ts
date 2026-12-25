@@ -138,12 +138,13 @@ describe('face themes and expressions', () => {
     }
   })
 
-  it('a robot with its own theme takes that theme\'s colours unless it has its own', async () => {
+  it('dressed up for the day it wears that theme with its colours, and otherwise its own', async () => {
     const { faceLook, defaultSettings } = await import('../shared/settings')
     expect(faceLook(defaultSettings.face).theme).toBe('classic')
-    const pixel = faceLook(defaultSettings.face, { faceTheme: 'pixel' })
+    const pixel = faceLook(defaultSettings.face, 'pixel')
     expect(pixel.backgroundColor).toBe('#000000')
-    expect(faceLook(defaultSettings.face, { faceTheme: 'pixel', eyeColor: '#123456' }).eyeColor).toBe('#123456')
+    expect(pixel.theme).toBe('pixel')
+    expect(faceLook({ ...defaultSettings.face, eyeColor: '#123456' }).eyeColor).toBe('#123456')
   })
 
   it('the default face theme is the one from the design', async () => {
@@ -235,12 +236,10 @@ describe('clock faces', () => {
   })
 
   it('robots get the clock settings and its colours in their config', async () => {
-    const { defaultSettings, settingsSchema, robotOverrides } = await import('../shared/settings')
+    const { defaultSettings, settingsSchema } = await import('../shared/settings')
     expect(settingsSchema.safeParse(defaultSettings).success).toBe(true)
     expect(settingsSchema.shape.clock.safeParse({ ...defaultSettings.clock, timeZone: 'Nowhere/Land' }).success).toBe(false)
     expect(settingsSchema.shape.clock.safeParse({ ...defaultSettings.clock, timeZone: 'Africa/Johannesburg' }).success).toBe(true)
-    expect(robotOverrides.safeParse({ clockFace: 'orbit' }).success).toBe(true)
-    expect(robotOverrides.safeParse({ clockFace: 'sundial' }).success).toBe(false)
   })
 
   it('the firmware gets the font and the clock module', async () => {
@@ -255,12 +254,11 @@ describe('clock faces', () => {
 describe('retired face themes', () => {
   it('Toon is gone, and nothing asks for it', async () => {
     const { faceThemes, faceTheme, retiredThemes } = await import('../shared/face')
-    const { robotOverrides, settingsSchema, defaultSettings } = await import('../shared/settings')
+    const { settingsSchema, defaultSettings } = await import('../shared/settings')
     expect(retiredThemes).toContain('toon')
     expect(faceThemes.map((t) => t.key)).not.toContain('toon')
     expect(faceTheme('toon').key).toBe('classic')
     expect(settingsSchema.shape.face.safeParse({ ...defaultSettings.face, theme: 'toon' }).success).toBe(false)
-    expect(robotOverrides.safeParse({ faceTheme: 'toon' }).success).toBe(false)
   })
 })
 

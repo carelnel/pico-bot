@@ -7,7 +7,7 @@ import { shellKeys } from './shell'
 import { clockFaceKeys, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
 import { buttonSettings, defaultButtons } from './buttons'
-import { effectsSchema, defaultEffects, effectPresetKeys } from './effects'
+import { effectsSchema, defaultEffects } from './effects'
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #93e3fb')
 
@@ -75,6 +75,10 @@ export const voiceSettings = z.object({
   recordSeconds: z.number().min(2).max(10),
   /** Robot effects on top of the Piper voice: pitch, metallic ring, chirps (shared/effects.ts). */
   effects: effectsSchema,
+  /** A personality can bring a voice of its own (Grumble sounds like Grumble). Off: always the voice chosen here. */
+  personalityVoice: z.boolean(),
+  /** The same for the robot effects a personality brings. */
+  personalityEffects: z.boolean(),
 })
 
 export const aiSettings = z.object({
@@ -85,7 +89,7 @@ export const aiSettings = z.object({
   anthropicKey: z.string(),
   openaiKey: z.string(),
   robotName: z.string().min(1).max(40),
-  /** Which personality file every robot uses, unless a robot picks its own (personalities/*.md). */
+  /** The personality file (personalities/*.md). */
   personality: z.string().max(40),
   /** Extra notes added to every personality: about the owner, the home, house rules of your own. */
   persona: z.string().max(4000),
@@ -556,7 +560,7 @@ export const defaultSettings: Settings = {
     seasonal: 'auto',
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
-  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, effects: defaultEffects },
+  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, effects: defaultEffects, personalityVoice: true, personalityEffects: true },
   ai: {
     provider: 'anthropic',
     anthropicModel: 'claude-opus-5-6',
@@ -672,42 +676,21 @@ export const defaultSettings: Settings = {
   wake: { enabled: false, engine: 'openwakeword', model: 'hey_jarvis', phrase: 'hey pico', sensitivity: 0.5, chime: true, followUp: true, maxCommandSeconds: 8 },
 }
 
-/** Settings a single robot can have of its own; the rest it shares with every robot. */
-export const robotOverrides = z.object({
-  faceTheme: z.enum(faceThemeKeys).optional(),
-  eyeColor: color.optional(),
-  backgroundColor: color.optional(),
-  shell: z.enum(shellKeys).optional(),
-  idleExpression: z.enum(expressionKeys).optional(),
-  idleAnimation: chestKey.optional(),
-  /** This robot's own clock face. */
-  clockFace: z.enum(clockFaceKeys).optional(),
-  ttsVoice: z.string().optional(),
-  speaker: z.number().int().min(0).optional(),
-  persona: z.string().max(4000).optional(),
-  /** This robot's own personality (personalities/*.md), instead of the shared one. */
-  personality: z.string().max(40).optional(),
-  /** This robot's own voice effect preset (shared/effects.ts). */
-  voiceEffects: z.enum(effectPresetKeys).optional(),
-})
-export type RobotOverrides = z.infer<typeof robotOverrides>
-
 /** The keys a person may type but the API never sends back. */
 export const secretFields: Record<string, string[]> = { ai: ['anthropicKey', 'openaiKey'], day: ['caldavPassword'] }
 
 /**
- * The colours and theme a robot's face is drawn with: the shared face settings, with this robot's own
- * choices on top. A robot with its own theme but no colours of its own takes that theme's colours.
+ * The colours and theme a robot's face is drawn with. `wearing` is another theme for today (dressed
+ * up for a birthday), which comes in its own colours.
  */
-export function faceLook(face: Settings['face'] | null | undefined, overrides: Record<string, unknown> = {}): FaceLook {
+export function faceLook(face: Settings['face'] | null | undefined, wearing?: string | null): FaceLook {
   const f = face ?? defaultSettings.face
-  const o = overrides as RobotOverrides
-  const own = o.faceTheme && o.faceTheme !== f.theme ? faceTheme(o.faceTheme) : null
+  const other = wearing && wearing !== f.theme ? faceTheme(wearing) : null
   return {
-    theme: o.faceTheme ?? f.theme,
-    eyeColor: o.eyeColor ?? own?.eyeColor ?? f.eyeColor,
-    backgroundColor: o.backgroundColor ?? own?.backgroundColor ?? f.backgroundColor,
-    accentColor: own?.accentColor ?? f.accentColor,
+    theme: other?.key ?? f.theme,
+    eyeColor: other?.eyeColor ?? f.eyeColor,
+    backgroundColor: other?.backgroundColor ?? f.backgroundColor,
+    accentColor: other?.accentColor ?? f.accentColor,
     neuralColor: f.neuralColor,
     steady: f.steadyEyes,
   }

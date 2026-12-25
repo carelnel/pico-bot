@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
   for (const [section, keys] of Object.entries({ calendar: ['feeds'], weather: ['place', 'latitude', 'longitude'], hooks: ['url'], ai: ['ownerName', 'persona'], own: ['commands'], day: ['birthdays'] })) {
     for (const key of keys) if (settings[section] && key in settings[section]) settings[section][key] = '(left out)'
   }
+  for (const own of Object.values(settings.robots ?? {}) as Record<string, Record<string, unknown>>[]) if (own.ai?.persona) own.ai.persona = '(left out)'
   setHeader(event, 'content-type', 'application/json')
   setHeader(event, 'content-disposition', `attachment; filename="pico-bot-diagnostics-${new Date().toISOString().slice(0, 10)}.json"`)
   return {

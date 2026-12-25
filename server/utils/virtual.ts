@@ -6,7 +6,10 @@
 //   - and so that the portal can hand the page the robot's id and secret, which a real robot makes
 //     up itself and keeps in its own storage.
 import { createHash, randomBytes } from 'node:crypto'
+import { VIRTUAL_NAME } from '../../shared/protocol'
+import { robotSections } from '../../shared/robotSettings'
 import { kvGet, kvSet, now, useDb } from './db'
+import { copySettings } from './settings'
 
 interface Kept { secret: string; createdAt: string }
 const key = (id: string) => `virtual:${id}`
@@ -60,9 +63,12 @@ export function ensureVirtual(firmware: string): VirtualIdentity {
   const t = now()
   useDb()
     .prepare("INSERT INTO robots (id, name, board, firmware, ip, mac, status, secret_hash, pair_code, capabilities, first_seen, last_seen, paired_at) VALUES (?, ?, 'virtual', ?, NULL, NULL, 'paired', ?, NULL, '{}', ?, NULL, ?)")
-    .run(id, 'Virtual robot', firmware, createHash('sha256').update(secret).digest('hex'), t, t)
+    .run(id, VIRTUAL_NAME, firmware, createHash('sha256').update(secret).digest('hex'), t, t)
   kvSet(key(id), { secret, createdAt: t } satisfies Kept)
   forgetVirtualList()
+  // The first time it looks and sounds like the robot on the desk; from then on its settings are its own.
+  const real = useDb().prepare("SELECT id FROM robots WHERE status = 'paired' AND id != ? ORDER BY paired_at LIMIT 1").get(id) as { id: string } | undefined
+  if (real) copySettings(real.id, id, robotSections)
   return { id, secret }
 }
 

@@ -5,30 +5,31 @@ import type { SoundMode } from '~~/shared/settings'
 
 /**
  * The controls people reach for most, in one place: mute, how alerts arrive, the volume and how
- * bright the screen and the chest are. Every change is saved at once and reaches the robots within
- * a few seconds.
+ * bright the screen and the chest are. Every change is saved at once and reaches the robot within
+ * a few seconds. For the robot that is picked: give it that robot's id as key.
  */
 const props = defineProps<{ compact?: boolean }>()
-const { settings, save } = useSettings()
+const { settings, robotId, load, save } = useSettings({ hold: true })
 const { today, refresh } = useToday()
 usePoll(refresh, 8000)
 
 const icons: Record<SoundMode, unknown> = { normal: Volume2, soft: Volume1, visual: Eye, dnd: BellOff }
-const sound = computed(() => today.value?.sound)
+const sound = computed(() => today.value?.robots.find((r) => r.id === robotId.value)?.sound ?? settings.value?.sound)
+const night = computed(() => today.value?.robots.find((r) => r.id === robotId.value)?.sound.night)
 const untilText = computed(() => {
-  const until = sound.value?.until
+  const until = settings.value?.sound.modeUntil
   if (!until) return ''
   return `until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
 })
 
 const forMinutes = ref(0)
 async function setMode(mode: SoundMode) {
-  const r = await api<{ settings: unknown }>('/api/sound', { method: 'POST', body: { mode, ...(forMinutes.value && mode !== 'normal' ? { forMinutes: forMinutes.value } : {}) } })
-  if (r) await Promise.all([refresh(), useSettings().load()])
+  const r = await api<{ settings: unknown }>('/api/sound', { method: 'POST', body: { robot: robotId.value ?? undefined, mode, ...(forMinutes.value && mode !== 'normal' ? { forMinutes: forMinutes.value } : {}) } })
+  if (r) await Promise.all([refresh(), load()])
 }
 async function toggleMute() {
-  const r = await api('/api/sound', { method: 'POST', body: { muted: !sound.value?.muted } })
-  if (r) await Promise.all([refresh(), useSettings().load()])
+  const r = await api('/api/sound', { method: 'POST', body: { robot: robotId.value ?? undefined, muted: !sound.value?.muted } })
+  if (r) await Promise.all([refresh(), load()])
 }
 
 // Sliders save a moment after you let go.
@@ -64,7 +65,7 @@ const setChest = () => later(() => save('chest', { brightness: chest.value }, tr
         <component :is="sound?.muted ? VolumeX : Volume2" class="size-5" />
         {{ sound?.muted ? 'Muted. Tap to unmute' : 'Mute' }}
       </button>
-      <span v-if="sound?.night" class="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1.5 text-xs font-semibold text-primary"><Moon class="size-3.5" /> Night mode is on</span>
+      <span v-if="night" class="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1.5 text-xs font-semibold text-primary"><Moon class="size-3.5" /> Night mode is on</span>
     </div>
 
     <div>

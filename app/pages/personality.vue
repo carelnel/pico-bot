@@ -7,7 +7,11 @@ import { HOUSE_RULES_ID } from '~~/shared/personality'
 interface Listing extends Personality { edited: boolean }
 interface Samples { personality: Personality; replies: Record<string, { lines: string[]; fromPico: boolean }> }
 
-const { settings, save } = useSettings()
+const { settings, robotId, load: reloadSettings, save } = useSettings({ hold: true })
+const { robots } = useRobots()
+const name = computed(() => robots.value?.find((r) => r.id === robotId.value)?.name ?? 'your robot')
+/** The other robots that have a personality, for its card. */
+const alsoOn = (id: string) => (robots.value ?? []).filter((r) => r.id !== robotId.value && settingsOf(r.id)?.ai.personality === id).map((r) => r.name)
 const all = ref<Listing[]>([])
 const list = computed(() => all.value.filter((p) => p.id !== HOUSE_RULES_ID))
 const houseRules = computed(() => all.value.find((p) => p.id === HOUSE_RULES_ID))
@@ -57,9 +61,10 @@ async function resetOrDelete() {
   if (!p) return
   const what = p.builtIn
     ? { title: `Put ${p.name} back the way it came?`, text: 'Your changes to this personality are thrown away.', yes: 'Put it back', danger: true }
-    : { title: `Delete ${p.name}?`, text: 'Robots using it go back to the shared personality.', yes: 'Delete', danger: true }
+    : { title: `Delete ${p.name}?`, text: 'Robots that have it go back to Pico.', yes: 'Delete', danger: true }
   if (!(await confirmIt(what))) return
   if (await api(`/api/personalities/${p.id}`, { method: 'DELETE' })) {
+    if (!p.builtIn) await reloadSettings()
     if (!p.builtIn) selectedId.value = inUse.value === p.id ? 'pico' : inUse.value
     await load()
     draft.value = selected.value?.source ?? ''
@@ -145,11 +150,12 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <p class="text-lg font-extrabold">{{ p.name }}</p>
-            <Badge v-if="inUse === p.id" tone="brand"><Check class="size-3" /> In use</Badge>
+            <Badge v-if="inUse === p.id" tone="brand"><Check class="size-3" /> {{ name }}</Badge>
             <Badge v-else-if="!p.builtIn" tone="good">Yours</Badge>
             <Badge v-else-if="p.edited" tone="warn">Edited</Badge>
           </div>
           <p class="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{{ p.tagline }}</p>
+          <p v-if="alsoOn(p.id).length" class="mt-0.5 truncate text-xs font-semibold text-muted-foreground">{{ inUse === p.id ? 'Also' : 'Used by' }} {{ alsoOn(p.id).join(', ') }}</p>
         </div>
       </button>
     </div>
@@ -168,7 +174,7 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
-            <Button v-if="selected.id !== HOUSE_RULES_ID && inUse !== selected.id" class="rounded-xl" @click="useIt(selected.id)"><Check /> Use for every robot</Button>
+            <Button v-if="selected.id !== HOUSE_RULES_ID && inUse !== selected.id" class="rounded-xl" @click="useIt(selected.id)"><Check /> Use for {{ name }}</Button>
             <Segmented
               v-if="selected.id !== HOUSE_RULES_ID"
               v-model="tab"
@@ -244,8 +250,8 @@ const commandTitle = (key: string) => replyTitles[key] ?? voiceCommands.find((c)
           </dl>
         </Card>
         <Card class="gap-2 px-5">
-          <h2 class="font-extrabold" data-no-section>One robot, its own character</h2>
-          <p class="text-sm text-muted-foreground">Open a robot from My robots to give it a different personality, or just say "switch to Grumble" to it. See every command on the <NuxtLink to="/commands" class="font-semibold text-primary">voice commands</NuxtLink> page.</p>
+          <h2 class="font-extrabold" data-no-section>Each robot its own character</h2>
+          <p class="text-sm text-muted-foreground">Which personality is used is up to each robot: pick the robot at the top, or just say "switch to Grumble" to it. The personalities themselves are shared, so an edited line changes for every robot that has it. See every command on the <NuxtLink to="/commands" class="font-semibold text-primary">voice commands</NuxtLink> page.</p>
         </Card>
       </div>
     </div>

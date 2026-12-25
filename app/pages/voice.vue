@@ -4,6 +4,7 @@ import { CircleCheck, CircleAlert, Download, Ear, LibraryBig, Link2, LoaderCircl
 import type { Settings } from '~~/shared/settings'
 import { defaultEffects, effectKnobs, effectPresets, effectsOff } from '~~/shared/effects'
 import type { VoiceEffects } from '~~/shared/effects'
+import type { Personality } from '~~/shared/personality'
 
 interface Voice {
   key: string
@@ -21,9 +22,16 @@ interface Voice {
   source?: string
 }
 
-const { settings, save } = useSettings()
+const { settings, save } = useSettings({ hold: true })
 const voice = ref<Settings['voice'] | null>(null)
 watch(settings, (s) => s && !voice.value && (voice.value = clone(s.voice)), { immediate: true })
+
+// A personality can bring a voice and effects of its own.
+const personalities = ref<Personality[]>([])
+onMounted(async () => (personalities.value = (await api<Personality[]>('/api/personalities')) ?? []))
+const character = computed(() => personalities.value.find((p) => p.id === settings.value?.ai.personality))
+const broughtVoice = computed(() => (voice.value?.personalityVoice && character.value?.voice) || '')
+const broughtEffects = computed(() => (voice.value?.personalityEffects && effectPresets.find((p) => p.key === character.value?.effects)) || null)
 
 const status = ref<{ ok: boolean; url: string; detail?: { whisperLoaded?: string[]; voicesInstalled?: string[] } } | null>(null)
 const voices = ref<Voice[]>([])
@@ -62,7 +70,7 @@ const current = computed(() => voices.value.find((v) => v.key === voice.value?.t
 const busy = ref<string | null>(null)
 const sample = ref('Hi! I\'m your little desk robot. Shall we get some work done?')
 let audio: HTMLAudioElement | null = null
-async function preview(key: string, speaker?: number, effects: VoiceEffects | null = voice.value?.effects ?? null, tag = key) {
+async function preview(key: string, speaker?: number, effects: VoiceEffects | null = fx.value, tag = key) {
   busy.value = tag
   try {
     const blob = await $fetch<Blob>('/api/speech/say', { method: 'POST', body: { text: sample.value, voice: key, speaker: speaker ?? 0, speed: voice.value?.speed, effects }, responseType: 'blob' })
@@ -79,6 +87,8 @@ async function preview(key: string, speaker?: number, effects: VoiceEffects | nu
 }
 function choose(v: Voice) {
   if (!voice.value) return
+  // Picked by hand: that wins over the voice its personality brings.
+  voice.value.personalityVoice = false
   voice.value.ttsVoice = v.key
   voice.value.speaker = 0
 }
@@ -124,22 +134,27 @@ async function toggleRecord() {
 }
 
 // --- robot effects ----------------------------------------------------------------------------------
-const fx = computed(() => voice.value!.effects)
+// What it sounds like now: the effects of its personality while those are used, or else its own.
+const fx = computed(() => broughtEffects.value?.effects ?? voice.value!.effects)
+/** Effects set by hand win over the ones its personality brings. */
+function setEffects(effects: VoiceEffects) {
+  if (!voice.value) return
+  voice.value.effects = effects
+  voice.value.personalityEffects = false
+}
 function usePreset(key: string) {
   const p = effectPresets.find((x) => x.key === key)
   if (!p || !voice.value) return
-  voice.value.effects = clone(p.effects)
+  setEffects(clone(p.effects))
   hear()
 }
 function nudge(key: keyof VoiceEffects, value: number) {
   if (!voice.value) return
-  ;(voice.value.effects as Record<string, unknown>)[key] = value
-  voice.value.effects.preset = 'custom'
+  setEffects({ ...fx.value, [key]: value, preset: 'custom' })
 }
 function setChirps(key: 'chirps' | 'chirpStyle', value: string) {
   if (!voice.value) return
-  ;(voice.value.effects as Record<string, unknown>)[key] = value
-  voice.value.effects.preset = 'custom'
+  setEffects({ ...fx.value, [key]: value, preset: 'custom' })
 }
 const knobText = (k: (typeof effectKnobs)[number]) => {
   const v = fx.value[k.key] as number
@@ -147,8 +162,9 @@ const knobText = (k: (typeof effectKnobs)[number]) => {
   if (k.unit) return `${v} ${k.unit}`
   return v ? `${Math.round(v * 100)}%` : 'off'
 }
-const hear = () => voice.value && preview(voice.value.ttsVoice, voice.value.speaker, voice.value.effects, 'fx')
-const hearPlain = () => voice.value && preview(voice.value.ttsVoice, voice.value.speaker, null, 'plain')
+const voiceNow = computed(() => (broughtVoice.value ? { key: broughtVoice.value, speaker: 0 } : { key: voice.value?.ttsVoice ?? '', speaker: voice.value?.speaker ?? 0 }))
+const hear = () => preview(voiceNow.value.key, voiceNow.value.speaker, fx.value, 'fx')
+const hearPlain = () => preview(voiceNow.value.key, voiceNow.value.speaker, null, 'plain')
 
 // --- your own voices ----------------------------------------------------------------------------------
 const mine = computed(() => voices.value.filter((v) => v.custom))
@@ -198,7 +214,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
 
 <template>
   <div v-if="voice">
-    <PageHeader eyebrow="Look &amp; sound" title="Voice" subtitle="How your robots hear (Whisper), how they sound (Piper) and how robotic that sound is. All of it runs on your own server; nothing is sent to the cloud.">
+    <PageHeader eyebrow="Look &amp; sound" title="Voice" subtitle="How your robot hears (Whisper), how it sounds (Piper) and how robotic that sound is. All of it runs on your own server; nothing is sent to the cloud.">
       <SaveBar :changed="changed" :save="async () => Boolean(await save('voice', voice!))" :undo="() => settings && (voice = clone(settings.voice))" />
     </PageHeader>
 
@@ -223,7 +239,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             <p class="text-sm text-muted-foreground">Whisper speech recognition</p>
           </div>
         </div>
-        <Field label="Model" hint="Bigger hears better but answers slower. The English-only ones hear nothing but English, whatever language is chosen below. Downloads once, the first time it's used.">
+        <Field label="Model" shared hint="Bigger hears better but answers slower. The English-only ones hear nothing but English, whatever language is chosen below. Downloads once, the first time it's used.">
           <div class="grid gap-2 sm:grid-cols-2">
             <button
               v-for="m in whisperModels"
@@ -269,8 +285,11 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             <p class="text-sm text-muted-foreground">Piper text-to-speech</p>
           </div>
         </div>
-        <div class="rounded-2xl border bg-background/40 p-4">
-          <p class="text-xs font-bold text-muted-foreground uppercase">Current voice</p>
+        <div v-if="character?.voice" class="rounded-2xl bg-primary/8 px-4 py-3">
+          <Field :label="`Use ${character.name}'s own voice`" :hint="broughtVoice ? `It speaks with ${character.voice}, which comes with its personality. The voice below waits until this is off.` : `${character.name} comes with the voice ${character.voice}. Off: the voice below.`" inline><Switch v-model="voice.personalityVoice" :aria-label="`Use ${character.name}'s own voice`" /></Field>
+        </div>
+        <div class="rounded-2xl border bg-background/40 p-4" :class="broughtVoice && 'opacity-60'">
+          <p class="text-xs font-bold text-muted-foreground uppercase">{{ broughtVoice ? 'Chosen voice (not in use)' : 'Current voice' }}</p>
           <p class="mt-1 text-lg font-extrabold">{{ current?.name ?? voice.ttsVoice }} <span v-if="current" class="text-sm font-semibold text-muted-foreground">· {{ current.custom ? 'your own voice' : `${current.languageName} (${current.region})` }}{{ current.quality ? ` · ${current.quality}` : '' }}</span></p>
           <div v-if="current && current.speakers > 1" class="mt-3">
             <Field label="Speaker" hint="This voice has several people in it.">
@@ -306,6 +325,9 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
         <Button variant="outline" class="rounded-full" :disabled="busy === 'plain'" @click="hearPlain"><LoaderCircle v-if="busy === 'plain'" class="animate-spin" /><Play v-else /> Without effects</Button>
         <Button class="rounded-full" :disabled="busy === 'fx'" @click="hear"><LoaderCircle v-if="busy === 'fx'" class="animate-spin" /><Play v-else /> Hear it</Button>
       </div>
+      <div v-if="character?.effects" class="rounded-2xl bg-primary/8 px-4 py-3">
+        <Field :label="`Use the effects that come with ${character.name}`" :hint="broughtEffects ? `Now: ${broughtEffects.label}. Pick a preset or move a slider below and that is used instead.` : 'Off: what is set below.'" inline><Switch v-model="voice.personalityEffects" :aria-label="`Use the effects that come with ${character.name}`" /></Field>
+      </div>
       <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <button
           v-for="p in effectPresets"
@@ -325,7 +347,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
       </div>
       <div class="flex items-center gap-2 text-sm">
         <Badge :tone="fx.preset === 'custom' ? 'brand' : 'neutral'">{{ fx.preset === 'custom' ? 'Your own mix' : effectsOff(fx) ? 'No effects' : `Preset: ${effectPresets.find((p) => p.key === fx.preset)?.label ?? fx.preset}` }}</Badge>
-        <Button v-if="!effectsOff(fx)" variant="ghost" size="sm" class="rounded-full" @click="voice.effects = clone(defaultEffects)"><RotateCcw /> Clear</Button>
+        <Button v-if="!effectsOff(fx)" variant="ghost" size="sm" class="rounded-full" @click="setEffects(clone(defaultEffects))"><RotateCcw /> Clear</Button>
       </div>
       <div class="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
         <template v-for="k in effectKnobs" :key="k.key">
@@ -349,7 +371,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
           </Select>
         </Field>
       </div>
-      <p class="text-xs text-muted-foreground">Effects are added on the server, so they work with every voice and need nothing new on the robot. A robot can have its own preset on its page, and a character can bring one too.</p>
+      <p class="text-xs text-muted-foreground">Effects are added on the server, so they work with every voice and need nothing new on the robot.</p>
     </Card>
 
     <!-- Your own voices -->
@@ -357,7 +379,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
       <div class="flex flex-wrap items-center gap-3">
         <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Upload class="size-5" /></span>
         <div class="min-w-0 flex-1 basis-64">
-          <h2 class="text-lg font-extrabold">Your own voices</h2>
+          <h2 class="flex flex-wrap items-center gap-2 text-lg font-extrabold">Your own voices <SharedMark /></h2>
           <p class="text-sm text-muted-foreground">Any Piper voice works: one you trained, or one you were given. A voice is two files with the same name, ending in <code class="rounded bg-muted px-1">.onnx</code> and <code class="rounded bg-muted px-1">.onnx.json</code>.</p>
         </div>
         <input ref="picker" type="file" multiple accept=".onnx,.json" class="hidden" @change="upload(($event.target as HTMLInputElement).files)" />

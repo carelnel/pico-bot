@@ -3,7 +3,7 @@
 // microphone and speaker is not a problem: it does the silent show (face, chest and arms).
 import { privateGroups, showActs } from '../../shared/demo'
 import type { RobotSummary } from '../../shared/protocol'
-import type { Settings } from '../../shared/settings'
+import type { HouseSettings } from '../../shared/robotSettings'
 import { usageOn } from './ai'
 import { lastAwayTest } from './away'
 import type { DemoLeftovers, DemoState } from './demo'
@@ -13,7 +13,7 @@ import { allMemories } from './memory'
 import { pendingReminders } from './reminders'
 import { listRobots } from './robots'
 import { isVirtual } from './virtual'
-import { getSettings } from './settings'
+import { getSettings, settingsFor } from './settings'
 import { speechStatus } from './speech'
 import { compareVersions } from './updates'
 
@@ -55,7 +55,7 @@ const days = (ms: number) => {
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
 }
 
-function robotReady(robot: RobotSummary, settings: Settings): RobotReady {
+function robotReady(robot: RobotSummary, settings: HouseSettings): RobotReady {
   const caps = robot.capabilities as { matrix?: string; audio?: boolean; servos?: boolean; touch?: string }
   const parts = { chest: Boolean(caps.matrix && caps.matrix !== 'none'), arms: Boolean(caps.servos), sound: Boolean(caps.audio), touch: Boolean(caps.touch && caps.touch !== 'none') }
   const items: ReadyItem[] = []
@@ -125,7 +125,7 @@ function robotReady(robot: RobotSummary, settings: Settings): RobotReady {
 }
 
 /** What the server itself brings to a demo: a voice, a brain, and what it will keep quiet about. */
-async function serverReady(settings: Settings, robots: RobotSummary[]): Promise<ReadyItem[]> {
+async function serverReady(settings: HouseSettings, robots: RobotSummary[]): Promise<ReadyItem[]> {
   const items: ReadyItem[] = []
   const talks = robots.some((r) => (r.capabilities as { audio?: boolean }).audio)
   if (talks) {
@@ -136,16 +136,20 @@ async function serverReady(settings: Settings, robots: RobotSummary[]): Promise<
       : voices.length
         ? { key: 'speech', label: 'Speech', state: 'good', detail: 'The speech service is running and has a voice.' }
         : { key: 'speech', label: 'Speech', state: 'bad', detail: 'No voice is installed yet.', to: '/voice' })
-    const { ai, chat } = settings
-    const key = ai.provider === 'anthropic' ? ai.anthropicKey : ai.provider === 'openai' ? ai.openaiKey : ''
-    if (ai.provider === 'none' || !key) items.push({ key: 'ai', label: 'Brain (AI)', state: 'warn', detail: 'No AI is set up: it answers its built-in commands (the time, jokes, timers, games) but can\'t hold a conversation.', to: '/ai' })
+    const { chat } = settings
+    // Every robot has a brain of its own choosing: the ones without get a word.
+    const talkers = robots.filter((r) => (r.capabilities as { audio?: boolean }).audio)
+    const without = talkers.filter((r) => !aiReady(settingsFor(r.id)))
+    const brains = [...new Set(talkers.map((r) => (settingsFor(r.id).ai.provider === 'anthropic' ? 'Claude' : 'OpenAI')))]
+    if (without.length && without.length < talkers.length) items.push({ key: 'ai', label: 'Brain (AI)', state: 'warn', detail: `${without.map((r) => r.name).join(' and ')} ${without.length > 1 ? 'have' : 'has'} no AI set up, so ${without.length > 1 ? 'they answer' : 'it answers'} the built-in commands only.`, to: '/ai' })
+    else if (without.length) items.push({ key: 'ai', label: 'Brain (AI)', state: 'warn', detail: 'No AI is set up: it answers its built-in commands (the time, jokes, timers, games) but can\'t hold a conversation.', to: '/ai' })
     else {
       const spent = usageOn().cents
       items.push(chat.dailyCents > 0 && spent >= chat.dailyCents * 0.7
         ? { key: 'ai', label: 'Brain (AI)', state: 'warn', detail: `Today's AI budget is nearly used up (${Math.round(spent)} of ${chat.dailyCents} cents). A lively audience could run it dry: raise it for the day.`, to: '/ai' }
-        : { key: 'ai', label: 'Brain (AI)', state: 'good', detail: `${ai.provider === 'anthropic' ? 'Claude' : 'OpenAI'} is set up for real conversation.` })
+        : { key: 'ai', label: 'Brain (AI)', state: 'good', detail: `${brains.join(' and ')} ${brains.length > 1 ? 'are' : 'is'} set up for real conversation.` })
     }
-    if (settings.wake.enabled && settings.away.enabled && settings.away.wake) items.push({ key: 'data', label: 'Phone data', state: 'info', detail: 'The wake word keeps working away from home, which sends its microphone to your server the whole time: about 115 MB an hour of your phone\'s data. Switch it off on the Away page to use the talk button instead.', to: '/away' })
+    if (robots.some((r) => settingsFor(r.id).wake.enabled) && settings.away.enabled && settings.away.wake) items.push({ key: 'data', label: 'Phone data', state: 'info', detail: 'The wake word keeps working away from home, which sends its microphone to your server the whole time: about 115 MB an hour of your phone\'s data. Switch it off on the Away page to use the talk button instead.', to: '/away' })
   }
 
   const kept = privateGroups.filter((g) => settings.demo.hide[g.key])
@@ -159,7 +163,7 @@ async function serverReady(settings: Settings, robots: RobotSummary[]): Promise<
   return items
 }
 
-export async function demoReadiness(settings: Settings = getSettings()): Promise<{ robots: RobotReady[]; server: ReadyItem[] }> {
+export async function demoReadiness(settings: HouseSettings = getSettings()): Promise<{ robots: RobotReady[]; server: ReadyItem[] }> {
   const robots = listRobots('paired')
   return { robots: robots.map((r) => robotReady(r, settings)), server: await serverReady(settings, robots) }
 }

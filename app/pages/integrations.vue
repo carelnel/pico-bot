@@ -2,6 +2,8 @@
 import { clone } from '~/lib/utils'
 import { CalendarDays, CalendarPlus, CloudSun, Copy, Droplets, LoaderCircle, MapPin, Plus, RefreshCw, Search, Send, Sunrise, Trash2, Webhook, Wind } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
+import type { HouseSettings } from '~~/shared/robotSettings'
+import { sharedOnly } from '~~/shared/robotSettings'
 import { hookEvents } from '~~/shared/settings'
 import { weatherEmoji } from '~~/shared/weather'
 
@@ -21,9 +23,9 @@ async function testHook() {
 }
 const weather = ref<Settings['weather'] | null>(null)
 const calendar = ref<Settings['calendar'] | null>(null)
-const plans = ref<Settings['day'] | null>(null)
+const plans = ref<HouseSettings['day'] | null>(null)
 const secretsSet = computed(() => settings.value?.secretsSet ?? {})
-const dayChanged = computed(() => settings.value && plans.value && (JSON.stringify({ ...settings.value.day, caldavPassword: '' }) !== JSON.stringify({ ...plans.value, caldavPassword: '' }) || !!plans.value.caldavPassword))
+const dayChanged = computed(() => settings.value && plans.value && (JSON.stringify({ ...sharedOnly('day', settings.value.day), caldavPassword: '' }) !== JSON.stringify({ ...plans.value, caldavPassword: '' }) || !!plans.value.caldavPassword))
 async function saveDay() {
   if (!plans.value) return false
   const ok = await save('day', plans.value)
@@ -39,7 +41,7 @@ async function saveRest() {
 }
 function undoRest() {
   if (!settings.value) return
-  plans.value = clone(settings.value.day)
+  plans.value = clone(sharedOnly('day', settings.value.day))
   hooks.value = clone(settings.value.hooks)
 }
 const feedUrl = computed(() => (import.meta.client ? `${location.origin}/api/calendar/feed.ics` : '/api/calendar/feed.ics'))
@@ -88,7 +90,7 @@ watch(
     if (s && !weather.value) {
       weather.value = clone(s.weather)
       calendar.value = clone(s.calendar)
-      plans.value = clone(s.day)
+      plans.value = clone(sharedOnly('day', s.day))
     }
   },
   { immediate: true },
@@ -307,10 +309,6 @@ const fmt = (e: Event) =>
         <Field label="Tell me when a meeting is about to start" inline><Switch v-model="plans.meetingAlerts" aria-label="Meeting alerts" /></Field>
         <Field v-if="plans.meetingAlerts" :label="plans.meetingLeadMinutes ? `${plans.meetingLeadMinutes} minutes before` : 'As it starts'">
           <input v-model.number="plans.meetingLeadMinutes" type="range" min="0" max="30" step="1" class="w-full" aria-label="Minutes before a meeting" />
-        </Field>
-        <Field label="Sunrise before an alarm" hint="In the minutes before an alarm its face and chest slowly brighten, with a sun on its chest, so the alarm is less of a shock." inline><Switch v-model="plans.wakeLight" aria-label="Sunrise before an alarm" /></Field>
-        <Field v-if="plans.wakeLight" :label="`Starts ${plans.wakeLightMinutes} minutes before`">
-          <input v-model.number="plans.wakeLightMinutes" type="range" min="2" max="30" step="1" class="w-full" aria-label="Minutes of sunrise" />
         </Field>
         <Field label="Warn me when rain is on the way" hint="Its chest shows rain and it says so, once, before the first shower of the day." inline><Switch v-model="plans.rainAlerts" aria-label="Rain alerts" /></Field>
         <Field label="Tell me about very hot or freezing days" inline><Switch v-model="plans.temperatureAlerts" aria-label="Temperature alerts" /></Field>

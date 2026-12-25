@@ -4,7 +4,7 @@ import { quirkList } from '~~/shared/settings'
 import type { Settings } from '~~/shared/settings'
 import { clone } from '~/lib/utils'
 
-const { settings, save } = useSettings()
+const { settings, robotId, save } = useSettings({ hold: true })
 const { today, refresh } = useToday()
 usePoll(refresh, 6000)
 
@@ -16,7 +16,8 @@ const changed = computed(() => settings.value && quirks.value && JSON.stringify(
 const presence = ref<Settings['presence'] | null>(null)
 watch(settings, (s) => s && !presence.value && (presence.value = clone(s.presence)), { immediate: true })
 const presenceChanged = computed(() => settings.value && presence.value && JSON.stringify(settings.value.presence) !== JSON.stringify(presence.value))
-const sensing = computed(() => today.value?.robots.filter((r) => r.present !== null && r.present !== undefined) ?? [])
+const mine = computed(() => today.value?.robots.filter((r) => r.id === robotId.value) ?? [])
+const sensing = computed(() => mine.value.filter((r) => r.present !== null && r.present !== undefined))
 
 async function saveAll() {
   let ok = true
@@ -91,9 +92,9 @@ const demos = [
       <SaveBar :changed="changed || presenceChanged" :save="saveAll" :undo="undo" />
     </PageHeader>
 
-    <!-- The robots, now -->
-    <div v-if="today?.robots.length" class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      <Card v-for="r in today.robots" :key="r.id" class="gap-3 px-5 py-5">
+    <!-- How it is now -->
+    <div v-if="mine.length" class="mb-6">
+      <Card v-for="r in mine" :key="r.id" class="gap-3 px-5 py-5">
         <div class="flex items-center gap-3">
           <span class="flex size-12 items-center justify-center rounded-2xl bg-primary/15 text-2xl" aria-hidden="true">{{ r.mood.emoji }}</span>
           <div class="min-w-0 flex-1">
@@ -211,7 +212,7 @@ const demos = [
         <Field v-if="quirks.bedtime" label="At" for="bedtime-at"><Input id="bedtime-at" v-model="quirks.bedtimeAt" type="time" class="w-32" /></Field>
         <p v-if="quirks.bedtime" class="-mt-2 flex items-center gap-2 text-xs text-muted-foreground"><MoonStar class="size-3.5" /> “Good night” does the same whenever you say it.</p>
 
-        <Field label="Your birthday" hint="It makes a fuss on the day. Leave empty to keep it to yourself.">
+        <Field label="Your birthday" shared hint="It makes a fuss on the day. Leave empty to keep it to yourself.">
           <div class="flex items-center gap-2">
             <Cake class="size-4 shrink-0 text-primary" />
             <Select v-model="birthMonth" class="flex-1" aria-label="Birthday month">
@@ -229,11 +230,11 @@ const demos = [
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="flex items-center gap-2 text-lg font-extrabold"><Radar class="size-5 text-primary" /> When somebody is there</h2>
-            <p class="text-sm text-muted-foreground">For robots with a presence sensor: it knows whether anyone is nearby, even when you sit still.</p>
+            <p class="text-sm text-muted-foreground">With a presence sensor it knows whether anyone is nearby, even when you sit still.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <Badge v-for="r in sensing" :key="r.id" :tone="r.present ? 'good' : 'neutral'">{{ r.name }}: {{ r.present ? 'someone is there' : 'nobody there' }}</Badge>
-            <Badge v-if="!sensing.length" tone="neutral">No robot has a sensor yet</Badge>
+            <Badge v-for="r in sensing" :key="r.id" :tone="r.present ? 'good' : 'neutral'">{{ r.present ? 'Someone is there' : 'Nobody there' }}</Badge>
+            <Badge v-if="!sensing.length" tone="neutral">No sensor fitted</Badge>
           </div>
         </div>
         <template v-if="presence">

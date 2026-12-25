@@ -6,7 +6,7 @@ import { pausedShow, performing, showFor, showOnDone, showOnHeartbeat, stopShow 
 import { saveOwnStory, allStories, removeOwnStory, stretchPlan } from '../../server/utils/play'
 import { interruptRobot, replyToRobot, tellRobot } from '../../server/utils/respond'
 import { announce, finishCommand, pair, takeCommands, touchRobot } from '../../server/utils/robots'
-import { getSettings, updateSection } from '../../server/utils/settings'
+import { getSettings, settingsFor, updateSection } from '../../server/utils/settings'
 import { stories } from '../../shared/stories'
 import { findThing, traits } from '../../shared/twenty'
 
@@ -282,21 +282,21 @@ describe('focus in rounds', () => {
     updateSection('day', { breakMinutes: 5 })
     const said = () => takeCommands(robot).filter((c) => c.type === 'say').map((c) => (c.payload as { text: string }).text).join(' ')
     await startFocus(robot, 600, 2)
-    expect(getSettings().sound.mode).toBe('dnd')
+    expect(settingsFor(robot).sound.mode).toBe('dnd')
     later(601_000)
     await tickFocus()
     expect(focusFor(robot)).toMatchObject({ phase: 'break', round: 1, rounds: 2 })
-    expect(getSettings().sound.mode).not.toBe('dnd')
+    expect(settingsFor(robot).sound.mode).not.toBe('dnd')
     expect(said()).toMatch(/round one of two/i)
     later(301_000)
     await tickFocus()
     expect(focusFor(robot)).toMatchObject({ phase: 'focus', round: 2, rounds: 2 })
-    expect(getSettings().sound.mode).toBe('dnd')
+    expect(settingsFor(robot).sound.mode).toBe('dnd')
     expect(said()).toMatch(/round two of two/i)
     later(601_000)
     await tickFocus()
     expect(focusFor(robot)).toBeNull()
-    expect(getSettings().sound.mode).not.toBe('dnd')
+    expect(settingsFor(robot).sound.mode).not.toBe('dnd')
     expect(said()).toMatch(/two rounds/i)
   })
 
@@ -306,7 +306,7 @@ describe('focus in rounds', () => {
     later(200_000)
     expect((await replyToRobot(robot, 'pause the focus session')).command).toBe('focus_pause')
     expect(focusFor(robot)!.pausedLeft).toBe(400)
-    expect(getSettings().sound.mode).not.toBe('dnd')
+    expect(settingsFor(robot).sound.mode).not.toBe('dnd')
     later(3_600_000)
     await tickFocus()
     expect(focusFor(robot)!.phase).toBe('focus')
@@ -314,7 +314,7 @@ describe('focus in rounds', () => {
     expect((await replyToRobot(robot, 'carry on')).say).toMatch(/six minutes|to go|left/i)
     expect(focusFor(robot)!.pausedLeft).toBeUndefined()
     expect(Math.round((Date.parse(focusFor(robot)!.endsAt) - Date.now()) / 1000)).toBe(400)
-    expect(getSettings().sound.mode).toBe('dnd')
+    expect(settingsFor(robot).sound.mode).toBe('dnd')
     expect(await pauseFocus(robot)).toBeTruthy()
     expect(await resumeFocus(robot)).toBeTruthy()
   })

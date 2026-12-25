@@ -24,7 +24,7 @@ import { briefingText, doneToday, firstToday, focusFor } from './day'
 import { kvGet, kvSet, useDb } from './db'
 import { acknowledge, alert, isNight, isRinging, modernFirmware, soundNow, drawing, firmware08 } from './notify'
 import { listRobots, queueCommand } from './robots'
-import { getSettings, timeZone } from './settings'
+import { timeZone, settingsFor } from './settings'
 import { robotWeatherNow } from './weather'
 
 const wallNow = () => zonedDate(timeZone())
@@ -85,7 +85,7 @@ export function feelingOf(robotId: string): 'sulky' | 'chuffed' | null {
   return feelings.get(robotId)?.key ?? null
 }
 
-export function moodFor(robot: RobotSummary, settings = getSettings()): Mood {
+export function moodFor(robot: RobotSummary, settings = settingsFor(robot.id)): Mood {
   const t = wallNow()
   const feeling = feelingOf(robot.id)
   if (feeling === 'sulky') return { key: 'sulky', label: 'a bit cross', why: 'someone was rude to me', emoji: '😤', expression: 'angry' }
@@ -309,7 +309,7 @@ const taps = new Map<string, number[]>()
  */
 export async function onRobotEvent(robot: RobotSummary, type: string): Promise<void> {
   const rang = acknowledge(robot.id)
-  const settings = getSettings()
+  const settings = settingsFor(robot.id)
   const q = settings.quirks
   if (rang || !q.enabled || soundNow(settings).mode === 'dnd') return
   if (type !== 'touch') return
@@ -331,7 +331,7 @@ const seen = new Map<string, { present: boolean; since: number }>()
 const lastBreak = new Map<string, number>()
 
 /** True when this robot has a presence sensor, it sees nobody, and the setting says to keep quiet then. */
-export function nobodyThere(robot: RobotSummary, settings = getSettings()): boolean {
+export function nobodyThere(robot: RobotSummary, settings = settingsFor(robot.id)): boolean {
   return settings.presence.enabled && settings.presence.quietWhenAway && robot.state.present === false && (seen.get(robot.id)?.present ?? false) === false
 }
 
@@ -344,7 +344,7 @@ export function presenceOf(robot: RobotSummary): { present: boolean; minutes: nu
 
 /** Someone walked in, or the room went empty. Walking in can earn a hello and a word about what was missed. */
 export async function onPresence(robot: RobotSummary, present: boolean): Promise<void> {
-  const settings = getSettings()
+  const settings = settingsFor(robot.id)
   const before = seen.get(robot.id)
   seen.set(robot.id, { present, since: Date.now() })
   if (!present) {
@@ -390,7 +390,7 @@ interface RestingLook { idleExpression?: string; idleAnimation?: string; faceThe
 export function restingLook(robot: RobotSummary): RestingLook {
   const cached = resting.get(robot.id)
   if (cached && Date.now() - cached.at < 20_000 && !feelings.has(robot.id)) return cached.look
-  const settings = getSettings()
+  const settings = settingsFor(robot.id)
   const q = settings.quirks
   // Today's own occasion (a birthday), for the seasonal looks: those follow the face settings, not the quirks.
   const look: RestingLook = { special: specialDay(settings, robot)?.key }
@@ -414,7 +414,7 @@ export function restingLook(robot: RobotSummary): RestingLook {
 
 /** Back after losing the Wi-Fi or being switched off: the Wi-Fi bars on its chest and a relieved face. */
 export function onBackOnline(robot: RobotSummary): void {
-  const settings = getSettings()
+  const settings = settingsFor(robot.id)
   if (!settings.quirks.enabled || !quirkOn(settings.quirks, 'fidgets')) return
   const away = robot.lastSeen ? Date.now() - Date.parse(robot.lastSeen) : 0
   if (away < 90_000) return
@@ -425,7 +425,7 @@ export function onBackOnline(robot: RobotSummary): void {
  * The first hello of the day (with the briefing, when that is set to come with it), or a welcome
  * back after hours away. True when it said something.
  */
-export async function greet(robot: RobotSummary, settings = getSettings()): Promise<boolean> {
+export async function greet(robot: RobotSummary, settings = settingsFor(robot.id)): Promise<boolean> {
   if (!quirkOn(settings.quirks, 'greetings')) return false
   const hour = wallNow().getHours()
   const away = robot.lastActive ? (Date.now() - Date.parse(robot.lastActive)) / 3600_000 : 0
@@ -454,12 +454,12 @@ export function greetedNow(robotId: string): boolean {
 
 /** Called every quarter minute. */
 export async function tickQuirks(): Promise<void> {
-  const settings = getSettings()
-  const q = settings.quirks
-  if (!q.enabled) return
-  const sound = soundNow(settings)
   for (const robot of listRobots('paired')) {
     if (!robot.online || isRinging(robot.id)) continue
+    const settings = settingsFor(robot.id)
+    const q = settings.quirks
+    if (!q.enabled) continue
+    const sound = soundNow(settings)
     // Nobody there to see it: it saves its fidgets for later.
     if (nobodyThere(robot, settings)) continue
     const mode = robot.state.mode ?? 'idle'
@@ -487,10 +487,10 @@ export async function tickQuirks(): Promise<void> {
 
 /** What the portal's Quirks page shows about a robot right now. */
 export function quirkStatus(robot: RobotSummary) {
-  const settings = getSettings()
+  const settings = settingsFor(robot.id)
   // A face it wears for the day instead of the one chosen (the "Dresses up" habit), so the portal can show and explain it.
   const day = quirkOn(settings.quirks, 'dressUp') ? specialDay(settings, robot) : null
-  const dressed = day && !robot.overrides.faceTheme && settings.face.theme !== 'anime' ? { theme: 'anime', why: day.label } : null
+  const dressed = day && settings.face.theme !== 'anime' ? { theme: 'anime', why: day.label } : null
   return { dressed, mood: moodFor(robot, settings), days: daysTogether(robot), special: specialDay(settings, robot)?.label ?? null, nextFidgetIn: nextFidget.has(robot.id) ? Math.max(0, Math.round((nextFidget.get(robot.id)! - Date.now()) / 1000)) : null }
 }
 
@@ -499,7 +499,7 @@ export const forgetGreeting = (robotId: string) => kvSet(`once:${robotId}:greete
 
 /** The portal's "show me" buttons: a fidget right now, or one of its unprompted lines. */
 export async function tryQuirk(robot: RobotSummary, what: string): Promise<void> {
-  const settings = getSettings()
+  const settings = settingsFor(robot.id)
   if (what === 'fidget') return fidget(robot, settings)
   if (what === 'greet') {
     forgetGreeting(robot.id)

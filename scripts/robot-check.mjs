@@ -229,7 +229,7 @@ async function main() {
     check('nothing more is waiting to be said', !(await queued()).some((c) => c.type === 'say' || c.type === 'listen'))
     await until(() => robot.see.mode === 'idle', 20, 'it to rest after being hushed')
     const settings = await api('GET', '/api/settings')
-    check('that push did not mute it', settings.sound.muted === false)
+    check('that push did not mute it', !settings.sound.muted && !Object.values(settings.robots).some((own) => own.sound?.muted))
 
     console.log('\nInterrupting, with the talk button (wait, I meant...)')
     robot.order('cut 1500 0')

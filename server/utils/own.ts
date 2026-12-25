@@ -7,14 +7,14 @@ import type { OwnCommand } from '../../shared/settings'
 import { getSettings } from './settings'
 
 /** The command whose phrase this sentence is (the whole sentence, or the phrase inside a longer one). */
-export function matchOwn(heard: string): OwnCommand | null {
+export function matchOwn(heard: string, robotName: string): OwnCommand | null {
   const settings = getSettings()
-  const said = normalizeHeard(heard, settings.ai.robotName)
+  const said = normalizeHeard(heard, robotName)
   if (!said) return null
   let best: { command: OwnCommand; length: number } | null = null
   for (const command of settings.own.commands) {
     for (const phrase of command.phrases) {
-      const p = normalizeHeard(phrase, settings.ai.robotName)
+      const p = normalizeHeard(phrase, robotName)
       if (p.length < 3) continue
       const hit = said === p || (p.split(' ').length >= 2 && ` ${said} `.includes(` ${p} `))
       if (hit && (!best || p.length > best.length)) best = { command, length: p.length }

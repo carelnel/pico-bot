@@ -4,7 +4,7 @@ import { allStories, storyPlan, stretchPlan } from '../../../utils/play'
 import { countPlay, endGame } from '../../../utils/games'
 import { interruptRobot, tellRobot } from '../../../utils/respond'
 import { getRobot, queueCommand } from '../../../utils/robots'
-import { getSettings } from '../../../utils/settings'
+import { settingsFor } from '../../../utils/settings'
 
 // Starts a story, a stretch or a game on this robot from the portal, or stops what it is doing.
 export default defineEventHandler(async (event) => {
@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
     return { ok: true, stopped: was }
   }
   if (!robot.online) throw createError({ statusCode: 409, statusMessage: `${robot.name} is switched off or out of reach.` })
-  if (getSettings().sound.muted) throw createError({ statusCode: 409, statusMessage: `${robot.name} is muted. Unmute it first.` })
+  if (settingsFor(robot.id).sound.muted) throw createError({ statusCode: 409, statusMessage: `${robot.name} is muted. Unmute it first.` })
   if (what === 'resume') {
     if (!resumeShow(robot.id)) throw createError({ statusCode: 404, statusMessage: 'There is nothing to carry on with.' })
     return { ok: true }

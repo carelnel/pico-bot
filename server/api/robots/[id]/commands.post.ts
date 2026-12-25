@@ -1,6 +1,7 @@
 import { commandSchema } from '../../../../shared/protocol'
 import { voiceFor } from '../../../utils/character'
 import { getRobot, queueCommand } from '../../../utils/robots'
+import { settingsFor } from '../../../utils/settings'
 import { setCommandAudio, speechForRobot } from '../../../utils/speech'
 
 export default defineEventHandler(async (event) => {
@@ -13,7 +14,7 @@ export default defineEventHandler(async (event) => {
   let clip: Awaited<ReturnType<typeof speechForRobot>> | null = null
   if (command.data.type === 'say') {
     // Its own voice and effects. Muted, or without the speech service, the robot still shows the look.
-    clip = getSettings().sound.muted ? null : await speechForRobot(command.data.text, await voiceFor(id)).catch(() => null)
+    clip = settingsFor(id).sound.muted ? null : await speechForRobot(command.data.text, await voiceFor(id)).catch(() => null)
   }
   const record = queueCommand(id, command.data, 'portal')
   if (clip) setCommandAudio(record.id, clip)
