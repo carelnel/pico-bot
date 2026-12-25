@@ -5,6 +5,14 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.16.1',
+    title: 'The speed test shows its upload and ping',
+    note: 'Update the server first, then each robot from its page: the ping on its face needs firmware 0.16.1.',
+    items: [
+      { what: 'Speed test: the dial moves during the upload too, and shows the ping for a moment before the download starts.' },
+    ],
+  },
+  {
     version: '0.16.0',
     title: 'Every robot its own settings',
     note: 'Only the server changes: robots on 0.15.0 need no update. Each robot starts with exactly what it had.',

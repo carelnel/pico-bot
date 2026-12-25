@@ -3,6 +3,13 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.16.1 (2026-12-25)
+
+The speed test on the robot's face. Update the server first, then each robot from its page.
+
+- **The upload shows on the dial.** Against the real test service it could stay at 0.0 for the whole upload, with a result that was too low. This was fixed on the server in 0.16.0.
+- **The ping is on the dial too,** for a moment, before the download starts. A robot needs firmware 0.16.1 for that; 0.16.0 did not offer it to robots, this version does.
+
 ## 0.16.0 (2026-12-25)
 
 Every robot has settings of its own. Only the server changes; robots on 0.15.0 need no update, and
