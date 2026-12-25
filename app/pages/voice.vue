@@ -36,10 +36,13 @@ onMounted(async () => {
   await loadVoices()
 })
 
+// The times and the notes come from real recordings on a four-core CPU (docs/speech-measurements.md).
 const whisperModels = [
-  { value: 'tiny', label: 'Tiny', note: '75 MB · fastest, rough' },
-  { value: 'base', label: 'Base', note: '145 MB · quick, good for short questions' },
-  { value: 'small', label: 'Small', note: '480 MB · better accuracy, slower' },
+  { value: 'tiny', label: 'Tiny', note: '75 MB · a third of a second · misses 1 word in 4' },
+  { value: 'base', label: 'Base', note: '145 MB · half a second · good for short questions' },
+  { value: 'base.en', label: 'Base, English only', note: '145 MB · as quick as Base · better with accents' },
+  { value: 'small', label: 'Small', note: '480 MB · a good second · a third fewer mistakes' },
+  { value: 'small.en', label: 'Small, English only', note: '480 MB · a good second · the most accurate of these' },
   { value: 'medium', label: 'Medium', note: '1.5 GB · needs a strong CPU' },
   { value: 'distil-large-v3', label: 'Distil large', note: '1.5 GB · English only, accurate' },
   { value: 'large-v3', label: 'Large', note: '3 GB · best, slow on a CPU' },
@@ -231,7 +234,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             <p class="text-sm text-muted-foreground">Whisper speech recognition</p>
           </div>
         </div>
-        <Field label="Model" hint="Bigger hears better but answers slower. Downloads once, the first time it's used.">
+        <Field label="Model" hint="Bigger hears better but answers slower. The English-only ones hear nothing but English, whatever language is chosen below. Downloads once, the first time it's used.">
           <div class="grid gap-2 sm:grid-cols-2">
             <button
               v-for="m in whisperModels"
@@ -252,7 +255,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
               <option v-for="[code, name] in languages" :key="code" :value="code">{{ name }}</option>
             </Select>
           </Field>
-          <Field :label="`Listen for up to ${voice.recordSeconds} s`" hint="Letting go of the talk button stops earlier.">
+          <Field :label="`Listen for up to ${voice.recordSeconds} s`" hint="It stops by itself when you stop talking, so this is only the longest a question can be.">
             <input v-model.number="voice.recordSeconds" type="range" min="2" max="10" class="w-full" />
           </Field>
         </div>

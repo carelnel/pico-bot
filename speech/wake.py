@@ -28,7 +28,9 @@ log = logging.getLogger("pico-bot-speech")
 
 RATE = 16000
 FRAME = 1280  # 80 ms, what openWakeWord works in
-QUIET_ENDS = 0.8  # seconds without a voice that end a command
+# Seconds without a voice that end a command. Measured on real recordings in noisy rooms: at 0.8 s
+# some sentences lose their last words to a pause for breath; at 1.2 s none did.
+QUIET_ENDS = 1.0
 
 PRESETS = {
     "hey_jarvis": "Hey Jarvis",
@@ -368,7 +370,16 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
         return
     listener.listen(3600)  # nobody speaking is the sender's call: it knows how long it records
     await ws.send_text(json.dumps({"event": "ready"}))
+    hotwords = opts.get("hotwords") or None
+
+    def read(samples, unsure=False):
+        return loop.run_in_executor(None, lambda: transcribe(to_float(samples), listener.stt_model, listener.language, hotwords, trim=unsure))
+
     audio = None
+    # Whisper starts reading after half the quiet that ends a sentence, so that its answer is ready
+    # the moment the sentence is known to be over. If the speaker goes on, that reading is dropped.
+    head_start = max(1, listener.quiet_limit // 2)
+    early = None
     try:
         while audio is None:
             message = await ws.receive()
@@ -377,15 +388,25 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
             if message.get("text"):
                 if json.loads(message["text"]).get("type") == "end":
                     audio = np.concatenate(listener.capture + [listener.pending]) if listener.capture else listener.pending
+                    early = early if early and listener.quiet_frames >= head_start else None
                 continue
             for kind, payload in listener.feed(message.get("bytes") or b""):
                 if kind == "audio":
                     audio = payload
                     await ws.send_text(json.dumps({"event": "end", "seconds": round(len(audio) / RATE, 2)}))
+            if audio is None and listener.heard_speech:
+                if listener.quiet_frames == 0:
+                    early = None
+                elif early is None and listener.quiet_frames >= head_start:
+                    early = read(np.concatenate(listener.capture))
         started = time.time()
         text = ""
-        if len(audio) >= RATE // 5:
-            text = await loop.run_in_executor(None, transcribe, to_float(audio), listener.stt_model, listener.language, opts.get("hotwords") or None)
+        if early is not None:
+            text = await early
+        elif len(audio) >= RATE // 5:
+            # A recording in which no voice was noticed is still read, but carefully: with the
+            # voiceless stretches taken out first, or Whisper makes words out of the room's noise.
+            text = await read(audio, unsure=not listener.heard_speech)
         await ws.send_text(json.dumps({"event": "text", "text": text.strip(), "seconds": round(time.time() - started, 2), "heard": round(len(audio) / RATE, 2)}))
         await ws.close()
     except Exception as error:  # the sender went away, or Whisper failed: the sender falls back

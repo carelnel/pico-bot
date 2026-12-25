@@ -54,7 +54,7 @@ export const chestSettings = z.object({
 })
 
 export const voiceSettings = z.object({
-  sttModel: z.enum(['tiny', 'base', 'small', 'medium', 'large-v3', 'distil-large-v3']),
+  sttModel: z.enum(['tiny', 'base', 'small', 'medium', 'large-v3', 'distil-large-v3', 'base.en', 'small.en']),
   /** "auto" lets Whisper work out the language. */
   language: z.string().min(2).max(8),
   ttsVoice: z.string().min(1),

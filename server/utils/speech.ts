@@ -37,6 +37,28 @@ export async function speechStatus(): Promise<{ ok: boolean; detail?: unknown; e
   }
 }
 
+// Whisper and the voice are loaded into memory the first time they are used, which makes the first
+// question after a restart a few seconds slower than every one after it. So they are asked for
+// ahead of time: at start, and again when another model or voice is chosen.
+let warmed = ''
+export async function warmSpeech(): Promise<boolean> {
+  const { voice } = getSettings()
+  const want = `${voice.sttModel}|${voice.ttsVoice}`
+  if (want === warmed) return true
+  try {
+    const health = (await (await fetch(`${speechUrl()}/health`, { signal: AbortSignal.timeout(3000) })).json()) as { voicesInstalled?: string[] }
+    await fetch(`${speechUrl()}/stt/preload?model=${encodeURIComponent(voice.sttModel)}`, { method: 'POST', signal: AbortSignal.timeout(600_000) })
+    // Only a voice that is already on the disk: nothing is downloaded behind anyone's back.
+    if (health.voicesInstalled?.includes(voice.ttsVoice)) {
+      await fetch(`${speechUrl()}/tts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Hello.', voice: voice.ttsVoice, sample_rate: 16000 }), signal: AbortSignal.timeout(120_000) })
+    }
+    warmed = want
+    return true
+  } catch {
+    return false // no speech service (yet): tried again in a while
+  }
+}
+
 /** Wraps raw 16-bit mono PCM in a WAV header. */
 export function pcmToWav(pcm: Buffer, sampleRate: number): Buffer {
   const header = Buffer.alloc(44)

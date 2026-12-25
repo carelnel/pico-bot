@@ -87,7 +87,7 @@ NOT_SPEECH = {
 }
 # Whisper's guesses for noise that are also things people say to a robot ("music" plays music,
 # "silence" stops it): dropped only when Whisper itself doubted there was speech.
-MAYBE_NOT_SPEECH = {"you", "music", "applause", "silence", "so", "the"}
+MAYBE_NOT_SPEECH = {"you", "music", "applause", "silence", "so", "the", "thank you", "thanks", "i", "okay", "bye"}
 
 # How Whisper is asked, the same wherever a recording comes from (talk button, wake word, portal).
 # Measured on real recordings (docs/speech-measurements.md): weighing five readings of a sentence
@@ -156,6 +156,9 @@ def wav_samples(audio: bytes):
 def recognise(audio, model: str, language: str, hotwords: str | None = None, trim: bool = True):
     """Whisper on a recording: 16 kHz samples, or a file's bytes. Returns the words and the language.
     `trim` drops the stretches without a voice first (a robot's recording is mostly room)."""
+    # The English-only models know no other language, whatever the setting says.
+    if model.endswith(".en"):
+        language = "en"
     options = dict(language=None if language in ("", "auto") else language, vad_filter=trim, **WHISPER_OPTIONS)
     if isinstance(audio, np.ndarray):
         audio = loud_enough(audio)
@@ -543,9 +546,9 @@ def wake_models():
     return _wake_models
 
 
-def transcribe_samples(samples: np.ndarray, model: str, language: str, hotwords: str | None = None) -> str:
+def transcribe_samples(samples: np.ndarray, model: str, language: str, hotwords: str | None = None, trim: bool = False) -> str:
     """Whisper on raw 16 kHz float samples (the wake word stream and a robot's live recording)."""
-    return recognise(samples, model, language, hotwords, trim=False)[0]
+    return recognise(samples, model, language, hotwords, trim=trim)[0]
 
 
 def _number(value, fallback: float, low: float, high: float) -> float:

@@ -251,7 +251,7 @@ class FakeListener:
 
         self.np = np
         self.stt_model, self.language = opts.get("stt_model", "base"), opts.get("language", "en")
-        self.capture, self.pending, self.loud, self.quiet = [], np.zeros(0, dtype=np.int16), False, 0
+        self.capture, self.pending, self.heard_speech, self.quiet_frames, self.quiet_limit = [], np.zeros(0, dtype=np.int16), False, 0, 6
 
     def listen(self, timeout):
         pass
@@ -264,10 +264,10 @@ class FakeListener:
             frame, self.pending = self.pending[:1280], self.pending[1280:]
             self.capture.append(frame)
             if abs(frame).max() > 1000:
-                self.loud, self.quiet = True, 0
-            elif self.loud:
-                self.quiet += 1
-                if self.quiet == 6:
+                self.heard_speech, self.quiet_frames = True, 0
+            elif self.heard_speech:
+                self.quiet_frames += 1
+                if self.quiet_frames == self.quiet_limit:
                     events.append(("audio", np.concatenate(self.capture)))
         return events
 
@@ -278,8 +278,8 @@ def hearing(server, monkeypatch):
 
     heard = []
 
-    def transcribe(samples, model, language, hotwords=None):
-        heard.append((len(samples), model, hotwords))
+    def transcribe(samples, model, language, hotwords=None, trim=False):
+        heard.append((len(samples), model, hotwords, trim))
         return " Set a timer. "
 
     monkeypatch.setattr(wake, "Listener", FakeListener)
@@ -300,7 +300,22 @@ def test_it_says_when_the_speaker_has_stopped_and_then_what_was_said(client, hea
         ws.send_bytes(quiet)  # the robot is still sending: it does no harm
         answer = ws.receive_json()
         assert answer["event"] == "text" and answer["text"] == "Set a timer." and answer["heard"] == 1.52
-    assert hearing == [(19 * 1280, "small", "Pico")]
+    # Whisper was given its head start: it read the sentence half-way through the closing pause.
+    assert hearing == [(16 * 1280, "small", "Pico", False)]
+
+
+def test_a_reading_begun_in_a_pause_is_dropped_when_the_speaker_goes_on(client, hearing):
+    import numpy as np
+
+    loud, quiet = tone(300, 16000, 0.08).tobytes(), np.zeros(1280, dtype="int16").tobytes()
+    with client.websocket_connect("/hear") as ws:
+        ws.receive_json()
+        for chunk in [loud] * 5 + [quiet] * 4 + [loud] * 5 + [quiet] * 6:
+            ws.send_bytes(chunk)
+        assert ws.receive_json()["event"] == "end"
+        assert ws.receive_json()["text"] == "Set a timer."
+    # Two readings were begun; the answer came from the one that had the whole sentence.
+    assert [n for n, *_ in hearing] == [8 * 1280, 17 * 1280]
 
 
 def test_a_recording_that_ends_first_is_transcribed_as_far_as_it_got(client, hearing):
@@ -312,7 +327,16 @@ def test_a_recording_that_ends_first_is_transcribed_as_far_as_it_got(client, hea
         ws.send_bytes(loud[:1000])  # a last piece that isn't a whole 80 ms
         ws.send_text('{"type": "end"}')
         assert ws.receive_json()["text"] == "Set a timer."
-    assert hearing == [(10 * 1280 + 500, "base", None)]
+    assert hearing == [(10 * 1280 + 500, "base", None, False)]
+
+
+def test_a_recording_without_a_clear_voice_is_read_with_the_voiceless_parts_taken_out(client, hearing):
+    with client.websocket_connect("/hear") as ws:
+        ws.receive_json()
+        ws.send_bytes(b"\0" * 32000)
+        ws.send_text('{"type": "end"}')
+        ws.receive_json()
+    assert hearing == [(16000, "base", None, True)]
 
 
 def test_next_to_nothing_is_not_sent_to_whisper(client, hearing):
