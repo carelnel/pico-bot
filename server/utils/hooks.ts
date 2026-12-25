@@ -2,12 +2,15 @@
 // page. Home Assistant, Node-RED or a phone notification service can take it from there.
 import type { RobotSummary } from '../../shared/protocol'
 import type { HookEvent } from '../../shared/settings'
+import { isVirtual } from './virtual'
 
 const sent: { at: string; event: string; ok: boolean; status: string }[] = []
 export const recentHooks = () => sent.slice(-12).reverse()
 
 export async function fireHook(event: HookEvent | 'test', robot: Pick<RobotSummary, 'id' | 'name'> | null, data: Record<string, unknown> = {}, force = false): Promise<{ ok: boolean; status: string }> {
   const h = getSettings().hooks
+  // What happens to a virtual robot is somebody trying things out in a browser: other systems are not told.
+  if (!force && robot && isVirtual(robot.id)) return { ok: false, status: 'virtual robot' }
   if (!force && (!h.enabled || !h.events.includes(event))) return { ok: false, status: 'off' }
   if (!/^https?:\/\//i.test(h.url)) return { ok: false, status: 'no address' }
   let result: { ok: boolean; status: string }

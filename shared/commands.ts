@@ -47,6 +47,7 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'coin', title: 'Flip a coin', group: 'Fun', examples: ['Flip a coin', 'Heads or tails?'], does: 'Heads or tails, fair and square.', replies: ['coin'], expression: 'surprised', chest: 'happy' },
   { key: 'dice', title: 'Roll a dice', group: 'Fun', examples: ['Roll a dice', 'Roll the die'], does: 'A number from one to six.', replies: ['dice'], expression: 'surprised', chest: 'happy' },
   { key: 'dance', title: 'Dance', group: 'Fun', examples: ['Dance!', 'Show me your moves'], does: 'A dance with its arms, and a happy chest.', replies: ['dance'], expression: 'happy', chest: 'happy', gesture: 'dance' },
+  { key: 'show_off', title: 'Do your show', group: 'Fun', examples: ['Do your show', 'Show off', 'Show them what you can do'], does: 'Its party piece: about a minute of faces, chest lights, arms and a little tune, played by the robot itself. A tap on its head or the talk button stops it. Set it up on the Demo page.', replies: ['show', 'show_cant'], expression: 'excited', chest: 'sparkle' },
   { key: 'hello', title: 'Say hello', group: 'Chat', examples: ['Hello', 'Good morning'], does: 'A greeting in character.', replies: ['hello'], expression: 'happy', chest: 'heartbeat', gesture: 'wave' },
   { key: 'how_are_you', title: 'How are you?', group: 'Chat', examples: ['How are you?', 'How\'s it going?'], does: 'How it\'s feeling today.', replies: ['how_are_you'], expression: 'happy', chest: 'heartbeat' },
   { key: 'who_are_you', title: 'Who are you?', group: 'Chat', examples: ['Who are you?', 'What\'s your name?'], does: 'Introduces itself.', replies: ['who_are_you'], expression: 'happy', chest: 'heartbeat', gesture: 'wave' },
@@ -87,7 +88,12 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'brighter', title: 'Brighter', group: 'Sound & light', examples: ['Brighter', 'Too dark', 'Turn the brightness up'], does: 'Screen and chest a notch brighter.', replies: ['brighter'], expression: 'surprised', chest: 'sparkle' },
   { key: 'dimmer', title: 'Dimmer', group: 'Sound & light', examples: ['Dimmer', 'Too bright', 'Dim the screen'], does: 'Screen and chest a notch dimmer.', replies: ['dimmer'], expression: 'sleepy', chest: 'night' },
   { key: 'brightness_set', title: 'Set the brightness', group: 'Sound & light', examples: ['Brightness 40 percent'], does: 'Sets the screen brightness; the chest follows.', replies: ['brightness_set'], expression: 'neutral', chest: 'sparkle' },
-  { key: 'focus_start', title: 'Focus session', group: 'Focus', examples: ['Start a focus session', 'Focus for 45 minutes', 'Pomodoro'], does: 'Do not disturb for the session, a target on its chest, then it tells you to take a break and when the break is over.', replies: ['focus_start', 'focus_done', 'break_done'], expression: 'thinking', chest: 'focus' },
+  { key: 'focus_start', title: 'Focus session', group: 'Focus', examples: ['Start a focus session', 'Focus for 45 minutes', 'Pomodoro', 'Three rounds of focus'], does: 'Do not disturb for the session, a target on its chest, then it tells you to take a break and when the break is over. "Pomodoro" is a set of rounds with breaks between (four, unless you change it); each next round starts by itself.', replies: ['focus_start', 'focus_start_rounds', 'focus_done', 'focus_round_done', 'focus_set_done', 'break_done', 'break_done_next', 'break_idea'], expression: 'thinking', chest: 'focus' },
+  { key: 'focus_pause', title: 'Pause or carry on', group: 'Focus', examples: ['Pause the focus session', 'Back to work'], does: 'Holds the countdown (and lifts do not disturb) when something interrupts you; "back to work" carries on where it stopped.', replies: ['focus_pause', 'focus_resume', 'focus_none'], expression: 'neutral', chest: 'focus' },
+  { key: 'focus_resume', title: 'Carry on focusing', group: 'Focus', examples: ['Back to work', 'Resume the focus session'], does: 'Carries on a paused session.', replies: ['focus_resume', 'focus_none'], expression: 'thinking', chest: 'focus' },
+  { key: 'focus_skip', title: 'Skip the break', group: 'Focus', examples: ['Skip the break', 'Next round'], does: 'Ends a break early; the next round starts if there is one.', replies: ['focus_skip', 'focus_skip_end', 'focus_no_break'], expression: 'excited', chest: 'focus' },
+  { key: 'focus_status', title: 'How is the session going?', group: 'Focus', examples: ['How long is left in my focus session?', 'Which round am I on?'], does: 'Says the round, whether it is a session or a break, and how long is left.', replies: ['focus_left', 'focus_round_left', 'break_left', 'focus_paused_left', 'focus_none'], expression: 'neutral', chest: 'focus' },
+  { key: 'stretch', title: 'A guided stretch', group: 'Focus', examples: ['Let\'s stretch', 'Lead me through a stretch'], does: 'About a minute of stretching at your desk. It shows each move with its own arms and waits while you hold it. Stop it with the talk button; "carry on" picks it up again.', replies: ['stretch_start', 'stretch_resume'], expression: 'excited', chest: 'happy', needs: 'Arms make it better' },
   { key: 'focus_stop', title: 'Stop focusing', group: 'Focus', examples: ['Stop the focus session', 'End focus'], does: 'Ends the session early.', replies: ['focus_stop', 'focus_none'], expression: 'neutral', chest: 'check' },
   { key: 'fact', title: 'Tell me a fact', group: 'Fun', examples: ['Tell me a fact', 'Teach me something'], does: 'A small fact from its personality file.', replies: ['fact'], expression: 'excited', chest: 'sparkle' },
   { key: 'compliment', title: 'Say something nice', group: 'Fun', examples: ['Compliment me', 'Say something nice'], does: 'A compliment, in character.', replies: ['compliment'], expression: 'love', chest: 'love' },
@@ -106,6 +112,7 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'stats', title: 'How much have we talked?', group: 'The robot', examples: ['How much have we talked today?', 'Give me your stats'], does: 'Today\'s numbers: conversations, time at your desk, and your streak.', replies: ['stats_today', 'stats_none'], expression: 'happy', chest: 'check' },
   { key: 'health', title: 'Are you okay?', group: 'The robot', examples: ['Run a check-up', 'How is your Wi-Fi?'], does: 'How it is doing: Wi-Fi signal, memory, how long it has been running, and anything that went wrong lately.', replies: ['health_good', 'health_bad'], expression: 'thinking', chest: 'scan' },
   { key: 'version', title: 'Are you up to date?', group: 'The robot', examples: ['Are you up to date?', 'What version are you?'], does: 'Which version it runs and whether a newer one is waiting.', replies: ['version_current', 'version_behind', 'version_cable'], expression: 'thinking', chest: 'check' },
+  { key: 'speedtest', title: 'Internet speed test', group: 'The robot', examples: ['Run a speed test', 'How fast is the internet?', 'Test the Wi-Fi speed'], does: 'Measures the internet line at home (download, upload and ping) with a dial on its face, then says the result. The server does the measuring, so it is always the home line, wherever the robot is.', replies: ['speedtest_start', 'speedtest_done', 'speedtest_done_plain', 'speedtest_slow', 'speedtest_failed', 'speedtest_setup', 'speedtest_busy', 'speedtest_limit'], expression: 'excited', chest: 'wifi', needs: 'Speed tests switched on, on the robot\'s page' },
   { key: 'update_self', title: 'Update yourself', group: 'The robot', examples: ['Update yourself', 'Install the update'], does: 'Fetches the newest version over Wi-Fi and restarts with it.', replies: ['update_start', 'version_current', 'version_cable'], expression: 'excited', chest: 'scan' },
   { key: 'days_together', title: 'How long have you been here?', group: 'Chat', examples: ['How old are you?', 'How long have we known each other?'], does: 'Counts the days since it was paired.', replies: ['days_together'], expression: 'love', chest: 'heartbeat' },
   { key: 'insult', title: 'Being rude to it', group: 'Chat', examples: ['Bad robot', 'You\'re useless'], does: 'It takes offence: a cross face, drooping arms, and it sulks for a few minutes. Say sorry to make up.', replies: ['insult'], expression: 'angry', chest: 'sad', gesture: 'droop' },
@@ -125,9 +132,15 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'choose', title: 'Choose for me', group: 'Fun', examples: ['Choose between pizza and pasta', 'Pick tea, coffee or juice'], does: 'Picks one, fair and square.', replies: ['choose'], expression: 'wink', chest: 'sparkle' },
   { key: 'games', title: 'What can we play?', group: 'Fun', examples: ['Let\'s play a game', 'What games do you know?'], does: 'Says which games it knows and waits for you to pick one.', replies: ['games'], expression: 'excited', chest: 'sparkle' },
   { key: 'guess_start', title: 'Guess the number', group: 'Fun', examples: ['Let\'s play guess the number'], does: 'It thinks of a number from 1 to 100; you guess and it says higher or lower, with an arrow on its chest.', replies: ['guess_start', 'guess_higher', 'guess_lower', 'guess_right'], expression: 'excited', chest: 'sparkle' },
-  { key: 'quiz_start', title: 'Quiz', group: 'Fun', examples: ['Quiz me', 'Ask me a question', 'Another question'], does: '"Quiz me" is a round of five questions with a score at the end; "ask me a question" is just one. Say A, B or C, or the answer itself. "Stop" ends a round.', replies: ['quiz_ask', 'quiz_right', 'quiz_wrong'], expression: 'excited', chest: 'sparkle' },
+  { key: 'quiz_start', title: 'Quiz', group: 'Fun', examples: ['Quiz me', 'Quiz me on space', 'Ten questions about animals', 'Ask me a question'], does: 'A round of questions with a score at the end, on a topic if you name one (animals, science, space, geography, history, food, arts, sport, numbers, South Africa). With an AI set up, any subject works: "quiz me on Formula One". "Ask me a question" is just one. Say A, B or C, or the answer itself. "Stop" ends a round.', replies: ['quiz_ask', 'quiz_right', 'quiz_wrong', 'quiz_round', 'quiz_round_topic', 'quiz_round_right', 'quiz_round_wrong', 'quiz_next', 'quiz_done', 'quiz_done_all', 'quiz_best', 'quiz_topic_unknown', 'quiz_topic_failed'], expression: 'excited', chest: 'sparkle' },
+  { key: 'quiz_topics', title: 'Quiz topics', group: 'Fun', examples: ['What can you quiz me on?'], does: 'Lists the quiz topics it knows by itself.', replies: ['quiz_topics'], expression: 'happy', chest: 'sparkle' },
+  { key: 'quiz_score', title: 'Quiz score', group: 'Fun', examples: ['What\'s my quiz score?'], does: 'Today\'s score and your best round.', replies: ['quiz_score_today', 'quiz_score_best', 'quiz_score_none'], expression: 'happy', chest: 'star' },
+  { key: 'twenty_guess', title: 'Twenty questions', group: 'Fun', examples: ['Let\'s play twenty questions', 'I\'m thinking of something'], does: 'You think of something (an animal, a thing in the house, a food, something outdoors) and it asks yes-or-no questions until it can guess. Answer yes, no or sometimes. If it loses it asks what it was, and remembers that for next time.', replies: ['twenty_guess_start', 'twenty_is_it', 'twenty_guessed', 'twenty_give_up', 'twenty_lost', 'twenty_learned', 'twenty_should_have', 'twenty_yes_no', 'twenty_half', 'twenty_late'], expression: 'thinking', chest: 'thinking' },
+  { key: 'twenty_think', title: 'Twenty questions, the other way round', group: 'Fun', examples: ['You think of something', 'Think of something and I\'ll guess'], does: 'It thinks of something and you ask the yes-or-no questions: "Is it an animal?", "Can it fly?", "Is it a penguin?". Ask for a hint, or say "I give up".', replies: ['twenty_think_start', 'twenty_yes', 'twenty_no', 'twenty_sometimes', 'twenty_unsure', 'twenty_not_it', 'twenty_you_win', 'twenty_reveal', 'twenty_out', 'twenty_hint', 'twenty_no_hints', 'twenty_left', 'twenty_last'], expression: 'wink', chest: 'thinking' },
   { key: 'riddle', title: 'Riddles', group: 'Fun', examples: ['Tell me a riddle', 'I give up'], does: 'Asks a riddle and waits for your guess. "I give up" gets you the answer.', replies: ['riddle_ask', 'riddle_right', 'riddle_wrong', 'riddle_answer'], expression: 'wink', chest: 'thinking' },
-  { key: 'story', title: 'A short story', group: 'Fun', examples: ['Tell me a story', 'Story time'], does: 'One of a handful of very short stories, about a minute long.', replies: ['story'], expression: 'happy', chest: 'sparkle' },
+  { key: 'story', title: 'A story, acted out', group: 'Fun', examples: ['Tell me a story', 'Tell me a bedtime story', 'Tell me a story about a dragon'], does: 'Tells a short story and acts it out: its face changes with every scene, its arms join in and its chest shows the rain, the stars or the rocket. Ask for a funny one, an adventure or a bedtime story, or for one about something. With an AI set up it makes up a new story about anything you name. Stop it with the talk button.', replies: ['story_intro', 'story_not_about', 'story_thinking', 'story_fallback'], expression: 'happy', chest: 'sparkle' },
+  { key: 'story_continue', title: 'Carry on with the story', group: 'Fun', examples: ['Carry on', 'Finish the story'], does: 'Picks up a story (or a stretch) that was stopped, from the scene it had reached.', replies: ['story_resume', 'story_none'], expression: 'happy', chest: 'sparkle' },
+  { key: 'story_list', title: 'Which stories?', group: 'Fun', examples: ['What stories do you know?'], does: 'Names a few of its stories; ask for one by what it is about.', replies: ['story_list'], expression: 'happy', chest: 'sparkle' },
   { key: 'birthday_add', title: 'Someone\'s birthday', group: 'Your day', examples: ['Sam\'s birthday is on the 3rd of March', 'When is Sam\'s birthday?'], does: 'Remembers birthdays and tells you on the morning of the day.', replies: ['birthday_add', 'birthday_bad'], expression: 'happy', chest: 'cake' },
   { key: 'water_add', title: 'Count your water', group: 'Your day', examples: ['I drank a glass of water', 'How much water have I had?'], does: 'Counts today\'s glasses and shows the number on its chest.', replies: ['water_add', 'water_count', 'water_goal'], expression: 'happy', chest: 'drop' },
   { key: 'countdown_pin', title: 'Pin a countdown', group: 'Your day', examples: ['Count down to Christmas', 'Count down to the 3rd of March', 'Stop the countdown'], does: 'Keeps the number of days to go where you can see it: on its chest now and then, and in the morning briefing.', replies: ['countdown_pin', 'countdown_off', 'days_until_unknown'], expression: 'excited', chest: 'calendar' },
@@ -176,6 +189,10 @@ export const replyPlaceholders: Record<string, string> = {
   score: 'today\'s quiz score, like "three out of four"',
   tries: 'how many guesses it took',
   title: 'a story\'s title',
+  topic: 'the quiz topic, like "space"',
+  topics: 'the quiz topics it knows',
+  total: 'how many focus rounds there are in all',
+  hint: 'a hint in twenty questions, as a sentence',
   where: 'the speaker the music plays on',
   reason: 'why something could not be done, as a sentence',
   day: 'today or tomorrow',
@@ -185,6 +202,9 @@ export const replyPlaceholders: Record<string, string> = {
   duration: 'how long a new timer runs',
   left: 'how long the timer has left',
   result: 'heads, tails or the dice number',
+  down: 'the download speed, in words ("245 megabits")',
+  up: 'the upload speed, in words',
+  ping: 'the round trip to the test server ("12 milliseconds")',
   last: 'the robot\'s last answer',
   persona: 'the personality being switched to',
   personas: 'all personality names',
@@ -397,6 +417,7 @@ export const rules: [string, RegExp][] = [
   ['coin', /^((flip|toss) (a|the|me a) coin|heads or tails|coin (flip|toss))$/],
   ['dice', /^((roll|throw) (a|the|me a|some) (dice|die)|dice roll|roll( the)? dice)$/],
   ['dance', /^(dance|do a (little )?dance|let'?s dance|show me (your|some) (moves|dance)|bust a move|dance for me|can you dance|do the robot)$/],
+  ['show_off', /^(((do|start|play|run|perform|give us|let'?s see) (your|the|a) (little )?(show|demo|demonstration|routine|party (trick|piece)|thing))|show ?time|show off|(show|tell) (them|us|everyone|everybody|me|my (friends|colleagues|team)) what you can do|show off (for|to) (them|us|everyone|everybody|me|my (friends|colleagues|team))|(can|could|will) you (do|play|start) (your|the|a) (little )?(show|demo|routine)|do your stuff|strut your stuff|demo( mode)?)$/],
   ['hello', /^(hi|hello|hey|hiya|howdy|yo|hey there|hi there|hello there|good (morning|afternoon|evening|day)|morning|afternoon|evening|g'?day|hallo|howzit)$/],
   ['how_are_you', /^(how are you( doing| today| feeling)?|how'?s it going|how are things|you ok(ay)?|are you ok(ay)?|how do you feel|how'?re you|how you doing|what'?s up)$/],
   ['who_are_you', /^(who are you|what'?s your name|what is your name|introduce yourself|what are you|tell me about yourself)$/],
@@ -444,6 +465,7 @@ export const rules: [string, RegExp][] = [
   ['stats', /^(how much (have|did) we (talked|talk|chatted|chat)( today)?|(give me|tell me|what are|show me) (your |my |our |the )?(stats|statistics|numbers)|(stats|statistics)|how (many times|often) (have|did) (we|i) (talked|talk|spoken|speak)( today| to you)?|how long have i been (here|sitting|at my desk)( today)?|what'?s (my|our) streak)$/],
   ['health', /^((run|do) (a |your )?(check[ -]?up|self check|diagnostics?|health check|system check)|(check[ -]?up|diagnostics?|self check|status report)|are you (ok(ay)?|alright|healthy|working (properly|ok(ay)?|fine))|how'?s your (wi[ -]?fi|signal|memory|health|connection)|how is your (wi[ -]?fi|signal|memory|health|connection)|(is|any)(thing)? (something )?wrong with you|how long have you been (on|up|running|awake))$/],
   ['version', /^(are you up to date|what version are you( running| on)?|which version are you( running| on)?|what'?s your (version|firmware|software)( version)?|(is there|do you have) (an |a new )?update( for you| available)?|do you need (an |to )?update|what firmware are you (on|running))$/],
+  ['speedtest', /^((run|do|start|give me|let'?s do|can you (run|do)) (a|an|the|another) ((internet|network|wi-?fi|broadband|connection) )?speed ?test|speed ?test|(test|check|measure) (the|my|our) ((internet|network|wi-?fi|broadband|connection)( speed)?|speed)|how fast is (the|my|our) (internet|network|wi-?fi|broadband|connection|line)|how'?s (the|my|our) (internet|wi-?fi) speed|what'?s (the|my|our) (internet|network|wi-?fi|download) speed)( (please|now|again))?$/],
   ['update_self', /^(update yourself|(install|get|fetch|do|run|start) (the |your |an )?(new |latest )?(update|firmware|version)|update (your )?(firmware|software|program)|go update( yourself)?|upgrade yourself)$/],
   ['days_together', /^(how old are you|how long have (we known each other|you been (here|on my desk|with me|alive))|when (were you born|is your birthday|'?s your birthday)|how many days have (we|you) been (together|here)|how long have we been (friends|together))$/],
   // More ways of saying the same things, from the test phrases (tests/phrases.ts).
@@ -714,11 +736,25 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
     if (!m[1] || seconds || open) return { key: 'mode_dnd', seconds: seconds ?? undefined }
   }
 
+  // Focus in rounds: "three pomodoros", "two rounds of focus of 30 minutes".
+  m = /^(?:start |begin |do |let'?s do |let'?s start |i need |time for )?(\w+) (?:pomodoros|focus sessions|focus rounds|focus blocks|rounds of (?:focus|pomodoro|deep work|work))(?: (?:for|of) (.+?)(?: each)?)?$/.exec(t)
+  if (m) {
+    const rounds = parseNumber(m[1]!)
+    const seconds = m[2] ? parseDuration(m[2]) : null
+    if (rounds !== null && rounds >= 1 && rounds <= 8 && (!m[2] || seconds)) return { key: 'focus_start', seconds: seconds ?? undefined, numbers: [rounds] }
+  }
+  if (/^(?:pause|hold|freeze) (?:the |my |this )?(?:focus|pomodoro|focus time|session|round|break)(?: session| timer| time)?$|^(?:hold on|one moment|give me a (?:minute|moment|sec|second)) (?:with |on )?(?:the |my )?(?:focus|pomodoro|session)$/.test(t)) return { key: 'focus_pause' }
+  if (/^(?:resume|continue|carry on(?: with)?|unpause|restart|go on with) (?:the |my |this )?(?:focus|pomodoro|focus time|session|round|break)(?: session| timer| time)?$|^(?:i'?m |i am )?back to work$|^let'?s (?:get back to|carry on with) (?:it|work|the session)$/.test(t)) return { key: 'focus_resume' }
+  if (/^(?:skip|end|stop|cut|no) (?:the |my |this )?break$|^(?:i don'?t (?:need|want) a break|break'?s over|(?:start |begin )?(?:the )?next (?:round|session|pomodoro)|let'?s keep going)$/.test(t)) return { key: 'focus_skip' }
+  if (/^(?:how(?:'?s| is) (?:the |my )?(?:focus|pomodoro)(?: session| time)?(?: going)?|how (?:long|much)(?: time| longer| focus time| more)?(?: is| have i got| do i have)?(?: left)? (?:in|on|of|until|till) (?:the |my |this )?(?:focus|pomodoro|session|round|break)(?: session| time)?(?: is)?(?: left| over| ends?)?|how (?:long|much)(?: time| longer)?(?: is| until| till)? (?:the |my )?(?:break|focus time|focus session)(?: is)?(?: left| over)?|(?:which|what) round(?: is it| is this| am i on| are we on)|how many (?:rounds|sessions|pomodoros)(?: are| have i| do i have)? (?:left|to go|done)|am i (?:still )?(?:focusing|on a break|in a focus session))$/.test(t)) return { key: 'focus_status' }
+  if (/^(?:let'?s |can we |i need (?:to|a) |i want to |time (?:to|for a) |help me |lead (?:me through )?(?:a |some )?|guide me through (?:a |some )?|do (?:a |some )?|show me (?:a |some )?)?(?:(?:have |do )?a )?(?:quick |little |desk |good )?stretch(?:es|ing)?(?: with me| together| break| time| exercises?| routine)?$/.test(t)) return { key: 'stretch' }
+
   // Focus: "focus for 45 minutes", "start a pomodoro".
   m = /^(?:start |begin |do |let'?s do |let'?s start |i need |time for )?(?:a |an |some |my )?(?:focus|pomodoro|deep work|concentration)(?: session| mode| time| timer| block)?(?: (?:for|of) (.+))?$/.exec(t) ?? /^(?:let'?s focus|i need to (?:focus|concentrate)|help me (?:focus|concentrate)|focus)(?: (?:for|of) (.+))?$/.exec(t)
   if (m) {
     const seconds = m[1] ? parseDuration(m[1]) : null
-    if (!m[1] || seconds) return { key: 'focus_start', seconds: seconds ?? undefined }
+    // "Pomodoro" means the whole set: rounds with breaks between.
+    if (!m[1] || seconds) return { key: 'focus_start', seconds: seconds ?? undefined, target: /pomodoro/.test(t) ? 'set' : undefined }
   }
 
   // Numbers: volume, brightness, a random pick.
@@ -789,9 +825,32 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   // Little games and stories.
   if (/^(?:(?:let'?s|can we|shall we|i want to|i'?d like to|do you want to|want to|wanna) play(?: a| some)?(?: games?| something)?(?: with me| together)?|play (?:a game|something|with me)|what (?:games )?(?:can|could|shall|do) (?:we|you|i) (?:play|know)|what games (?:do you (?:know|have|play)|have you got|are there)|(?:do you )?know any games|games|entertain me)$/.test(t)) return { key: 'games' }
   if (/^(?:let'?s |can we |i want to )?(?:play )?(?:a |the )?(?:guess(?:ing)? (?:the|a|my) number|number guessing|higher or lower)(?: game)?$/.test(t)) return { key: 'guess_start' }
-  if (/^(?:quiz me|test me|ask me (?:a|another|some) (?:quiz |trivia |general knowledge )?questions?|(?:let'?s |can we )?(?:play |do |have )?(?:a |some )?(?:quiz|trivia)(?: game| question)?|another (?:question|one)|next question)$/.test(t)) return { key: 'quiz_start' }
+  // Twenty questions, either way round.
+  if (/^(?:(?:let'?s |can we |shall we |i want to |i'?d like to |wanna )?(?:play |do |have )?(?:a game of |a round of )?(?:twenty|20) questions(?: with me| again)?|i'?m thinking of (?:something|a thing|an? (?:animal|object|thing))|i(?:'?ve| have) (?:thought of|got) (?:something|one)|guess what i'?m thinking(?: of| about)?|(?:can you |try to |you )?guess what i'?m thinking(?: of| about)?|i'?ll think of (?:something|one)(?: and you (?:guess|ask)(?: it)?)?|you (?:guess|ask(?: the questions)?)|read my mind)$/.test(t)) return { key: 'twenty_guess' }
+  if (/^(?:(?:you |now you |your turn to )?think of (?:something|a thing|one|an? (?:animal|object))(?: and i(?:'?ll| will) (?:guess|ask)(?: it)?| for me)?|(?:twenty|20) questions (?:and|but) i(?:'?ll| will)? (?:guess|ask)|i(?:'?ll| will| want to) (?:guess|ask(?: the questions)?)(?: this time)?|let me (?:guess|ask(?: the questions)?)|my turn to (?:guess|ask)|you think of (?:something|one)|(?:let'?s )?swap(?: sides| over| roles)?|other way round)$/.test(t)) return { key: 'twenty_think' }
+  // The quiz: a round, a topic, a number of questions.
+  if (/^(?:what (?:can|could) you (?:quiz|test|ask) me (?:on|about)|(?:what|which) (?:quiz |trivia )?(?:topics|subjects|categories|quizzes)(?: (?:do you (?:have|know|do)|have you got|are there|can i (?:pick|choose)(?: from)?))?|what (?:quizzes|kinds? of quiz(?:zes)?) (?:do you (?:have|know)|are there))$/.test(t)) return { key: 'quiz_topics' }
+  if (/^(?:what(?:'?s| is) (?:(?:my|our) (?:quiz |trivia )?|the (?:quiz|trivia) )(?:score|best score|high score|record|best round)(?: today| in the quiz)?|how(?: am i| did i| have i)(?: doing| do| done)? (?:in|at|on) the quiz|how many (?:quiz )?(?:questions )?(?:have|did) i (?:got|get|gotten) right(?: today)?|quiz score)$/.test(t)) return { key: 'quiz_score' }
+  m = /^(?:(?:give|ask) me |let'?s (?:do|have|play) |do |i want |can we (?:do|have) )?(?:a round of |a quiz of |a quiz with )?(\w+|\d+) (?:quiz |trivia )?questions?(?: (?:quiz|round))?(?: (?:on|about|of) (.+))?$/.exec(t)
+  if (m && !/^(?:a|an|another|some|the|next|any|more|my|your|few)$/.test(m[1]!)) {
+    const count = parseNumber(m[1]!)
+    if (count !== null && count >= 1 && count <= 20) return { key: 'quiz_start', numbers: [count], text: m[2]?.replace(/^(?:the |a )/, '').trim() || undefined }
+  }
+  m = /^(?:quiz|test) me (?:on|about|in) (.+)$/.exec(t)
+    ?? /^(?:(?:let'?s |can we |i want (?:to )?)?(?:play |do |have |start |give me |ask me )?)?(?:a |an |some |another )?(?:quiz|trivia|trivia quiz|questions?)(?: game| round| questions?)? (?:on|about) (.+)$/.exec(t)
+    ?? /^(?:(?:let'?s |can we )?(?:play |do |have |start |give me )?)?(?:a |an |some |another )(.+?) (?:quiz|trivia)(?: round| game)?$/.exec(t)
+    ?? /^(?:ask me )(?:a |some |another )?(?:questions? )?about (.+)$/.exec(t)
+  if (m && m[1]!.split(' ').length <= 6 && !/^(?:quick|short|little|pub|general knowledge|new|fun|good|proper|another|trivia|quiz)$/.test(m[1]!)) return { key: 'quiz_start', text: m[1]!.replace(/^(?:the |a )/, '').trim() }
+  if (/^(?:quiz me|test me|ask me (?:a|another|some) (?:quiz |trivia |general knowledge )?questions?|(?:let'?s |can we )?(?:play |do |have |start )?(?:a |some |another )?(?:quick |short |little |pub |general knowledge |new |fun )?(?:quiz|trivia)(?: game| question| round)?|another (?:question|one|round)|next question|(?:let'?s )?(?:go|play) again)$/.test(t)) return { key: 'quiz_start' }
   if (/^(?:tell me |give me |ask me |do you know |got )?(?:a|another|any) riddles?$|^riddle me(?: this)?$|^(?:the )?riddles?$/.test(t)) return { key: 'riddle' }
-  if (/^(?:tell|read) (?:me|us) (?:a|another) (?:short |bedtime |little |quick )?story$|^(?:a |another )?story(?: time)?$|^story time$/.test(t)) return { key: 'story' }
+  // Stories: any, of a kind, about something; and picking one up that was stopped.
+  if (/^(?:carry on|continue|go on|keep going|and then|then what|what happen(?:s|ed) next|where were we|finish (?:it|the story|the stretch)|(?:carry on|continue|go on|keep going) with (?:it|the story|the stretch)|(?:carry on|continue|resume|finish) (?:the |that |your )?(?:story|stretch|stretching))$/.test(t)) return { key: 'story_continue' }
+  if (/^(?:(?:what|which) stories (?:do you (?:know|have)|have you got|can you tell|are there)|(?:do you )?know any (?:good )?stories|what stories)$/.test(t)) return { key: 'story_list' }
+  m = /^(?:(?:tell|read|give) (?:me|us) |i want |i'?d like |how about |let'?s (?:have|hear) |make up |make me up |make (?:me|us) |write (?:me |us )?|invent )?(?:a|an|another|one more|the|your)? ?(?:(?:very )?(?:short|little|quick|new|good|nice) )?(funny|silly|happy|bedtime|sleepy|night ?time|good ?night|adventure|exciting|scary|spooky|brave)? ?(?:story|tale)(?: time)?(?: (?:about|with|of|on|where) (.+))?$/.exec(t)
+  if (m && /story|tale/.test(t)) {
+    const kind = !m[1] ? undefined : /funny|silly|happy/.test(m[1]) ? 'funny' : /bed|sleep|night/.test(m[1]) ? 'bedtime' : 'adventure'
+    return { key: 'story', target: kind, text: m[2]?.replace(/^(?:a |an |the |some )/, '').trim() || undefined }
+  }
 
   // Birthdays, water, snooze, a pinned countdown.
   m = /^(?:remember (?:that )?|note (?:that )?)?(.+?)(?:'s|s') birthday is (?:on )?(.+)$/.exec(t)

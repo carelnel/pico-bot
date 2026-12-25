@@ -1,4 +1,5 @@
 # Ordinary life: starting, commands, talking, the knob and the sensor, sound.
+import asyncio
 import gc
 import time
 
@@ -227,6 +228,32 @@ async def soak(b):
     b.finish(first=samples[3], last=samples[-1], grew=samples[-1] - samples[3], screen_errors=machine.screen.errors,
              notes=[e['detail'] for e in b.ctl()['events'] if e['type'] == 'log'])
 LIMITS['soak'] = 90
+
+
+async def acting(b):
+    """A scene of a story: its arms move while it is speaking, not after, and its chest wears the scene's drawing."""
+    r = await up(b)
+    await b.wait(lambda: not r.motion.busy(), 10, 'its arms to settle after starting')
+    b.ctl(audio_seconds=3)
+    s = machine.sound
+    wore = []
+    usual = r.chest.play
+
+    def play(key, *a, **k):
+        wore.append(key)
+        return usual(key, *a, **k)
+    r.chest.play = play
+    mark = len(machine.log)
+    p0 = s.played
+    t0 = time.ticks_ms()
+    cmd = b.command(type='say', text='and then the dragon sneezed', audio={'id': 'a1'}, expression='surprised', gesture='cheer', show='star')
+
+    d = await b.done(cmd, 20)
+    took = time.ticks_diff(time.ticks_ms(), t0)
+    moves = [e for e in machine.log[mark:] if e[0] == 'pwm' and e[2] > 0]
+    # While the voice was coming out (it lasts three seconds), not once it was over.
+    during = [e for e in moves if time.ticks_diff(e[3], t0) < took - 800]
+    b.finish(ok=d['ok'], moves=len(moves), during=len(during), spoke=s.played - p0, took=took, chest=wore)
 
 
 async def cut_in(b):

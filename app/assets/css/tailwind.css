@@ -273,3 +273,11 @@
 body > :not(#__nuxt) {
   pointer-events: auto;
 }
+
+/* During a demo (the Demo page) the owner's own words are blurred wherever a page marks them
+   data-private, until "Show my things" is pressed. */
+.demo-veil [data-private] {
+  filter: blur(6px);
+  user-select: none;
+  pointer-events: none;
+}

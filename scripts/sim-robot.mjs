@@ -75,12 +75,13 @@ async function post(path, body) {
   return text ? JSON.parse(text) : {}
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let pollMs = 2000
 
 async function pair() {
   let shown
   for (;;) {
     try {
-      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob } })
+      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob, show: true } })
       if (a.status === 'paired') return log(`Paired as "${a.name}".`)
       if (a.code !== shown) {
         shown = a.code
@@ -135,6 +136,7 @@ function drawFrame(hex) {
 }
 
 let rescued = false
+let showTimer
 async function run(cmd) {
   if (rescued && cmd.type !== 'update' && cmd.type !== 'reboot') {
     done.push({ id: cmd.id, ok: false, error: 'It is in rescue mode: update it or restart it first.' })
@@ -170,11 +172,34 @@ async function run(cmd) {
       state.mode = cmd.on ? 'thinking' : 'idle'
       state.expression = cmd.on ? 'neural' : 'neutral'
       break
-    case 'say':
-      state.mode = 'speaking'
-      state.chest = 'speaking'
-      setTimeout(() => Object.assign(state, { mode: 'idle', chest: idleChest() }), 3000)
-      log(`🔊 "${cmd.text}"${cmd.audio ? ` (voice clip ${Math.round(cmd.audio.bytes / 1024)} KB)` : ' (no voice: speech service offline)'}`)
+    case 'say': {
+      // Like the real robot, it does nothing else while it speaks: the sentence takes as long as its sound.
+      const seconds = cmd.audio ? Math.min(20, cmd.audio.bytes / ((cmd.audio.sampleRate ?? 16000) * 2)) : Math.min(8, 0.5 + String(cmd.text).length * 0.06)
+      Object.assign(state, { mode: 'speaking', chest: cmd.show || 'speaking', expression: cmd.expression ?? state.expression })
+      const look = [cmd.expression, cmd.gesture && cmd.gesture !== 'none' ? `arms: ${cmd.gesture}` : '', cmd.show ? `chest: ${cmd.show}` : ''].filter(Boolean).join(', ')
+      log(`🔊 "${cmd.text}"${look ? ` [${look}]` : ''}${cmd.audio ? ` (voice clip ${Math.round(cmd.audio.bytes / 1024)} KB, ${seconds.toFixed(1)} s)` : ' (no voice: speech service offline)'}`)
+      await sleep(seconds * 1000)
+      Object.assign(state, { mode: 'idle', chest: idleChest(), expression: idleExpression() })
+      break
+    }
+    case 'show': {
+      // The show is played by the robot itself from the score in its settings (firmware/show.py).
+      const score = cmd.score ?? config?.demo?.score ?? []
+      const acts = cmd.act ? score.filter((a) => a.k === cmd.act) : score
+      if (!acts.length) {
+        done.push({ id: cmd.id, ok: false, error: 'It has no show to play.' })
+        return
+      }
+      clearTimeout(showTimer)
+      const ms = acts.reduce((sum, a) => sum + a.s.reduce((t, step) => t + (step[0] === 'w' ? step[1] : 0), 0), 0)
+      Object.assign(state, { mode: 'show', expression: 'happy' })
+      showTimer = setTimeout(() => Object.assign(state, { mode: 'idle', expression: idleExpression(), chest: idleChest() }), ms)
+      log(`🎬 Playing ${cmd.act ? `the "${cmd.act}" act` : 'the show'} (${Math.round(ms / 1000)} s).`)
+      break
+    }
+    case 'show_stop':
+      clearTimeout(showTimer)
+      if (state.mode === 'show') Object.assign(state, { mode: 'idle', expression: idleExpression(), chest: idleChest() })
       break
     case 'sleep':
       Object.assign(state, { mode: 'sleeping', expression: config?.clock.enabled && config.clock.whileAsleep === 'clock' ? 'clock' : 'sleepy', chest: 'sleeping' })
@@ -335,6 +360,7 @@ async function main() {
       const sent = done.splice(0)
       if (rescued) Object.assign(state, { mode: 'rescue', expression: 'rescue' })
       const a = await post('/api/device/heartbeat', { state, configVersion, done: sent, events: events.splice(0) })
+      pollMs = Number(a.pollMs) || 2000
       if (a.config) {
         configVersion = a.config.version
         config = a.config
@@ -362,7 +388,8 @@ async function main() {
       wake('touch')
     }
     rest()
-    await sleep(2000)
+    // The server says how soon to check in again: sooner while a story is being told.
+    await sleep(Math.max(100, Math.min(5000, pollMs)))
   }
 }
 main()

@@ -48,6 +48,8 @@ jobs:
         run: pnpm test:api
       - name: The real firmware against the built server (pairing, talking, interrupting, updating)
         run: node scripts/robot-check.mjs
+      - name: The speed test from end to end (a stand-in test server, the dial on the real firmware's face)
+        run: node scripts/speed-check.mjs
       - name: The real firmware away from home (through a stand-in for Tailscale Funnel, encrypted, and back)
         run: |
           echo "127.0.0.1 away.pico-bot.test" | sudo tee -a /etc/hosts

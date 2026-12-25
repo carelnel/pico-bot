@@ -408,9 +408,27 @@ export function speakLive(voiceOverride: RobotSpeechOptions | undefined, sampleR
   // Where in the sound each sentence begins, so that a reply cut short can say how far it got.
   const marks: { text: string; from: number }[] = []
   const perSecond = sampleRate * 2
+  // While it looks something up there is nothing to say for a while: quiet is sent instead, so the
+  // robot keeps playing (and blinking) rather than waiting on a sound that has stopped coming.
+  let quiet: ReturnType<typeof setInterval> | null = null
+  const release = () => {
+    if (quiet) clearInterval(quiet)
+    quiet = null
+  }
   return {
     clip,
     first,
+    hold(maxMs = 45_000) {
+      if (quiet || clip.done) return
+      const until = Date.now() + maxMs
+      const piece = Buffer.alloc(Math.round(sampleRate * 0.1) * 2)
+      quiet = setInterval(() => {
+        if (clip.done || Date.now() > until) release()
+        else if (said > 0) addToLiveClip(clip, piece)
+      }, 100)
+      quiet.unref?.()
+    },
+    release,
     /**
      * The sentences the robot had begun to say when it was cut short. `playedBytes` is how much
      * sound the robot says came out; without it, the time since it began playing is used.
@@ -443,11 +461,13 @@ export function speakLive(voiceOverride: RobotSpeechOptions | undefined, sampleR
     },
     /** Someone cut it short: what is playing ends here, and nothing more is made. */
     stop() {
+      release()
       endLiveClip(clip)
       firstDone(said > 0)
     },
     /** Nothing more to say. Resolves when the last sentence has its voice. */
     async finish() {
+      release()
       await queue
       endLiveClip(clip)
       firstDone(said > 0)

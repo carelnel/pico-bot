@@ -11,7 +11,8 @@ export default defineEventHandler(async () => {
   return {
     firmware: FIRMWARE_VERSION,
     version: useRuntimeConfig().public.version as string,
-    robots: listRobots('paired').map((r) => ({
+    // A virtual robot has no Wi-Fi, memory or storage to watch.
+    robots: listRobots('paired').filter((r) => !r.virtual).map((r) => ({
       id: r.id, name: r.name, board: r.board, online: r.online, firmware: r.firmware, ip: r.ip, lastSeen: r.lastSeen,
       state: r.state,
       signal: signalWords(r.state.rssi),

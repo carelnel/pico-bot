@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, CloudSun, Palette, Pause, Play, Power, RotateCcw, Smile, Sparkles, VolumeX } from '@lucide/vue'
+import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, CloudSun, Ear, HeartPulse, MessageCircle, Palette, Pause, Play, Power, RotateCcw, Smile, Sparkles, VolumeX } from '@lucide/vue'
 import { chimes, startupTimeline } from '~~/shared/startup'
 import { playChime } from '~/lib/chime'
 import { allChestAnimations } from '~~/shared/chest'
@@ -11,18 +11,23 @@ import { faceLook } from '~~/shared/settings'
 import type { Settings } from '~~/shared/settings'
 import { shells } from '~~/shared/shell'
 import { clockFace, clockFaces, clockPalette } from '~~/shared/clock'
+import { reactions } from '~~/shared/reactions'
+import { eyeMoveKeys } from '~~/shared/life'
+import { season as seasonOf, seasonFor, seasons } from '~~/shared/seasons'
 
 const { settings, save } = useSettings()
 const face = ref<Settings['face'] | null>(null)
 const chest = ref<Settings['chest'] | null>(null)
 const clock = ref<Settings['clock'] | null>(null)
 const startup = ref<Settings['startup'] | null>(null)
+const motion = ref<Settings['motion'] | null>(null)
 function reset() {
   if (!settings.value) return
   face.value = clone(settings.value.face)
   chest.value = clone(settings.value.chest)
   clock.value = clone(settings.value.clock)
   startup.value = clone(settings.value.startup)
+  motion.value = clone(settings.value.motion)
 }
 watch(settings, (s) => s && !face.value && reset(), { immediate: true })
 
@@ -39,20 +44,23 @@ const changed = computed(
     chest.value &&
     clock.value &&
     startup.value &&
-    (JSON.stringify(settings.value.face) !== JSON.stringify(face.value) ||
+    motion.value &&
+    (JSON.stringify(settings.value.motion) !== JSON.stringify(motion.value) ||
+      JSON.stringify(settings.value.face) !== JSON.stringify(face.value) ||
       JSON.stringify(settings.value.startup) !== JSON.stringify(startup.value) ||
       JSON.stringify(settings.value.chest) !== JSON.stringify(chest.value) ||
       JSON.stringify(settings.value.clock) !== JSON.stringify(clock.value)),
 )
 const saving = ref(false)
 async function saveAll() {
-  if (!face.value || !chest.value || !clock.value || !startup.value) return
+  if (!face.value || !chest.value || !clock.value || !startup.value || !motion.value) return
   saving.value = true
   const ok =
     (await save('face', face.value, true)) &&
     (await save('chest', chest.value, true)) &&
     (await save('clock', clock.value, true)) &&
-    (await save('startup', startup.value, true))
+    (await save('startup', startup.value, true)) &&
+    (await save('motion', motion.value, true))
   saving.value = false
   if (ok) useToast().good('Saved. Your robots change their look within a few seconds.')
   return Boolean(ok)
@@ -70,7 +78,45 @@ const themeColorsChanged = computed(() => {
   return t.eyeColor !== face.value.eyeColor || t.backgroundColor !== face.value.backgroundColor || t.accentColor !== face.value.accentColor
 })
 
+// --- Coming alive: talking, listening, reactions and seasonal looks ---
+const preview = useTemplateRef<{ react: (name: string) => void; eyes: (name: string) => void }>('preview')
+const live = reactive({ speaking: false, hearing: false })
+function quiet() {
+  live.speaking = live.hearing = false
+}
+function talk() {
+  const on = !live.speaking
+  stopReel()
+  quiet()
+  show.thinking = show.clock = false
+  live.speaking = on
+}
+function listen() {
+  const on = !live.hearing
+  stopReel()
+  quiet()
+  show.thinking = show.clock = false
+  live.hearing = on
+}
+function react(key: string) {
+  stopReel()
+  quiet()
+  show.thinking = show.clock = false
+  preview.value?.react(key)
+}
+const eyeMoveLabels: Record<string, string> = { nod: 'Nod', shake: 'Shake', roll: 'Roll', dart: 'Look both ways', ponder: 'Look up and away', dip: 'Look down' }
+/** The look it wears here: the one picked, or today's own when it follows the calendar. */
+const wearing = computed(() => {
+  const now = new Date()
+  return face.value ? seasonFor(face.value.seasonal, now.getMonth() + 1, now.getDate()) : null
+})
+const seasonDates = (s: (typeof seasons)[number]) => {
+  const day = (md: string) => new Date(2001, Number(md.slice(0, 2)) - 1, Number(md.slice(3))).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return s.from ? (s.from === s.to ? day(s.from) : `${day(s.from)} to ${day(s.to!)}`) : 'birthdays'
+}
+
 function try_(key: string) {
+  quiet()
   show.expression = key
   show.thinking = false
   show.clock = false
@@ -197,7 +243,7 @@ const groups = [
 </script>
 
 <template>
-  <div v-if="face && chest && clock && startup" class="pb-16">
+  <div v-if="face && chest && clock && startup && motion" class="pb-16">
     <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Pick a face theme, tune the colours and try every mood. The robot here moves exactly like the real one will." />
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,400px)_1fr]">
@@ -205,8 +251,14 @@ const groups = [
       <div class="space-y-4 xl:sticky xl:top-16 xl:self-start">
         <Card class="hero-gradient items-center gap-4 px-6">
           <RobotPreview
+            ref="preview"
             :size="300"
-            :expression="show.expression"
+            :expression="live.hearing ? 'listening' : show.expression"
+            :speaking="live.speaking"
+            :hearing="live.hearing"
+            :talking-mouth="face.talkingMouth"
+            :talk-with-arms="motion.talkWithArms"
+            :season="wearing"
             :chest="show.chest"
             :thinking="show.thinking"
             :gesture="show.gesture"
@@ -233,6 +285,8 @@ const groups = [
             <Button v-else size="sm" class="rounded-full" @click="stopReel"><Pause /> Stop</Button>
             <Button variant="outline" size="sm" class="rounded-full" @click="(show.thinking = !show.thinking), (show.clock = false), stopReel()"><BrainCircuit /> {{ show.thinking ? 'Stop thinking' : 'AI thinking' }}</Button>
             <Button variant="outline" size="sm" class="rounded-full" @click="show.clock ? (show.clock = false) : showClock()"><component :is="restingIsWeather ? CloudSun : AlarmClock" /> {{ show.clock ? 'Back to the eyes' : 'Resting face' }}</Button>
+            <Button :variant="live.speaking ? 'default' : 'outline'" size="sm" class="rounded-full" @click="talk"><MessageCircle /> {{ live.speaking ? 'Stop talking' : 'Talk' }}</Button>
+            <Button :variant="live.hearing ? 'default' : 'outline'" size="sm" class="rounded-full" @click="listen"><Ear /> {{ live.hearing ? 'Stop listening' : 'Listen' }}</Button>
             <Button variant="outline" size="sm" class="rounded-full" @click="playStartup"><Power /> Power on</Button>
           </div>
         </Card>
@@ -369,6 +423,65 @@ const groups = [
             <Field v-if="face.thinkingStyle === 'neural'" label="Network colour" class="mt-4">
               <ColorField v-model="face.neuralColor" :swatches="['#ab77ff', '#93e3fb', '#7cf2c1', '#ffd166', '#ff8fab']" @update:model-value="show.thinking = true" />
             </Field>
+          </div>
+        </Card>
+
+        <!-- Coming alive -->
+        <Card class="gap-5 px-6">
+          <div class="flex items-center gap-3">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><HeartPulse class="size-5" /></span>
+            <div>
+              <h2 class="text-lg font-extrabold">Coming alive</h2>
+              <p class="text-sm text-muted-foreground">One face melts into the next, the mouth and the chest follow its voice, and its face, chest and arms react together. Tap a reaction to watch it.</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            <button v-for="r in reactions" :key="r.key" type="button" class="flex items-start gap-2 rounded-2xl border bg-background/40 p-2.5 text-left transition-all hover:-translate-y-0.5 hover:border-primary/60" @click="react(r.key)">
+              <span class="text-xl leading-none" aria-hidden="true">{{ r.emoji }}</span>
+              <span class="min-w-0">
+                <span class="block text-sm font-extrabold">{{ r.label }}</span>
+                <span class="block text-xs leading-snug text-muted-foreground">{{ r.blurb }}</span>
+              </span>
+            </button>
+          </div>
+          <div>
+            <p class="mb-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">Just the eyes</p>
+            <div class="flex flex-wrap gap-2">
+              <Button v-for="k in eyeMoveKeys" :key="k" variant="outline" size="sm" class="rounded-full" @click="(quiet(), (show.thinking = show.clock = false), preview?.eyes(k))">{{ eyeMoveLabels[k] ?? k }}</Button>
+            </div>
+            <p class="mt-2 text-xs text-muted-foreground">With no neck to turn, it nods and shakes its head with its eyes: a nod with a "yes", a shake with a "no".</p>
+          </div>
+          <div class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            <Field label="Its mouth moves when it talks" hint="Opens as wide as its voice is loud, also on faces that have no mouth at rest." inline><Switch v-model="face.talkingMouth" /></Field>
+            <Field label="Its arms move while it talks" hint="A small lift on a word it leans on. Needs the arm servos." inline><Switch v-model="motion.talkWithArms" /></Field>
+            <Field v-if="face.talkingMouth" :label="`Mouth timing: ${face.lipSyncMs} ms behind`" hint="The speaker plays a moment after the robot hands it the sound. If the mouth moves before you hear the word, raise this; if it trails, lower it.">
+              <input v-model.number="face.lipSyncMs" type="range" min="0" max="800" step="10" class="w-full" />
+            </Field>
+          </div>
+          <div class="rounded-2xl border bg-background/40 p-4">
+            <Field label="Seasonal looks" hint="A little dressing-up on the screen around the eyes. The eyes stay as they are, and nothing is said or played.">
+              <Select v-model="face.seasonal">
+                <option value="auto">Follow the calendar</option>
+                <option value="off">Never</option>
+                <option v-for="s in seasons" :key="s.key" :value="s.key">Always: {{ s.label }}</option>
+              </Select>
+            </Field>
+            <div class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+              <button
+                v-for="s in seasons"
+                :key="s.key"
+                type="button"
+                class="flex flex-col items-center gap-1 rounded-2xl border p-2 text-center transition-all hover:border-primary/60"
+                :class="wearing === s.key && 'border-primary bg-primary/10 ring-2 ring-primary/30'"
+                :title="`Wear ${s.label} all the time`"
+                @click="face.seasonal = face.seasonal === s.key ? 'auto' : s.key"
+              >
+                <div class="size-16 overflow-hidden rounded-full"><RobotFace expression="happy" :look="look" :season="s.key" :look-around="false" :blink-every="0" /></div>
+                <span class="text-xs font-extrabold">{{ s.label }}</span>
+                <span class="text-[11px] leading-tight text-muted-foreground">{{ seasonDates(s) }}</span>
+              </button>
+            </div>
+            <p v-if="wearing" class="mt-3 text-xs text-muted-foreground">Wearing {{ seasonOf(wearing)?.label }} now{{ face.seasonal === 'auto' ? ', because of the date' : '' }}.</p>
           </div>
         </Card>
 

@@ -9,6 +9,8 @@ import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~
 import { ago, when } from '~/lib/time'
 import { faceLook } from '~~/shared/settings'
 import { clockFace, clockFaces, clockPalette } from '~~/shared/clock'
+import { reactions } from '~~/shared/reactions'
+import { seasonFor } from '~~/shared/seasons'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -229,6 +231,17 @@ function chest(name: string) {
   hold()
   send({ type: 'chest', name: name as never, seconds: 10 })
 }
+// A reaction: its face, chest and arms together. The robot plays it by itself; the picture here plays along.
+const robotPreview = useTemplateRef<{ react: (name: string) => void }>('robotPreview')
+function react(name: string) {
+  preview.expression = preview.chest = ''
+  robotPreview.value?.react(name)
+  send({ type: 'react', name: name as never })
+}
+const wearing = computed(() => {
+  const now = new Date()
+  return face.value ? seasonFor(face.value.seasonal, now.getMonth() + 1, now.getDate()) : null
+})
 function gesture(name: string) {
   preview.gesture = null
   nextTick(() => (preview.gesture = name))
@@ -260,7 +273,7 @@ async function saveOverrides(patch: Record<string, unknown>) {
 const removeOpen = ref(false)
 async function remove() {
   if (await api(`/api/robots/${id.value}`, { method: 'DELETE' })) {
-    useToast().good('Removed. Switch the robot off and on to pair it again.')
+    useToast().good(robot.value?.virtual ? 'Removed. Switch it on again from the Virtual robot page whenever you like.' : 'Removed. Switch the robot off and on to pair it again.')
     await navigateTo('/')
   }
 }
@@ -299,7 +312,10 @@ watch(robot, (r) => {
   </div>
   <div v-else>
     <NuxtLink to="/" class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> My robots</NuxtLink>
-    <RobotRescueCard v-if="rescue" :robot-id="robot.id" :name="robot.name" class="mb-5" />
+    <p v-if="robot.virtual" class="mb-5 rounded-2xl border border-primary/40 bg-primary/10 px-5 py-3 text-sm">
+      <span class="font-bold">This one is virtual.</span> It lives in a browser window and is kept out of stats, updates and the check-up. Everything you send from here shows on <NuxtLink to="/virtual" class="font-bold text-primary">the Virtual robot page</NuxtLink>.
+    </p>
+    <RobotRescueCard v-else-if="rescue" :robot-id="robot.id" :name="robot.name" class="mb-5" />
     <RobotUpdateCard v-else-if="tab !== 'wifi'" :robot-id="robot.id" class="mb-5" />
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
@@ -318,7 +334,13 @@ watch(robot, (r) => {
             <StatusPill :online="robot.online" />
           </div>
           <RobotPreview
+            ref="robotPreview"
             :size="260"
+            :speaking="robot.online && robot.state.mode === 'speaking'"
+            :hearing="robot.online && robot.state.mode === 'listening'"
+            :talking-mouth="face?.talkingMouth"
+            :talk-with-arms="Boolean(caps.servos) && settings?.motion.talkWithArms"
+            :season="caps.life ? wearing : null"
             :expression="shown.expression"
             :chest="shown.chest"
             :thinking="shown.thinking"
@@ -434,6 +456,13 @@ watch(robot, (r) => {
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Button v-for="g in gestures.filter((g) => g.key !== 'none')" :key="g.key" variant="outline" class="h-11 rounded-xl" @click="gesture(g.key)"><Hand class="size-4" /> {{ g.label }}</Button>
             </div>
+            <div v-if="caps.life" class="border-t pt-4">
+              <p class="text-sm font-bold">Reactions</p>
+              <p class="mt-0.5 mb-2 text-xs text-muted-foreground">Its face, chest and arms doing one thing together.</p>
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Button v-for="r in reactions" :key="r.key" variant="outline" class="h-11 justify-start rounded-xl" :title="r.blurb" @click="react(r.key)"><span aria-hidden="true">{{ r.emoji }}</span> {{ r.label }}</Button>
+              </div>
+            </div>
             <div class="grid gap-4 border-t pt-4 sm:grid-cols-2">
               <Field v-for="(label, key) in { left: 'Left arm', right: 'Right arm' }" :key="key" :label="`${label}: ${servo[key]}°`">
                 <input v-model.number="servo[key]" type="range" min="0" max="180" class="w-full" @change="send({ type: 'servo', [key]: servo[key] } as Command, true)" />
@@ -530,6 +559,8 @@ watch(robot, (r) => {
             </form>
           </div>
         </Card>
+
+        <RobotSpeedTest :robot-id="robot.id" :name="robot.name" :online="robot.online" :fg="look.eyeColor" :bg="look.backgroundColor" :accent="look.accentColor" />
 
         <!-- Activity -->
         <Card class="gap-4 px-5 sm:px-6">

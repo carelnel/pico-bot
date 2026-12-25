@@ -78,6 +78,18 @@ export function lookFor(say: string, chosen: Partial<Look> = {}): Look {
   return out
 }
 
+/**
+ * What the eyes do with these words, there being no head to nod or shake: a nod with a "yes", a
+ * shake with a "no". Only for a plain yes or no at the very start; "no problem" is not a no.
+ */
+export function eyesFor(say: string): 'nod' | 'shake' | undefined {
+  const t = say.trim().toLowerCase()
+  if (/^no (problem|worries|trouble|doubt|sweat|way|wonder|need)\b/.test(t)) return undefined
+  if (/^(yes|yeah|yep|yup|sure|of course|absolutely|certainly|definitely|indeed|correct|that'?s right|you bet|will do|okay|ok|right away|i do|i am|i can)\b/.test(t)) return 'nod'
+  if (/^(no|nope|nah|not really|not yet|i'?m afraid not|sorry,? (but )?no|i can'?t|i don'?t think so|i don'?t|never)\b/.test(t)) return 'shake'
+  return undefined
+}
+
 /** A line that isn't one of the last few said, so the same joke doesn't come twice in a row. */
 export function pickFresh<T>(options: T[], recent: T[], random: () => number = Math.random): T {
   const fresh = options.filter((o) => !recent.includes(o))

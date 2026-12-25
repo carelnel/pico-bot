@@ -206,6 +206,99 @@ async function main() {
     const usage = await api('GET', '/api/ai/usage')
     check('today\'s AI use is counted, with a cost', usage.today.calls >= 5 && usage.today.cents > 0 && usage.today.cached > 0, `${usage.today.calls} calls, ${usage.today.cents.toFixed(2)} cents, ${usage.today.cached} cached tokens`)
 
+    console.log('\nGames, stories and looking things up')
+    /** One check-in of the pretend robot: what it finished, and what it is handed. */
+    const beat = async (done = [], mode = 'idle') => api('POST', '/api/device/heartbeat', { state: { mode }, done, events: [] }, { 'x-robot-id': me.id, authorization: `Bearer ${me.secret}` })
+    /** Plays a story or a stretch to the end the way a robot does: say each step, report it done, take the next. */
+    const watchShow = async (most = 30) => {
+      const steps = []
+      let done = []
+      let fast = false
+      for (let i = 0; i < most; i++) {
+        const answer = await beat(done)
+        done = answer.commands.map((c) => ({ id: c.id, ok: true }))
+        for (const c of answer.commands) if (c.type === 'say') steps.push(c)
+        if (answer.commands.length && answer.pollMs < 1000) fast = true
+        if (!answer.commands.length && answer.pollMs >= 1000 && steps.length) break
+        await sleep(answer.commands.length ? 20 : 120)
+      }
+      return { steps, fast }
+    }
+    r = await sayToRobot('Tell me a story about a dragon')
+    check('a story starts with its title, and does not open the microphone', r.reply.command === 'story' && /Dragon/.test(r.reply.say) && !r.reply.listen, r.reply.say)
+    check('nothing of the story is handed over while the robot is still speaking', (await beat([], 'speaking')).commands.length === 0)
+    let show = await watchShow()
+    check('then it comes a scene at a time, each with a face and its voice ready', show.steps.length >= 6 && show.steps.every((c) => c.expression && c.audio?.bytes > 1000), `${show.steps.length} scenes, faces: ${[...new Set(show.steps.map((c) => c.expression))].join(' ')}`)
+    check('with arms and chest drawings along the way, and "The end"', show.steps.some((c) => c.gesture) && show.steps.some((c) => c.show) && /The end\.$/.test(show.steps.at(-1)?.text ?? ''), show.steps.at(-1)?.text.slice(-40))
+    check('the robot checks in faster while it performs', show.fast)
+    const clip = show.steps[0] && await raw10(port, 'GET', `/api/device/audio/${show.steps.at(-1).audio.id}`, robotHeaders)
+    check('a scene\'s voice can be fetched', (clip?.body.length ?? 0) > 1000, `${clip?.body.length} bytes`)
+
+    r = await sayToRobot('Tell me a funny story')
+    const one = await beat()
+    await beat([{ id: one.commands.find((c) => c.type === 'say').id, ok: false, error: 'interrupted' }])
+    check('stopping the robot stops the story', (await beat()).commands.every((c) => c.type !== 'say'))
+    r = await sayToRobot('carry on')
+    show = await watchShow()
+    check('"carry on" picks it up from the scene that was cut', r.reply.command === 'story_continue' && show.steps[0]?.text === one.commands.find((c) => c.type === 'say').text && /The end\.$/.test(show.steps.at(-1)?.text ?? ''), `${show.steps.length} scenes more`)
+
+    r = await sayToRobot('Tell me a story about a brave toaster')
+    check('with an AI, a story about anything: it says it is thinking one up', r.reply.command === 'story' && /toaster/.test(r.reply.say), r.reply.say)
+    show = await watchShow(60)
+    check('and then tells the new story, acted out', /Brave Toaster/.test(show.steps[0]?.text ?? '') && show.steps.some((c) => c.expression === 'scared' && c.show === 'storm') && show.steps.at(-1)?.gesture === undefined && /The end\.$/.test(show.steps.at(-1)?.text ?? ''), show.steps.map((c) => c.expression).join(' '))
+
+    r = await sayToRobot('let\'s stretch')
+    {
+      const first = await beat()
+      check('a stretch moves its arms with each step', r.reply.command === 'stretch' && first.commands.some((c) => c.type === 'servo') && first.commands.some((c) => c.type === 'say'), first.commands.map((c) => c.type).join(' '))
+      await sayToRobot('stop')
+      await queued()
+    }
+
+    r = await sayToRobot('let\'s play twenty questions')
+    check('twenty questions: with an AI it asks its own questions', r.reply.command === 'twenty_guess' && /breadbox/.test(r.reply.say) && r.reply.listen === true, r.reply.say)
+    r = await sayToRobot('yes')
+    check('a yes brings the next question', /keys\?$/.test(r.reply.say), r.reply.say)
+    r = await sayToRobot('yeah it does')
+    check('then it guesses', /piano\?$/.test(r.reply.say), r.reply.say)
+    r = await sayToRobot('yes')
+    check('and is pleased with itself when it is right', /piano/.test(r.reply.say) && r.reply.gesture === 'cheer' && !r.reply.listen, r.reply.say)
+    r = await sayToRobot('you think of something')
+    check('the other way round, it thinks of something', r.reply.command === 'twenty_think' && r.reply.listen === true, r.reply.say)
+    r = await sayToRobot('is it an animal')
+    check('and answers a question from what it knows', r.reply.command === 'game_answer' && /^(yes|no|it|nope|sort|sometimes)/i.test(r.reply.say), r.reply.say)
+    r = await sayToRobot('is it shiny')
+    check('a question it has no fact for goes to the AI', /sometimes|sort of|yes and no/i.test(r.reply.say), r.reply.say)
+    r = await sayToRobot('I give up')
+    check('"I give up" gets the answer', /was|thinking of/.test(r.reply.say) && !r.reply.listen, r.reply.say)
+    await queued()
+
+    r = await sayToRobot('quiz me on formula one')
+    check('with an AI, a quiz on any subject', r.reply.command === 'quiz_start' && /formula one/i.test(r.reply.say) && /Question 1 about formula one/.test(r.reply.say), r.reply.say.slice(0, 110))
+    r = await sayToRobot('Right 1')
+    check('answered by saying the answer', /correct|yes|that's it/i.test(r.reply.say) && /Question 2/.test(r.reply.say), r.reply.say.slice(0, 80))
+    await sayToRobot('stop')
+    await queued()
+
+    const before = (await api('GET', '/api/ai/usage')).today
+    r = await sayToRobot('Who won the rugby last night?')
+    const searchCall = ai.state.calls.at(-1)
+    check('a question about today is looked up on the web', searchCall.searching && searchCall.tools?.[0]?.type === 'web_search_20260318' && /Let me check/.test(r.said) && /thirty-one to twelve/.test(r.said), r.said)
+    check('what it found is said without footnote marks', !/\[1\]/.test(r.said) && /Cape Town/.test(r.said))
+    check('it started talking before it had searched', r.reply.audio?.live === true && /Let me check/.test(r.reply.say) && !/thirty-one/.test(r.reply.say), `answered after ${r.replyMs} ms; the sound took ${r.sound?.totalMs} ms`)
+    const after = (await api('GET', '/api/ai/usage')).today
+    check('the search is counted and costed', after.searches === (before.searches ?? 0) + 1 && after.cents >= before.cents + 1, `${after.searches} search, ${(after.cents - before.cents).toFixed(2)} cents for this answer`)
+    r = await sayToRobot('Who won the rugby last night? pause')
+    check('a search that pauses half way is carried on', /thirty-one to twelve/.test(r.said), r.said)
+    r = await sayToRobot('Who won the rugby? nowhere to be found')
+    check('a search that finds nothing is owned up to', /couldn't look that up|didn't answer/.test(r.said), r.said)
+    await api('PUT', '/api/settings/chat', { webSearch: false })
+    r = await sayToRobot('Who won the rugby last night?')
+    check('switched off, it says it can\'t look things up', !ai.state.calls.at(-1).searching && /can't look/.test(r.said), r.said)
+    await api('PUT', '/api/settings/chat', { webSearch: true })
+    const playPage = await api('GET', '/api/play')
+    check('the Games page has the tally', playPage.tally.stories >= 3 && playPage.tally.robotGuessed === 1 && playPage.tally.youGaveUp === 1 && playPage.stories.length >= 12, JSON.stringify(playPage.tally))
+
     console.log('\nWhen things go wrong')
     r = await sayToRobot('please refuse this one')
     check('a declined request gets a kind answer', /not something I can help with/.test(r.reply.say), r.reply.say)

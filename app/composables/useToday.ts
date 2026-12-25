@@ -12,13 +12,15 @@ export interface TodayRobot {
   ringing: boolean
   /** With a presence sensor: whether somebody is there. null without one. */
   present: boolean | null
-  focus: { phase: 'focus' | 'break'; endsAt: string; seconds: number } | null
+  focus: { phase: 'focus' | 'break'; endsAt: string; seconds: number; round?: number; rounds?: number; pausedLeft?: number } | null
   mood: { key: string; label: string; why: string; emoji: string; expression: string }
   days: number
   special: string | null
   nextFidgetIn: number | null
 }
 export interface Today {
+  /** A demo is on: by the switch, or because these robots are away from home. */
+  demo?: { on: boolean; until: string; away: string[] }
   now: string
   timeZone: string
   sound: { mode: Settings['sound']['mode']; night: boolean; muted: boolean; until: string }
@@ -34,6 +36,8 @@ export interface Today {
 }
 
 const today = ref<Today | null>(null)
+/** During a demo the portal hides your own things until you ask to see them (for this visit only). */
+export const demoReveal = ref(false)
 /** False once the server has failed to answer twice in a row: the portal says so instead of showing stale things as current. */
 const reachable = ref(true)
 let misses = 0

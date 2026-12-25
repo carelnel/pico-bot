@@ -5,6 +5,7 @@
 #   pin <n> <level>            what the outside world puts on a pin, now
 #   cut <ms> <pin>             press that pin <ms> into the next thing it says, for 400 ms
 #   tone <hz>                  what the microphone hears (0 = silence)
+#   shot <file>                saves what the screen shows (a .ppm picture)
 #   quit                       ends the run
 #
 # What it prints:  SEE {...} whenever what you would see changes,  PLAY ... around every sound.
@@ -46,6 +47,9 @@ def obey(b, line):
         armed.append((int(p[1]), int(p[2])))
     elif p[0] == 'tone':
         machine.sound.tone = int(p[1])
+    elif p[0] == 'shot':
+        machine.screen.save(p[1])
+        print('SHOT ' + p[1])
     elif p[0] == 'quit':
         b.finish()
 
@@ -72,6 +76,7 @@ async def scenario(b):
             'version': getattr(r, 'version', None),
             'config': getattr(r, 'config_version', None),
             'face': getattr(face, 'expression', None),
+            'screen': getattr(face, 'mode', None),
             'text': list(face.text_lines) if face and getattr(face, 'mode', None) == 'text' and face.text_lines else None,
             'offline': getattr(r, 'offline', None),
             'busy': bool(getattr(r, 'busy', False)),

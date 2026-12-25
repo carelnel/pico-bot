@@ -1,5 +1,5 @@
 // Handy answers and little games that need no internet and no AI: unit conversions, the time in
-// other cities, the moon, riddles, a quiz and a few very short stories.
+// other cities, the moon and riddles. (The quiz is in quiz.ts, the stories in stories.ts.)
 
 // --- unit conversions ---------------------------------------------------------------------------------
 
@@ -154,47 +154,9 @@ export const riddles: { ask: string; answer: string; accept: string[] }[] = [
   { ask: 'What kind of room has no doors or windows?', answer: 'A mushroom', accept: ['mushroom'] },
 ]
 
-export const quiz: { ask: string; options: [string, string, string]; right: 0 | 1 | 2 }[] = [
-  { ask: 'Which planet is closest to the sun?', options: ['Venus', 'Mercury', 'Mars'], right: 1 },
-  { ask: 'How many legs does a spider have?', options: ['Six', 'Eight', 'Ten'], right: 1 },
-  { ask: 'What is the largest ocean?', options: ['The Atlantic', 'The Indian', 'The Pacific'], right: 2 },
-  { ask: 'Which animal is the tallest?', options: ['The giraffe', 'The elephant', 'The ostrich'], right: 0 },
-  { ask: 'How many minutes are there in a day?', options: ['One thousand four hundred and forty', 'One thousand two hundred', 'Two thousand'], right: 0 },
-  { ask: 'What do bees make?', options: ['Wax only', 'Honey', 'Silk'], right: 1 },
-  { ask: 'Which metal is liquid at room temperature?', options: ['Mercury', 'Tin', 'Lead'], right: 0 },
-  { ask: 'What is the capital of Australia?', options: ['Sydney', 'Melbourne', 'Canberra'], right: 2 },
-  { ask: 'How many strings does a violin have?', options: ['Four', 'Five', 'Six'], right: 0 },
-  { ask: 'What is the hardest natural material?', options: ['Granite', 'Diamond', 'Steel'], right: 1 },
-  { ask: 'Which is the longest river in Africa?', options: ['The Congo', 'The Zambezi', 'The Nile'], right: 2 },
-  { ask: 'How many sides does a hexagon have?', options: ['Five', 'Six', 'Seven'], right: 1 },
-  { ask: 'What gas do plants take in from the air?', options: ['Oxygen', 'Nitrogen', 'Carbon dioxide'], right: 2 },
-  { ask: 'Who painted the Mona Lisa?', options: ['Leonardo da Vinci', 'Michelangelo', 'Rembrandt'], right: 0 },
-  { ask: 'What is the smallest prime number?', options: ['One', 'Two', 'Three'], right: 1 },
-  { ask: 'Which bird can fly backwards?', options: ['The swallow', 'The hummingbird', 'The kingfisher'], right: 1 },
-  { ask: 'How many bones does an adult human have?', options: ['Two hundred and six', 'One hundred and fifty', 'Three hundred'], right: 0 },
-  { ask: 'What is the largest planet in our solar system?', options: ['Saturn', 'Neptune', 'Jupiter'], right: 2 },
-  { ask: 'Which country has the most people?', options: ['India', 'The United States', 'Brazil'], right: 0 },
-  { ask: 'What colour do you get when you mix blue and yellow?', options: ['Purple', 'Green', 'Orange'], right: 1 },
-  { ask: 'How many players are on the field for one football team?', options: ['Nine', 'Eleven', 'Thirteen'], right: 1 },
-  { ask: 'What is frozen water called?', options: ['Steam', 'Ice', 'Dew'], right: 1 },
-  { ask: 'Which is the fastest land animal?', options: ['The cheetah', 'The lion', 'The springbok'], right: 0 },
-  { ask: 'How many continents are there?', options: ['Five', 'Six', 'Seven'], right: 2 },
-  { ask: 'What does a thermometer measure?', options: ['Pressure', 'Temperature', 'Wind'], right: 1 },
-  { ask: 'Which ocean lies between Africa and Australia?', options: ['The Indian', 'The Atlantic', 'The Arctic'], right: 0 },
-  { ask: 'How many zeros are in one million?', options: ['Five', 'Six', 'Seven'], right: 1 },
-  { ask: 'What is a baby kangaroo called?', options: ['A cub', 'A joey', 'A kit'], right: 1 },
-  { ask: 'Which instrument has eighty-eight keys?', options: ['The piano', 'The organ', 'The accordion'], right: 0 },
-  { ask: 'What is the boiling point of water at sea level, in Celsius?', options: ['Ninety', 'One hundred', 'One hundred and twenty'], right: 1 },
-]
-
-export const stories: { title: string; text: string }[] = [
-  { title: 'The Brave Little Screw', text: 'Once there was a very small screw who held a very big bridge together. Nobody ever thanked him, because nobody knew he was there. One windy night the bridge began to hum and sway. The little screw held on with all his thread. In the morning the bridge was still standing, and a painter gave him a fresh coat of red. He has been proud and shiny ever since.' },
-  { title: 'The Robot Who Counted Stars', text: 'A small robot sat on a windowsill and decided to count every star. She got to four hundred and twelve before a cloud went by. So she started again. Night after night she counted, and night after night she lost her place. One evening a child asked what the answer was. The robot thought for a moment and said: enough to keep looking. And they both looked up.' },
-  { title: 'The Kettle and the Clock', text: 'The kettle thought the clock was boring, and the clock thought the kettle was loud. Every morning the kettle whistled and the clock ticked, and neither would say hello. Then one day the power went out. The clock stopped, the kettle stayed cold, and the kitchen was terribly quiet. When the lights came back, the kettle whistled as loudly as it could, and the clock ticked right along. They have kept time together ever since.' },
-  { title: 'The Snail Who Was Late', text: 'A snail set off for a birthday party in spring. He packed a leaf, a crumb and a very small present. He crossed the garden path, which took a week. He climbed the garden wall, which took a month. When he arrived, the party was long over. But it was nearly next year\'s party, so he was the very first guest, and everyone agreed he had the best manners in the garden.' },
-  { title: 'The Lighthouse Cat', text: 'A grey cat lived in a lighthouse and believed she owned the sea. Every night she sat beside the lamp and watched the ships go by. One foggy night the lamp went out. The cat yowled so loudly from the top of the tower that the keeper woke, climbed the stairs and lit it again. A ship slid safely past the rocks. The cat washed a paw and went back to owning the sea.' },
-  { title: 'The Desk Robot\'s Day Off', text: 'A desk robot once took a day off. He did not tell the time. He did not set a single timer. He looked out of the window, watched a pigeon, and thought about clouds. By lunchtime he rather missed being asked things. By evening he had prepared three jokes and the weather. When his person came home and said hello, he said it back before they had even finished.' },
-]
+// The quiz and the stories grew into files of their own.
+export { quiz } from './quiz'
+export { stories } from './stories'
 
 /** Decorations for the time of year: what to doodle now and then, and whether today is the day itself. */
 export function seasonal(now: Date): { drawings: string[]; label: string; today: boolean } | null {

@@ -6,6 +6,10 @@
 // {placeholders} are filled in by the server (see replyPlaceholders in shared/commands.ts).
 
 export const defaultReplies: Record<string, string[]> = {
+  // Demo mode: asked for something of the owner's in front of an audience
+  private: ['That stays between me and {owner}. Ask me something else!', 'Ah, that one is private. {owner} and I have our secrets. Try me on something else!', 'I keep {owner}\'s things to myself when we have company. Want a joke instead?'],
+  show: ['Showtime!', 'Watch this.', 'Ladies and gentlemen: me!'],
+  show_cant: ['I need newer firmware before I can do my show.'],
   // Reminders, alarms, timers
   remind_set: ['Okay, I\'ll remind you {when}: {what}.', 'Got it. {when}, {what}.'],
   remind_when: ['When should I remind you? Say it again with a time, like "remind me at three to call mum".'],
@@ -150,6 +154,14 @@ export const defaultReplies: Record<string, string[]> = {
   stats_none: ['We haven\'t talked yet today. This is the first one.'],
   health_good: ['I feel fine. {summary}'],
   health_bad: ['Mostly fine, but {reason} {summary}'],
+  speedtest_start: ['Okay, testing the internet at home. Watch my face.', 'One speed test, coming up. Eyes on the dial.'],
+  speedtest_done: ['Done. {down} down, {up} up, and a ping of {ping}.', 'Here it is: {down} down and {up} up, with a ping of {ping}.'],
+  speedtest_done_plain: ['Done. {down} down and {up} up.'],
+  speedtest_slow: ['Hmm. {down} down and {up} up. That is slower than usual.'],
+  speedtest_failed: ['The speed test didn\'t work this time. The internet may be down, or the test service is busy.'],
+  speedtest_setup: ['Speed tests aren\'t switched on yet. You can do that on my page in the portal.'],
+  speedtest_busy: ['I\'m already running one. Give me a moment.'],
+  speedtest_limit: ['That\'s enough speed tests for one day. Ask me again tomorrow.'],
   version_current: ['I\'m on version {what}, which is the newest.'],
   version_behind: ['I\'m on version {what}, and {answer} is waiting. Say "update yourself" and I\'ll fetch it.'],
   version_cable: ['I\'m on version {what}, and {answer} is out, but I\'m too old to fetch it myself. It needs a cable once: the portal shows how.'],
@@ -170,7 +182,7 @@ export const defaultReplies: Record<string, string[]> = {
   quiz_ask: ['{what} A: {a}. B: {b}. Or C: {c}?'],
   quiz_right: ['Correct! {answer}. That\'s {score} today.', 'Yes, {answer}! {score} so far today.'],
   quiz_wrong: ['Not quite. It was {answer}. {score} today.', 'Ooh, no: {answer}. {score} so far.'],
-  games: ['We could play guess the number, a quiz, riddles, or rock paper scissors. Or I could tell you a story. Which one?', 'Ooh, a game. Guess the number, a quiz, a riddle, or rock paper scissors?'],
+  games: ['We could play twenty questions, a quiz, guess the number, riddles, or rock paper scissors. Or I could tell you a story. Which one?', 'Ooh, a game. Twenty questions, a quiz, guess the number, a riddle, or rock paper scissors?'],
   quiz_round: ['Right, {count} questions.', 'A round of {count}. Here we go.'],
   quiz_round_right: ['Correct, {answer}!', 'Yes! {answer}.', 'That\'s it: {answer}.'],
   quiz_round_wrong: ['Not quite. It was {answer}.', 'Ooh, no. {answer}.', 'Close, but it was {answer}.'],
@@ -181,7 +193,72 @@ export const defaultReplies: Record<string, string[]> = {
   riddle_right: ['Yes! {answer}. Well done.', 'You got it: {answer}!'],
   riddle_wrong: ['Not that. Have another go, or say "I give up".'],
   riddle_answer: ['{answer}!', 'The answer is: {answer}.'],
-  story: ['{title}. {summary} The end.'],
+
+  // Focus in rounds, pausing, the break.
+  focus_start_rounds: ['Focus time: {count} rounds of {duration}, with a break after each. I\'ll keep quiet. Round one starts now.'],
+  focus_round_done: ['{owner}, that\'s round {count} of {total} done. Take {duration}.', 'Round {count} of {total} is done, {owner}. {duration} off.'],
+  focus_set_done: ['{owner}, that was the last one: all {count} rounds done. Well done!', 'And that\'s all {count} rounds, {owner}. Lovely work.'],
+  break_done_next: ['Break\'s over. Round {count} of {total}: {duration}, starting now.', 'Back to it. Round {count} of {total}, {duration}.'],
+  break_idea: ['Stand up and look out of a window for a bit.', 'A glass of water would be a good idea.', 'Say "let\'s stretch" and I\'ll lead you through one.', 'Walk about for a minute. Your legs will thank you.', 'Rest your eyes: look at something far away.', 'Roll your shoulders and unclench your jaw.'],
+  focus_pause: ['Paused, with {left} to go. Say "back to work" when you\'re ready.'],
+  focus_resume: ['Back to it: {left} to go.', 'Carrying on. {left} left.'],
+  focus_skip: ['No break, then. Round {count} of {total} starts now.'],
+  focus_skip_end: ['Okay, break over. That was the last round.'],
+  focus_no_break: ['You\'re not on a break right now.'],
+  focus_round_left: ['Round {count} of {total}, with {left} to go.'],
+  break_left: ['You\'re on a break, with {left} left.'],
+  focus_paused_left: ['It\'s paused, with {left} to go. Say "back to work" to carry on.'],
+  stretch_start: ['Good idea. Follow my arms: I\'m your mirror.', 'Let\'s stretch. Do what I do, mirror style.'],
+  stretch_resume: ['Where were we. Carrying on with the stretch.'],
+
+  // The quiz with topics.
+  quiz_round_topic: ['Right, {count} questions on {topic}.', 'A round of {count} on {topic}. Here we go.'],
+  quiz_best: ['That\'s your best round yet on {topic}!', 'A new best for {topic}!'],
+  quiz_topic_unknown: ['I don\'t have questions on {what}. I know {topics}.'],
+  quiz_topic_failed: ['I couldn\'t come up with questions on {what} just now. I do know {topics}.'],
+  quiz_topics: ['I can quiz you on {topics}. Or say "quiz me" for a mix.'],
+  quiz_score_today: ['Today you have {score}.'],
+  quiz_score_best: ['Your best round is {score}, on {topic}.'],
+  quiz_score_none: ['We haven\'t played yet. Say "quiz me" and we\'ll change that.'],
+
+  // Twenty questions: it guesses.
+  twenty_guess_start: ['Think of something: an animal, a food, or a thing at home or outdoors. Answer yes, no or sometimes. Here goes.', 'Twenty questions! Think of an animal, a food or an everyday thing, and answer yes, no or sometimes. First question.'],
+  twenty_is_it: ['Is it {what}?', 'I think I know. Is it {what}?', 'Are you thinking of {what}?'],
+  twenty_guessed: ['Yes! {what}, in {count}. I knew it.', 'Got it! {what}, and it only took {count}.'],
+  twenty_give_up: ['I\'m out of ideas. You win! What was it?', 'You\'ve beaten me. What were you thinking of?'],
+  twenty_lost: ['{what}! I never would have got that. Well played.'],
+  twenty_learned: ['{what}! I didn\'t know that one. I\'ll remember it for next time.', 'Ah, {what}. I\'ve learned something: next time I\'ll know.'],
+  twenty_should_have: ['{what}! I should have got that. Well played.'],
+  twenty_yes_no: ['Yes, no, or sometimes?', 'Just a yes, a no or a sometimes will do.'],
+  twenty_half: ['Halfway. Hmm.', 'Ten questions left.'],
+  twenty_late: ['Only two left. Let me think.'],
+
+  // Twenty questions: you guess.
+  twenty_think_start: ['Okay, I\'ve thought of something. Ask me yes or no questions. You have twenty. What\'s your first one?', 'Got one. Ask away: yes or no questions, twenty of them. Go on?'],
+  twenty_yes: ['Yes.', 'Yes!', 'It is.', 'Yes, that\'s right.'],
+  twenty_no: ['No.', 'Nope.', 'No, it isn\'t.', 'It\'s not.'],
+  twenty_sometimes: ['Sometimes.', 'Sort of.', 'Yes and no.'],
+  twenty_unsure: ['I\'m not sure how to answer that one. Try another yes or no question?', 'Hmm, I can\'t say. Ask it another way?'],
+  twenty_not_it: ['No, it\'s not {what}.', 'Not {what}. Keep going.'],
+  twenty_you_win: ['Yes! It was {what}. You got it in {count}.', 'That\'s it: {what}! And only {count}.'],
+  twenty_reveal: ['It was {what}. Good try!', 'I was thinking of {what}.'],
+  twenty_out: ['That\'s twenty. It was {what}! I win this one.', 'Out of questions. I was thinking of {what}.'],
+  twenty_hint: ['A hint: {hint}', 'Here\'s a clue. {hint}'],
+  twenty_no_hints: ['No more hints. You can do it.'],
+  twenty_left: ['{left} left.', 'You have {left} left.'],
+  twenty_last: ['Last question.'],
+
+  // Stories, acted out.
+  story_intro: ['{title}.', 'This one is called: {title}.', 'Story time. {title}.'],
+  story_not_about: ['I don\'t have one about {what}. Here\'s another.'],
+  story_thinking: ['A story about {what}. Give me a moment to make one up.', 'Ooh, {what}. Let me think of one.'],
+  story_fallback: ['I couldn\'t make that one up just now. Here\'s one I know.'],
+  story_resume: ['Where were we. Ah yes.', 'Back to the story.'],
+  story_none: ['There\'s nothing to carry on with. Ask me for a story.'],
+  story_list: ['I know {count} stories. There\'s {items}, and more. Ask for a funny one, an adventure or a bedtime story, or one about something.'],
+
+  // Looking things up.
+  look_up_failed: ['I couldn\'t look that up just now.', 'The web didn\'t answer me. Try again in a bit.'],
   birthday_add: ['Got it: {what} has a birthday on {day}. I\'ll tell you on the morning.'],
   birthday_bad: ['I didn\'t catch the date. Try "Sam\'s birthday is on the third of March".'],
   birthday_today: ['It\'s {what}\'s birthday today!', 'Don\'t forget: {what} has a birthday today.'],

@@ -28,7 +28,8 @@ describe('the test phrases', () => {
 
   it('understands far more than exact matching did', () => {
     const total = (list: { right: number; of: number }[]) => list.reduce((n, s) => n + s.right, 0) / list.reduce((n, s) => n + s.of, 0)
-    expect(total(scoreAll(current))).toBeGreaterThan(total(scoreAll(before)) + 0.3)
+    // (A quarter, not more: every new command adds plain phrases that exact matching also gets right.)
+    expect(total(scoreAll(current))).toBeGreaterThan(total(scoreAll(before)) + 0.25)
   })
 })
 

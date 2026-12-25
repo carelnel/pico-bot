@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, Music, Palette, PartyPopper, Plane, Plus, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
 import type { Component } from 'vue'
 
 export interface NavItem {
@@ -20,6 +20,8 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/today', label: 'Today', icon: CalendarCheck, about: 'Timers, reminders, calendar, lists and notes' },
       { to: '/sound', label: 'Sound & alerts', short: 'Sound', icon: BellRing, about: 'Volume, brightness, mute and what it tells you' },
       { to: '/remote', label: 'Remote', icon: Gamepad2, about: 'Talk to it and play with it from your phone' },
+      { to: '/play', label: 'Games & stories', short: 'Play', icon: Puzzle, about: 'Twenty questions, a quiz, stories it acts out, a stretch' },
+      { to: '/virtual', label: 'Virtual robot', short: 'Virtual', icon: MonitorPlay, about: 'A robot in your browser: try everything before the parts arrive' },
       { to: '/stats', label: 'Stats', icon: ChartColumn, about: 'How much you two get up to, and badges' },
     ],
   },
@@ -47,6 +49,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/integrations', label: 'Weather & calendar', icon: CloudSun, about: 'Your place, your calendars and other systems' },
       { to: '/music', label: 'Music', icon: Music, about: 'Spotify, radio stations and your own files' },
       { to: '/away', label: 'Away from home', short: 'Away', icon: Plane, about: 'Take it to the office: an away address, and encryption' },
+      { to: '/demo', label: 'Demo mode', short: 'Demo', icon: Presentation, about: 'Show it off: the show, what stays private, ready to go?' },
     ],
   },
   {

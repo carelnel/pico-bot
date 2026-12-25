@@ -5,6 +5,20 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.13.0',
+    title: 'A livelier robot, games and stories, a demo mode, and a robot in your browser',
+    note: 'Update the server first, then each robot from its page: the new faces, the show, story scenes and the speed dial need firmware 0.13.',
+    items: [
+      { what: 'Livelier: its mouth, chest and arms follow its voice, it nods and shakes its eyes, and it has reactions (a pat, hooray, a shrug) and seasonal looks.', to: '/studio' },
+      { what: 'Games and stories: twenty questions both ways, stories it acts out, quiz topics, focus rounds with breaks, and (with an AI key) answers it looks up on the web.', to: '/play' },
+      { what: 'Demo mode: a show it plays by itself, your calendar, reminders, lists and memories kept private in front of guests, calm on a weak hotspot, and a "Ready to demo?" check.', to: '/demo' },
+      { what: 'Virtual robot: a robot in a browser tab that does what the real one does, so everything can be tried before the parts arrive.', to: '/virtual' },
+      { what: 'Internet speed test: say "run a speed test" and a dial on its face follows the measurement. Switched on once, on the home page.', to: '/' },
+      { what: 'Safer away from home: on a strange Wi-Fi a robot stays silent unless the server proves itself, and the door from outside can no longer be clogged up.', to: '/away' },
+      { what: 'Fixed: a freshly installed server could not understand any speech (a library it depends on had changed).' },
+    ],
+  },
+  {
     version: '0.12.0',
     title: 'Take the robot with you, and encrypted connections',
     note: 'Nothing changes until you switch it on. Update the server first, then each robot from its page; the new page explains the rest.',

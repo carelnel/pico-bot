@@ -2,6 +2,8 @@ import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
 import { interruptRobot, replyToRobot } from '../../utils/respond'
 import { hearLive } from '../../utils/speech'
 import { listPersonalities } from '../../utils/personality'
+import { eyesFor } from '../../../shared/look'
+import { isVirtual } from '../../utils/virtual'
 
 // The robot heard someone: it sends what its microphone recorded (raw 16-bit mono samples), and gets
 // back what to say (as a sound to fetch), which face to pull and which gesture to make.
@@ -17,6 +19,17 @@ export default defineEventHandler(async (event) => {
   if (cut !== undefined) interruptRobot(robot.id, Number(cut))
   touchRobot(robot.id, { mode: 'listening' }, undefined, true)
   markActive(robot.id)
+
+  // A virtual robot whose page has no microphone (browsers only allow one on a secure page) sends
+  // what was typed instead of a recording. From there on it is the same conversation.
+  const typed = getHeader(event, 'x-typed')
+  if (typed !== undefined && isVirtual(robot.id)) {
+    let said = ''
+    try {
+      said = decodeURIComponent(typed).trim().slice(0, 500)
+    } catch { /* not what the page sends: treated as nothing heard */ }
+    return replyToRobot(robot.id, said, playRate, started)
+  }
 
   // The names it is likely to hear, and the words the owner has had to correct before.
   const { ai, chat } = getSettings()
@@ -39,5 +52,6 @@ export default defineEventHandler(async (event) => {
   const reply = await replyToRobot(robot.id, text, playRate, started)
   // The answer goes out once the robot has finished sending: it does not read before that.
   await hearing.done
-  return reply
+  // A nod of the eyes with a yes, a shake with a no (firmware that doesn't know this leaves it out).
+  return { ...reply, eyes: eyesFor(reply.say) }
 })

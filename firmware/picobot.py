@@ -1,6 +1,7 @@
 # The pico-bot itself: connects to Wi-Fi, says hello to the server, shows its pairing code, then
 # checks in every couple of seconds for things to do, while the face and chest keep animating.
 import gc
+import random
 import sys
 import time
 
@@ -13,6 +14,7 @@ except ImportError:
 
 import config
 import diag
+import moves_data as M
 import net
 import ota
 from chest import Chest, Max7219, NeoMatrix
@@ -21,6 +23,10 @@ from gc9a01 import GC9A01
 
 P = config.PINS
 SETTLE_S = 60
+DEMO_PATIENCE_MS = 600000   # in a demo, how long it keeps a brave face without any Wi-Fi before asking for help
+# What it does by itself in a demo while the server is out of reach: (face, chest, gesture).
+ALONE = (('happy', 'happy', 'flap'), ('wink', 'sparkle', None), ('surprised', 'star', None), ('love', 'love', None),
+         ('excited', 'firework', 'cheer'), ('shy', 'heartbeat', None), ('thinking', 'thinking', None), ('happy', 'music', 'dance'))
 GENTLE = False      # main.py sets it when the board keeps losing power just after starting
 
 
@@ -70,6 +76,7 @@ class Robot:
                 from audio import Audio
                 self.audio = Audio(P, config.MIC_SHIFT)
                 self.audio.volume = self.cfg['voice'].get('volume', 70)
+                self.audio.lip_ms = self.cfg['face'].get('lipSyncMs', 250)
             except Exception as e:
                 self._left_out('microphone and speaker', e)
         self.motion = None
@@ -136,6 +143,11 @@ class Robot:
         self.config_version = None
         self.last_active = time.ticks_ms()
         self.revert_at = None
+        self.scene = None                   # a reaction being played: its steps (moves_data.REACTIONS)
+        self.scene_i = 0
+        self.scene_at = 0
+        self.scene_ms = 0
+        self.beat_at = time.ticks_ms()      # when an arm last moved to a word
         self.hold_until = None              # after something that doesn't wake it: when to rest again
         self._other_face = None             # the clock settings with another face, while that one is shown
         self.clock_until = None             # "what time is it?": the clock, for a few seconds
@@ -146,6 +158,14 @@ class Robot:
         self.offline = False                # the server can't be reached: carry on alone
         self.music = None                   # the task playing music, while there is some
         self.music_stop = False
+        self.show = None                    # the task playing the show (show.py), while it plays
+        self.show_stop = False
+        self.show_act = None
+        self.missed = 0                     # check-ins missed in a row
+        self.net_seen = time.ticks_ms()     # when it last had word from the server (or started)
+        self.alone_start = False            # started in a demo with no Wi-Fi in reach: carrying on alone
+        self.fidget_at = None               # in a demo without the server: when it next does something by itself
+        self.speed = None                   # the task showing the speed test's dial, while one runs
         try:
             # The version travels with the program files; config.py only knows what it was built with.
             from version import VERSION
@@ -172,6 +192,87 @@ class Robot:
             del self.events[0]
         self.events.append({'type': kind, 'detail': detail} if detail is not None else {'type': kind})
 
+    def in_demo(self):
+        """Being shown to people (the portal's Demo page, or away from home): it keeps a brave face
+        whatever the connection does, and can play its show without the server."""
+        return bool((self.cfg.get('demo') or {}).get('on'))
+
+    def alone(self):
+        """The server is out of reach (a few check-ins missed, or none made yet)."""
+        return self.offline or self.missed >= 2
+
+    def start_show(self, score=None, act=None):
+        """Plays the show: the one given, or the one that came with its settings. False when there is none."""
+        if self.show or self.busy:
+            return False
+        if score is None:
+            score = (self.cfg.get('demo') or {}).get('score')
+        import show
+        if not show.acts_of(score, act):
+            sys.modules.pop('show', None)
+            return False
+        self.show_stop = False
+        self.show = asyncio.create_task(self._show(score, act))
+        return True
+
+    def stop_show(self):
+        if self.show:
+            self.show_stop = True
+
+    async def _show(self, score, act):
+        import show
+        try:
+            await self.stop_music()
+            self.poke()
+            self.scene = None           # a reaction still playing would put its own faces over the show's
+            self.revert_at = None
+            self.mode = 'show'
+            self.event('show', act or 'all')
+            await show.play(self, score, act, GENTLE)
+        except Exception as e:
+            sys.print_exception(e)
+            self.note('The show stopped early', repr(e))
+        finally:
+            sys.modules.pop('show', None)
+            self.show = None
+            self.show_act = None
+            self.show_stop = False
+            self.event('show_end')
+            if self.mode == 'show':
+                # (Not when something else took over meanwhile: it was spoken to, or told to sleep.)
+                self.idle()
+                if self.motion and not GENTLE:
+                    self.motion.gesture('center')
+            self.last_active = time.ticks_ms()
+            gc.collect()
+
+    def alone_fidget(self, now):
+        """In a demo with the server out of reach, nothing arrives to liven it up: it does a little
+        something by itself now and then, so nobody sees a robot that has gone quiet."""
+        if self.fidget_at is None:
+            self.fidget_at = time.ticks_add(now, 6000)
+            return
+        if time.ticks_diff(now, self.fidget_at) < 0:
+            return
+        self.fidget_at = time.ticks_add(now, random.randint(12000, 26000))
+        face, chest, gesture = random.choice(ALONE)
+        self.express(face, 3)
+        self.chest.play(chest, 3)
+        if gesture and self.motion and not GENTLE:
+            self.motion.gesture(gesture)
+
+    def rejoin(self):
+        """In a demo: one quiet look for a network it knows, with its face carrying on as it was
+        (no "WI-FI ?", no setup hotspot). True when it is back on."""
+        try:
+            got = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick, 8, True)
+        except Exception as e:
+            print('wifi:', e)
+            got = None
+        if got:
+            self.wlan = got
+        return bool(got)
+
     def _left_out(self, part, why):
         print('%s not started: %s' % (part, why))
         self.trouble.append((part, str(why)))
@@ -184,8 +285,15 @@ class Robot:
 
     def tick(self):
         """Advances every animation by one step. Also called from inside long blocking jobs."""
+        if self.scene:
+            self._play_scene(time.ticks_ms())
         self.face.tick()
         self.chest.tick()
+        if self.motion:
+            self.motion.tick()
+        if self.face.dress_trouble:
+            self.note('The seasonal look could not be drawn', self.face.dress_trouble)
+            self.face.dress_trouble = None
         if self.face.trouble:
             # A clock face that couldn't be drawn: the eyes are back, and the reason is passed on.
             self.note('The clock face could not be drawn', self.face.trouble)
@@ -195,13 +303,48 @@ class Robot:
 
     def idle(self):
         self.mode = 'idle'
+        self.face.speak(-1)
+        self.chest.voice(None)
+        self.chest.hear(None)
         self.face.neural(False)
         self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play(self.cfg['chest'].get('idleAnimation', 'heartbeat'))
 
     def express(self, expression, seconds=None):
+        self.scene = None
         self.face.set(expression)
         self.revert_at = time.ticks_add(time.ticks_ms(), int(seconds * 1000)) if seconds else None
+
+    def react(self, name):
+        """A reaction: the face, the chest and the arms doing one thing together, each step at its
+        moment (moves_data.REACTIONS), and then back to how it was. False for one it doesn't know."""
+        r = M.REACTIONS.get(name)
+        if not r:
+            return False
+        now = time.ticks_ms()
+        self.scene_ms, self.scene = r
+        self.scene_i = 0
+        self.scene_at = now
+        self.revert_at = time.ticks_add(now, self.scene_ms)
+        self._play_scene(now)
+        return True
+
+    def _play_scene(self, now):
+        steps = self.scene
+        at = time.ticks_diff(now, self.scene_at)
+        while self.scene_i < len(steps) and steps[self.scene_i][0] <= at:
+            when, face, slow, chest, gesture, eyes = steps[self.scene_i]
+            self.scene_i += 1
+            if face:
+                self.face.set(face, slow)
+            if chest:
+                self.chest.play(chest, max(1, (self.scene_ms - when) / 1000))
+            if gesture and self.motion and not GENTLE:
+                self.motion.gesture(gesture)
+            if eyes:
+                self.face.move(eyes)
+        if self.scene_i >= len(steps):
+            self.scene = None
 
     def poke(self, source=None):
         """Something happened: a touch, talking to it ('voice') or the portal ('command').
@@ -271,12 +414,14 @@ class Robot:
 
     def go_to_sleep(self):
         self.away_sleep = False     # told to sleep, until the caller says it was for lack of company
+        self.scene = None
         self.face.neural(False)
         c = self._clock_cfg()
         if c.get('enabled') and c.get('whileAsleep', 'clock') == 'clock' and self.show_clock():
             self.chest.play('sleeping')
         else:
-            self.face.set('sleepy')
+            # Nodding off: the eyes take their time to close.
+            self.face.set('sleepy', 1024)
             self.chest.play('sleeping')
         self.mode = 'sleeping'
         self.clock_until = None
@@ -284,6 +429,7 @@ class Robot:
 
     def listen(self, keep_going=None):
         """Talk button, long touch or the portal: through the wake word stream when it's running."""
+        self.stop_show()
         if self.wake and self.wake.connected:
             self.wake.request_listen()
         else:
@@ -315,6 +461,8 @@ class Robot:
                 raise ValueError('no %s settings' % section)
         self.face.configure(cfg['face'])
         self.chest.configure(cfg['chest'])
+        if self.audio:
+            self.audio.lip_ms = cfg['face'].get('lipSyncMs', 250)
         self.cfg = cfg
         self.config_version = cfg.get('version')
         # Just after the knob was turned, the server may still be sending the volume from before.
@@ -366,6 +514,12 @@ class Robot:
             if self.wlan:
                 return
             rounds += 1
+            if self.in_demo() and net.load_state().get('paired'):
+                # Switched on at a demo before the hotspot is up: no "WI-FI ?" and no setup page on
+                # its face in front of people. It starts anyway, alone, and keeps looking.
+                self.wlan = net.radio()
+                self.alone_start = True
+                return
             # Couldn't join: show it, wait a little, try again. After two rounds it opens its own
             # hotspot, so a phone can tell it about the Wi-Fi here.
             self.face.show_text('WI-FI', '?')
@@ -414,6 +568,10 @@ class Robot:
         state = net.load_state()
         url = state.get('server') or config.SERVER_URL
         self.server = net.Server(url, me['id'], me['secret'], state.get('link'))
+        self.server.where = self._ssid
+        if self.alone_start:
+            self.offline = True
+            return
         if self.server.guarded():
             # It knows an away address (or an encrypted door at home): home first, then away.
             await self.find_server()
@@ -421,7 +579,9 @@ class Robot:
             'id': me['id'], 'secret': me['secret'], 'name': config.ROBOT_NAME, 'board': config.BOARD,
             'firmware': self.version, 'ip': net.address(self.wlan),
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
-                             'presence': bool(self.presence), 'knob': bool(self.knob)},
+                             'presence': bool(self.presence), 'knob': bool(self.knob),
+                             # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial.
+                             'life': 1, 'show': True, 'speedtest': True},
         }
         shown = None
         failures = 0
@@ -540,7 +700,7 @@ class Robot:
                     self.fatal = e
                     return
                 self.busy = False
-                self.face._drawn = [None, None, None]
+                self.face._fresh()
                 await asyncio.sleep_ms(300 * fails)
 
     async def animate(self):
@@ -548,6 +708,16 @@ class Robot:
             if not self.busy:
                 self.tick()
             await asyncio.sleep_ms(40)
+
+    async def move_arms(self):
+        # The arms get a turn more often than the face while they move: a servo takes a new position
+        # fifty times a second, and a gesture looks smoother for it.
+        while True:
+            if self.motion.busy() and not self.busy:
+                self.motion.tick()
+                await asyncio.sleep_ms(20)
+            else:
+                await asyncio.sleep_ms(60)
 
     async def watch_inputs(self):
         held = False
@@ -592,11 +762,15 @@ class Robot:
                     self.event('presence', '1' if seen == 'arrived' else '0')
                     pres = self.cfg.get('presence') or {}
                     if seen == 'arrived' and pres.get('enabled', True) and pres.get('wake', True) and self.mode == 'sleeping' and self.away_sleep and not self.busy:
-                        # Someone walked in: eyes open, a moment of surprise.
+                        # Someone walked in: eyes open, a stretch, a smile.
                         self.away_sleep = False
                         self.poke()
-                        self.express('surprised', 2)
-                        self.chest.play('happy', 3)
+                        self.react('wake')
+            demo = self.in_demo()
+            if demo and self.alone() and self.mode == 'idle' and not self.show and not self.busy:
+                self.alone_fidget(now)
+            else:
+                self.fidget_at = None
             if self.knob:
                 self.use_knob()
             if self.touch:
@@ -605,18 +779,27 @@ class Robot:
                     self.event('touch')
                     if self.music:
                         self.music_stop = True      # a tap on the head stops the music
-                    if self.poke('touch'):
-                        self.express('happy', 3)
-                        self.chest.play('happy', 3)
-                        if self.motion:
-                            self.motion.gesture('flap')
-                elif t == 'hold' and self.audio and not self.busy:
-                    self.event('hold')
-                    self.listen()
+                    if self.show:
+                        self.stop_show()            # and the show
+                    elif self.poke('touch'):
+                        self.react('pat')
+                elif t == 'hold' and not self.busy and not self.show:
+                    # In a demo, with nothing to listen with (no microphone, or no server in reach),
+                    # holding its head starts the show instead.
+                    if self.audio and not (demo and self.alone()):
+                        self.event('hold')
+                        self.listen()
+                    elif demo:
+                        self.start_show()
             pressed = self.talk()
-            if pressed and not held and self.audio and not self.busy:
-                self.event('button')
-                self.listen(self.talk)
+            if pressed and not held and not self.busy:
+                if self.show:
+                    self.stop_show()
+                elif self.audio and not (demo and self.alone()):
+                    self.event('button')
+                    self.listen(self.talk)
+                elif demo:
+                    self.start_show()       # the same for the talk button
             held = pressed
 
     async def heartbeat(self):
@@ -633,7 +816,7 @@ class Robot:
                 raise self.fatal
             free, total = diag.storage()
             body = {
-                'state': {'expression': self.face.expression if self.face.mode == 'eyes' else self.face.mode,
+                'state': {'expression': self.face.expression if self.face.mode in ('eyes', 'speed') else self.face.mode,
                           'chest': self.chest.key, 'mode': self.mode, 'uptime': time.ticks_ms() // 1000,
                           'freeMemory': gc.mem_free(), 'rssi': net.signal(self.wlan),
                           'ip': net.address(self.wlan), 'firmware': self.version,
@@ -670,6 +853,8 @@ class Robot:
                 failures = 0
                 dropped = False
                 self.offline = False
+                self.alone_start = False
+                self.net_seen = time.ticks_ms()
                 poll = answer.get('pollMs', 2000)
                 if 'utcOffset' in answer:
                     self._keep('utcOffset', answer['utcOffset'])
@@ -699,20 +884,28 @@ class Robot:
                 failures += 1
             if failures and net.signal(self.wlan) is None:
                 dropped = True      # (the chip usually gets back on by itself; this is for the record)
+            self.missed = failures
+            demo = self.in_demo()
             guarded = self.server.guarded()
             if guarded and not failures and self.server.route == 'away' and time.ticks_diff(time.ticks_ms(), self.looked_home) > 60000:
                 # Away, and all is well: now and then, see whether home is back in reach.
                 self.looked_home = time.ticks_ms()
                 await self.find_server()
-            if failures and (failures % 5 == 0 or (guarded and failures == 2)):
+            if failures and (failures % (4 if demo else 5) == 0 or (guarded and (failures == 2 or (failures == 1 and self.server.silent)))):
                 # Lost touch: rejoin the Wi-Fi if it dropped, and if the Wi-Fi is fine, the server may
                 # have moved (a new address after a restart): ask the network where it is now.
                 # With an away address it looks sooner, and tries that when home doesn't answer.
-                if not self.offline:
+                # At once when the Wi-Fi changed under it: the address it had may be anybody's here.
+                if not self.offline and not demo:
                     self.chest.play('wifi', 4)
                 if failures >= 15:
                     self.offline = True
-                if not self.wlan.isconnected():
+                if demo and not self.wlan.isconnected() and time.ticks_diff(time.ticks_ms(), self.net_seen) < DEMO_PATIENCE_MS:
+                    # In front of people a dropped hotspot is not announced on its face: a quiet
+                    # look for the network now and then, and everything else carries on.
+                    if self.rejoin() and guarded:
+                        await self.find_server()
+                elif not self.wlan.isconnected():
                     was = self.mode
                     self.connect(quiet=True)
                     if was == 'sleeping':
@@ -729,8 +922,9 @@ class Robot:
             if len(self.done) > 40:
                 del self.done[:len(self.done) - 40]
             gc.collect()
-            # Alone (another building, or the server is off): look for it less often.
-            await asyncio.sleep_ms(10000 if self.offline and failures else poll)
+            # Alone (another building, or the server is off): look for it less often. (In a demo a
+            # little more often: the hotspot is probably about to come back.)
+            await asyncio.sleep_ms((5000 if demo else 10000) if self.offline and failures else poll)
 
     async def run(self, cmd):
         kind = cmd.get('type')
@@ -738,13 +932,30 @@ class Robot:
         # "Ambient" commands are the robot's own little fidgets (the Quirks page). They don't count as
         # company: a resting robot keeps resting, and a sleeping one isn't bothered at all.
         ambient = cmd.get('ambient')
-        if ambient and (self.mode == 'sleeping' or self.busy or self.mode not in ('idle', 'clock')):
+        if ambient and (self.mode == 'sleeping' or self.busy or self.speed or self.mode not in ('idle', 'clock')):
             self.done.append({'id': cmd['id'], 'ok': True})
             return
         if not ambient and kind not in ('thinking', 'sleep', 'clock'):
             self.poke('command')
+        if self.show and kind in ('say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify'):
+            self.stop_show()            # one thing at a time
+            for _ in range(20):
+                if not self.show:
+                    break
+                await asyncio.sleep_ms(50)
         try:
-            if kind == 'expression':
+            if kind == 'show':
+                if self.show:
+                    self.stop_show()
+                    for _ in range(20):
+                        if not self.show:
+                            break
+                        await asyncio.sleep_ms(50)
+                if not self.start_show(cmd.get('score'), cmd.get('act')):
+                    ok, error = False, 'busy' if self.busy or self.show else 'no show to play'
+            elif kind == 'show_stop':
+                self.stop_show()
+            elif kind == 'expression':
                 if ambient and self.mode == 'clock':
                     # Peekaboo: its eyes come out from behind the clock for a moment, then it rests again.
                     seconds = cmd.get('seconds') or 3
@@ -754,6 +965,17 @@ class Robot:
                 else:
                     self.face.neural(False)
                     self.express(cmd['name'], cmd.get('seconds'))
+            elif kind == 'react':
+                if ambient and self.mode == 'clock':
+                    # Out from behind the clock for as long as it takes, then it rests again.
+                    self.mode = 'idle'
+                    self.hold_until = time.ticks_add(time.ticks_ms(), M.REACTIONS.get(cmd.get('name'), (3000,))[0] + 300)
+                self.face.neural(False)
+                if not self.react(cmd.get('name')):
+                    ok, error = False, 'a reaction this version does not know'
+            elif kind == 'eyes':
+                self.face.neural(False)
+                self.face.move(cmd.get('name'))
             elif kind == 'chest':
                 self.chest.play(cmd['name'], cmd.get('seconds'))
             elif kind == 'matrix':
@@ -772,7 +994,7 @@ class Robot:
             elif kind == 'say' and self.interrupted:
                 ok, error = False, 'interrupted'
             elif kind == 'say':
-                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'))
+                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'), cmd.get('show'))
             elif kind == 'sleep':
                 self.go_to_sleep()
             elif kind == 'clock':
@@ -793,6 +1015,11 @@ class Robot:
             elif kind == 'text':
                 self.face.show_text(cmd.get('text', '')[:12])
                 self.revert_at = time.ticks_add(time.ticks_ms(), int(cmd.get('seconds', 5) * 1000))
+            elif kind == 'speedtest':
+                # The server measures the internet line; the dial on the face follows along (speed.py).
+                if not self.speed:
+                    import speed
+                    self.speed = asyncio.create_task(speed.run(self))
             elif kind == 'identify':
                 self.express('happy', 4)
                 self.chest.play('heartbeat', 4)
@@ -1039,6 +1266,8 @@ class Robot:
 
     def thinking(self, on):
         if on:
+            self.scene = None
+            self.chest.hear(None)
             self.mode = 'thinking'
             if self.cfg['face'].get('thinkingStyle', 'neural') == 'neural':
                 self.face.neural(True)
@@ -1091,7 +1320,7 @@ class Robot:
                 length = 64 * 1024 * 1024
                 s = _UntilClosed(s)
             self.busy = True
-            if not self.audio.play_from(s, length, self.tick, self._cut_in):
+            if not self.audio.play_from(s, length, self._talk_tick, self._cut_in):
                 # Cut short by a person. The server hears of it, and whatever else it had
                 # lined up to say in this go is dropped.
                 self.interrupted = True
@@ -1100,6 +1329,42 @@ class Robot:
         finally:
             self.busy = False
             s.close()
+
+    def _talk_tick(self):
+        """While its voice plays: the mouth opens as far as the voice is loud, the chest's bars stand
+        as tall, and now and then an arm lifts on a word it leans on."""
+        level = self.audio.level
+        self.face.speak(level)
+        talk = self.face.life.talk
+        self.chest.voice(talk if talk > 0 else 0)
+        m = self.motion
+        if m and level >= M.TALK_BEAT_LEVEL and not GENTLE and not m.busy() and self.cfg['motion'].get('talkWithArms', True):
+            now = time.ticks_ms()
+            if time.ticks_diff(now, self.beat_at) > M.TALK_BEAT_GAP_MS:
+                self.beat_at = now
+                m.play(M.TALK_BEATS[self.face.life.rand(len(M.TALK_BEATS))])
+        self.tick()
+
+    def _listen_tick(self):
+        """While it records: the mouth and the chest show that it hears something."""
+        self.face.hear(self.audio.heard)
+        self.chest.hear(self.face.life.heard)
+        self.tick()
+
+    async def _mime(self, ms):
+        """Nothing to hear (no speaker, or its sound is off): the mouth moves to a made-up voice for
+        about as long as the words would take."""
+        from life import N
+        voice, each = N['pretend'], N['pretendMs']
+        start = time.ticks_ms()
+        while True:
+            at = time.ticks_diff(time.ticks_ms(), start)
+            if at >= ms:
+                return
+            self.face.speak(voice[(at // each) % len(voice)])
+            talk = self.face.life.talk
+            self.chest.voice(talk if talk > 0 else 0)
+            await asyncio.sleep_ms(40)
 
     def _cut_in(self):
         """While it speaks: the talk button, a touch on the head or a push on the knob stops it."""
@@ -1113,14 +1378,24 @@ class Robot:
             return True
         return False
 
-    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None):
+    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None, show=None):
+        """Says something, looking the part. `show` is a chest drawing to wear while it speaks (a
+        scene of a story) in place of the usual talking lights."""
         await self.stop_music()     # one thing at a time on the speaker
         self.mode = 'speaking'
+        self.scene = None
         self.face.neural(False)
         self.face.set(expression or 'happy')
-        self.chest.play('speaking')
+        self.chest.hear(None)
+        self.chest.play(show or 'speaking')
+        self.chest.voice(0)
+        self.face.speak(0)
         if gesture and gesture != 'none' and self.motion and self.cfg['motion'].get('gestureWithMood', True):
+            # (It plays while the words come out: the arms are moved along with the face.)
             self.motion.gesture(gesture)
+            self.beat_at = time.ticks_ms()
+        if eyes:
+            self.face.move(eyes)        # a nod with "yes", a shake with "no"
         played = False
         try:
             played = self._play(audio, link)
@@ -1128,7 +1403,7 @@ class Robot:
             print('playback failed:', e)
         if not played:
             # No speaker (or no voice): show it for about as long as it takes to say.
-            await asyncio.sleep_ms(min(8000, 400 + 60 * len(text)))
+            await self._mime(min(8000, 400 + 60 * len(text or '')))
         self.idle()
         if chest_after and chest_after not in ('speaking', 'off'):
             self.chest.play(chest_after, 6)
@@ -1168,14 +1443,15 @@ class Robot:
                 self.face.set('listening')
                 self.chest.play('listening')
             self.busy = True
-            self.audio.record_to(s, seconds, keep_going, self.tick, net.answering(s))
+            self.audio.record_to(s, seconds, keep_going, self._listen_tick, net.answering(s))
             self.busy = False
             self.thinking(True)
             # Waiting for Whisper + the AI + Piper takes a few seconds: keep animating meanwhile.
             s.setblocking(False)
             reader = asyncio.StreamReader(getattr(s, 'io', s))
             got = {}
-            status, length = await asyncio.wait_for(net.read_head(reader, got), 90)
+            # (In a demo it gives up sooner: a room full of people watching it think for a minute and a half is worse.)
+            status, length = await asyncio.wait_for(net.read_head(reader, got), 40 if self.in_demo() else 90)
             raw = await asyncio.wait_for(net.read_body(reader, length), 30)
             if status != 200:
                 raise net.HttpError(status, raw.decode())
@@ -1188,13 +1464,18 @@ class Robot:
             self.note('A conversation failed', str(e))
             self.busy = False
             self.idle()
-            self.express('sad', 3)
-            self.chest.play('warning', 3)
+            if self.in_demo():
+                # The hotspot let it down in front of people: a puzzled look, not an alarm.
+                self.express('confused', 3)
+                self.chest.play('thinking', 3)
+            else:
+                self.express('sad', 3)
+                self.chest.play('warning', 3)
             return
         finally:
             if s:
                 s.close()
-        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept)
+        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'))
         self.after(answer.get('after'))
 
     def after(self, what):
@@ -1229,6 +1510,8 @@ class Robot:
         if self.motion and not GENTLE:
             self.motion.settle()
         asyncio.create_task(self.keep_running('face and chest animation', self.animate))
+        if self.motion:
+            asyncio.create_task(self.keep_running('arms', self.move_arms))
         asyncio.create_task(_settled())
         asyncio.create_task(self.keep_running('buttons and sensors', self.watch_inputs))
         if self.wake:

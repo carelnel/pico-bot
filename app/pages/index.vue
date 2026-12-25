@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { releases } from '~~/shared/whatsnew'
 import { boardName } from '~~/shared/boards'
-import { Activity, AlarmClock, ArrowRight, Check, ChevronDown, Circle, CircleCheck, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, Gift, Hand, Heart, ListChecks, MessageCircle, Mic, PartyPopper, Plug, Plus, ScanFace, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
+import { Activity, AlarmClock, ArrowRight, Check, ChevronDown, Circle, CircleCheck, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, Gift, Hand, Heart, ListChecks, MessageCircle, Mic, MonitorPlay, PartyPopper, Plug, Plus, ScanFace, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
 import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
 import { faceLook, soundModes } from '~~/shared/settings'
@@ -10,9 +10,13 @@ import { weatherEmoji } from '~~/shared/weather'
 
 const { settings } = useSettings()
 const robots = ref<RobotSummary[] | null>(null)
+// The virtual robot lives in a browser window, not on a desk: it gets its own small card and is not counted.
+const virtual = ref<RobotSummary | null>(null)
 usePoll(async () => {
   const r = await $fetch<RobotSummary[]>('/api/robots').catch(() => null)
-  if (r) robots.value = r
+  if (!r) return
+  robots.value = r.filter((x) => !x.virtual)
+  virtual.value = r.find((x) => x.virtual) ?? null
 }, 3000)
 
 useHead({ title: 'My robots · Pico-Bot' })
@@ -155,6 +159,7 @@ function dismissSetup() {
           <div class="mt-6 flex flex-wrap gap-3">
             <Button as-child size="lg" class="rounded-xl"><NuxtLink to="/firmware"><Cpu /> Start building</NuxtLink></Button>
             <Button as-child size="lg" variant="outline" class="rounded-xl"><NuxtLink to="/robots/add"><Plus /> I have one switched on</NuxtLink></Button>
+            <Button as-child size="lg" variant="outline" class="rounded-xl"><NuxtLink to="/virtual"><MonitorPlay /> {{ virtual ? 'Open the virtual robot' : 'Try a virtual robot' }}</NuxtLink></Button>
           </div>
         </div>
         <div class="mx-auto max-md:-order-1">
@@ -169,7 +174,7 @@ function dismissSetup() {
           <NuxtLink v-if="s.to" :to="s.to" class="mt-2 inline-flex items-center gap-1 text-sm font-bold text-primary">{{ s.go }} <ArrowRight class="size-4" /></NuxtLink>
         </li>
       </ol>
-      <p class="mt-4 text-xs text-muted-foreground">No hardware yet? On the server, <code class="rounded bg-background/60 px-1.5 py-0.5 font-mono">pico-bot sim</code> starts a pretend robot that pairs and answers like a real one.</p>
+      <p class="mt-4 text-xs text-muted-foreground">No parts yet? The <NuxtLink to="/virtual" class="font-semibold text-primary">virtual robot</NuxtLink> runs in this browser, with a face, a chest, arms and a voice, so you can try everything while you wait.</p>
     </section>
 
     <!-- Robots are here: a short hello, then straight to them -->
@@ -262,6 +267,16 @@ function dismissSetup() {
           </dl>
         </Card>
       </NuxtLink>
+      <NuxtLink v-if="virtual" to="/virtual" class="group rounded-2xl">
+        <Card class="h-full items-center justify-center gap-3 border-dashed px-6 py-6 text-center transition-all group-hover:-translate-y-1 group-hover:border-primary/40">
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-extrabold" data-no-section>{{ virtual.name }}</h2>
+            <span class="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">Virtual</span>
+          </div>
+          <RobotPreview :size="110" :expression="virtual.online && virtual.state.expression && virtual.state.expression !== 'clock' && virtual.state.expression !== 'text' ? virtual.state.expression : face?.idleExpression" :chest="virtual.state.chest ?? 'heartbeat'" :look="faceLook(face, virtual.overrides)" :shell="(virtual.overrides.shell as string) ?? face?.shell" :mono="mono" :offline="!virtual.online" />
+          <p class="max-w-56 text-xs text-muted-foreground">{{ virtual.online ? 'Switched on in a browser window.' : 'Lives in this browser. Open it to switch it on.' }} It is not counted with your real robots.</p>
+        </Card>
+      </NuxtLink>
       <NuxtLink to="/robots/add" class="group flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-6 py-8 text-center text-muted-foreground transition-colors hover:border-primary/60 hover:text-primary">
         <span class="flex size-12 items-center justify-center rounded-2xl bg-muted transition-colors group-hover:bg-primary/15"><Plus class="size-6" /></span>
         <span class="font-bold">Add another robot</span>
@@ -302,8 +317,8 @@ function dismissSetup() {
         <Card class="h-full justify-center gap-2 px-5 py-4 transition-colors group-hover:border-primary/50">
           <p class="flex items-center gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase"><AlarmClock class="size-4 text-primary" /> Coming up</p>
           <p v-if="nextTimer" class="text-sm font-bold"><Timer class="mr-1 inline size-4" /><span class="capitalize">{{ nextTimer.text || 'Timer' }}</span>: <span class="font-mono tabular-nums">{{ left(nextTimer.dueAt) }}</span></p>
-          <p v-if="nextReminder" class="truncate text-sm"><Bell class="mr-1 inline size-4" />{{ time(nextReminder.dueAt) }} · {{ nextReminder.text || (nextReminder.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</p>
-          <p v-if="nextEvent" class="truncate text-sm"><CalendarDays class="mr-1 inline size-4" />{{ time(nextEvent.start) }} · {{ nextEvent.title }}</p>
+          <p v-if="nextReminder" class="truncate text-sm"><Bell class="mr-1 inline size-4" />{{ time(nextReminder.dueAt) }} · <span data-private>{{ nextReminder.text || (nextReminder.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</span></p>
+          <p v-if="nextEvent" class="truncate text-sm"><CalendarDays class="mr-1 inline size-4" />{{ time(nextEvent.start) }} · <span data-private>{{ nextEvent.title }}</span></p>
           <p v-if="!nextTimer && !nextReminder && !nextEvent" class="text-sm text-muted-foreground">Nothing on. Set a timer or a reminder.</p>
         </Card>
       </NuxtLink>

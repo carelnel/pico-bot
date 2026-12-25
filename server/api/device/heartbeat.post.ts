@@ -1,5 +1,6 @@
 import { heartbeatSchema } from '../../../shared/protocol'
-import { focusFor, wakeLightFor } from '../../utils/day'
+import { eyesFor } from '../../../shared/look'
+import { focusing, wakeLightFor } from '../../utils/day'
 import { onBackOnline, onPresence, onRobotEvent, restingLook } from '../../utils/quirks'
 import { authenticateRobot, finishCommand, logEvent, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
 import { clockTime } from '../../../shared/clock'
@@ -12,16 +13,25 @@ import { checkUpdate, onHealth, report, setUpdate, updateOf } from '../../utils/
 import { countHeartbeat, tally } from '../../utils/stats'
 import { onEventHook } from '../../utils/hooks'
 import { viaDoor } from '../../utils/door'
+import { SHOW_POLL_MS, performing, showOnDone, showOnHeartbeat } from '../../utils/perform'
+import { demoFor, noteAway, noteDemo } from '../../utils/demo'
+import { writeDiary } from '../../utils/ai'
+import { isVirtual, virtualSessionOk } from '../../utils/virtual'
 
 // Every couple of seconds: the robot says how it is, hands in the results of earlier commands, and
 // gets new ones (and its settings, when they changed).
 export default defineEventHandler(async (event) => {
   const robot = authenticateRobot(event)
+  // A virtual robot has one body at a time: the page that started last. An older one is told to stop.
+  const virtual = isVirtual(robot.id)
+  if (virtual && !virtualSessionOk(robot.id, getHeader(event, 'x-virtual-session'))) throw createError({ statusCode: 409, statusMessage: 'This virtual robot is now running in another window.' })
   const body = heartbeatSchema.safeParse((await readBody(event)) ?? {})
   if (!body.success) throw createError({ statusCode: 400, statusMessage: `That heartbeat isn't valid: ${body.error.issues[0]?.message}` })
   const { state, done, events, configVersion } = body.data
   for (const d of done ?? []) {
     finishCommand(robot.id, d.id, d.ok, d.error ?? undefined)
+    // A step of a story or a stretch is over: the next one may go out.
+    showOnDone(robot.id, d.id, d.ok)
     // An update that didn't work says why; one that did is confirmed when the new version reports in.
     const u = updateOf(robot.id)
     if (u && u.commandId === d.id) {
@@ -31,9 +41,12 @@ export default defineEventHandler(async (event) => {
       } else setUpdate(robot.id, { ...u, state: 'restarting', step: u.total })
     }
   }
-  onHealth(robot, state, POLL_MS)
-  countHeartbeat(robot.id, state)
-  checkUpdate(robot, state?.firmware)
+  // A browser tab is no measure of a robot's health (a tab in the background checks in late), and it has nothing to update.
+  if (!virtual) {
+    onHealth(robot, state, POLL_MS)
+    countHeartbeat(robot.id, state)
+    checkUpdate(robot, state?.firmware)
+  }
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
   // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
   for (const e of events ?? []) void onRobotEvent(robot, e.type).catch((error) => console.error('[robot event]', error))
@@ -67,14 +80,24 @@ export default defineEventHandler(async (event) => {
   // How it came in is this server's to say, not the robot's: through the door means encrypted, and
   // only through the door can it be away (another tunnel than Funnel carries no mark, so there its word counts).
   const door = viaDoor(event)
-  touchRobot(robot.id, state ? { ...state, secure: Boolean(door), link: !door ? 'home' : door.away || state.link === 'away' ? 'away' : 'door' } : state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
-  const config = robotConfig(robotOverrides(robot.id), undefined, { focus: focusFor(robot.id)?.phase === 'focus', ...restingLook(robot), bright: wakeLightFor(robot.id) })
-  const commands = takeCommands(robot.id).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null } : {}) }))
+  const link = !door ? 'home' : door.away || state?.link === 'away' ? 'away' : 'door'
+  touchRobot(robot.id, state ? { ...state, secure: Boolean(door), link } : state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
+  // Away from home, or the Demo page's switch: it is among other people (server/utils/demo.ts).
+  const seenNow = { id: robot.id, state: { ...robot.state, link } }
+  const settings = getSettings()
+  noteAway(robot.id, link)
+  // What was said before the demo still gets its diary line; what is said during it never does.
+  if (noteDemo(seenNow, settings) === 'began' && settings.demo.hide.memory) void writeDiary(robot.id, true).catch(() => null)
+  const config = robotConfig(robotOverrides(robot.id), settings, { demo: demoFor(seenNow, settings).on, focus: focusing(robot.id), ...restingLook(robot), bright: wakeLightFor(robot.id) })
+  // A story or a stretch in progress hands over its next step here.
+  await showOnHeartbeat(robot.id, state?.mode).catch((error) => console.error('[show]', error))
+  const commands = takeCommands(robot.id, demoFor(seenNow, settings).on).map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null, eyes: eyesFor(c.payload.type === 'say' ? c.payload.text : '') } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
   // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).
   const weather = robotWeatherNow()
   // How far its wall clock is from UTC, in minutes: kept on the robot for when it can't reach this server.
   const utcOffset = Math.round((Date.UTC(t.y, t.mo - 1, t.d, t.h, t.m, t.s) - Date.now()) / 60_000)
-  return { commands, pollMs: POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], utcOffset, weather, ...(configVersion !== config.version ? { config } : {}) }
+  // While it performs, it checks in more often, so the pause between two steps is a breath.
+  return { commands, pollMs: performing(robot.id) ? SHOW_POLL_MS : POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], utcOffset, weather, ...(configVersion !== config.version ? { config } : {}) }
 })

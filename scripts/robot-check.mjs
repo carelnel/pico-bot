@@ -33,7 +33,7 @@ export async function until(look, seconds, what) {
 
 /** A stand-in speech service. It "hears" whatever `speech.heard` says, and a voice is silence of the right length. */
 export function startSpeech() {
-  const speech = { heard: '', port: 0, close: () => {} }
+  const speech = { heard: '', port: 0, server: null, close: () => {} }
   const server = createServer(async (req, res) => {
     const chunks = []
     for await (const c of req) chunks.push(c)
@@ -58,6 +58,7 @@ export function startSpeech() {
   })
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     speech.port = server.address().port
+    speech.server = server
     speech.close = () => server.close()
     resolve(speech)
   }))

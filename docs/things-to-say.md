@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 111 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 124 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -103,7 +103,12 @@ Hold the talk button while you speak, or say the wake word first if you switched
 
 | Say | What happens | Needs |
 | --- | --- | --- |
-| "Start a focus session"<br>"Focus for 45 minutes"<br>"Pomodoro" | Do not disturb for the session, a target on its chest, then it tells you to take a break and when the break is over. |  |
+| "Start a focus session"<br>"Focus for 45 minutes"<br>"Pomodoro"<br>"Three rounds of focus" | Do not disturb for the session, a target on its chest, then it tells you to take a break and when the break is over. "Pomodoro" is a set of rounds with breaks between (four, unless you change it); each next round starts by itself. |  |
+| "Pause the focus session"<br>"Back to work" | Holds the countdown (and lifts do not disturb) when something interrupts you; "back to work" carries on where it stopped. |  |
+| "Back to work"<br>"Resume the focus session" | Carries on a paused session. |  |
+| "Skip the break"<br>"Next round" | Ends a break early; the next round starts if there is one. |  |
+| "How long is left in my focus session?"<br>"Which round am I on?" | Says the round, whether it is a session or a break, and how long is left. |  |
+| "Let's stretch"<br>"Lead me through a stretch" | About a minute of stretching at your desk. It shows each move with its own arms and waits while you hold it. Stop it with the talk button; "carry on" picks it up again. | Arms make it better |
 | "Stop the focus session"<br>"End focus" | Ends the session early. |  |
 | "Breathe with me"<br>"Help me calm down" | A minute of slow breathing: in while the square on its chest grows, out while it shrinks. |  |
 
@@ -124,6 +129,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "How much have we talked today?"<br>"Give me your stats" | Today's numbers: conversations, time at your desk, and your streak. |  |
 | "Run a check-up"<br>"How is your Wi-Fi?" | How it is doing: Wi-Fi signal, memory, how long it has been running, and anything that went wrong lately. |  |
 | "Are you up to date?"<br>"What version are you?" | Which version it runs and whether a newer one is waiting. |  |
+| "Run a speed test"<br>"How fast is the internet?"<br>"Test the Wi-Fi speed" | Measures the internet line at home (download, upload and ping) with a dial on its face, then says the result. The server does the measuring, so it is always the home line, wherever the robot is. | Speed tests switched on, on the robot's page |
 | "Update yourself"<br>"Install the update" | Fetches the newest version over Wi-Fi and restarts with it. |  |
 
 ## Fun
@@ -134,6 +140,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Flip a coin"<br>"Heads or tails?" | Heads or tails, fair and square. |  |
 | "Roll a dice"<br>"Roll the die" | A number from one to six. |  |
 | "Dance!"<br>"Show me your moves" | A dance with its arms, and a happy chest. |  |
+| "Do your show"<br>"Show off"<br>"Show them what you can do" | Its party piece: about a minute of faces, chest lights, arms and a little tune, played by the robot itself. A tap on its head or the talk button stops it. Set it up on the Demo page. |  |
 | "Tell me a fact"<br>"Teach me something" | A small fact from its personality file. |  |
 | "Compliment me"<br>"Say something nice" | A compliment, in character. |  |
 | "Motivate me"<br>"I need a pep talk" | A few words to get you going. |  |
@@ -147,9 +154,15 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Choose between pizza and pasta"<br>"Pick tea, coffee or juice" | Picks one, fair and square. |  |
 | "Let's play a game"<br>"What games do you know?" | Says which games it knows and waits for you to pick one. |  |
 | "Let's play guess the number" | It thinks of a number from 1 to 100; you guess and it says higher or lower, with an arrow on its chest. |  |
-| "Quiz me"<br>"Ask me a question"<br>"Another question" | "Quiz me" is a round of five questions with a score at the end; "ask me a question" is just one. Say A, B or C, or the answer itself. "Stop" ends a round. |  |
+| "Quiz me"<br>"Quiz me on space"<br>"Ten questions about animals"<br>"Ask me a question" | A round of questions with a score at the end, on a topic if you name one (animals, science, space, geography, history, food, arts, sport, numbers, South Africa). With an AI set up, any subject works: "quiz me on Formula One". "Ask me a question" is just one. Say A, B or C, or the answer itself. "Stop" ends a round. |  |
+| "What can you quiz me on?" | Lists the quiz topics it knows by itself. |  |
+| "What's my quiz score?" | Today's score and your best round. |  |
+| "Let's play twenty questions"<br>"I'm thinking of something" | You think of something (an animal, a thing in the house, a food, something outdoors) and it asks yes-or-no questions until it can guess. Answer yes, no or sometimes. If it loses it asks what it was, and remembers that for next time. |  |
+| "You think of something"<br>"Think of something and I'll guess" | It thinks of something and you ask the yes-or-no questions: "Is it an animal?", "Can it fly?", "Is it a penguin?". Ask for a hint, or say "I give up". |  |
 | "Tell me a riddle"<br>"I give up" | Asks a riddle and waits for your guess. "I give up" gets you the answer. |  |
-| "Tell me a story"<br>"Story time" | One of a handful of very short stories, about a minute long. |  |
+| "Tell me a story"<br>"Tell me a bedtime story"<br>"Tell me a story about a dragon" | Tells a short story and acts it out: its face changes with every scene, its arms join in and its chest shows the rain, the stars or the rocket. Ask for a funny one, an adventure or a bedtime story, or for one about something. With an AI set up it makes up a new story about anything you name. Stop it with the talk button. |  |
+| "Carry on"<br>"Finish the story" | Picks up a story (or a stretch) that was stopped, from the scene it had reached. |  |
+| "What stories do you know?" | Names a few of its stories; ask for one by what it is about. |  |
 
 ## Chat
 

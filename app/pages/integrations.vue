@@ -318,6 +318,10 @@ const fmt = (e: Event) =>
           <Field :label="`Focus session: ${plans.focusMinutes} min`"><input v-model.number="plans.focusMinutes" type="range" min="5" max="90" step="5" class="w-full" aria-label="Focus minutes" /></Field>
           <Field :label="`Break after it: ${plans.breakMinutes} min`"><input v-model.number="plans.breakMinutes" type="range" min="1" max="30" step="1" class="w-full" aria-label="Break minutes" /></Field>
         </div>
+        <div class="grid grid-cols-2 gap-4">
+          <Field :label="`“Pomodoro”: ${plans.focusRounds} ${plans.focusRounds === 1 ? 'round' : 'rounds'}`" hint="How many sessions in a row, with a break after each."><input v-model.number="plans.focusRounds" type="range" min="1" max="8" step="1" class="w-full" aria-label="Rounds in a pomodoro" /></Field>
+          <Field label="Suggests what to do with a break" hint="A stretch, water, a look out of the window." inline><Switch v-model="plans.breakIdeas" aria-label="Break ideas" /></Field>
+        </div>
         <p class="text-xs text-muted-foreground">The weather also lives on the robot itself: pick the live weather for its chest or as its resting clock face on Face &amp; chest, and after a weather answer it shows the sky for a few seconds.</p>
       </Card>
 
