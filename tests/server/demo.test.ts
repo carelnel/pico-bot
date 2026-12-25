@@ -7,6 +7,7 @@ import { demoFor, demoLeftovers, noteDemo, playShow, startDemo, stopDemo, tickDe
 import { keepMemory } from '../../server/utils/memory'
 import { alert, flushHeld, heldFor } from '../../server/utils/notify'
 import { demoReadiness } from '../../server/utils/ready'
+import { ensureVirtual } from '../../server/utils/virtual'
 import { pendingReminders } from '../../server/utils/reminders'
 import { replyToRobot } from '../../server/utils/respond'
 import { announce, commandHistory, getRobot, pair, queueCommand, takeCommands, touchRobot } from '../../server/utils/robots'
@@ -167,5 +168,16 @@ describe('"ready to demo?"', () => {
     pair('pb-old', announce({ id: 'pb-old', secret: secretOf(2) }, undefined).code!)
     const after = await demoReadiness()
     expect(after.robots.find((r) => r.id === 'pb-old')!.items.find((i) => i.key === 'show')?.state).toBe('bad')
+  })
+
+  it('lists the virtual robot as a place to rehearse, with no Wi-Fi or away address to check', async () => {
+    const page = ensureVirtual('0.13.0')
+    announce({ id: page.id, secret: page.secret, board: 'virtual', firmware: '0.13.0', capabilities: { virtual: true, show: true, matrix: 'max7219', servos: true } }, undefined)
+    touchRobot(page.id, { mode: 'idle' }, undefined)
+    const it_ = (await demoReadiness()).robots.find((r) => r.id === page.id)!
+    expect(it_.canShow).toBe(true)
+    expect(it_.items.map((i) => i.key)).toContain('virtual')
+    expect(it_.items.some((i) => i.key === 'away' || i.key === 'wifi')).toBe(false)
+    expect(it_.verdict).toBe('ready')
   })
 })

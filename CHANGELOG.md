@@ -7,6 +7,30 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 Nothing yet.
 
+## 0.13.0 (2026-12-25)
+
+Six strands of work in one release, tested together. Update the server first, then each robot from
+its page: the firmware has new files, and the new things wait for a robot that says it has them.
+
+- **A livelier robot.** One animator, written once for the portal's picture and once for the board and compared step by step, moves the face in milliseconds instead of frames. The mouth, the chest's bars and (now and then) an arm follow the voice. There are fourteen reactions (a pat, hooray, a shrug, a yawn), eye moves for yes and no, and seasonal looks that follow the calendar. Settings under **Face & chest → Coming alive**.
+- **Games and skills.** Twenty questions in both directions (it learns what it could not guess), twelve stories it acts out scene by scene with its face, arms and chest, stories of your own, quiz topics, focus rounds with breaks and stretches, and web look-ups for questions about today's world (with an AI key; about a cent a search; a switch on the Brain page). Page **Games & stories**.
+- **Demo mode.** A show the robot plays by itself, with or without the server. In front of guests it keeps your calendar, reminders, lists, memories and messages to itself and holds their alerts until afterwards. On a weak hotspot it stays calm instead of showing Wi-Fi errors. **Ready to demo?** checks each robot. Demo mode can switch itself on whenever a robot is away from home.
+- **A virtual robot** in a browser tab: a paired robot like any other, with the page as its body, for trying things before the parts arrive. With a microphone it needs the portal's optional secure address (https on port 8099); otherwise you type to it. It is left out of stats, health watches and updates.
+- **Internet speed test.** "Run a speed test", or the card on the home page: the server measures its own line with Measurement Lab and the robot shows a dial, then says the result. Switched on once, after reading what the service publishes.
+- **Away from home, hardened.** A robot on a Wi-Fi that is not home says nothing to anybody until the server has proved itself, also when the Wi-Fi changes under it. The robots' door gives a caller that is not a paired robot twenty seconds and one of 128 places, so silent connections can no longer lock robots out. A removed robot's wake word connection is closed.
+- **Speech on a fresh install** works again: PyAV is kept below version 19, which faster-whisper cannot open recordings with.
+
+Where the six met, and what was changed so they work together:
+
+- The speed test's dial is now let through the robots' door, so it shows when the robot is away or encrypted at home.
+- A reaction no longer takes the face back from the dial or from the show, and the robot's own fidgets wait while the dial is up.
+- The virtual robot does what firmware 0.13 does: reactions, eye moves, a talking mouth, seasonal looks, story scenes on its chest, the show and the speed dial. Its secret opens nothing at the robots' door.
+- In a demo that keeps memories private, twenty questions learns nothing from the room.
+- **Ready to demo?** treats the virtual robot as a place to rehearse, not as a robot that travels.
+- A robot is no longer shown as offline while it speaks a long answer (it cannot check in while its voice plays), so the show, the speed test and **Try it now** are not refused just after one.
+
+Not yet tried on a real board: see the pull request.
+
 ## 0.12.0 (2026-12-24)
 
 The robot can leave the house, and its connection can be encrypted. Nothing changes until it is

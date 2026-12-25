@@ -66,11 +66,16 @@ try {
   check('a second one is turned away meanwhile', await api('POST', '/api/speedtest', {}).then(() => false, (e) => /409/.test(e.message)))
   await until(() => robot.see.screen === 'speed', 20, 'the dial on its face')
   check('the dial is on its face', true)
+  // A reaction sent meanwhile has its steps to play over three seconds: the dial keeps the face.
+  const reacted = Date.now()
+  await api('POST', `/api/robots/${id}/commands`, { type: 'react', name: 'cheer' })
+  let strayed = 0
   const before = robot.plays.length
   const live = { down: 0, up: 0 }
   let taken = { down: false, up: false }
   const state = await until(async () => {
     const s = await api('GET', '/api/speedtest')
+    if (Date.now() - reacted > 2600 && Date.now() - reacted < 5500 && robot.see.screen !== 'speed') strayed += 1
     if (s.phase === 'download' || s.phase === 'upload') {
       const key = s.phase === 'download' ? 'down' : 'up'
       live[key] = Math.max(live[key], s.mbps)
@@ -85,6 +90,7 @@ try {
   check('and the upload', near(state.up, 20), `${state.up?.toFixed(1)} Mbps`)
   check('and the ping', state.ping === 12, `${state.ping} ms`)
   check('the dial followed along', near(live.down, 80) && near(live.up, 20), `${live.down.toFixed(0)} down, ${live.up.toFixed(0)} up`)
+  check('a reaction sent meanwhile did not take the face from the dial', strayed === 0, `${strayed} looks away`)
   check('it asked the way Measurement Lab wants', ndt.seen.protocols.every((p) => p === 'net.measurementlab.ndt.v7') && ndt.seen.downloads === 1 && ndt.seen.uploads === 1)
   check('the result is kept', state.history.length === 1 && state.history[0].place === 'Johannesburg, ZA' && state.history[0].robotId === id)
   await sleep(600)

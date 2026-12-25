@@ -72,6 +72,7 @@ function robotReady(robot: RobotSummary, settings: Settings): RobotReady {
 
   // The robot in the browser goes nowhere: what it is good for is rehearsing the show from this page.
   const virtual = isVirtual(robot.id)
+  const networks = robot.state.networks ?? []
   if (virtual) items.push({ key: 'virtual', label: 'In your browser', state: 'info', detail: 'This is the virtual robot. It plays the show on the Virtual robot page, so you can rehearse before the real one travels; it has no Wi-Fi or away address to check.', to: '/virtual' })
   else {
     // The away address: without one it still performs, but it can't talk to the server from the office.
@@ -92,7 +93,6 @@ function robotReady(robot: RobotSummary, settings: Settings): RobotReady {
     }
 
     // The Wi-Fi it will find there: usually the phone's hotspot.
-    const networks = robot.state.networks ?? []
     const others = networks.filter((n) => n !== robot.state.ssid)
     if (awayAble || showable) {
       items.push(others.length
