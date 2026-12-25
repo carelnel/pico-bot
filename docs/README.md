@@ -10,6 +10,7 @@
 | Show it to other people | [Showing the robot to other people](demo.md) |
 | Understand or change the code | [How it works](development.md) and [Contributing](../CONTRIBUTING.md) |
 | Know how the face moves, and what it costs the board | [How the face, chest and arms move](face-life.md) |
+| Know how well it hears and how fast it answers, as measured | [The speech measurements](speech-measurements.md) |
 | See what changed | [Changes](../CHANGELOG.md) |
 
 The portal carries the same help where you need it: **Build & flash** for wiring and flashing with
