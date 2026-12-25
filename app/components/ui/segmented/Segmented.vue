@@ -1,7 +1,10 @@
 <script setup lang="ts" generic="T extends string | number">
 import { cn } from '@/lib/utils'
 
-/** A row of choices where one is picked, like the tabs on a phone's settings page. */
+/**
+ * A row of choices where one is picked, like the tabs on a phone's settings page. On a phone each
+ * choice is tall enough for a thumb, and a row that has to wrap fills its lines evenly.
+ */
 const props = defineProps<{ options: { value: T; label: string; icon?: unknown }[]; size?: 'sm' | 'md'; class?: string }>()
 const model = defineModel<T>()
 const root = ref<HTMLElement | null>(null)
@@ -24,7 +27,7 @@ function tabStop(value: T, index: number) {
   <div
     ref="root"
     role="radiogroup"
-    :class="cn('inline-flex flex-wrap gap-1 rounded-xl bg-muted p-1', props.class)"
+    :class="cn('inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-muted p-1', props.class)"
     @keydown.right.prevent="move(1)"
     @keydown.down.prevent="move(1)"
     @keydown.left.prevent="move(-1)"
@@ -40,7 +43,7 @@ function tabStop(value: T, index: number) {
       :tabindex="tabStop(o.value, i)"
       :class="
         cn(
-          'inline-flex items-center gap-1.5 rounded-lg font-medium transition-all',
+          'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-all max-lg:min-h-9 max-lg:grow',
           props.size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm',
           model === o.value ? 'bg-card-solid text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
         )

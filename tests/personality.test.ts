@@ -5,6 +5,7 @@ import { allReplyKeys, matchCommand, normalizeHeard, parseDuration, replyKeys, r
 import { gestureKeys } from '../shared/face'
 import { defaultReplies } from '../shared/replies'
 import { HOUSE_RULES_ID, fillTemplate, parsePersonality, speechify } from '../shared/personality'
+import { sampleVarsFor } from '../server/utils/samples'
 
 const dir = join(__dirname, '..', 'personalities')
 const files = readdirSync(dir).filter((f) => f.endsWith('.md'))
@@ -144,5 +145,33 @@ describe('numbers in words', () => {
     expect(spokenDuration(5400)).toBe('an hour and a half')
     expect(spokenDuration(3900)).toBe('an hour and five minutes')
     expect(spokenDuration(90)).toBe('a minute and thirty seconds')
+  })
+})
+
+// The cheat sheet's examples (Things to say, the lines on the Personality page). One placeholder
+// means different things in different replies, so a reply can have its own example values.
+describe('examples on the cheat sheet', () => {
+  it('only has examples for replies that exist, and that those replies use', () => {
+    for (const [key, vars] of Object.entries(sampleVarsFor)) {
+      expect(allReplyKeys, key).toContain(key)
+      const lines = [...(defaultReplies[key] ?? []), ...personalities.flatMap((p) => p.replies[key] ?? [])].join(' ')
+      // Replies of one game share their examples, so not every value is used by every reply: one must be.
+      expect(Object.keys(vars).some((name) => lines.includes(`{${name}}`)), `none of the lines of ${key} use its examples (${Object.keys(vars).join(', ')})`).toBe(true)
+    }
+  })
+
+  it('reads the way the robot would say it', () => {
+    const say = (key: string) => speechify(fillTemplate(defaultReplies[key]![0]!, sampleVarsFor[key]!)).text
+    expect(say('time_in')).toBe('In Tokyo it\'s ten past nine in the evening.')
+    expect(say('convert')).toBe('Five miles is about eight kilometres.')
+    expect(say('moon')).toMatch(/^The moon is a waxing crescent tonight, thirty percent lit\./)
+    // No example leaves its sentence with doubled punctuation or a stray gap.
+    for (const [key, vars] of Object.entries(sampleVarsFor)) {
+      for (const line of defaultReplies[key] ?? []) {
+        // Placeholders the general examples fill (the owner's name, the time) are not this test's business.
+        const text = speechify(fillTemplate(line, vars)).text.replace(/\{\w+\}/g, 'x')
+        expect(text, key).not.toMatch(/\.\.|\s{2,}|\s[.,!?]/)
+      }
+    }
   })
 })

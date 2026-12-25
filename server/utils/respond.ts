@@ -1296,7 +1296,8 @@ export async function sampleReplies(personalityId: string) {
   for (const key of allReplyKeys) {
     const own = p.replies[key]
     const lines = own?.length ? own : defaultReplies[key] ?? pico.replies[key] ?? []
-    const v = key === 'dice' ? { ...vars, result: 'four' } : vars
+    // A placeholder means something else from one reply to the next, so each reply can have its own examples.
+    const v = { ...vars, ...(key === 'dice' ? { result: 'four' } : {}), ...sampleVarsFor[key] }
     out[key] = { lines: lines.map((l) => speechify(fillTemplate(l, v)).text), fromPico: !own?.length }
   }
   return { personality: p, replies: out }

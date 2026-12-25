@@ -1,9 +1,14 @@
 <script setup lang="ts">
+import { useElementSize } from '@vueuse/core'
 // One measurement over time: a thin line in the theme's colour, a crosshair with the value under
 // the pointer, and gaps where there was nothing to measure (the robot was off).
 const props = withDefaults(defineProps<{ points: { at: number; value: number | null }[]; unit?: string; height?: number; format?: (n: number) => string; floor?: number; gapMs?: number }>(), { unit: '', height: 160, format: undefined, floor: undefined, gapMs: 16 * 60_000 })
 const fmt = (n: number) => (props.format ? props.format(n) : `${Math.round(n * 10) / 10}${props.unit ? ` ${props.unit}` : ''}`)
-const W = 720
+// Drawn at the width it is shown at (up to 720), so the axis labels stay readable on a phone
+// instead of shrinking with the picture.
+const box = ref<HTMLElement>()
+const { width: boxWidth } = useElementSize(box)
+const W = computed(() => Math.max(260, Math.min(720, Math.round(boxWidth.value) || 720)))
 const pad = { l: 46, r: 10, t: 10, b: 22 }
 const real = computed(() => props.points.filter((p) => p.value !== null) as { at: number; value: number }[])
 const range = computed(() => {
@@ -20,7 +25,7 @@ const span = computed(() => {
   const b = real.value[real.value.length - 1]?.at ?? 1
   return { a, b: b === a ? a + 1 : b }
 })
-const x = (at: number) => pad.l + ((at - span.value.a) / (span.value.b - span.value.a)) * (W - pad.l - pad.r)
+const x = (at: number) => pad.l + ((at - span.value.a) / (span.value.b - span.value.a)) * (W.value - pad.l - pad.r)
 const y = (v: number) => pad.t + (props.height - pad.t - pad.b) * (1 - (v - range.value.lo) / (range.value.hi - range.value.lo))
 const path = computed(() => {
   let d = ''
@@ -34,11 +39,11 @@ const path = computed(() => {
 const ticks = computed(() => [0, 0.5, 1].map((g) => range.value.lo + (range.value.hi - range.value.lo) * g))
 const long = computed(() => span.value.b - span.value.a > 36 * 3600_000)
 const timeLabel = (at: number) => new Date(at).toLocaleString(undefined, long.value ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })
-const axis = computed(() => [0, 0.25, 0.5, 0.75, 1].map((g) => span.value.a + (span.value.b - span.value.a) * g))
+const axis = computed(() => (W.value < 460 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((g) => span.value.a + (span.value.b - span.value.a) * g))
 const hover = ref<{ at: number; value: number } | null>(null)
-function move(e: MouseEvent) {
+function move(e: PointerEvent) {
   const box = (e.currentTarget as SVGElement).getBoundingClientRect()
-  const at = span.value.a + (((e.clientX - box.left) / box.width) * W - pad.l) / (W - pad.l - pad.r) * (span.value.b - span.value.a)
+  const at = span.value.a + (((e.clientX - box.left) / box.width) * W.value - pad.l) / (W.value - pad.l - pad.r) * (span.value.b - span.value.a)
   let best: { at: number; value: number } | null = null
   for (const p of real.value) if (!best || Math.abs(p.at - at) < Math.abs(best.at - at)) best = p
   hover.value = best
@@ -46,15 +51,15 @@ function move(e: MouseEvent) {
 </script>
 
 <template>
-  <div class="relative">
+  <div ref="box" class="relative">
     <p v-if="real.length < 2" class="rounded-xl bg-background/40 px-4 py-6 text-center text-sm text-muted-foreground">Not enough measurements yet. One is taken every five minutes while the robot is on.</p>
     <template v-else>
-      <svg :viewBox="`0 0 ${W} ${height}`" class="w-full" role="img" aria-label="Line chart over time" @mousemove="move" @mouseleave="hover = null">
+      <svg :viewBox="`0 0 ${W} ${height}`" class="w-full touch-pan-y" role="img" aria-label="Line chart over time" @pointerdown="move" @pointermove="move" @pointerleave="hover = null">
         <g v-for="(t, i) in ticks" :key="i">
           <line :x1="pad.l" :x2="W - pad.r" :y1="y(t)" :y2="y(t)" class="stroke-border" :stroke-dasharray="i ? '3 4' : undefined" />
           <text :x="pad.l - 6" :y="y(t) + 4" text-anchor="end" class="fill-muted-foreground text-[11px]">{{ format ? format(t) : Math.round(t) }}</text>
         </g>
-        <text v-for="(a, i) in axis" :key="`x${i}`" :x="x(a)" :y="height - 6" :text-anchor="i === 0 ? 'start' : i === 4 ? 'end' : 'middle'" class="fill-muted-foreground text-[11px]">{{ timeLabel(a) }}</text>
+        <text v-for="(a, i) in axis" :key="`x${i}`" :x="x(a)" :y="height - 6" :text-anchor="i === 0 ? 'start' : i === axis.length - 1 ? 'end' : 'middle'" class="fill-muted-foreground text-[11px]">{{ timeLabel(a) }}</text>
         <path :d="path" fill="none" class="stroke-primary" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
         <g v-if="hover">
           <line :x1="x(hover.at)" :x2="x(hover.at)" :y1="pad.t" :y2="height - pad.b" class="stroke-muted-foreground/50" />

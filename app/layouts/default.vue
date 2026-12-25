@@ -274,7 +274,7 @@ onMounted(() => useVirtualRobot().resume())
       <button type="button" class="relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold" :class="moreActive || moreOpen ? 'text-primary' : 'text-muted-foreground'" aria-haspopup="dialog" @click="moreOpen = true">
         <span v-if="moreActive" class="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />
         <span class="relative"><Ellipsis class="size-5" /><span v-if="setupNeedsYou" class="absolute -top-0.5 -right-1.5 size-2 rounded-full bg-destructive" /></span>
-        {{ moreActive ? navItems.find((n) => isActive(n.to))?.short ?? navItems.find((n) => isActive(n.to))?.label.split(' ')[0] ?? 'More' : 'More' }}
+        <span class="max-w-full truncate px-1">{{ moreActive ? navItems.find((n) => isActive(n.to))?.short ?? navItems.find((n) => isActive(n.to))?.label.split(' ')[0] ?? 'More' : 'More' }}</span>
       </button>
     </nav>
 

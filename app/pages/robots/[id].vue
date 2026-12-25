@@ -117,8 +117,9 @@ const shown = computed(() => {
   const s = robot.value?.state ?? {}
   const thinking = preview.thinking || s.mode === 'thinking' || s.expression === 'neural'
   return {
-    expression: preview.expression || (s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : face.value?.idleExpression ?? 'neutral'),
-    chest: preview.chest || s.chest || 'heartbeat',
+    expression: preview.expression || (s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : (robot.value?.overrides.idleExpression as string) || face.value?.idleExpression || 'neutral'),
+    // Nothing reported (it is off): its own resting face and chest, not the shared ones.
+    chest: preview.chest || s.chest || (robot.value?.overrides.idleAnimation as string) || settings.value?.chest.idleAnimation || 'heartbeat',
     thinking,
   }
 })
@@ -581,7 +582,7 @@ watch(robot, (r) => {
         <Card class="gap-4 px-5 sm:px-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-lg font-extrabold">Activity</h2>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
               <label v-if="activity === 'commands'" class="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Switch v-model="fidgets" aria-label="Show fidgets" /> Fidgets too</label>
               <Segmented v-model="activity" size="sm" :options="[{ value: 'commands', label: 'Commands' }, { value: 'conversations', label: 'Conversations' }]" />
             </div>

@@ -170,9 +170,11 @@ const guideOptions = [
         <Card class="gap-4 px-6">
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">4</span> Wiring</h2>
           <p class="text-sm text-muted-foreground">Connect each part's pin to the board pin shown. Change a number if you wired it differently; it goes into config.py.</p>
-          <div v-if="board?.header" class="flex justify-center rounded-2xl border bg-background/40 px-2 py-4">
-            <BoardWiring :board="board" :used="usedPins" :pin-of="pinOf" />
+          <!-- At a phone's width the pin names would be a few pixels tall: there the picture keeps a readable size and slides sideways. -->
+          <div v-if="board?.header" class="overflow-x-auto rounded-2xl border bg-background/40 px-2 py-4" tabindex="0" role="group" aria-label="Wiring picture">
+            <div class="mx-auto flex w-[540px] justify-center sm:w-auto"><BoardWiring :board="board" :used="usedPins" :pin-of="pinOf" /></div>
           </div>
+          <p v-if="board?.header" class="-mt-2 text-xs text-muted-foreground sm:hidden">Slide the picture sideways to see both rows of pins.</p>
           <p v-if="ownButton" class="text-xs text-muted-foreground"><b class="text-foreground">Talk button:</b> the board's own {{ board?.buttonName }} does it, so there's nothing to wire. Want a bigger button? Wire it from any free pin to GND and type that pin below.</p>
           <div v-for="c in clashes" :key="c.pin" class="flex gap-3 rounded-2xl bg-destructive/15 px-4 py-3 text-sm">
             <TriangleAlert class="size-5 shrink-0 text-destructive" />
@@ -185,16 +187,19 @@ const guideOptions = [
           <div class="overflow-x-auto rounded-xl border">
             <table class="w-full text-sm">
               <thead class="bg-muted/60 text-left text-xs text-muted-foreground uppercase">
-                <tr><th class="px-3 py-2">Part</th><th class="px-3 py-2">Its pin</th><th class="px-3 py-2">Board pin</th><th class="px-3 py-2"><span class="sr-only">Note</span></th></tr>
+                <tr><th class="px-2 py-2 sm:px-3">Part</th><th class="px-2 py-2 sm:px-3">Its pin</th><th class="px-2 py-2 sm:px-3">Board pin</th></tr>
               </thead>
               <tbody>
                 <tr v-for="p in usedPins" :key="p.key" class="border-t">
-                  <td class="px-3 py-2 font-semibold">{{ p.part }}</td>
-                  <td class="px-3 py-2">{{ p.label }}</td>
-                  <td class="px-3 py-2 font-mono font-bold whitespace-nowrap text-primary">{{ pinLabel(pinOf(p.key), p.key) }}</td>
-                  <td class="px-3 py-2">
-                    <input :value="pinOf(p.key)" type="number" min="-1" max="48" class="w-16 rounded-md border bg-transparent px-2 py-1 text-right font-mono text-xs" :aria-label="`${p.part} ${p.label} pin`" @change="setPin(p.key, ($event.target as HTMLInputElement).value)" />
-                    <span v-if="p.note && board?.family === 'rp2'" class="ml-2 text-[11px] text-muted-foreground">{{ p.note }}</span>
+                  <td class="px-2 py-2 font-semibold sm:px-3">{{ p.part }}</td>
+                  <td class="px-2 py-2 sm:px-3">{{ p.label }}</td>
+                  <!-- The pin's name and the box to change it share a cell, so the box is never off the side of a phone. -->
+                  <td class="px-2 py-2 sm:px-3">
+                    <div class="flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
+                      <span class="font-mono font-bold whitespace-nowrap text-primary sm:min-w-16">{{ pinLabel(pinOf(p.key), p.key) }}</span>
+                      <input :value="pinOf(p.key)" type="number" inputmode="numeric" min="-1" max="48" class="h-9 w-16 rounded-md border bg-transparent px-2 text-right font-mono text-base sm:h-7 sm:text-xs" :aria-label="`${p.part} ${p.label} pin`" @change="setPin(p.key, ($event.target as HTMLInputElement).value)" />
+                      <span v-if="p.note && board?.family === 'rp2'" class="text-[11px] text-muted-foreground">{{ p.note }}</span>
+                    </div>
                   </td>
                 </tr>
               </tbody>

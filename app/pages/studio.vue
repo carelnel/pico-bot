@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWindowSize } from '@vueuse/core'
 import { clone } from '~/lib/utils'
 import { AlarmClock, BrainCircuit, Brush, Check, Clapperboard, CloudSun, Ear, HeartPulse, MessageCircle, Palette, Pause, Play, Power, RotateCcw, Smile, Sparkles, VolumeX } from '@lucide/vue'
 import { chimes, startupTimeline } from '~~/shared/startup'
@@ -90,6 +91,23 @@ const themeColorsChanged = computed(() => {
   const t = faceTheme(face.value.theme)
   return t.eyeColor !== face.value.eyeColor || t.backgroundColor !== face.value.backgroundColor || t.accentColor !== face.value.accentColor
 })
+
+// --- On a phone the preview is at the top of a long page: once it has scrolled away, the same
+// robot shrinks into the corner, so a tap on a face far down the page still shows what it does. ---
+const { width: screenWidth } = useWindowSize()
+const previewSize = computed(() => Math.max(220, Math.min(300, screenWidth.value - 96)))
+const previewHome = ref<HTMLElement>()
+const previewAway = ref(false)
+let previewWatch: IntersectionObserver | undefined
+watch(previewHome, (el) => {
+  previewWatch?.disconnect()
+  if (!el) return
+  previewWatch = new IntersectionObserver(([e]) => (previewAway.value = !e!.isIntersecting && e!.boundingClientRect.top < 0), { rootMargin: '-110px 0px 0px 0px' })
+  previewWatch.observe(el)
+})
+onBeforeUnmount(() => previewWatch?.disconnect())
+const floating = computed(() => previewAway.value && screenWidth.value < 1280)
+const backToPreview = () => window.scrollTo({ top: 0, behavior: 'smooth' })
 
 // --- Coming alive: talking, listening, reactions and seasonal looks ---
 const preview = useTemplateRef<{ react: (name: string) => void; eyes: (name: string) => void }>('preview')
@@ -263,9 +281,19 @@ const groups = [
       <!-- Preview -->
       <div class="space-y-4 xl:sticky xl:top-16 xl:self-start">
         <Card class="hero-gradient items-center gap-4 px-6">
+          <div ref="previewHome" class="max-w-full" :style="{ width: `${previewSize}px`, height: `${previewSize * 1.18}px` }">
+          <Teleport to="body" :disabled="!floating">
+          <div
+            :role="floating ? 'button' : undefined"
+            :tabindex="floating ? 0 : undefined"
+            :class="floating && 'glass fixed top-[7.25rem] right-3 z-20 origin-top-right scale-[0.32] rounded-[4rem] border-2 p-6 shadow-2xl print:hidden'"
+            :aria-label="floating ? 'The preview. Tap to go back up to it.' : undefined"
+            @keydown.enter="floating && backToPreview()"
+            @click="floating && backToPreview()"
+          >
           <RobotPreview
             ref="preview"
-            :size="300"
+            :size="previewSize"
             :expression="live.hearing ? 'listening' : show.expression"
             :speaking="live.speaking"
             :hearing="live.hearing"
@@ -287,6 +315,9 @@ const groups = [
             :startup="booting"
             @startup-done="bootPlaying = false"
           />
+          </div>
+          </Teleport>
+          </div>
           <div v-if="bootPlaying" class="flex items-center gap-2 text-sm font-bold"><span>Starting up…</span></div>
           <div v-else class="flex items-center gap-2 text-sm font-bold">
             <span>{{ show.clock ? (restingIsWeather ? `${clockFace(clock?.face).label} face` : `${clockFace(clock?.face).label} clock`) : show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }}</span>
@@ -334,7 +365,7 @@ const groups = [
             </div>
           </div>
           <div v-if="dressed" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-warn/15 px-4 py-3 text-sm">
-            <span class="min-w-0 flex-1">Today your robot is dressed up for {{ dressed.why }}: it wears the <strong>{{ faceTheme(dressed.theme).label }}</strong> face instead of the one chosen here. That is the "Dresses up" habit, and tomorrow it is back to normal.</span>
+            <span class="min-w-48 flex-1">Today your robot is dressed up for {{ dressed.why }}: it wears the <strong>{{ faceTheme(dressed.theme).label }}</strong> face instead of the one chosen here. That is the "Dresses up" habit, and tomorrow it is back to normal.</span>
             <Button size="sm" variant="outline" class="rounded-full" @click="stopDressingUp">Stop dressing up</Button>
           </div>
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -458,7 +489,7 @@ const groups = [
               <span class="text-xl leading-none" aria-hidden="true">{{ r.emoji }}</span>
               <span class="min-w-0">
                 <span class="block text-sm font-extrabold">{{ r.label }}</span>
-                <span class="block text-xs leading-snug text-muted-foreground">{{ r.blurb }}</span>
+                <span class="block text-xs leading-snug text-muted-foreground max-sm:hidden">{{ r.blurb }}</span>
               </span>
             </button>
           </div>
