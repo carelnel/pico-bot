@@ -488,7 +488,10 @@ export async function tickQuirks(): Promise<void> {
 /** What the portal's Quirks page shows about a robot right now. */
 export function quirkStatus(robot: RobotSummary) {
   const settings = getSettings()
-  return { mood: moodFor(robot, settings), days: daysTogether(robot), special: specialDay(settings, robot)?.label ?? null, nextFidgetIn: nextFidget.has(robot.id) ? Math.max(0, Math.round((nextFidget.get(robot.id)! - Date.now()) / 1000)) : null }
+  // A face it wears for the day instead of the one chosen (the "Dresses up" habit), so the portal can show and explain it.
+  const day = quirkOn(settings.quirks, 'dressUp') ? specialDay(settings, robot) : null
+  const dressed = day && !robot.overrides.faceTheme && settings.face.theme !== 'anime' ? { theme: 'anime', why: day.label } : null
+  return { dressed, mood: moodFor(robot, settings), days: daysTogether(robot), special: specialDay(settings, robot)?.label ?? null, nextFidgetIn: nextFidget.has(robot.id) ? Math.max(0, Math.round((nextFidget.get(robot.id)! - Date.now()) / 1000)) : null }
 }
 
 export const lastGreetingDay = (robotId: string) => kvGet<string>(`once:${robotId}:greeted`, '')

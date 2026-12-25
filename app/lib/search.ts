@@ -111,6 +111,7 @@ export const searchEntries: SearchEntry[] = [
     ['Blinking', 'Expressions', 'blink eyes'],
     ['Doze off when left alone', 'Expressions', 'sleep after minutes zzz'],
     ['Glance around', 'Expressions', 'look around eyes wander'],
+    ['Steady eyes', 'Expressions', 'robotic plain basic simple eyes shape lean breathe old style'],
     ['Reactions', 'Coming alive', 'react wave giggle shrug yawn startle nod shake eyes animation lively'],
     ['Mouth moves when it talks', 'Coming alive', 'lip sync talking mouth speech timing'],
     ['Arms move while it talks', 'Coming alive', 'servo gesture talking hands'],

@@ -160,6 +160,8 @@ export interface FaceLook {
   backgroundColor: string
   accentColor: string
   neuralColor: string
+  /** Steady eyes (the face setting): no leaning, no breathing. */
+  steady?: boolean
 }
 
 export const defaultLook: FaceLook = { theme: 'classic', eyeColor: '#93e3fb', backgroundColor: '#0b0f18', accentColor: '#ff6b9a', neuralColor: '#ab77ff' }

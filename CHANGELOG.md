@@ -7,6 +7,15 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 Nothing yet.
 
+## 0.13.1 (2026-12-25)
+
+Update the server first, then each robot from its page.
+
+- **Answers about two seconds sooner.** The robot no longer records a fixed five seconds. The server listens while the recording arrives, starts on the answer once you have been quiet for a second, and tells the robot to stop recording (firmware 0.13.1; older firmware records to the end but is still answered earlier). Whisper starts reading half-way through the closing pause, and Whisper and the voice are loaded before the first question. From the last word to the first sound: 4.1 s before, about 1.7 s now (measured on real recordings, not on a real robot).
+- **Hears real speech better.** Better Whisper settings at the same speed, faint recordings turned up before reading, cleaner resampling, and English-only models (`base.en`, `small.en`) on the Voice page. The measurements are in `docs/speech-measurements.md`.
+- **The portal shows the face the robot is really wearing.** The "Dresses up" habit has put the Sparkle face on for birthdays and holidays since 0.6, while the portal went on showing the face you chose, which looked like a fault. The robot's page and **Face & chest** now show the dressed-up face, say why, and have a **Stop dressing up** button.
+- **Steady eyes.** A switch under **Face & chest → Expressions** for a plainer, more robotic look: the eyes keep their exact shape (no leaning toward where they look, no breathing).
+
 ## 0.13.0 (2026-12-25)
 
 Six strands of work in one release, tested together. Update the server first, then each robot from

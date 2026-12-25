@@ -40,6 +40,7 @@ function lifeScript(seed: number, steps: number): Op[] {
     else if (r < 47) ops.push(['look', rnd(23) - 11, rnd(15) - 7, 200 + rnd(3000)])
     else if (r < 50) ops.push(['blink', [0, 800, 2500, 4000, 30000][rnd(5)]!])
     else if (r < 53) ops.push(['around', rnd(2)])
+    else if (r < 56) ops.push(['steady', rnd(2)])
     else if (r < 60) talking = talking ? 0 : 20 + rnd(120)
     if (talking) {
       talking--
@@ -83,6 +84,7 @@ function runLife(seed: number, ops: Op[]): unknown[][] {
     else if (what === 'look') L.look(a, b, c)
     else if (what === 'blink') L.blinkMs = a
     else if (what === 'around') L.lookAround = Boolean(a)
+    else if (what === 'steady') L.steady = Boolean(a)
     else if (what === 'sizes') out.push([squeezed(a, b, c), shrunk(a, b)])
   }
   return out

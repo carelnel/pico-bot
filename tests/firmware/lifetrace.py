@@ -53,6 +53,8 @@ if script.get('life'):
             L.blink_ms = op[1]
         elif what == 'around':
             L.look_around = bool(op[1])
+        elif what == 'steady':
+            L.steady = bool(op[1])
         elif what == 'sizes':
             out.append([lifemod.squeezed(op[1], op[2], op[3]), lifemod.shrunk(op[1], op[2])])
 

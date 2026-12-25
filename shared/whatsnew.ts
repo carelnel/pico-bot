@@ -5,6 +5,17 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.13.1',
+    title: 'Answers two seconds sooner, and the eyes you chose',
+    note: 'Update the server first, then each robot from its page: stopping the recording early and steady eyes need firmware 0.13.1.',
+    items: [
+      { what: 'Quicker answers: it stops listening when you stop talking instead of recording a fixed five seconds, so the answer starts about two seconds sooner.', to: '/voice' },
+      { what: 'Hears better: quiet and far-away speech is read more accurately, and there are English-only models that get fewer words wrong.', to: '/voice' },
+      { what: 'The face you chose: when the robot dresses up for a holiday (the Sparkle face, an older habit), the portal now shows that face too, says why, and has a button to stop it.', to: '/studio' },
+      { what: 'Steady eyes: a switch for a plainer, more robotic look, where the eyes keep their exact shape.', to: '/studio#expressions' },
+    ],
+  },
+  {
     version: '0.13.0',
     title: 'A livelier robot, games and stories, a demo mode, and a robot in your browser',
     note: 'Update the server first, then each robot from its page: the new faces, the show, story scenes and the speed dial need firmware 0.13.',
