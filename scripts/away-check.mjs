@@ -22,13 +22,22 @@ import { startFakeAi } from './fake-ai.mjs'
 import { boardFrom, findMicropython, pair, powerOn, root, startPortal, startSpeech, until } from './robot-check.mjs'
 
 const NAME = 'away.pico-bot.test'
-const spare = () => new Promise((done) => {
-  const s = createServer()
-  s.listen(0, '127.0.0.1', () => {
-    const { port } = s.address()
-    s.close(() => done(port))
-  })
-})
+const given = new Set()
+/** A free port that is given out once, below the range the system picks its own from: otherwise something
+ *  else could be handed the same one before it is used, and the portal would not start. */
+async function spare() {
+  for (;;) {
+    const port = 20000 + Math.floor(Math.random() * 10000)
+    if (given.has(port)) continue
+    given.add(port)
+    const free = await new Promise((done) => {
+      const s = createServer()
+      s.once('error', () => done(false))
+      s.listen(port, '127.0.0.1', () => s.close(() => done(true)))
+    })
+    if (free) return port
+  }
+}
 
 /** The robot's "home address": passes on to the portal, is gone, or is somebody else's machine. */
 async function startGate(to) {
