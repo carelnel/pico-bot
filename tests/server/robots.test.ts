@@ -1,6 +1,6 @@
 import { freshData, secretOf, statusOf } from './setup'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { announce, commandHistory, finishCommand, getRobot, listRobots, pair, queueCommand, removeRobot, takeCommands, updateRobot } from '../../server/utils/robots'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { announce, commandHistory, finishCommand, getRobot, listRobots, pair, queueCommand, removeRobot, robotSpeaks, takeCommands, touchRobot, updateRobot } from '../../server/utils/robots'
 import { kvGet, kvSet, useDb } from '../../server/utils/db'
 
 const hello = (id: string, n = 1) => ({ id, secret: secretOf(n), name: `Robot ${id}`, firmware: '0.10.0' })
@@ -163,5 +163,34 @@ describe('commands', () => {
     const c = queueCommand('pb-one', { type: 'identify' })
     finishCommand('pb-two', c.id, false, 'not yours')
     expect(commandHistory('pb-one').find((x) => x.id === c.id)!.status).toBe('queued')
+  })
+})
+
+describe('online', () => {
+  afterEach(() => vi.useRealTimers())
+  it('stays online while it plays a long answer (it cannot check in meanwhile), and not for ever', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    pair('pb-one', announce({ id: 'pb-one', secret: secretOf(1) }, undefined).code!)
+    touchRobot('pb-one', { mode: 'idle' }, undefined)
+    const after = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000)
+    after(20)
+    expect(getRobot('pb-one').online).toBe(false)
+    touchRobot('pb-one', { mode: 'idle' }, undefined)
+    // Handed 30 seconds of sound, in two pieces.
+    robotSpeaks('pb-one', 10_000)
+    robotSpeaks('pb-one', 20_000)
+    after(28)
+    expect(getRobot('pb-one').online).toBe(true)
+    after(10)
+    expect(getRobot('pb-one').online).toBe(true)
+    after(10)
+    expect(getRobot('pb-one').online).toBe(false)
+    // Switched off in the middle of something very long: three minutes is the most it is given.
+    touchRobot('pb-one', { mode: 'idle' }, undefined)
+    for (let i = 0; i < 5; i++) robotSpeaks('pb-one', 120_000)
+    after(170)
+    expect(getRobot('pb-one').online).toBe(true)
+    after(30)
+    expect(getRobot('pb-one').online).toBe(false)
   })
 })

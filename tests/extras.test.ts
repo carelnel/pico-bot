@@ -60,7 +60,7 @@ describe('handy answers', () => {
     expect(quiz.length).toBeGreaterThanOrEqual(20)
     for (const q of quiz) expect(new Set(q.options).size, q.ask).toBe(3)
     for (const r of riddles) expect(r.accept.length, r.ask).toBeGreaterThan(0)
-    for (const s of stories) expect(s.text.split(/[.!?]/).length, s.title).toBeGreaterThan(4)
+    for (const s of stories) expect(s.scenes.length, s.title).toBeGreaterThan(4)
   })
 })
 

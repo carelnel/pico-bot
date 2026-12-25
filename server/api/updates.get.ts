@@ -14,6 +14,6 @@ export default defineEventHandler(() => {
     release: release && compareVersions(release.version, version) > 0 ? release : null,
     canSelfUpdate: canSelfUpdate(),
     auto: getSettings().system.autoUpdate,
-    robots: listRobots('paired').map((r) => ({ id: r.id, name: r.name, online: r.online, firmware: r.firmware, board: r.board, state: updateState(r), progress: updateOf(r.id) })),
+    robots: listRobots('paired').filter((r) => !r.virtual).map((r) => ({ id: r.id, name: r.name, online: r.online, firmware: r.firmware, board: r.board, state: updateState(r), progress: updateOf(r.id) })),
   }
 })

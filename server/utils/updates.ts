@@ -42,7 +42,7 @@ export function tickAutoUpdate(): void {
   const s = getSettings().system
   if (!s.autoUpdate || wallHour() !== s.updateHour) return
   for (const robot of listRobots('paired')) {
-    if (!robot.online || updateState(robot) !== 'wifi') continue
+    if (!robot.online || robot.virtual || updateState(robot) !== 'wifi') continue
     if (robot.state.music || robot.state.present || isRinging(robot.id)) continue
     if (!['sleeping', 'clock', 'idle'].includes(robot.state.mode ?? '')) continue
     // One try per version and night: a robot that can't take it shouldn't try all hour long.

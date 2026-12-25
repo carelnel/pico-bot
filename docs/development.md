@@ -21,6 +21,18 @@ Robot protocol (all JSON over HTTP, robot-initiated, so no ports open on the rob
 - `GET /api/device/audio/:id`: the reply as raw PCM at the robot's sample rate.
 - UDP broadcast on port 41234: a robot that can't reach its saved server asks the network
   and the server answers with its address.
+- The virtual robot (`app/lib/virtual/engine.ts`, the **Virtual robot** page): a paired robot whose
+  body is a browser tab. The engine follows `firmware/picobot.py` function by function and uses
+  the same `/api/device/*` routes with the robot's id and secret, which the server keeps for it
+  (`server/utils/virtual.ts`) and hands to the page through `POST /api/virtual`. Three things exist
+  only for it: `X-Typed` on `/api/device/converse` (a typed sentence instead of a recording),
+  `POST /api/device/wake/feed` (the wake word's frames in small posts instead of a TCP stream) and
+  `X-Virtual-Session` (one page at a time is the robot). Everything that counts or watches robots
+  skips it: ask `isVirtual(id)` or look at `virtual` on a robot's summary when adding such a thing.
+  `tests/api/virtual.test.ts` runs the engine in Node against the built server.
+- TCP port 8099, the portal's secure address (`server/utils/secure.ts`): the whole portal over
+  https with the door's certificate, off until switched on from the Virtual robot page, because
+  browsers only allow the microphone on a secure page.
 - TCP port 8098, the robots' door (`server/utils/door.ts`): HTTPS with a certificate the server
   makes for itself, the `/api/device/*` routes only and only for paired robots. A robot uses it
   when it is away (through a tunnel) or when encryption at home is on. The wake word connection

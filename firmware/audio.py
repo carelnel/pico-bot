@@ -43,14 +43,17 @@ def peak(buf: ptr16, n: int) -> int:
     return top
 
 
-def finish(amp, ibuf_bytes=CHUNK * 8):
+def finish(amp, ibuf_bytes=CHUNK * 8, each=None):
     """Lets the last of a sound come out before the speaker is switched off: write() comes back as
     soon as the samples are in the speaker's buffer, and deinit() throws away what is still in
-    there. A buffer's worth of quiet pushes the real sound out first."""
+    there. A buffer's worth of quiet pushes the real sound out first. `each` is called after every
+    1024 samples of it (the face goes on moving its mouth to the words still coming out)."""
     try:
         quiet = bytes(1024)
-        for _ in range(ibuf_bytes // 1024 + 1):
+        for i in range(ibuf_bytes // 1024 + 1):
             amp.write(quiet)
+            if each and i % 2:
+                each()
     finally:
         amp.deinit()
 
@@ -60,6 +63,12 @@ class Audio:
         self.p = pins
         self.mic_shift = mic_shift
         self.volume = 70
+        # For the face and the chest. What is written to the speaker waits in its buffer and comes out
+        # a moment later, so `level` is how loud the sound was `lip_ms` ago: what is being heard now.
+        self.level = 0              # while it talks: how loud, 0 to 255
+        self.heard = 0              # while it listens: how loud what the microphone picks up is, 0 to 255
+        self.lip_ms = 250
+        self._levels = bytearray(16)
 
     def _mic(self, buffer_chunks=8):
         # The wake word stream asks for a bigger buffer, so a slow face redraw doesn't lose sound.
@@ -94,6 +103,7 @@ class Audio:
                 else:
                     mic.readinto(memoryview(raw)[:n * 4])
                     _to16(raw, out, n, self.mic_shift)
+                    self.heard = min(255, peak(out, n) >> 6)
                 sock.write(memoryview(out)[:n * 2])
                 sent += n
                 if keep_going and not silent and not keep_going():
@@ -101,6 +111,7 @@ class Audio:
                 if tick:
                     tick()
         finally:
+            self.heard = 0
             mic.deinit()
 
     def play_from(self, sock, length, tick=None, stop=None):
@@ -111,6 +122,10 @@ class Audio:
         mv = memoryview(buf)
         vol = int(self.volume * 256 // 100)
         left = length
+        levels = self._levels
+        lag = max(0, min(len(levels) - 1, self.lip_ms * RATE // (CHUNK * 1000)))
+        i = 0
+
         try:
             while left > 0:
                 want = min(len(buf), left)
@@ -123,6 +138,10 @@ class Audio:
                     got += n
                 got -= got % 2
                 if got:
+                    # How loud this slice is, before the volume: the mouth opens as wide for a quiet robot.
+                    levels[i % 16] = min(255, peak(buf, got // 2) >> 6)
+                    self.level = levels[(i - lag) % 16] if i >= lag else 0
+                    i += 1
                     scale(buf, got // 2, vol)
                     amp.write(mv[:got])
                 left -= want
@@ -130,12 +149,26 @@ class Audio:
                     tick()
                 if stop and stop():
                     amp.deinit()        # at once: what is still waiting is not played
+                    self.level = 0
                     self.cut_at = length - left     # how far it got, for the server's record
                     return False
         except Exception:
+            self.level = 0
             amp.deinit()
             raise
-        finish(amp)
+
+        def tail():
+            # The last words are still in the speaker's buffer: the mouth follows them out.
+            nonlocal i
+            levels[i % 16] = 0
+            self.level = levels[(i - lag) % 16] if i >= lag else 0
+            i += 1
+            if tick:
+                tick()
+        try:
+            finish(amp, CHUNK * 8, tail)
+        finally:
+            self.level = 0
         return True
 
     def tone(self, freq=880, ms=120):

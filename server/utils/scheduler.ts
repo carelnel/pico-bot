@@ -9,7 +9,7 @@ import { alert, noteMissed, tickRinging, tickSound } from './notify'
 import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
 import { takeDue, toWallClock } from './reminders'
-import { listRobots } from './robots'
+import { getRobot, listRobots } from './robots'
 import { zonedDate } from '../../shared/clock'
 import { tickAutoBackup } from './backup'
 import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './care'
@@ -17,6 +17,7 @@ import { problem } from './diagnostics'
 import { timeZone } from './settings'
 import { tally } from './stats'
 import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate } from './updates'
+import { anyDemo, madeInDemo, tickDemo } from './demo'
 
 let timer: ReturnType<typeof setInterval> | undefined
 let ticks = 0
@@ -36,6 +37,8 @@ export async function fire(r: Reminder): Promise<void> {
   const group = `reminder-${r.id}-${r.dueAt}`
   for (const robotId of robots) {
     tally(robotId, `${r.kind}s`)
+    // Set a moment ago for the people watching ("remind me in a minute to clap"): that one may ring.
+    const demoSafe = madeInDemo(getRobot(robotId), r.createdAt)
     const p = await personalityFor(robotId)
     const vars = { ...baseVars(p, robotId), what: r.text, time: spokenTime(toWallClock(new Date(r.dueAt))), duration: spokenDuration(r.seconds ?? 0) }
     if (r.kind === 'timer') {
@@ -44,7 +47,7 @@ export async function fire(r: Reminder): Promise<void> {
     } else if (r.kind === 'alarm') {
       const wakeWithMusic = Boolean(getSettings().music.alarm)
       const text = speechify(await line(p, 'alarm_due', vars)).text
-      await alert({ kind: 'alarm', text: r.text ? `${text} ${r.text.replace(/^./, (c) => c.toUpperCase())}.` : text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: !wakeWithMusic, group })
+      await alert({ kind: 'alarm', text: r.text ? `${text} ${r.text.replace(/^./, (c) => c.toUpperCase())}.` : text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: !wakeWithMusic, group, demoSafe })
       // Music instead of ringing: it starts once the robot has said its piece, and plays until someone stops it.
       if (wakeWithMusic) setTimeout(() => {
           // No music after all (no player on, the station is down): ring the ordinary way, so the alarm still wakes someone.
@@ -52,7 +55,7 @@ export async function fire(r: Reminder): Promise<void> {
         }, 9000)
     } else {
       const text = speechify(await line(p, 'reminder_due', vars)).text
-      await alert({ kind: 'reminder', text, scroll: r.text || 'Reminder', expression: 'happy', chest: 'notification', gesture: 'wave', robotId })
+      await alert({ kind: 'reminder', text, scroll: r.text || 'Reminder', expression: 'happy', chest: 'notification', gesture: 'wave', robotId, demoSafe })
     }
   }
 }
@@ -65,6 +68,7 @@ async function tick(): Promise<void> {
     for (const r of takeDue()) await fire(r).catch((error) => problem('reminder', error))
     await tickRinging()
     if (ticks % 5 === 0) {
+      tickDemo()
       await tickSound()
       tickWakeLight()
       await tickBirthdays()
@@ -82,7 +86,8 @@ async function tick(): Promise<void> {
     if (ticks % 600 === 30) await tickWeather()
     if (ticks % 300 === 45) {
       const wall = zonedDate(timeZone())
-      tickAutoUpdate()
+      // Not in the middle of a demo: an update restarts the robot (and one of the server, the server).
+      if (!anyDemo()) tickAutoUpdate()
       dropStaleUpdateRequest()
       tickAutoBackup()
       await tickBadges()

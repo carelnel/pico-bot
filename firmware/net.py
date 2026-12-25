@@ -101,8 +101,24 @@ def known_networks(first_ssid, first_password):
     return nets
 
 
-def join_known(first_ssid, first_password, hostname, tick=None):
-    """Joins the strongest network it knows that is in range. None when there is none (or none let it in)."""
+def _plain(name):
+    """A network's name with the curly apostrophes phones put in ("Sam’s iPhone") made straight, so a
+    name typed on a keyboard still matches the one in the air."""
+    for odd in ('\u2019', '\u2018', '\u02bc', '`'):
+        name = name.replace(odd, "'")
+    return name.strip()
+
+
+def radio():
+    """The Wi-Fi radio, connected or not."""
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    return wlan
+
+
+def join_known(first_ssid, first_password, hostname, tick=None, timeout_s=20, only_seen=False):
+    """Joins the strongest network it knows that is in range. None when there is none (or none let it in).
+    `only_seen`: when the scan worked and shows none of them, don't try any (a quick, quiet look)."""
     nets = known_networks(first_ssid, first_password)
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
@@ -115,7 +131,11 @@ def join_known(first_ssid, first_password, hostname, tick=None):
         seen = [row[0].decode() for row in sorted(wlan.scan(), key=lambda r: -r[3])]
     except Exception:
         seen = None
-    order = [n for name in (seen or []) for n in nets if n['ssid'] == name]
+    # Joined under the name as it is in the air: a phone's hotspot is often "Sam’s iPhone" with a
+    # curly apostrophe, which nobody types.
+    order = [{'ssid': name, 'password': n.get('password', '')} for name in (seen or []) for n in nets if n['ssid'] == name or _plain(n['ssid']) == _plain(name)]
+    if only_seen and seen is not None and not order:
+        return None
     if seen is None or not order:
         # The scan failed, or the network hides its name: try them all, briefly.
         order = nets
@@ -124,7 +144,7 @@ def join_known(first_ssid, first_password, hostname, tick=None):
         if n['ssid'] in tried:
             continue
         tried.append(n['ssid'])
-        joined = connect_wifi(n['ssid'], n.get('password', ''), hostname, tick, 20)
+        joined = connect_wifi(n['ssid'], n.get('password', ''), hostname, tick, timeout_s)
         if joined:
             return joined
         _stop_trying(wlan)
@@ -336,6 +356,9 @@ class Server:
         self.tls_ms = None          # how long the last encrypted connection took to set up
         self.fails = 0              # requests in a row that failed on this route
         self._door_off = None       # ticks until which the door at home is left alone (it kept failing)
+        self.where = None           # tells which Wi-Fi it is on now (the robot sets this)
+        self.silent = False         # nothing at the home address has shown it is the server, and this isn't home
+        self._on = None             # the Wi-Fi on which the home address was last taken as the server's
         self._conn = None           # the kept connection (encrypted routes check in over one)
         self._lock = asyncio.Lock()
         self._ctx = None
@@ -353,6 +376,10 @@ class Server:
     def set_link(self, link):
         """What the server said about the other ways in. True if it changed."""
         link = link if isinstance(link, dict) else {}
+        if link.get('away') and not str(link['away']).startswith('https://'):
+            # An away address is on the internet: encrypted, or not used at all.
+            link = dict(link)
+            link['away'] = ''
         if link == self.link:
             return False
         self.link = link
@@ -372,6 +399,21 @@ class Server:
 
     def _has_door(self):
         return bool(self.link.get('tls') and self.link.get('cert'))
+
+    def may_talk(self):
+        """Whether anything may be said on the way in use. The plain way home carries the robot's
+        secret for anyone at that address to read, so a robot that looks for its server by itself
+        (guarded) only uses it on the Wi-Fi where that address was taken as the server's. On another
+        Wi-Fi, or on none it can name, it keeps quiet until reach() has asked again."""
+        if self.route != 'home' or not self.guarded():
+            return True
+        if not self.silent and self.where and self._on is not None and self.where() != self._on:
+            self.silent = True
+        return not self.silent
+
+    def _check(self):
+        if not self.may_talk():
+            raise OSError('this is not the home network, and nothing at the home address has shown it is the server')
 
     def go(self, route):
         if route != self.route:
@@ -466,13 +508,17 @@ class Server:
                 # shut: use the plain way for a while, where the server can hand out the new one.
                 self._door_off = time.ticks_add(now, 600000)
             off = self._door_off is not None and time.ticks_diff(self._door_off, now) > 0
+            self.silent = False
+            self._on = ssid
             self.go('door' if k is True and self._has_door() and not off else 'home')
             return self.route
 
         k = await self.knock()
         if mine(k):
             return settle(k)
-        if k is False and discover and homely:
+        if k is False and discover:
+            # Nothing at the address it has. Ask the network, on any Wi-Fi: the server may have a
+            # new address (a new router, say). Away from home only one that proves itself counts.
             found = await discover()
             if found and found.rstrip('/') != self.home:
                 k = await self.knock(found)
@@ -481,9 +527,14 @@ class Server:
                     self.set_url(found)
                     return settle(k)
         if self.link.get('away'):
+            self.silent = False
             self.go('away')
             return 'away'
         self.go('home')
+        # Home's own Wi-Fi with the server out for the moment: keep trying, as it always did.
+        # Anywhere else, whatever has that address is not told who this robot is.
+        self.silent = not homely
+        self._on = ssid
         return None
 
     # --- talking ---
@@ -501,6 +552,7 @@ class Server:
 
     async def request(self, method, path, body=None, timeout=10):
         """JSON in, JSON out, without stopping the animations while waiting."""
+        self._check()
         if self.tls and not self._conn:
             timeout += 10       # an encrypted connection has to be set up first
         try:
@@ -574,6 +626,7 @@ class Server:
 
     def open_stream(self, method, path, length, extra_headers='', keep=False):
         """A blocking socket with the request line and headers sent; the caller writes the body."""
+        self._check()
         addr = socket.getaddrinfo(self.host, self.port)[0][-1]
         s = socket.socket()
         try:

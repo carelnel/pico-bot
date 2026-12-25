@@ -385,6 +385,9 @@ NODE_ENV=production
 # WAKE_PORT=8097
 # The robots' encrypted door, for robots away from home and encryption at home (TCP, HTTPS):
 # DOOR_PORT=8098
+# The portal's secure address (TCP, HTTPS), opened from the Virtual robot page so a browser allows
+# the microphone there. PICO_BOT_SECURE_PORTAL=off means it can't be switched on:
+# SECURE_PORT=8099
 # The address robots use to reach this server, if the automatic guess is wrong (e.g. behind NAT):
 # PUBLIC_URL=http://192.168.1.50:$port
 # Only behind a reverse proxy that changes the address the browser sees: the portal addresses

@@ -7,6 +7,10 @@
 //
 //   node scripts/fake-ai.mjs [port]
 //
+// Asked with the web search tool it "searches" and answers about the rugby ("pause" makes it stop
+// half way once, "nowhere to be found" finds nothing). It also writes quiz questions and stories and
+// plays twenty questions (it always ends up guessing a piano).
+//
 // Things to say to it:  "overloaded" (answers 529/503), "refuse" (declines), "bad format" (breaks
 // the reply format once), "drop" (cuts the connection half way), "slowly" (writes at a real model's speed). An API key of "bad" is refused.
 import { createServer } from 'node:http'
@@ -18,6 +22,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export function think(heard, { system = '', json = true } = {}) {
   const t = heard.toLowerCase()
   if (!json) {
+    // Jobs for the games: quiz questions, a story, twenty questions.
+    if (/multiple-choice quiz questions/.test(system)) {
+      const subject = /Subject: (.+)/.exec(heard)?.[1] ?? 'things'
+      return Array.from({ length: 11 }, (_, i) => `Question ${i + 1} about ${subject}, which is right? | Right ${i + 1} | Wrong ${i + 1} | Other ${i + 1}`).join('\n')
+    }
+    if (/You write very short stories/.test(system)) {
+      const about = /A story about: (.+)/.exec(heard)?.[1] ?? 'a robot'
+      if (/nothing at all/.test(about)) return 'I would rather not.'
+      return [`TITLE: The Tale of ${about.replace(/^(a|an|the) /, '').replace(/\b\w/g, (c) => c.toUpperCase())}`, `[happy] Once there was ${about}.`, '[surprised] One day something odd happened.', '[scared storm] It was a dark and windy night.', '[thinking] What to do?', '[excited cheer] Then it had an idea!', '[love star] And everything turned out well.'].join('\n')
+    }
+    if (/You are playing twenty questions\. The other player/.test(system)) {
+      const asked = (heard.match(/^\d+\. /gm) ?? []).length
+      return asked === 0 ? 'ASK: Is it bigger than a breadbox?' : asked === 1 ? 'ASK: Does it have keys?' : 'GUESS: a piano'
+    }
+    if (/the secret thing is: /.test(system)) {
+      const secret = /the secret thing is: (.+?)\.\n/.exec(system)?.[1] ?? ''
+      if (secret && t.includes(secret.replace(/^(a|an|the) /, ''))) return 'correct'
+      return /\?/.test(heard) || /^(is|does|can|do|would|has|was) /.test(t) ? (/shiny|heavy/.test(t) ? 'Sometimes.' : 'no') : 'unclear'
+    }
     // The diary job.
     if (/nothing much|^test$/.test(t)) return 'nothing'
     const topic = /interview/.test(t) ? 'was nervous about a job interview on Friday' : /holiday|trip/.test(t) ? 'is planning a trip' : 'chatted about their day'
@@ -47,6 +70,13 @@ export function think(heard, { system = '', json = true } = {}) {
   } else if (/yesterday|last time|earlier this week/.test(t)) {
     const m = /^- (\d{4}-\d\d-\d\d): (.+)$/m.exec(system.split('# Your diary')[1] ?? '')
     reply.say = m ? `Last time? My diary says: ${m[2]}` : 'I don\'t have anything in my diary yet.'
+  } else if (/who won|latest news|look (it|that) up|price of|opening hours/.test(t)) {
+    if (/can't look things up/.test(system)) reply.say = 'I can\'t look that up, sorry.'
+    else {
+      reply.actions.push({ type: 'look_up', text: heard.trim(), when: '', minutes: 0 })
+      reply.say = 'Let me check.'
+      reply.expression = 'thinking'
+    }
   } else if (/story|\blong\b/.test(t)) {
     reply.say = 'Once there was a very small screw who lived at the bottom of a drawer. Every day it dreamed of holding something together. One morning a hand came down and picked it up. It went into a robot, right behind the left eye, and it has been proud ever since.'
     reply.chest = 'sparkle'
@@ -91,16 +121,18 @@ export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false
     const turns = (kind === 'responses' ? body.input : body.messages)?.filter((m) => m.role !== 'system') ?? []
     const last = turns.at(-1)
     const heard = typeof last?.content === 'string' ? last.content : (last?.content ?? []).map((b) => b.text ?? '').join('')
+    const searching = (body.tools ?? []).some((tool) => /^web_search/.test(tool.type ?? ''))
     const json = kind === 'anthropic' ? Boolean(body.output_config?.format) : kind === 'responses' ? Boolean(body.text?.format) : Boolean(body.response_format)
     const stablePrefix = kind === 'anthropic' && Array.isArray(body.system) ? body.system.filter((b) => b.cache_control).map((b) => b.text).join('') : system.slice(0, 2000)
     const cached = seenPrefixes.has(`${kind}:${body.model}:${stablePrefix}`)
     seenPrefixes.add(`${kind}:${body.model}:${stablePrefix}`)
-    state.calls.push({ kind, model: body.model, heard, json, cached, turns: turns.length, system, effort: body.output_config?.effort ?? body.reasoning?.effort, fallbacks: body.fallbacks, stream: body.stream })
+    state.calls.push({ kind, model: body.model, heard, json, cached, turns: turns.length, system, effort: body.output_config?.effort ?? body.reasoning?.effort, fallbacks: body.fallbacks, stream: body.stream, searching, tools: body.tools })
     if (log) console.log(`[fake-ai] ${kind} ${body.model} "${heard.slice(0, 50)}"${cached ? ' (cached)' : ''}`)
 
     if (json && /overloaded/i.test(heard)) return fail(kind === 'anthropic' ? 529 : 503, 'overloaded_error', 'Overloaded')
     const refuse = json && /\brefuse\b/i.test(heard)
-    let text = refuse ? '' : think(heard, { system, json })
+    const found = /nowhere to be found/i.test(heard) ? '' : 'The Springboks won, thirty-one to twelve [1]. It was played in Cape Town last night.'
+    let text = searching ? found : refuse ? '' : think(heard, { system, json })
     let stop = 'end_turn'
     if (json && /bad format/i.test(heard) && !state.brokeFormat) {
       // Once: stop without a usable answer, as the newest models occasionally do.
@@ -126,6 +158,34 @@ export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false
         send('message_stop', { type: 'message_stop' })
         return res.end()
       }
+      if (searching) {
+        // A web search: the search and its results come first, as blocks of their own, then the answer.
+        // Asked to "pause", it stops after the search once and carries on when sent back.
+        const resumed = turns.at(-1)?.role === 'assistant'
+        if (!resumed) {
+          send('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: {} } })
+          send('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ query: heard.slice(0, 80) }) } })
+          send('content_block_stop', { type: 'content_block_stop', index: 0 })
+          await sleep(thinkMs * 3)
+          send('content_block_start', { type: 'content_block_start', index: 1, content_block: { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', url: 'https://example.com/rugby', title: 'Rugby results', encrypted_content: 'x', page_age: null }] } })
+          send('content_block_stop', { type: 'content_block_stop', index: 1 })
+          if (/pause/i.test(heard)) {
+            send('message_delta', { type: 'message_delta', delta: { stop_reason: 'pause_turn', stop_sequence: null }, usage: { output_tokens: 5, server_tool_use: { web_search_requests: 1 } } })
+            send('message_stop', { type: 'message_stop' })
+            return res.end()
+          }
+        }
+        const at = resumed ? 0 : 2
+        send('content_block_start', { type: 'content_block_start', index: at, content_block: { type: 'text', text: '' } })
+        for (const piece of pieces(text)) {
+          send('content_block_delta', { type: 'content_block_delta', index: at, delta: { type: 'text_delta', text: piece } })
+          await sleep(pieceMs)
+        }
+        send('content_block_stop', { type: 'content_block_stop', index: at })
+        send('message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: outputTokens, server_tool_use: { web_search_requests: resumed ? 0 : 1 } } })
+        send('message_stop', { type: 'message_stop' })
+        return res.end()
+      }
       send('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
       for (const [i, piece] of pieces(text).entries()) {
         if (drop && i === 6) return res.destroy()
@@ -141,6 +201,10 @@ export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false
     if (kind === 'responses') {
       send('response.created', { type: 'response.created', response: { id: 'resp_1', model: body.model, status: 'in_progress' } })
       if (refuse) send('response.refusal.done', { type: 'response.refusal.done', refusal: 'I can\'t help with that.' })
+      if (searching) {
+        await sleep(thinkMs * 3)
+        send('response.web_search_call.completed', { type: 'response.web_search_call.completed', output_index: 0, item_id: 'ws_1' })
+      }
       for (const [i, piece] of pieces(text).entries()) {
         if (drop && i === 6) return res.destroy()
         send('response.output_text.delta', { type: 'response.output_text.delta', output_index: 0, content_index: 0, delta: piece })

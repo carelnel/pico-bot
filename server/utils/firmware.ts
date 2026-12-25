@@ -5,8 +5,13 @@ import qrcode from 'qrcode-generator'
 import { strToU8, zipSync } from 'fflate'
 import { board as boardDef } from '../../shared/boards'
 import type { FirmwareRequest } from '../../shared/boards'
-import { chestAnimations, frameBytes } from '../../shared/chest'
-import { eyeSize, faceGeometry, faceThemes, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, poses } from '../../shared/face'
+import { chestAnimations, frameBytes, SPEAKING_MS, speakingHeights } from '../../shared/chest'
+import { eyeSize, faceGeometry, faceThemes, happyArch, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, pixelTalk, poses } from '../../shared/face'
+import { eyeMoves, eyeNumbers, eyeStyles, lifeNumbers } from '../../shared/life'
+import { armMoves, TALK_BEAT_GAP_MS, TALK_BEAT_LEVEL, talkBeats } from '../../shared/moves'
+import type { ReactionStep } from '../../shared/reactions'
+import { reactions } from '../../shared/reactions'
+import { seasons } from '../../shared/seasons'
 import { FONT, SEGMENTS, SKY } from '../../shared/clock'
 import { WEATHER_ICON_MS, WEATHER_TEMP_MS, weatherWords } from '../../shared/weather'
 import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } from '../../shared/startup'
@@ -14,10 +19,10 @@ import { getSettings, robotConfig } from './settings'
 import { assetText } from './assetText'
 import { rootsPy } from './roots'
 
-export const FIRMWARE_VERSION = '0.12.0'
+export const FIRMWARE_VERSION = '0.13.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'checkup.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'speed.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'
@@ -116,6 +121,10 @@ export function chestFramesPy(): string {
     `WEATHER_ICON_MS = ${WEATHER_ICON_MS}`,
     `WEATHER_TEMP_MS = ${WEATHER_TEMP_MS}`,
     '',
+    '# While it really talks, the speaking bars are as tall as the voice is loud: the eight full heights of each step.',
+    `SPEAK_BARS = (${speakingHeights.map((h) => `(${h.join(', ')})`).join(', ')})`,
+    `SPEAK_MS = ${SPEAKING_MS}`,
+    '',
   ].join('\n')
 }
 
@@ -144,6 +153,57 @@ export function faceDataPy(): string {
     `PIXEL_MOUTH_BLOCK = ${PIXEL_MOUTH_BLOCK}`,
     `PIXEL_EYES = ${py(pixelEyes)}`,
     `PIXEL_MOUTHS = ${py(pixelMouths)}`,
+    `PIXEL_TALK = ${py(pixelTalk)}`,
+    '',
+    '# The happy eye\'s arch: half width, height, thickness, how far below the middle its feet stand.',
+    `HAPPY = ${py([happyArch.rx, happyArch.ry, happyArch.t, happyArch.dy])}`,
+    '',
+    '# How the face moves (life.py). POSE_EYES: each expression\'s two eyes as whole numbers:',
+    '# (shape, width, height, how far down, lid at the nose, lid at the outside).',
+    `LIFE = ${py(lifeNumbers)}`,
+    '# What a ring-shaped eye adds in each theme and how deep a full lid cuts, in 1024ths: (wider, taller, lid).',
+    `EYE_STYLE = ${py(eyeStyles)}`,
+    'POSE_EYES = {',
+    ...Object.entries(poses).map(([k, p]) => `    ${JSON.stringify(k)}: (${[p.left, p.right].map((e) => `(${[JSON.stringify(e.shape), ...eyeNumbers(e)].join(', ')})`).join(', ')}),`),
+    '}',
+    '# Things the eyes do by themselves: (milliseconds, x, y) to pass through.',
+    `EYE_MOVES = ${py(eyeMoves).replaceAll('[', '(').replaceAll(']', ',)')}`,
+    '',
+  ].join('\n')
+}
+
+/** moves_data.py: what the arms do for each gesture, and the reactions (face, chest and arms together). */
+export function movesDataPy(): string {
+  const steps = (list: readonly (readonly (number | null)[])[]) => `(${list.map((s) => `(${s.map(py).join(', ')})`).join(', ')},)`
+  return [
+    '# Movement, written by the Pico-Bot portal from the same lists its picture of the robot plays.',
+    '# ARM_MOVES: (left arm, right arm, milliseconds) steps; an arm is a percentage of the way from',
+    '# rest (0) to up (100), None leaves it where it is. TALK_BEATS: the small ones while it talks.',
+    '',
+    'ARM_MOVES = {',
+    ...Object.entries(armMoves).map(([k, v]) => `    ${JSON.stringify(k)}: ${steps(v)},`),
+    '}',
+    `TALK_BEATS = (${talkBeats.map(steps).join(', ')},)`,
+    `TALK_BEAT_GAP_MS = ${TALK_BEAT_GAP_MS}`,
+    `TALK_BEAT_LEVEL = ${TALK_BEAT_LEVEL}`,
+    '',
+    '# REACTIONS: (how long it takes, ((when, face, how slowly, chest, gesture, eyes), ...)).',
+    'REACTIONS = {',
+    ...reactions.map((r) => `    ${JSON.stringify(r.key)}: (${r.ms}, (${(r.steps as readonly ReactionStep[]).map((s) => `(${[s.at, s.face, s.slow ?? 256, s.chest, s.gesture, s.eyes].map(py).join(', ')})`).join(', ')},)),`),
+    '}',
+    '',
+  ].join('\n')
+}
+
+/** season_data.py: the seasonal looks, from the same list the preview draws. */
+export function seasonDataPy(): string {
+  return [
+    '# Seasonal looks, written by the Pico-Bot portal from the same list its preview draws.',
+    '# A bit is (pictures, ms per picture, pixels per dot, colour, how it moves, x, y, ms per pixel, sway, head start).',
+    '',
+    'SEASONS = {',
+    ...seasons.map((s) => `    ${JSON.stringify(s.key)}: {'colors': ${py(s.colors ?? null)}, 'bits': (\n${s.bits.map((b) => `        ((${b.frames.map((f) => `(${f.map((row) => JSON.stringify(row)).join(', ')},)`).join(', ')},), ${[b.frameMs, b.scale, b.color, b.kind, b.x, b.y, b.msPerPx, b.sway, b.phase].map(py).join(', ')}),`).join('\n')}\n    )},`),
+    '}',
     '',
   ].join('\n')
 }
@@ -210,7 +270,7 @@ export function versionPy(): string {
 }
 
 /** Files that are the same for every robot, made here rather than read from the firmware folder. */
-const madeFiles: Record<string, () => string> = { 'chest_frames.py': chestFramesPy, 'face_data.py': faceDataPy, 'clock_data.py': clockDataPy, 'startup_data.py': startupDataPy, 'setup_data.py': setupDataPy, 'version.py': versionPy, 'roots.py': rootsPy }
+const madeFiles: Record<string, () => string> = { 'chest_frames.py': chestFramesPy, 'face_data.py': faceDataPy, 'moves_data.py': movesDataPy, 'season_data.py': seasonDataPy, 'clock_data.py': clockDataPy, 'startup_data.py': startupDataPy, 'setup_data.py': setupDataPy, 'version.py': versionPy, 'roots.py': rootsPy }
 
 /** Everything a robot can fetch for itself when it updates over Wi-Fi: all but config.py (its pins and Wi-Fi). */
 export const programFiles = [...firmwareFiles, ...Object.keys(madeFiles)]
@@ -229,7 +289,7 @@ export async function firmwareBundle(req: FirmwareRequest): Promise<{ name: stri
     if (content === null) throw createError({ statusCode: 500, statusMessage: `The firmware file ${name} is missing from this server's build.` })
     files.push({ name, content })
   }
-  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'clock_data.py', content: clockDataPy() }, { name: 'startup_data.py', content: startupDataPy() }, { name: 'setup_data.py', content: setupDataPy() }, { name: 'roots.py', content: rootsPy() }, { name: 'version.py', content: versionPy() })
+  files.push({ name: 'config.py', content: configPy(req) }, { name: 'chest_frames.py', content: chestFramesPy() }, { name: 'face_data.py', content: faceDataPy() }, { name: 'moves_data.py', content: movesDataPy() }, { name: 'season_data.py', content: seasonDataPy() }, { name: 'clock_data.py', content: clockDataPy() }, { name: 'startup_data.py', content: startupDataPy() }, { name: 'setup_data.py', content: setupDataPy() }, { name: 'roots.py', content: rootsPy() }, { name: 'version.py', content: versionPy() })
   return files
 }
 

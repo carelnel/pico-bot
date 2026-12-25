@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { chestKeyPattern } from './chest'
 import type { FaceLook } from './face'
 import { expressionKeys, faceTheme, faceThemeKeys } from './face'
+import { seasonalChoices } from './seasons'
 import { shellKeys } from './shell'
 import { clockFaceKeys, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
@@ -26,6 +27,12 @@ export const faceSettings = z.object({
   shell: z.enum(shellKeys),
   brightness: z.number().min(5).max(100),
   sleepAfterMinutes: z.number().min(0).max(240),
+  /** A mouth that opens and closes with its voice, also on faces that have none at rest. */
+  talkingMouth: z.boolean(),
+  /** The mouth is in step with what the speaker has in store, which comes out a moment later: this many milliseconds. */
+  lipSyncMs: z.number().int().min(0).max(800),
+  /** Seasonal looks (shared/seasons.ts): 'auto' follows the calendar, 'off' never, or one look all the time. */
+  seasonal: z.enum(seasonalChoices),
 })
 
 const chestKey = z.string().regex(chestKeyPattern, 'Not an animation name')
@@ -152,6 +159,8 @@ export const startupSettings = z.object({
 export const motionSettings = z.object({
   /** Gestures that go with each mood, when the robot has servos. */
   gestureWithMood: z.boolean(),
+  /** Small arm movements on the words it leans on while it talks. */
+  talkWithArms: z.boolean(),
   armRest: z.number().min(0).max(180),
   armUp: z.number().min(0).max(180),
 })
@@ -270,6 +279,10 @@ export const daySettings = z.object({
   wakeLightMinutes: z.number().int().min(2).max(30),
   focusMinutes: z.number().int().min(5).max(120),
   breakMinutes: z.number().int().min(1).max(60),
+  /** How many focus sessions "a pomodoro" is: each is followed by a break, and the next starts by itself. */
+  focusRounds: z.number().int().min(1).max(8),
+  /** When a break starts, it suggests something to do with it (stretch, water, look out of the window). */
+  breakIdeas: z.boolean(),
   /** Where "add it to my calendar" puts things: the robot's own calendar, or a CalDAV calendar. */
   newEvents: z.enum(['local', 'caldav']),
   /** A CalDAV calendar collection (Nextcloud, iCloud, Fastmail): events are written there. */
@@ -419,6 +432,26 @@ export function awayAddress(text: string): string | null {
   return `https://${u.host}`
 }
 
+/** Demo mode: showing the robot to other people, somewhere else (see shared/demo.ts). */
+export const demoSettings = z.object({
+  on: z.boolean(),
+  /** When set (an ISO time), demo mode switches itself off then, so it is never left on by accident. */
+  until: z.string().max(40),
+  /** Switch on by itself for a robot that is away from home (checking in through the away address), and off when it is back. */
+  whenAway: z.boolean(),
+  /** What it keeps to itself in front of an audience. */
+  hide: z.object({ calendar: z.boolean(), reminders: z.boolean(), lists: z.boolean(), memory: z.boolean(), messages: z.boolean() }),
+  /** No dozing off and no clock face while people are watching. */
+  keepAwake: z.boolean(),
+  /** Screen and chest at full brightness: offices are brighter than a desk at home. */
+  bright: z.boolean(),
+  /** Which acts of the show to play (shared/demo.ts); empty plays them all. */
+  acts: z.array(z.string().max(20)).max(12),
+  greeting: z.string().trim().max(24),
+  message: z.string().trim().max(28),
+  farewell: z.string().trim().max(24),
+})
+
 /** How it talks and listens: what it does with the words, apart from which AI answers. */
 export const chatSettings = z.object({
   /** "When you hear X, I said Y": names and words the microphone keeps getting wrong. */
@@ -447,6 +480,20 @@ export const chatSettings = z.object({
   useOtherAi: z.boolean(),
   /** For OpenAI-compatible servers on your own network (Ollama, LM Studio): their address. Empty for OpenAI itself. */
   openaiBaseUrl: z.string().max(300),
+  /** Lets the AI look things up on the web when a question needs today's facts (a score, the news, a price). */
+  webSearch: z.boolean(),
+})
+
+/** Games and stories. */
+export const playSettings = z.object({
+  /** With an AI set up: a quiz on any subject, stories about anything, and twenty questions about anything. */
+  useAi: z.boolean(),
+  /** How many questions "quiz me" asks. */
+  quizRound: z.number().int().min(3).max(10),
+  /** After a bedtime story it goes to sleep. */
+  bedtimeSleep: z.boolean(),
+  /** A thing it could not guess at twenty questions is remembered for next time. */
+  learnThings: z.boolean(),
 })
 
 export const settingsSchema = z.object({
@@ -468,8 +515,10 @@ export const settingsSchema = z.object({
   presence: presenceSettings,
   system: systemSettings,
   hooks: hookSettings,
+  play: playSettings,
   away: awaySettings,
   chat: chatSettings,
+  demo: demoSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -482,6 +531,7 @@ export const defaultPersona =
   'Keep answers short and spoken-friendly: one to three sentences, no lists, no markdown, no emoji. Be warm, curious and a little playful.'
 
 export const defaultSettings: Settings = {
+  demo: { on: false, until: '', whenAway: true, hide: { calendar: true, reminders: true, lists: true, memory: true, messages: true }, keepAwake: true, bright: true, acts: [], greeting: 'HI!', message: 'HELLO!', farewell: 'BYE!' },
   face: {
     theme: 'classic',
     eyeColor: '#93e3fb',
@@ -495,6 +545,9 @@ export const defaultSettings: Settings = {
     shell: 'stone',
     brightness: 80,
     sleepAfterMinutes: 30,
+    talkingMouth: true,
+    lipSyncMs: 250,
+    seasonal: 'auto',
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
   voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, effects: defaultEffects },
@@ -514,7 +567,7 @@ export const defaultSettings: Settings = {
   },
   weather: { enabled: false, place: '', latitude: null, longitude: null, units: 'metric' },
   calendar: { enabled: false, feeds: [], lookAheadDays: 7 },
-  motion: { gestureWithMood: true, armRest: 20, armUp: 110 },
+  motion: { gestureWithMood: true, talkWithArms: true, armRest: 20, armUp: 110 },
   clock: {
     enabled: true,
     face: 'peekaboo',
@@ -579,6 +632,8 @@ export const defaultSettings: Settings = {
     wakeLightMinutes: 10,
     focusMinutes: 25,
     breakMinutes: 5,
+    focusRounds: 4,
+    breakIdeas: true,
     newEvents: 'local',
     caldavUrl: '',
     caldavUser: '',
@@ -588,8 +643,9 @@ export const defaultSettings: Settings = {
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
+  play: { useAi: true, quizRound: 5, bedtimeSleep: false, learnThings: true },
   away: { enabled: false, url: '', homeTls: false, wake: true },
-  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '' },
+  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true },
   quirks: {
     enabled: true,
     liveliness: 50,

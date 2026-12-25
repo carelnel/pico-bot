@@ -242,7 +242,8 @@ the 8x8 chest are drawn on the server (`shared/marquee.ts`) and sent as frames, 
 only plays them. Voice effects are plain numpy/scipy in `speech/effects.py`; the knobs and presets
 are in `shared/effects.ts`.
 
-To try it all without hardware: `pico-bot sim "Desk Pal" --quick`, then type to it on the
+To try it all without hardware: open **Virtual robot** in the portal (a robot in the browser with
+a face, chest, arms and voice; see the user guide), or run `pico-bot sim "Desk Pal" --quick` and type to it on the
 **Today** page. In the simulator's terminal, Enter is a tap on the head.
 
 ## Power-on show
@@ -415,6 +416,7 @@ terminal.
 | [Wiring, part by part](docs/wiring.md) | Every pin for every board, with power and ground |
 | [Living with the robot](docs/user-guide.md) | The first ten minutes, talking to it, where things are |
 | [Taking the robot away from home](docs/away.md) | An away address with Tailscale Funnel, encrypted connections |
+| [Showing the robot to other people](docs/demo.md) | Demo mode: the show, what stays private, weak Wi-Fi |
 | [Things to say](docs/things-to-say.md) | Every built-in command |
 | [When something doesn't work](docs/troubleshooting.md) | By symptom, with the board tests |
 | [How it works](docs/development.md) | The parts, the robot protocol, running it on your own computer |

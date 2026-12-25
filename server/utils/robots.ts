@@ -7,6 +7,7 @@ import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import type { RobotOverrides } from '../../shared/settings'
 import { retiredThemes } from '../../shared/face'
 import { kvGet, kvSet, now, parseJson, useDb } from './db'
+import { forgetVirtualList, isVirtual } from './virtual'
 
 /** A robot's own settings; a face theme that was taken out (Toon) is dropped, so it uses the shared one. */
 function savedOverrides(raw: string | undefined): Record<string, unknown> {
@@ -36,6 +37,20 @@ interface RobotRow {
 
 const hash = (secret: string) => createHash('sha256').update(secret).digest('hex')
 
+// A robot that is playing its voice does not check in until it has finished: its one processor is
+// busy with the sound. So the sound it was handed counts as a sign of life for as long as it lasts,
+// and a long answer no longer shows the robot as offline (and its buttons as "out of reach") halfway.
+const speakingUntil = new Map<string, number>()
+/** This robot was just handed `ms` of sound to play. */
+export function robotSpeaks(id: string, ms: number): void {
+  if (ms > 0) speakingUntil.set(id, Math.max(speakingUntil.get(id) ?? 0, Date.now()) + Math.min(ms, 120_000))
+}
+function heardFrom(row: RobotRow): number {
+  const seen = row.last_seen ? Date.parse(row.last_seen) : 0
+  // (Three minutes at most: a robot that was switched off in the middle of a sentence is offline.)
+  return seen ? Math.max(seen, Math.min(Date.now(), speakingUntil.get(row.id) ?? 0, seen + 180_000)) : 0
+}
+
 function summary(row: RobotRow): RobotSummary {
   return {
     id: row.id,
@@ -44,13 +59,14 @@ function summary(row: RobotRow): RobotSummary {
     firmware: row.firmware,
     ip: row.ip,
     status: row.status,
-    online: Boolean(row.last_seen && Date.now() - Date.parse(row.last_seen) < ONLINE_WINDOW_MS),
+    online: Date.now() - heardFrom(row) < ONLINE_WINDOW_MS,
     firstSeen: row.first_seen,
     lastSeen: row.last_seen,
     lastActive: row.last_active,
     state: parseJson<RobotState>(row.state, {}),
     overrides: savedOverrides(row.overrides),
     capabilities: parseJson(row.capabilities, {}),
+    ...(isVirtual(row.id) ? { virtual: true } : {}),
   }
 }
 
@@ -256,6 +272,7 @@ export function removeRobot(id: string): void {
   useDb().prepare('DELETE FROM robots WHERE id = ?').run(id)
   // Small notes kept by robot id (an update under way, a focus session, what it last told you) go with it.
   useDb().prepare("DELETE FROM kv WHERE key LIKE ? ESCAPE '\\'").run(`%:${id.replace(/[\\%_]/g, (c) => `\\${c}`)}`)
+  forgetVirtualList()
 }
 
 export function touchRobot(id: string, state: RobotState | undefined, ip: string | undefined, active = false): void {
@@ -318,10 +335,17 @@ export function queueCommand(robotId: string, command: Command, source: CommandR
 }
 
 /** Commands waiting for this robot, marked as sent. Ones nobody picked up in 5 minutes are dropped. */
-export function takeCommands(robotId: string): CommandRecord[] {
+export function takeCommands(robotId: string, quick = false): CommandRecord[] {
   const db = useDb()
   const stale = new Date(Date.now() - 5 * 60_000).toISOString()
   const dropped = db.prepare("UPDATE commands SET status = 'expired' WHERE robot_id = ? AND status = 'queued' AND created_at < ?").run(robotId, stale)
+  // In a demo on a hotspot that drops out, a button pressed half a minute ago must not go off out
+  // of the blue once the robot is back: what a person or a fidget asked for is only good for a moment.
+  // (Updates, settings and alerts keep their five minutes.)
+  if (quick) {
+    const old = new Date(Date.now() - 25_000).toISOString()
+    db.prepare("UPDATE commands SET status = 'expired', error = 'The robot was out of reach for too long' WHERE robot_id = ? AND status = 'queued' AND created_at < ? AND source IN ('portal', 'quirk') AND type NOT IN ('update', 'wifi', 'parts', 'route', 'reboot')").run(robotId, old)
+  }
   // Sent but never answered (the robot restarted or lost Wi-Fi halfway): stop showing them as in progress.
   const lost = new Date(Date.now() - 2 * 60_000).toISOString()
   const unanswered = db.prepare("UPDATE commands SET status = 'expired', error = 'No answer from the robot' WHERE robot_id = ? AND status = 'sent' AND sent_at < ?").run(robotId, lost)

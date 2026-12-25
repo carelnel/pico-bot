@@ -6,6 +6,7 @@
 // Plain TCP rather than HTTP or websockets, because it is the easiest thing for MicroPython to keep
 // open and write to, and the robot needs no extra libraries for it.
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { eyesFor } from '../../shared/look'
 import { createServer } from 'node:net'
 import type { Server, Socket } from 'node:net'
 import { WAKE_PORT } from '../../shared/wake'
@@ -26,6 +27,13 @@ interface SessionInfo {
   error: string | null
 }
 
+/** Where a session's news for the robot goes: a line of JSON at a time. A TCP socket, or a list a web page collects. */
+interface WakeLine {
+  readonly destroyed: boolean
+  write(line: string): unknown
+  end(): unknown
+}
+
 const sessions = new Map<string, WakeSession>()
 let server: Server | undefined
 
@@ -41,6 +49,11 @@ function checkRobot(id: string, secret: string): boolean {
   return row.secret_hash.length === hash.length && timingSafeEqual(Buffer.from(row.secret_hash), Buffer.from(hash))
 }
 
+function isPaired(id: string): boolean {
+  const row = useDb().prepare('SELECT status FROM robots WHERE id = ?').get(id) as { status: string } | undefined
+  return row?.status === 'paired'
+}
+
 class WakeSession {
   info: SessionInfo
   private upstream: WebSocket | null = null
@@ -52,13 +65,15 @@ class WakeSession {
 
   constructor(
     readonly robotId: string,
-    private socket: Socket,
+    private socket: WakeLine,
   ) {
     this.info = { robotId, since: new Date().toISOString(), lastWake: null, lastHeard: null, upstream: 'connecting', error: null }
     this.connectUpstream()
     // Settings changed in the portal (another word, the engine, sensitivity): start listening afresh.
     this.timer = setInterval(() => {
-      if (!getSettings().wake.enabled) return this.close()
+      // A robot removed in the portal (lost, or given away) stops being listened to at once, not
+      // whenever its connection happens to end.
+      if (!getSettings().wake.enabled || !isPaired(this.robotId)) return this.close()
       if (wakeKey() !== this.key) this.connectUpstream()
     }, 3000)
   }
@@ -143,7 +158,7 @@ class WakeSession {
           const reply = await replyToRobot(this.robotId, heard, undefined, undefined, { noListen: true })
           const { wake } = getSettings()
           this.followUp = wake.followUp && !!heard && !['stop', 'sleep', 'switch'].includes(reply.command ?? '')
-          this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, audio: reply.audio, after: reply.after ?? null })
+          this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, eyes: eyesFor(reply.say), audio: reply.audio, after: reply.after ?? null })
         } catch (error) {
           console.error('[wake] reply failed', error)
           this.send({ event: 'idle' })
@@ -247,6 +262,66 @@ export function acceptWake(socket: Socket, first?: Buffer) {
   }
   socket.on('data', onData)
   if (first?.length) onData(first)
+}
+
+// --- The virtual robot's way in -----------------------------------------------------------------
+// A web page can't open a plain TCP connection, so the virtual robot hands its microphone over in
+// small pieces instead (a few requests a second), and gets the session's news back with each one.
+// Behind that it is the same session as a real robot's: the same listening, the same replies.
+
+class Collected implements WakeLine {
+  destroyed = false
+  lines: string[] = []
+  fedAt = Date.now()
+  write(line: string) {
+    if (this.lines.length < 200) this.lines.push(line)
+  }
+  end() {
+    this.destroyed = true
+  }
+}
+const collected = new Map<string, { line: Collected; session: WakeSession }>()
+let sweeper: ReturnType<typeof setInterval> | undefined
+
+/** The next piece of a virtual robot's microphone (the same frames as on port 8097). Answers with what the session has to say. */
+export function feedWake(robotId: string, frames: Buffer): { ok: boolean; off?: boolean; message?: string; chime?: boolean; events: unknown[] } {
+  const { wake } = getSettings()
+  let mine = collected.get(robotId)
+  if (!wake.enabled) {
+    mine?.session.close()
+    collected.delete(robotId)
+    return { ok: false, off: true, message: 'The wake word is switched off in the portal.', events: [] }
+  }
+  if (!mine || mine.line.destroyed || sessions.get(robotId) !== mine.session) {
+    sessions.get(robotId)?.close()
+    const line = new Collected()
+    mine = { line, session: new WakeSession(robotId, line) }
+    sessions.set(robotId, mine.session)
+    collected.set(robotId, mine)
+  }
+  mine.line.fedAt = Date.now()
+  if (frames.length) mine.session.onData(frames)
+  // A page that was closed stops feeding: its session is ended a little later.
+  sweeper ??= setInterval(() => {
+    for (const [id, c] of collected) {
+      if (Date.now() - c.line.fedAt < 15_000 && !c.line.destroyed) continue
+      c.session.close()
+      collected.delete(id)
+    }
+    if (!collected.size) {
+      clearInterval(sweeper)
+      sweeper = undefined
+    }
+  }, 2000)
+  sweeper.unref?.()
+  const events = mine.line.lines.splice(0).flatMap((l) => {
+    try {
+      return [JSON.parse(l) as unknown]
+    } catch {
+      return []
+    }
+  })
+  return { ok: true, chime: wake.chime, events }
 }
 
 export function startWakeServer() {

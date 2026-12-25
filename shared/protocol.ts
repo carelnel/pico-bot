@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { chestKeyPattern } from './chest'
 import { expressionKeys, gestureKeys } from './face'
 import { clockFaceKeys } from './clock'
+import { eyeMoveKeys } from './life'
+import { reaction, reactionKeys } from './reactions'
 
 export const PROTOCOL_VERSION = 1
 /** UDP port robots broadcast their hello on, and the server answers from. */
@@ -20,6 +22,10 @@ const ambient = z.boolean().optional()
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional(), ambient }),
   z.object({ type: z.literal('chest'), name: z.string().regex(chestKeyPattern), seconds: z.number().min(0).max(600).optional(), ambient }),
+  /** A reaction: the face, the chest and the arms doing one thing together (shared/reactions.ts). The robot keeps the time between them itself. */
+  z.object({ type: z.literal('react'), name: z.enum(reactionKeys), ambient }),
+  /** Something the eyes do by themselves, there being no neck: a nod, a shake, a roll (shared/life.ts). */
+  z.object({ type: z.literal('eyes'), name: z.enum(eyeMoveKeys), ambient }),
   /** Frames drawn by the server (scrolling words, a countdown): 16 hex digits per frame, 8 rows from the top. */
   z.object({
     type: z.literal('matrix'),
@@ -39,6 +45,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     expression: z.enum(expressionKeys).optional(),
     chest: z.string().regex(chestKeyPattern).optional(),
     gesture: z.enum(gestureKeys).optional(),
+    /** A chest drawing to wear while it speaks (a scene of a story), in place of the talking lights. */
+    show: z.string().regex(chestKeyPattern).optional(),
   }),
   z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys), ambient }),
   z.object({
@@ -71,12 +79,22 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('remove'), name: z.string().regex(/^error(\.old)?\.log$/) }),
   /** 0.12: use the away address for a few minutes although home is in reach (to try it out), or go back home. */
   z.object({ type: z.literal('route'), to: z.enum(['away', 'home']), minutes: z.number().min(1).max(30).optional() }),
+  /**
+   * The show (shared/demo.ts): the robot plays it by itself, start to finish, with or without the
+   * server. `score` is the acts to play; left out, it plays the one it was given with its settings.
+   */
+  z.object({ type: z.literal('show'), act: z.string().max(20).optional(), score: z.array(z.object({ k: z.string().max(20), n: z.string().max(10).optional(), s: z.array(z.array(z.union([z.string().max(6400), z.number()])).min(1).max(40)).max(80) })).max(12).optional() }),
+  z.object({ type: z.literal('show_stop') }),
+  /** A dial on its face that follows the speed test the server is running (it reads /api/device/speedtest until the test is over). */
+  z.object({ type: z.literal('speedtest') }),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
 
 export const commandLabels: Record<CommandType, string> = {
   expression: 'Face',
+  react: 'Reaction',
+  eyes: 'Eyes',
   chest: 'Chest',
   matrix: 'Chest',
   say: 'Say',
@@ -99,12 +117,19 @@ export const commandLabels: Record<CommandType, string> = {
   read: 'Diagnostics',
   remove: 'Diagnostics',
   route: 'Connection',
+  show: 'Show',
+  show_stop: 'Show',
+  speedtest: 'Speed test',
 }
 
 export function describeCommand(c: Command): string {
   switch (c.type) {
     case 'expression':
       return `Face: ${c.name}`
+    case 'react':
+      return `Reaction: ${reaction(c.name)?.label ?? c.name}`
+    case 'eyes':
+      return `Eyes: ${c.name}`
     case 'chest':
       return `Chest: ${c.name}`
     case 'matrix':
@@ -149,6 +174,12 @@ export function describeCommand(c: Command): string {
       return `Delete ${c.name}`
     case 'route':
       return c.to === 'away' ? `Use the away address for ${c.minutes ?? 5} minutes` : 'Back to the home connection'
+    case 'show':
+      return c.act ? `Play the show: ${c.act}` : 'Play the show'
+    case 'show_stop':
+      return 'Stop the show'
+    case 'speedtest':
+      return 'Show the speed test'
   }
 }
 
@@ -170,7 +201,7 @@ export type Announce = z.infer<typeof announceSchema>
 export const robotStateSchema = z.object({
   expression: z.string().max(20).nullish(),
   chest: z.string().max(20).nullish(),
-  mode: z.string().max(20).nullish(), // idle, listening, thinking, speaking, sleeping, clock
+  mode: z.string().max(20).nullish(), // idle, listening, thinking, speaking, sleeping, clock, show
   rssi: z.number().nullish(),
   uptime: z.number().nullish(),
   freeMemory: z.number().nullish(),
@@ -236,6 +267,8 @@ export interface RobotSummary {
   capabilities: Record<string, unknown>
   /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
   again?: boolean
+  /** A robot that lives in a browser tab (the Virtual robot page), for trying things without the parts. */
+  virtual?: boolean
 }
 
 export interface CommandRecord {

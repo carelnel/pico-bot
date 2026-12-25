@@ -217,6 +217,7 @@ class Screen:
         self.bytes = 0          # pixel bytes sent: at 40 MHz, 5000 of them take a millisecond
         self.errors = []
         self.on = False
+        self.count_only = False     # for measuring memory: check and count what is sent, keep no picture
 
     def command(self, c):
         self.cmd = c
@@ -249,6 +250,9 @@ class Screen:
             if self.at + n > total:
                 self.errors.append('%d bytes too many for a %d x %d window' % (self.at + n - total, w // 2, y1 - y0 + 1))
                 n = total - self.at
+            if self.count_only:
+                self.at += n
+                return
             src = memoryview(buf)
             done = 0
             while done < n:

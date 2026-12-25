@@ -55,6 +55,28 @@ function barsFrame(heights: number[]): string[] {
   return grid.map((row) => row.join(''))
 }
 
+/** The speaking bars, one list of eight heights for each step of the animation. */
+export const speakingHeights = [
+  [1, 2, 3, 4, 4, 3, 2, 1],
+  [1, 3, 4, 2, 3, 4, 2, 1],
+  [2, 4, 2, 3, 2, 3, 4, 1],
+  [1, 2, 4, 4, 1, 2, 3, 2],
+  [2, 3, 2, 4, 4, 2, 1, 1],
+  [1, 1, 3, 2, 4, 4, 3, 1],
+]
+export const SPEAKING_MS = 110
+
+/** How tall a speaking bar of full height `h` is for a voice this loud (0 between words ... 4 loud). */
+export const voiceBar = (h: number, level: number): number => Math.floor((h * (level + 1) + 2) / 5)
+
+/**
+ * The speaking bars while the robot really talks: they move at the usual pace and are as tall as the
+ * voice is loud at that moment (`level` is the mouth's opening, 0 to 4). The firmware does the same sum.
+ */
+export function speakingFrame(level: number, ms: number): string[] {
+  return barsFrame(speakingHeights[Math.floor(ms / SPEAKING_MS) % speakingHeights.length]!.map((h) => voiceBar(h, level)))
+}
+
 // Starting up (shared/startup.ts): a dot in the middle, the ring filling clockwise in step with the
 // ring on the face, the dot splitting in two like the eyes, then a heart. Played once, on power-on.
 function withCenter(frame: string[], cols = [3, 4]): string[] {
@@ -101,15 +123,8 @@ export const chestAnimations: ChestAnimation[] = [
     label: 'Speaking',
     color: '#74b4fe',
     group: 'status',
-    frameMs: 110,
-    frames: [
-      [1, 2, 3, 4, 4, 3, 2, 1],
-      [1, 3, 4, 2, 3, 4, 2, 1],
-      [2, 4, 2, 3, 2, 3, 4, 1],
-      [1, 2, 4, 4, 1, 2, 3, 2],
-      [2, 3, 2, 4, 4, 2, 1, 1],
-      [1, 1, 3, 2, 4, 4, 3, 1],
-    ].map(barsFrame),
+    frameMs: SPEAKING_MS,
+    frames: speakingHeights.map(barsFrame),
   },
   {
     key: 'thinking',
