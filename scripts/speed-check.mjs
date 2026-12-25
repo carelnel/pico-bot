@@ -74,9 +74,18 @@ try {
   let strayed = 0
   const before = robot.plays.length
   const live = { down: 0, up: 0 }
-  let taken = { down: false, up: false }
+  let taken = { down: false, up: false, ping: false }
+  let pinged = null
   const state = await until(async () => {
     const s = await api('GET', '/api/speedtest')
+    if (s.phase === 'ping' && s.ping !== null) {
+      pinged = s.ping
+      if (!taken.ping) {
+        taken.ping = true
+        await sleep(500)
+        await shot('0-ping')
+      }
+    }
     if (Date.now() - reacted > 2600 && Date.now() - reacted < 5500 && robot.see.screen !== 'speed') strayed += 1
     if (s.phase === 'download' || s.phase === 'upload') {
       const key = s.phase === 'download' ? 'down' : 'up'
@@ -91,6 +100,7 @@ try {
   check('the server measured the download', state.phase === 'done' && near(state.down, 80), `${state.down?.toFixed(1)} Mbps`)
   check('and the upload', near(state.up, 20), `${state.up?.toFixed(1)} Mbps`)
   check('and the ping', state.ping === 12, `${state.ping} ms`)
+  check('the ping had its moment on the dial first', pinged !== null && pinged < 100, `${pinged?.toFixed(1)} ms`)
   check('the dial followed along', near(live.down, 80) && near(live.up, 20), `${live.down.toFixed(0)} down, ${live.up.toFixed(0)} up`)
   check('a reaction sent meanwhile did not take the face from the dial', strayed === 0, `${strayed} looks away`)
   check('it asked the way Measurement Lab wants', ndt.seen.protocols.every((p) => p === 'net.measurementlab.ndt.v7') && ndt.seen.downloads === 1 && ndt.seen.uploads === 1)
@@ -108,6 +118,22 @@ try {
   await until(() => robot.see.screen === 'eyes' && robot.see.mode === 'idle', 30, 'its eyes to come back')
   check('then its eyes come back', true)
 
+  console.log('\nFrom the portal, against a test server that says once what arrived and then nothing')
+  await until(() => robot.see.screen === 'eyes' && robot.see.mode === 'idle', 40, 'its eyes to come back')
+  ndt.how.reports = 1
+  await api('POST', '/api/speedtest', { robotId: id })
+  const ups = []
+  const quiet = await until(async () => {
+    const s = await api('GET', '/api/speedtest')
+    if (s.phase === 'upload' && s.progress > 0.2) ups.push(s.mbps)
+    return !s.running && s
+  }, 60, 'the test to finish')
+  const moving = ups.filter((v) => v > 2).length
+  check('the upload still shows on the dial as it goes', ups.length > 10 && moving >= ups.length * 0.9, `${moving} of ${ups.length} looks showed a speed`)
+  check('and the result is the whole upload, not its first moment', near(quiet.up, 20), `${quiet.up?.toFixed(1)} Mbps`)
+  delete ndt.how.reports
+  await until(() => robot.plays.length > before + 1, 30, 'it to say the second result')
+
   console.log('\nFrom the portal, with the test service down')
   await ndt.close()
   await api('POST', '/api/speedtest', { robotId: id })
@@ -116,7 +142,7 @@ try {
     return !s.running && s
   }, 60, 'the test to give up')
   check('it gives up and says why', failed.phase === 'failed' && /could not be reached/.test(failed.error), failed.error)
-  check('nothing is added to the results', failed.history.length === 1)
+  check('nothing is added to the results', failed.history.length === 2)
   await until(() => robot.see.screen === 'eyes' && robot.see.mode === 'idle', 40, 'its eyes to come back')
   check('the robot is itself again', robot.child.exitCode === null && robot.restarts === 0)
   const errors = robot.out.split('\n').filter((l) => /Traceback|Error:/.test(l) && !/speed test:/.test(l))

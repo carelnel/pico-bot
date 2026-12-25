@@ -62,7 +62,7 @@ const props = withDefaults(
     /** The virtual robot: the chest shows exactly `chest`, also while it talks (a story's drawing) or listens. */
     chestOwn?: boolean
     /** The virtual robot: the speed test's dial on its face. */
-    speed?: { mbps: number; caption: string; uploading: boolean; result: { down: string; up: string; ping: string } | null } | null
+    speed?: { mbps: number; caption: string; uploading: boolean; figure?: string; result: { down: string; up: string; ping: string } | null } | null
   }>(),
   { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false, chestOwn: false, speed: null },
 )
@@ -253,7 +253,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
           <VolumeRing v-if="volume && !booting" :level="volume.level" :muted="volume.muted" :look="look" />
           <StartupFace v-else-if="booting && bootT < startupTimeline.hello" :t="bootT" :look="look" />
           <div v-else-if="speed && !booting" class="size-full">
-            <SpeedDial v-if="!speed.result" class="size-full" :mbps="speed.mbps" :caption="speed.caption" :uploading="speed.uploading" :fg="look?.eyeColor" :bg="look?.backgroundColor" :accent="look?.accentColor" label="The speed test's dial" />
+            <SpeedDial v-if="!speed.result" class="size-full" :mbps="speed.mbps" :caption="speed.caption" :figure="speed.figure" :uploading="speed.uploading" :fg="look?.eyeColor" :bg="look?.backgroundColor" :accent="look?.accentColor" label="The speed test's dial" />
             <div v-else class="flex size-full flex-col items-center justify-center gap-0.5 text-center font-mono font-bold" :style="{ background: look?.backgroundColor || '#0b0f18', color: look?.eyeColor || '#93e3fb' }">
               <span class="text-[9px] tracking-widest opacity-60">DOWN</span>
               <span class="text-xl leading-none">{{ speed.result.down }}</span>

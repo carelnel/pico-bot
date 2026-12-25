@@ -92,7 +92,7 @@ export interface VirtualView {
 
 /** What the speed test's dial shows (firmware/speed.py's Gauge). */
 export interface SpeedView {
-  phase: 'wait' | 'find' | 'down' | 'up' | 'done' | 'fail'
+  phase: 'wait' | 'find' | 'ping' | 'down' | 'up' | 'done' | 'fail'
   /** The speed right now, while it measures. */
   mbps: number
   /** The result, once it is done. */
@@ -1225,6 +1225,7 @@ export class VirtualRobot {
           if (kind === 'down' || kind === 'up') Object.assign(g, { phase: kind, mbps: Number(a) || 0 })
           else if (kind === 'done') Object.assign(g, { phase: 'done', down: Number(a) || 0, up: Number(b) || 0, ping: Number(c) >= 0 ? Number(c) : null })
           else if (kind === 'wait' || kind === 'find' || kind === 'fail') Object.assign(g, { phase: kind, mbps: 0 })
+          else if (kind === 'ping') Object.assign(g, { phase: kind, mbps: 0, ping: Number(a) >= 0 ? Number(a) : null })
         }
         v.speed = { ...g }
         this.lastActive = this.now() // it doesn't nod off halfway
