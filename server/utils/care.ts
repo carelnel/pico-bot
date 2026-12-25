@@ -5,6 +5,8 @@ import type { RobotSummary } from '../../shared/protocol'
 import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor } from './character'
 import { kvGet, kvSet } from './db'
+import type { Settings } from '../../shared/settings'
+import { getSettings, settingsFor } from './settings'
 import { fireHook } from './hooks'
 import { alert, soundNow } from './notify'
 import { listRobots, queueCommand } from './robots'
@@ -69,7 +71,7 @@ export function takeForReturn(robotId: string): string[] {
 
 export function lamp(robotId: string, on: boolean): void {
   if (on) queueCommand(robotId, { type: 'matrix', frames: 'ffffffffffffffff', ms: 1000, loops: 0, seconds: 600, label: 'Lamp' }, 'system')
-  else queueCommand(robotId, { type: 'chest', name: getSettings().chest.idleAnimation }, 'system')
+  else queueCommand(robotId, { type: 'chest', name: settingsFor(robotId).chest.idleAnimation }, 'system')
   kvSet(`lamp:${robotId}`, on ? Date.now() : null)
   lampSent.delete(robotId)
 }
@@ -91,14 +93,14 @@ export function tickLamp(): void {
 
 // --- badges and the weekly recap -------------------------------------------------------------------------
 
-// (A real robot before the one in a browser: the week's recap belongs on the desk.)
-const anyRobot = () => listRobots('paired').filter((r) => r.online).sort((a, b) => Number(Boolean(a.virtual)) - Number(Boolean(b.virtual)))[0] ?? null
+// (A real robot before the one in a browser: the week's recap belongs on the desk. And one that wants to: a robot
+// on do not disturb, or without quirks, leaves it to the others.)
+const oneRobot = (wants: (settings: Settings) => boolean) => listRobots('paired').filter((r) => r.online && wants(settingsFor(r.id))).sort((a, b) => Number(Boolean(a.virtual)) - Number(Boolean(b.virtual)))[0] ?? null
 
 export async function tickBadges(): Promise<void> {
   const fresh = newBadges()
-  const settings = getSettings()
-  if (!fresh.length || !settings.system.cheerBadges || !settings.quirks.enabled || soundNow(settings).mode === 'dnd') return
-  const robot = anyRobot()
+  if (!fresh.length || !getSettings().system.cheerBadges) return
+  const robot = oneRobot((settings) => settings.quirks.enabled && soundNow(settings).mode !== 'dnd')
   if (!robot || robot.state.mode === 'sleeping') return
   const p = await personalityFor(robot.id)
   const text = speechify(await line(p, 'badge_new', { ...baseVars(p, robot.id), what: fresh[0]!.title, summary: fresh[0]!.how.replace(/^./, (c) => c.toLowerCase()) })).text
@@ -125,13 +127,12 @@ export function recapWords(): string | null {
 
 /** Monday morning, the first time somebody is around after eight: how last week went. */
 export async function tickRecap(hour: number, weekday: number): Promise<void> {
-  const settings = getSettings()
-  if (!settings.system.weeklyRecap || weekday !== 1 || hour < 8 || hour > 11 || kvGet('recap-day', '') === today()) return
-  const robot = anyRobot()
-  if (!robot || robot.state.mode === 'sleeping' || robot.state.present === false || soundNow(settings).mode === 'dnd') return
+  if (!getSettings().system.weeklyRecap || weekday !== 1 || hour < 8 || hour > 11 || kvGet('recap-day', '') === today()) return
+  const robot = oneRobot((settings) => settings.quirks.enabled && soundNow(settings).mode !== 'dnd')
+  if (!robot || robot.state.mode === 'sleeping' || robot.state.present === false) return
   kvSet('recap-day', today())
   const words = recapWords()
-  if (!words || !settings.quirks.enabled) return
+  if (!words) return
   const p = await personalityFor(robot.id)
   const text = speechify(await line(p, 'recap', { ...baseVars(p, robot.id), summary: words }), { maxSentences: 4 }).text
   await alert({ kind: 'chatter', text, scroll: 'Last week', expression: 'happy', chest: 'calendar', robotId: robot.id }, 'quirk')
@@ -139,10 +140,11 @@ export async function tickRecap(hour: number, weekday: number): Promise<void> {
 
 /** A robot that crashed and restarted says so once, when somebody is around to hear it. */
 export async function tickCrashTold(): Promise<void> {
-  const settings = getSettings()
-  if (!settings.system.tellProblems || !settings.quirks.enabled || soundNow(settings).mode !== 'normal') return
+  if (!getSettings().system.tellProblems) return
   for (const robot of listRobots('paired')) {
     if (!robot.online || robot.state.mode === 'sleeping' || robot.state.present === false) continue
+    const settings = settingsFor(robot.id)
+    if (!settings.quirks.enabled || soundNow(settings).mode !== 'normal') continue
     const crash = listReports(10, robot.id).find((r) => r.level === 'crash' && Date.now() - Date.parse(r.createdAt) < 12 * 3600_000)
     if (!crash || kvGet(`crash-told:${robot.id}`, 0) >= crash.id) continue
     kvSet(`crash-told:${robot.id}`, crash.id)

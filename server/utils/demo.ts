@@ -7,6 +7,7 @@ import type { Hidden, ShowScore } from '../../shared/demo'
 import { buildShow, demoSwitchedOn, privateAlerts, showProblem } from '../../shared/demo'
 import type { Command, CommandRecord, RobotSummary } from '../../shared/protocol'
 import type { AlertKind, Settings } from '../../shared/settings'
+import type { HouseSettings } from '../../shared/robotSettings'
 import { kvGet, kvSet, now, useDb } from './db'
 import { getRobot, listRobots, queueCommand } from './robots'
 import { getSettings, updateSection } from './settings'
@@ -29,21 +30,21 @@ export interface DemoRun { since: string; ended: string | null; why: 'switch' | 
 const runKey = (robotId: string) => `demo-run:${robotId}`
 export const demoRun = (robotId: string) => kvGet<DemoRun | null>(runKey(robotId), null)
 
-function whyFor(robot: RobotLike | null | undefined, settings: Settings): DemoState['why'] {
+function whyFor(robot: RobotLike | null | undefined, settings: HouseSettings): DemoState['why'] {
   if (demoSwitchedOn(settings.demo)) return 'switch'
   if (settings.demo.whenAway && robot?.state?.link === 'away') return 'away'
   return null
 }
 
 /** Whether this robot is in a demo. Without a robot (the portal's own chat box) only the switch counts. */
-export function demoFor(robot: RobotLike | null | undefined, settings: Settings = getSettings()): DemoState {
+export function demoFor(robot: RobotLike | null | undefined, settings: HouseSettings = getSettings()): DemoState {
   const why = whyFor(robot, settings)
   if (!why) return { on: false, why: null, hide: nothingHidden, since: '' }
   const run = robot ? demoRun(robot.id) : null
   return { on: true, why, hide: settings.demo.hide, since: run && !run.ended ? run.since : '' }
 }
 
-export function demoForId(robotId: string | null | undefined, settings: Settings = getSettings()): DemoState {
+export function demoForId(robotId: string | null | undefined, settings: HouseSettings = getSettings()): DemoState {
   if (!robotId) return demoFor(null, settings)
   try {
     return demoFor(getRobot(robotId), settings)
@@ -53,7 +54,7 @@ export function demoForId(robotId: string | null | undefined, settings: Settings
 }
 
 /** Is any robot in a demo? (The server puts off updating itself while one is.) */
-export function anyDemo(settings: Settings = getSettings()): boolean {
+export function anyDemo(settings: HouseSettings = getSettings()): boolean {
   return demoSwitchedOn(settings.demo) || listRobots('paired').some((r) => r.online && demoFor(r, settings).on)
 }
 
@@ -61,7 +62,7 @@ export function anyDemo(settings: Settings = getSettings()): boolean {
  * Called on every check-in, with the robot as it is now: opens a run when its demo begins and
  * closes it when it ends. Returns 'began' or 'ended' on the check-in where that happened.
  */
-export function noteDemo(robot: RobotLike, settings: Settings = getSettings()): 'began' | 'ended' | null {
+export function noteDemo(robot: RobotLike, settings: HouseSettings = getSettings()): 'began' | 'ended' | null {
   const why = whyFor(robot, settings)
   const run = demoRun(robot.id)
   const open = Boolean(run && !run.ended)
@@ -80,7 +81,7 @@ export function noteDemo(robot: RobotLike, settings: Settings = getSettings()): 
 }
 
 /** Should this alert wait until the demo is over? `fresh`: it comes from something set during the demo itself. */
-export function demoHolds(robot: RobotLike, kind: AlertKind, fresh = false, settings: Settings = getSettings()): boolean {
+export function demoHolds(robot: RobotLike, kind: AlertKind, fresh = false, settings: HouseSettings = getSettings()): boolean {
   if (fresh) return false
   const demo = demoFor(robot, settings)
   const group = privateAlerts[kind]
@@ -92,14 +93,14 @@ export function demoHolds(robot: RobotLike, kind: AlertKind, fresh = false, sett
  * it a little longer: a demo that ended by the clock, in the middle of the office, should not be
  * followed by your reminders read out loud.
  */
-export function demoKeepsQuiet(robot: RobotLike, settings: Settings = getSettings()): boolean {
+export function demoKeepsQuiet(robot: RobotLike, settings: HouseSettings = getSettings()): boolean {
   if (demoFor(robot, settings).on) return true
   const run = demoRun(robot.id)
   return robot.state?.link === 'away' && Boolean(run?.ended) && Date.now() - Date.parse(run!.ended!) < 24 * 3600_000
 }
 
 /** Was this made during the robot's current demo? (A reminder set for the audience may ring for them.) */
-export function madeInDemo(robot: RobotLike, createdAt: string, settings: Settings = getSettings()): boolean {
+export function madeInDemo(robot: RobotLike, createdAt: string, settings: HouseSettings = getSettings()): boolean {
   const demo = demoFor(robot, settings)
   return demo.on && Boolean(demo.since) && Date.parse(createdAt) >= Date.parse(demo.since) - 1000
 }
@@ -137,7 +138,7 @@ export function tickDemo(): void {
 // --- the show -----------------------------------------------------------------------------------
 
 /** The show as set up on the Demo page. */
-export function showScore(settings: Settings = getSettings(), clockFace = ''): ShowScore {
+export function showScore(settings: HouseSettings = getSettings(), clockFace = ''): ShowScore {
   const { demo } = settings
   return buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, clockFace })
 }

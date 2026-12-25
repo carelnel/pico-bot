@@ -21,7 +21,7 @@ import type { Game } from './games'
 import { activeGame, allThings, bankQuestions, bestRounds, countPlay, endGame, keepBest, nextQuiz, quizChoice, quizScore, rememberThing, startQuiz, startTwentyGuess, startTwentyThink } from './games'
 import type { ShowPlan, Step } from './perform'
 import { pausedShow } from './perform'
-import { getSettings } from './settings'
+import { getSettings, settingsFor } from './settings'
 
 export interface PlayCtx {
   robotId: string | null
@@ -43,8 +43,8 @@ export interface PlayOutcome {
 }
 
 /** Is the AI there for games: set up, and allowed on the Games page? */
-export const playAi = (): boolean => {
-  const settings = getSettings()
+export const playAi = (robotId?: string | null): boolean => {
+  const settings = settingsFor(robotId)
   return settings.play.useAi && aiReady(settings)
 }
 
@@ -55,7 +55,7 @@ const countOf = (n: number, one: string, many = `${one}s`) => (n === 1 ? `one ${
 const askLine = (ctx: PlayCtx, q: QuizQuestion) => ctx.say('quiz_ask', { what: q.ask, a: q.options[0], b: q.options[1], c: q.options[2] })
 
 /** Questions on a subject of the owner's choosing, written by the AI. Null when it can't or what came back is no good. */
-export async function aiQuestions(subject: string, count: number): Promise<QuizQuestion[] | null> {
+export async function aiQuestions(subject: string, count: number, robotId?: string | null): Promise<QuizQuestion[] | null> {
   try {
     const text = await askPlain(
       [
@@ -93,10 +93,10 @@ async function quizStart(match: CommandMatch, ctx: PlayCtx): Promise<PlayOutcome
   let title: string | null = known ? quizTopics.find((t) => t.key === known)!.label.toLowerCase() : null
   if (subject && !known) {
     // A subject of their own: that takes the AI.
-    const written = !ctx.dry && playAi() ? await aiQuestions(subject, count) : null
+    const written = !ctx.dry && playAi(ctx.robotId) ? await aiQuestions(subject, count, ctx.robotId) : null
     if (!written) {
       const topics = listWords(quizTopics.map((t) => t.label.toLowerCase()), 'or')
-      return { ...look, expression: 'thinking', say: await ctx.say(ctx.dry || playAi() ? 'quiz_topic_failed' : 'quiz_topic_unknown', { what: subject, topics }) }
+      return { ...look, expression: 'thinking', say: await ctx.say(ctx.dry || playAi(ctx.robotId) ? 'quiz_topic_failed' : 'quiz_topic_unknown', { what: subject, topics }) }
     }
     questions = written
     topic = `own:${subject.toLowerCase()}`
@@ -158,7 +158,7 @@ async function quizScoreLine(ctx: PlayCtx): Promise<PlayOutcome> {
 type Move = { text: string } | { lost: true }
 
 /** The AI's next question or guess, from everything asked so far. Null when it can't be had in time. */
-async function aiMove(game: Extract<Game, { kind: 'twenty_guess' }>): Promise<{ ask: string } | { guess: string } | null> {
+async function aiMove(game: Extract<Game, { kind: 'twenty_guess' }>, robotId: string | null): Promise<{ ask: string } | { guess: string } | null> {
   try {
     const so = game.log.map((l, i) => `${i + 1}. ${l.asked} ${l.answer}`).join('\n')
     const line = await askPlain(
@@ -190,7 +190,7 @@ async function robotAsks(game: Extract<Game, { kind: 'twenty_guess' }>, ctx: Pla
   if (g.asked >= MAX_QUESTIONS) return { lost: true }
   let text: string | null = null
   if (game.ai) {
-    const move = await aiMove(game)
+    const move = await aiMove(game, ctx.robotId)
     if (!move) game.ai = false // the rules carry on from here, with what they know
     else if ('ask' in move) {
       g.pending = { trait: `ai:${move.ask}` }
@@ -218,7 +218,7 @@ async function robotAsks(game: Extract<Game, { kind: 'twenty_guess' }>, ctx: Pla
 async function twentyGuessStart(ctx: PlayCtx): Promise<PlayOutcome> {
   const look = { expression: 'thinking', chest: 'thinking', gesture: 'none' }
   if (ctx.dry) return { ...look, say: `${await ctx.say('twenty_guess_start')} ${traitOf('alive').ask}` }
-  const game = startTwentyGuess(ctx.robotId, playAi())
+  const game = startTwentyGuess(ctx.robotId, playAi(ctx.robotId))
   const first = await robotAsks(game, ctx)
   return { ...look, say: `${await ctx.say('twenty_guess_start')} ${'text' in first ? first.text : ''}`.trim() }
 }
@@ -275,7 +275,7 @@ async function twentyThinkStart(ctx: PlayCtx): Promise<PlayOutcome> {
 }
 
 /** The AI's answer to a question the rules can't place: yes, no, sometimes, or that the thing was named. */
-async function aiAnswers(secret: string, heard: string): Promise<1 | 0 | 0.5 | 'correct' | null> {
+async function aiAnswers(secret: string, heard: string, robotId: string | null): Promise<1 | 0 | 0.5 | 'correct' | null> {
   try {
     const word = await askPlain(
       [
@@ -328,8 +328,8 @@ async function twentyThinkAnswer(game: Extract<Game, { kind: 'twenty_think' }>, 
   if (asked?.kind === 'fact') {
     answer = asked.answer
     game.known.push(asked.trait)
-  } else if (playAi()) {
-    const said = await aiAnswers(secret.name, heard)
+  } else if (playAi(ctx.robotId)) {
+    const said = await aiAnswers(secret.name, heard, ctx.robotId)
     if (said === 'correct') {
       game.asked += 1
       return win()
@@ -399,7 +399,7 @@ export function storyPlan(story: Pick<Story, 'title' | 'kind' | 'scenes'>, openi
 }
 
 /** A new story from the AI, about whatever was asked for. Null when it can't or what came back is no story. */
-export async function aiStory(about: string, kind: StoryKind | null, name: string): Promise<Story | null> {
+export async function aiStory(about: string, kind: StoryKind | null, name: string, robotId?: string | null): Promise<Story | null> {
   const faces = expressionKeys.filter((k) => k !== 'listening').join(', ')
   const drawings = chestKeys.filter((k) => !['off', 'startup', 'wifi', 'listening', 'speaking', 'mute', 'scan', 'warning', 'notification', 'weather', 'calendar', 'alarm', 'focus'].includes(k)).join(', ')
   try {
@@ -429,7 +429,7 @@ export async function aiStory(about: string, kind: StoryKind | null, name: strin
 const flat = (story: Story) => `${story.title}. ${story.scenes.map((s) => s.say).join(' ')} The end.`
 
 async function tellStory(match: CommandMatch, ctx: PlayCtx): Promise<PlayOutcome> {
-  const settings = getSettings()
+  const settings = settingsFor(ctx.robotId)
   const look = { expression: 'happy', chest: 'sparkle', gesture: 'none' }
   const about = (match.text ?? '').trim()
   const kind = storyKinds.find((k) => k.key === match.target)?.key ?? null
@@ -437,9 +437,9 @@ async function tellStory(match: CommandMatch, ctx: PlayCtx): Promise<PlayOutcome
   const ofKind = kind ? all.filter((s) => s.kind === kind) : all
   let story = about ? findStory(about, all) : null
   // Nothing of ours is about that: with the AI, a new one is written while the robot says so.
-  if (!story && about && !ctx.dry && ctx.robotId && playAi() && !settings.sound.muted) {
+  if (!story && about && !ctx.dry && ctx.robotId && playAi(ctx.robotId) && !settings.sound.muted) {
     countPlay('stories')
-    const writing = aiStory(about, kind, settings.ai.robotName).then(async (made) => {
+    const writing = aiStory(about, kind, settings.ai.robotName, ctx.robotId).then(async (made) => {
       if (made) {
         kvSet('stories:last-ai', made)
         return storyPlan(made, `${made.title}.`)

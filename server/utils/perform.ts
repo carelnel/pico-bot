@@ -12,7 +12,7 @@ import { useDb } from './db'
 import { voiceFor } from './character'
 import { soundNow } from './notify'
 import { queueCommand } from './robots'
-import { getSettings } from './settings'
+import { settingsFor } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
 
 export interface Step {
@@ -92,8 +92,8 @@ export function pausedShow(robotId: string): { title: string; kind: string; left
 }
 
 /** Night mode and the soft sound mode turn a show down, like everything else the robot says. */
-function gainNow(): number {
-  const settings = getSettings()
+function gainNow(robotId: string): number {
+  const settings = settingsFor(robotId)
   const now = soundNow(settings)
   return now.mode === 'soft' || now.night ? settings.sound.softVolume / 100 : 1
 }
@@ -103,7 +103,7 @@ function voice(show: Show, index: number): Promise<Clip> {
   if (!clip) {
     const step = show.steps[index]
     clip = (step
-      ? voiceFor(show.robotId).then((v) => speechForRobot(step.say, v, 16000, { gain: gainNow(), chime: 'off' })).catch(() => null)
+      ? voiceFor(show.robotId).then((v) => speechForRobot(step.say, v, 16000, { gain: gainNow(show.robotId), chime: 'off' })).catch(() => null)
       : Promise.resolve(null)
     ).finally(() => show.voiced.add(index))
     show.clips.set(index, clip)

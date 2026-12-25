@@ -13,7 +13,7 @@ import { WAKE_PORT } from '../../shared/wake'
 import { useDb } from './db'
 import { replyToRobot } from './respond'
 import { logEvent, markActive, touchRobot } from './robots'
-import { getSettings } from './settings'
+import { settingsFor } from './settings'
 import { speechUrl } from './speech'
 
 export const wakePort = () => Number(process.env.WAKE_PORT) || WAKE_PORT
@@ -37,8 +37,8 @@ interface WakeLine {
 const sessions = new Map<string, WakeSession>()
 let server: Server | undefined
 
-function wakeKey(): string {
-  const { wake, voice } = getSettings()
+function wakeKey(robotId: string): string {
+  const { wake, voice } = settingsFor(robotId)
   return JSON.stringify({ wake, stt: voice.sttModel, lang: voice.language })
 }
 
@@ -73,8 +73,8 @@ class WakeSession {
     this.timer = setInterval(() => {
       // A robot removed in the portal (lost, or given away) stops being listened to at once, not
       // whenever its connection happens to end.
-      if (!getSettings().wake.enabled || !isPaired(this.robotId)) return this.close()
-      if (wakeKey() !== this.key) this.connectUpstream()
+      if (!settingsFor(this.robotId).wake.enabled || !isPaired(this.robotId)) return this.close()
+      if (wakeKey(this.robotId) !== this.key) this.connectUpstream()
     }, 3000)
   }
 
@@ -84,8 +84,8 @@ class WakeSession {
 
   private connectUpstream() {
     this.upstream?.close()
-    this.key = wakeKey()
-    const { wake, voice } = getSettings()
+    this.key = wakeKey(this.robotId)
+    const { wake, voice } = settingsFor(this.robotId)
     const params = new URLSearchParams({
       engine: wake.engine,
       model: wake.model,
@@ -156,7 +156,7 @@ class WakeSession {
         try {
           // This connection listens on by itself after a reply (the follow-up setting), so no extra "listen" is queued.
           const reply = await replyToRobot(this.robotId, heard, undefined, undefined, { noListen: true })
-          const { wake } = getSettings()
+          const { wake } = settingsFor(this.robotId)
           this.followUp = wake.followUp && !!heard && !['stop', 'sleep', 'switch'].includes(reply.command ?? '')
           this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, eyes: eyesFor(reply.say), audio: reply.audio, after: reply.after ?? null })
         } catch (error) {
@@ -251,8 +251,8 @@ export function acceptWake(socket: Socket, first?: Buffer) {
     // Anything can connect to this port: only a line that really is an id and a secret gets further.
     if (!who || typeof who !== 'object' || typeof who.id !== 'string' || typeof who.secret !== 'string') return fail('Say hello with a line of JSON first.')
     if (!who.id || !checkRobot(who.id, who.secret)) return fail('Unknown robot or wrong secret.')
-    const { wake } = getSettings()
-    if (!wake.enabled) return fail('The wake word is switched off in the portal.')
+    const { wake } = settingsFor(who.id)
+    if (!wake.enabled) return fail('The wake word is switched off for this robot in the portal.')
     sessions.get(who.id)?.close()
     session = new WakeSession(who.id, socket)
     sessions.set(who.id, session)
@@ -285,12 +285,12 @@ let sweeper: ReturnType<typeof setInterval> | undefined
 
 /** The next piece of a virtual robot's microphone (the same frames as on port 8097). Answers with what the session has to say. */
 export function feedWake(robotId: string, frames: Buffer): { ok: boolean; off?: boolean; message?: string; chime?: boolean; events: unknown[] } {
-  const { wake } = getSettings()
+  const { wake } = settingsFor(robotId)
   let mine = collected.get(robotId)
   if (!wake.enabled) {
     mine?.session.close()
     collected.delete(robotId)
-    return { ok: false, off: true, message: 'The wake word is switched off in the portal.', events: [] }
+    return { ok: false, off: true, message: 'The wake word is switched off for this robot in the portal.', events: [] }
   }
   if (!mine || mine.line.destroyed || sessions.get(robotId) !== mine.session) {
     sessions.get(robotId)?.close()

@@ -11,7 +11,7 @@ import { ensureVirtual } from '../../server/utils/virtual'
 import { pendingReminders } from '../../server/utils/reminders'
 import { replyToRobot } from '../../server/utils/respond'
 import { announce, commandHistory, getRobot, pair, queueCommand, takeCommands, touchRobot } from '../../server/utils/robots'
-import { getSettings, robotConfig, updateSection } from '../../server/utils/settings'
+import { getSettings, robotConfig, settingsFor, updateSection } from '../../server/utils/settings'
 import { useDb } from '../../server/utils/db'
 
 // No speech service and no AI in tests: replies come without a voice.
@@ -49,9 +49,9 @@ describe('the show', () => {
   })
 
   it('goes to the robot with its settings during a demo, and can be asked for by voice', async () => {
-    expect(robotConfig(robot(), getSettings()).demo).toEqual({ on: false })
+    expect(robotConfig(settingsFor(robot().id)).demo).toEqual({ on: false })
     startDemo()
-    const config = robotConfig(robot(), getSettings(), { demo: true })
+    const config = robotConfig(settingsFor(robot().id), { demo: true })
     expect(config.demo.on).toBe(true)
     expect(showProblem(config.demo.score!)).toBeNull()
     expect(config.face.sleepAfterMinutes).toBe(0)

@@ -1,5 +1,6 @@
 import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
 import { interruptRobot, replyToRobot } from '../../utils/respond'
+import { settingsFor } from '../../utils/settings'
 import { hearLive } from '../../utils/speech'
 import { listPersonalities } from '../../utils/personality'
 import { eyesFor } from '../../../shared/look'
@@ -32,7 +33,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // The names it is likely to hear, and the words the owner has had to correct before.
-  const { ai, chat } = getSettings()
+  const { ai, chat } = settingsFor(robot.id)
   const names = [ai.robotName, ai.ownerName, ...(await listPersonalities()).map((p) => p.name), ...chat.corrections.map((c) => c.meant)].filter(Boolean)
   const hotwords = [...new Set(names)].join(' ')
   // The recording is listened to while it arrives. When the speaker has stopped, a robot that asked
@@ -43,6 +44,7 @@ export default defineEventHandler(async (event) => {
   const hearing = hearLive(event.node.req, {
     sampleRate: recordRate,
     hotwords,
+    robotId: robot.id,
     onEnd: () => {
       if (early && !res.headersSent && !res.writableEnded) res.writeProcessing()
     },

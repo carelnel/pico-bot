@@ -11,7 +11,7 @@ import { kvSet } from '../../server/utils/db'
 import { activeGame } from '../../server/utils/games'
 import { alert, isRinging } from '../../server/utils/notify'
 import { announce, commandHistory, conversations, getRobot, pair, touchRobot } from '../../server/utils/robots'
-import { getSettings, robotConfig, updateSection } from '../../server/utils/settings'
+import { robotConfig, settingsFor, updateSection } from '../../server/utils/settings'
 
 vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
 ;(globalThis as Record<string, unknown>).useStorage = () => ({ getKeys: async () => [], getItem: async () => null })
@@ -20,7 +20,7 @@ const id = 'pb-one'
 const robot = () => getRobot(id)
 const slot = (what: string, text = ''): ButtonSlot => ({ do: what, text })
 const set = (button: 'left' | 'center' | 'right', press: 'tap' | 'double' | 'triple' | 'hold', s: ButtonSlot) => {
-  const now = getSettings().buttons
+  const now = settingsFor(null).buttons
   updateSection('buttons', { [button]: { ...now[button], [press]: s } })
 }
 const heard = () => conversations(id).map((c) => c.heard).reverse()
@@ -64,8 +64,8 @@ describe('the list of actions', () => {
       left: { tap: 'ask', double: 'ask', triple: 'ask', hold: 'ask' }, center: { tap: 'ask', double: 'ask', triple: 'ask', hold: 'ask' }, right: { tap: 'talk', hold: 'mute' }, gap: 350, hold: 700,
     })
     set('left', 'tap', slot('say', ''))
-    expect(slotUsed(getSettings().buttons.left.tap)).toBe(false)
-    const cfg = robotConfig({}, getSettings()) as unknown as { buttons: { left: object } }
+    expect(slotUsed(settingsFor(null).buttons.left.tap)).toBe(false)
+    const cfg = robotConfig(settingsFor(null)) as unknown as { buttons: { left: object } }
     expect(cfg.buttons.left).toEqual({ double: 'ask', triple: 'ask', hold: 'ask' })
   })
 })
@@ -164,11 +164,11 @@ describe('a press', () => {
   })
 
   it('tried from the portal does what the robot would do itself', async () => {
-    const before = getSettings()
+    const before = settingsFor(id)
     await tryButton(robot(), slot('mute'))
-    expect(getSettings().sound.muted).toBe(!before.sound.muted)
+    expect(settingsFor(id).sound.muted).toBe(!before.sound.muted)
     await tryButton(robot(), slot('quieter'))
-    expect(getSettings().voice.volume).toBe(before.voice.volume - 10)
+    expect(settingsFor(id).voice.volume).toBe(before.voice.volume - 10)
     await tryButton(robot(), slot('talk'))
     expect(commandHistory(id)[0]!.type).toBe('listen')
     kvSet('stopwatch:pb-one', null)

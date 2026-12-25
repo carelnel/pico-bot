@@ -13,7 +13,7 @@ import { kvGet, kvSet } from './db'
 import { alert, modernFirmware, setSoundMode } from './notify'
 import { pendingReminders, toWallClock } from './reminders'
 import { listRobots, queueCommand, robotsToTell } from './robots'
-import { getSettings, timeZone } from './settings'
+import { getSettings, timeZone, settingsFor } from './settings'
 import { getWeather } from './weather'
 import { birthdaysToday, pinnedCountdown } from './people'
 
@@ -142,12 +142,12 @@ export async function tickMeetings(): Promise<void> {
     if (e.allDay) continue
     const minutes = (Date.parse(e.start) - Date.now()) / 60_000
     // The last minute counts down on its chest, without a sound.
-    if (lead >= 2 && minutes > 0.25 && minutes <= 1 && !counted.has(`${e.start}|${e.title}`) && !['dnd'].includes(settings.sound.mode)) {
+    if (lead >= 2 && minutes > 0.25 && minutes <= 1 && !counted.has(`${e.start}|${e.title}`)) {
       counted.add(`${e.start}|${e.title}`)
       const seconds = Math.round(minutes * 60)
       const frames = framesToHex(Array.from({ length: seconds + 1 }, (_, i) => numberFrame(seconds - i)))
       for (const robot of listRobots('paired')) {
-        if (robot.online && modernFirmware(robot)) queueCommand(robot.id, { type: 'matrix', frames, ms: 1000, loops: 1, label: `${e.title} starts in a minute`, ambient: true }, 'system')
+        if (robot.online && modernFirmware(robot) && settingsFor(robot.id).sound.mode !== 'dnd') queueCommand(robot.id, { type: 'matrix', frames, ms: 1000, loops: 1, label: `${e.title} starts in a minute`, ambient: true }, 'system')
       }
     }
     if (minutes > lead || minutes < -1) continue
@@ -182,10 +182,10 @@ export function wakeLightFor(robotId: string): number | undefined {
 
 /** A slow sunrise before an alarm: a sun on the chest, sleepy eyes that open, the screen brightening. */
 export function tickWakeLight(): void {
-  const { day } = getSettings()
-  if (!day.wakeLight) return
   for (const robot of listRobots('paired')) {
     if (!robot.online) continue
+    const { day } = settingsFor(robot.id)
+    if (!day.wakeLight) continue
     const alarm = pendingReminders({ robotId: robot.id, kind: 'alarm' })[0]
     if (!alarm) continue
     const due = Date.parse(alarm.dueAt)
@@ -292,22 +292,14 @@ export const focusing = (robotId: string): boolean => {
 /** Seconds left in this session or break. */
 export const focusLeft = (f: Focus): number => Math.max(0, f.pausedLeft ?? (Date.parse(f.endsAt) - Date.now()) / 1000)
 
-/** Do not disturb is one setting for the whole house: it stays on while any other robot's session is still running. */
-const othersFocusing = (robotId: string): boolean => listRobots('paired').some((r) => r.id !== robotId && focusing(r.id))
-
-/** Puts do not disturb on until the last running session ends. */
-async function quietFor(robotId: string, seconds: number): Promise<void> {
-  const until = Math.max(seconds, ...listRobots('paired').map((r) => (r.id !== robotId && focusing(r.id) ? focusLeft(focusFor(r.id)!) : 0)))
-  await setSoundMode('dnd', Math.ceil(until) + 30)
-}
+/** Do not disturb on this robot until its session ends. */
+const quietFor = (robotId: string, seconds: number): Promise<void> => setSoundMode(robotId, 'dnd', Math.ceil(seconds) + 30)
 
 export async function startFocus(robotId: string, seconds?: number, rounds = 1): Promise<Focus> {
-  const settings = getSettings()
+  const settings = settingsFor(robotId)
   const length = Math.min(4 * 3600, seconds ?? settings.day.focusMinutes * 60)
   const running = focusFor(robotId)
-  // A second robot starting while the first is still going takes over the first one's "before", not the do not disturb it put on.
-  const other = listRobots('paired').map((r) => (r.id === robotId ? null : focusFor(r.id))).find((f) => f?.phase === 'focus' && f.pausedLeft === undefined)
-  const before = running && (running.phase === 'break' || running.pausedLeft !== undefined) ? (settings.sound.mode === 'dnd' ? running.before : settings.sound.mode) : running?.before ?? other?.before ?? settings.sound.mode
+  const before = running && (running.phase === 'break' || running.pausedLeft !== undefined) ? (settings.sound.mode === 'dnd' ? running.before : settings.sound.mode) : running?.before ?? settings.sound.mode
   const focus: Focus = { phase: 'focus', endsAt: new Date(Date.now() + length * 1000).toISOString(), seconds: length, before, round: 1, rounds: Math.max(1, Math.min(8, Math.round(rounds))) }
   kvSet(`focus:${robotId}`, focus)
   await quietFor(robotId, length)
@@ -318,7 +310,7 @@ export async function stopFocus(robotId: string): Promise<boolean> {
   const focus = focusFor(robotId)
   if (!focus) return false
   kvSet(`focus:${robotId}`, null)
-  if (focus.phase === 'focus' && focus.pausedLeft === undefined && !othersFocusing(robotId)) await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
+  if (focus.phase === 'focus' && focus.pausedLeft === undefined) await setSoundMode(robotId, focus.before === 'dnd' ? 'normal' : focus.before)
   return true
 }
 
@@ -328,7 +320,7 @@ export async function pauseFocus(robotId: string): Promise<Focus | null> {
   if (!focus || focus.pausedLeft !== undefined) return null
   const paused: Focus = { ...focus, pausedLeft: Math.round(focusLeft(focus)) }
   kvSet(`focus:${robotId}`, paused)
-  if (focus.phase === 'focus' && !othersFocusing(robotId)) await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
+  if (focus.phase === 'focus') await setSoundMode(robotId, focus.before === 'dnd' ? 'normal' : focus.before)
   return paused
 }
 
@@ -374,7 +366,7 @@ export async function tickFocus(): Promise<void> {
     const rounds = focus.rounds ?? 1
     if (focus.phase === 'focus') {
       // Out of do not disturb first, so the "take a break" can be heard.
-      if (!othersFocusing(robot.id)) await setSoundMode(focus.before === 'dnd' ? 'normal' : focus.before)
+      await setSoundMode(robot.id, focus.before === 'dnd' ? 'normal' : focus.before)
       kvSet('focus:today', { day: todayKey(), count: focusToday() + 1 })
       if (rounds > 1 && round >= rounds) {
         // The last one of a set: no break to time, just well done.
@@ -403,9 +395,8 @@ const shown = new Map<string, string>()
 
 /** The minutes left on the soonest timer (or focus session), drawn on the chest, updated as it counts down. */
 export function tickCountdown(): void {
-  if (!getSettings().day.timerOnChest) return
   for (const robot of listRobots('paired')) {
-    if (!robot.online || !modernFirmware(robot)) continue
+    if (!robot.online || !modernFirmware(robot) || !settingsFor(robot.id).day.timerOnChest) continue
     const timer = pendingReminders({ robotId: robot.id, kind: 'timer' })[0]
     const focus = focusFor(robot.id)
     const endsAt = timer ? Date.parse(timer.dueAt) : focus && focus.pausedLeft === undefined ? Date.parse(focus.endsAt) : null

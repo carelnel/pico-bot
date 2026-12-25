@@ -1,9 +1,14 @@
 import type { SettingsSection } from '../../../shared/settings'
+import { getRobot } from '../../utils/robots'
 import { publicSettings, updateSection } from '../../utils/settings'
 
+// Saves (part of) one section. With ?robot=<id>, what belongs to a robot is saved for that one
+// alone; without it, for every robot. What the house shares is the same either way.
 export default defineEventHandler(async (event) => {
   const section = getRouterParam(event, 'section') as SettingsSection
   const body = await readBody(event)
   if (!body || typeof body !== 'object') throw createError({ statusCode: 400, statusMessage: 'Send the settings as JSON.' })
-  return publicSettings(updateSection(section, body))
+  const robot = getQuery(event).robot
+  updateSection(section, body, robot ? getRobot(String(robot)).id : null)
+  return publicSettings()
 })

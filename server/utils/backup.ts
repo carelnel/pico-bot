@@ -3,9 +3,9 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { dataDir, useDb } from './db'
+import { adoptOverrides, dataDir, useDb } from './db'
 
-const tables = ['robots', 'settings', 'kv', 'reminders', 'list_items', 'memories', 'local_events'] as const
+const tables = ['robots', 'settings', 'robot_settings', 'kv', 'reminders', 'list_items', 'memories', 'local_events'] as const
 // Sign-ins and passwords stay behind: a backup opened on another machine shouldn't be signed in to your Spotify.
 const privateKv = (key: string) => key.startsWith('portal-') || key === 'spotify-tokens' || key === 'spotify-pkce'
 
@@ -62,6 +62,11 @@ export function restoreBackup(data: unknown): { rows: number; personalities: num
         db.prepare(`INSERT ${update ? '' : 'OR REPLACE '}INTO ${table} (${use.join(', ')}) VALUES (${use.map(() => '?').join(', ')})${update}`).run(...values)
         count++
       }
+    }
+    // A backup from before 0.16 has the robots' exceptions with the robots themselves.
+    if (!Array.isArray(backup.tables.robot_settings)) {
+      db.exec('DELETE FROM robot_settings')
+      adoptOverrides(db)
     }
     db.exec('COMMIT')
   } catch (error) {

@@ -16,7 +16,7 @@ import { nowPlaying, stopMusic } from './music'
 import { acknowledge, soundNow } from './notify'
 import { interruptRobot, listenAgain, stopwatchKey, tellRobot } from './respond'
 import { getRobot, queueCommand } from './robots'
-import { getSettings, updateSection } from './settings'
+import { getSettings, updateSection, settingsFor } from './settings'
 
 /** What each robot was asked with a button and is still working on, in order. */
 const running = new Map<string, { asked: string[]; last: Promise<unknown> }>()
@@ -28,7 +28,7 @@ function isOn(key: string, robotId: string): boolean {
   switch (key) {
     case 'stopwatch': return kvGet<number | null>(stopwatchKey(robotId), null) !== null
     case 'focus': return focusFor(robotId) !== null
-    case 'dnd': return soundNow(getSettings()).mode === 'dnd'
+    case 'dnd': return soundNow(settingsFor(robotId)).mode === 'dnd'
     case 'lamp': return kvGet<number | null>(`lamp:${robotId}`, null) !== null
     case 'music': return nowPlaying(robotId) !== null
     case 'guard': return guarding(robotId) !== null
@@ -92,7 +92,7 @@ export async function onButton(robot: RobotSummary, detail: string): Promise<voi
   if (!buttonKeys.includes(button) || !pressKeys.includes(press)) return
   // Something is ringing: any button is "yes, I heard you", and nothing else.
   const rang = acknowledge(robot.id)
-  const slot = getSettings().buttons[button][press]
+  const slot = settingsFor(robot.id).buttons[button][press]
   void fireHook('touch', robot, { how: 'button', button, press, action: rang ? 'silence' : did === 'ask' ? slot.do : did ?? 'none' })
   if (rang) return
   if (did === 'stop') return stopAll(robot.id)
@@ -103,14 +103,14 @@ export async function onButton(robot: RobotSummary, detail: string): Promise<voi
 
 /** The portal's "Try it": the same as pressing the button, on a robot that may not have any. */
 export async function tryButton(robot: RobotSummary, slot: ButtonSlot): Promise<void> {
-  const settings = getSettings()
+  const settings = settingsFor(robot.id)
   switch (slot.do) {
     case 'talk': return void queueCommand(robot.id, { type: 'listen' }, 'portal')
     case 'sleep': return void queueCommand(robot.id, robot.state.mode === 'sleeping' ? { type: 'expression', name: 'happy', seconds: 2 } : { type: 'sleep' }, 'portal')
-    case 'mute': return void updateSection('sound', { muted: !settings.sound.muted })
+    case 'mute': return void updateSection('sound', { muted: !settings.sound.muted }, robot.id)
     case 'louder':
     case 'quieter':
-      return void updateSection('voice', { volume: Math.max(0, Math.min(100, settings.voice.volume + (slot.do === 'louder' ? 10 : -10))) })
+      return void updateSection('voice', { volume: Math.max(0, Math.min(100, settings.voice.volume + (slot.do === 'louder' ? 10 : -10))) }, robot.id)
     case 'stop':
       acknowledge(robot.id)
       if (canShow(robot) && robot.state.mode === 'show') stopDemoShow(robot.id)

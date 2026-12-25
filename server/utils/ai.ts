@@ -25,7 +25,7 @@ import { getPersonality, houseRules } from './personality'
 import { moodFor } from './quirks'
 import { listItems, pendingReminders, toWallClock } from './reminders'
 import { conversations, getRobot } from './robots'
-import { getSettings, timeZone } from './settings'
+import { getSettings, timeZone, settingsFor } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
 import type { DemoState } from './demo'
 import { demoForId } from './demo'
@@ -357,13 +357,13 @@ interface Raw {
 type Provider = 'anthropic' | 'openai'
 
 /** Is there an AI to ask: one is chosen, and it has a key (or is a server of your own)? */
-export function aiReady(settings: Settings = getSettings()): boolean {
+export function aiReady(settings: Settings): boolean {
   const { ai } = settings
   return ai.provider !== 'none' && Boolean(keyFor(ai.provider as Provider, settings))
 }
 
 /** Can the chosen AI search the web? Claude and OpenAI can; a server of your own can't. */
-export function canSearch(settings: Settings = getSettings()): boolean {
+export function canSearch(settings: Settings): boolean {
   const { ai, chat } = settings
   if (!chat.webSearch || !aiReady(settings)) return false
   return ai.provider === 'anthropic' || !chat.openaiBaseUrl.trim()
@@ -582,6 +582,8 @@ function route(settings: Settings, helper = false): { provider: Provider; model:
 const worthAnother = (reason: DownReason) => reason !== 'budget' && reason !== 'off'
 
 export interface AskOptions {
+  /** Asked without a robot (the portal's own chat): answer with this robot's settings. */
+  as?: string | null
   personality?: Personality
   notes?: string[]
   /** The face, chest and gesture, as soon as they are known (before the words). */
@@ -605,11 +607,11 @@ export interface AiAnswer extends AiReply {
 }
 
 /**
- * Asks the AI, in character. `personality` defaults to the shared one; `notes` are extra notes from
- * the owner (the Brain page, and a robot's own). The words come back tidied for speaking.
+ * Asks the AI, in character. `personality` defaults to the robot's own; `notes` are extra notes from
+ * the owner. The words come back tidied for speaking.
  */
 export async function askAi(robotId: string | null, heard: string, opts: AskOptions = {}): Promise<AiAnswer> {
-  const settings = getSettings()
+  const settings = settingsFor(robotId ?? opts.as)
   const { ai, chat } = settings
   const order = route(settings)
   const started = Date.now()
@@ -709,9 +711,9 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
   throw lastError ?? new AiDown('error', ai.provider)
 }
 
-/** A small job in plain words (the diary). Uses the cheapest model when that is chosen on the AI page. */
-export async function askPlain(instructions: string, text: string, maxTokens = 300, opts: { timeoutMs?: number; history?: Turn[] } = {}): Promise<string> {
-  const settings = getSettings()
+/** A small job in plain words (the diary, a game), for the AI this robot uses. Uses the cheapest model when that is chosen on the AI page. */
+export async function askPlain(instructions: string, text: string, maxTokens = 300, opts: { timeoutMs?: number; history?: Turn[]; robotId?: string | null } = {}): Promise<string> {
+  const settings = settingsFor(opts.robotId)
   let lastError: unknown = null
   // A game can't wait half a minute for its next line: past the time given, the caller carries on without.
   const signal = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined
@@ -741,6 +743,8 @@ export interface LookedUp {
 }
 
 export interface LookUpOptions {
+  /** The robot that is asked: its choice of AI looks it up. */
+  robotId?: string | null
   personality?: Personality
   /** Each sentence of the answer as it is finished, tidied for speaking. */
   onSentence?: (sentence: string) => void
@@ -855,7 +859,7 @@ const unsourced = (text: string) => text.replace(/\s*\(\[[^\]]*\]\([^)]*\)\)/g, 
  * (no second one): a search costs money, and the robot has already said it is looking.
  */
 export async function lookUp(question: string, opts: LookUpOptions = {}): Promise<LookedUp> {
-  const settings = getSettings()
+  const settings = settingsFor(opts.robotId)
   if (!canSearch(settings)) throw new AiDown('off', settings.ai.provider)
   const target = route(settings)[0]!
   const started = Date.now()
@@ -908,7 +912,7 @@ const writing = new Set<string>()
 
 /** Writes the diary line for whatever was said since the last one. Returns the line, or null. */
 export async function writeDiary(robotId: string, force = false): Promise<string | null> {
-  const settings = getSettings()
+  const settings = settingsFor(robotId)
   if (!settings.chat.diary || settings.ai.provider === 'none' || writing.has(robotId)) return null
   const mark = kvGet<number>(`diary-mark:${robotId}`, 0)
   let turns = conversations(robotId, 40).filter((c) => c.id > mark).reverse()

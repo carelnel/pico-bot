@@ -4,7 +4,9 @@ import type { AlarmTune } from '../../shared/settings'
 import { randomUUID } from 'node:crypto'
 import type { VoiceEffects } from '../../shared/effects'
 import { effectsOff } from '../../shared/effects'
-import { getSettings } from './settings'
+import { voiceFor } from './character'
+import { listRobots } from './robots'
+import { getSettings, settingsFor } from './settings'
 
 export const speechUrl = () => (process.env.SPEECH_URL || 'http://127.0.0.1:8096').replace(/\/$/, '')
 
@@ -42,15 +44,17 @@ export async function speechStatus(): Promise<{ ok: boolean; detail?: unknown; e
 // ahead of time: at start, and again when another model or voice is chosen.
 let warmed = ''
 export async function warmSpeech(): Promise<boolean> {
-  const { voice } = getSettings()
-  const want = `${voice.sttModel}|${voice.ttsVoice}`
+  const { sttModel } = getSettings().voice
+  const paired = listRobots('paired')
+  const voices = [...new Set((await Promise.all((paired.length ? paired.map((r) => r.id) : [null]).map((id) => voiceFor(id)))).map((v) => v.voice))].slice(0, 3)
+  const want = [sttModel, ...voices].join('|')
   if (want === warmed) return true
   try {
     const health = (await (await fetch(`${speechUrl()}/health`, { signal: AbortSignal.timeout(3000) })).json()) as { voicesInstalled?: string[] }
-    await fetch(`${speechUrl()}/stt/preload?model=${encodeURIComponent(voice.sttModel)}`, { method: 'POST', signal: AbortSignal.timeout(600_000) })
-    // Only a voice that is already on the disk: nothing is downloaded behind anyone's back.
-    if (health.voicesInstalled?.includes(voice.ttsVoice)) {
-      await fetch(`${speechUrl()}/tts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Hello.', voice: voice.ttsVoice, sample_rate: 16000 }), signal: AbortSignal.timeout(120_000) })
+    await fetch(`${speechUrl()}/stt/preload?model=${encodeURIComponent(sttModel)}`, { method: 'POST', signal: AbortSignal.timeout(600_000) })
+    // Only voices that are already on the disk: nothing is downloaded behind anyone's back.
+    for (const voice of voices.filter((v) => health.voicesInstalled?.includes(v))) {
+      await fetch(`${speechUrl()}/tts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Hello.', voice, sample_rate: 16000 }), signal: AbortSignal.timeout(120_000) })
     }
     warmed = want
     return true
@@ -92,8 +96,8 @@ export function wavToPcm(wav: Buffer): { pcm: Buffer; sampleRate: number } {
   return { pcm: Buffer.alloc(0), sampleRate }
 }
 
-export async function transcribe(wav: Buffer, overrides: { model?: string; language?: string; hotwords?: string } = {}): Promise<{ text: string; language?: string }> {
-  const { voice } = getSettings()
+export async function transcribe(wav: Buffer, overrides: { model?: string; language?: string; hotwords?: string; robotId?: string } = {}): Promise<{ text: string; language?: string }> {
+  const { voice } = settingsFor(overrides.robotId)
   const params = new URLSearchParams({ model: overrides.model ?? voice.sttModel, language: overrides.language ?? voice.language })
   // Names worth listening for, so "Pico" isn't written "Peeko".
   if (overrides.hotwords) params.set('hotwords', overrides.hotwords.slice(0, 300))
@@ -110,8 +114,8 @@ export async function transcribe(wav: Buffer, overrides: { model?: string; langu
  * Anything that goes wrong on the way (an older speech service, a dropped connection) falls back
  * to the old way: the whole recording, once it is all here.
  */
-export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; onEnd?: () => void }): { text: Promise<string>; done: Promise<number> } {
-  const { voice } = getSettings()
+export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; robotId?: string; onEnd?: () => void }): { text: Promise<string>; done: Promise<number> } {
+  const { voice } = settingsFor(opts.robotId)
   const chunks: Buffer[] = []
   let bytes = 0
   let ws: WebSocket | null = null
@@ -136,7 +140,7 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
     if (settled) return
     const pcm = Buffer.concat(chunks)
     try {
-      answer(pcm.length > 3200 ? (await transcribe(pcmToWav(pcm, opts.sampleRate), { hotwords: opts.hotwords })).text : '')
+      answer(pcm.length > 3200 ? (await transcribe(pcmToWav(pcm, opts.sampleRate), { hotwords: opts.hotwords, robotId: opts.robotId })).text : '')
     } catch {
       answer('')
     }
@@ -203,7 +207,7 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
 }
 
 export async function synthesize(text: string, options: { voice?: string; speaker?: number; speed?: number; sampleRate?: number; effects?: VoiceEffects | null } = {}): Promise<Buffer> {
-  const { voice } = getSettings()
+  const { voice } = settingsFor(null)
   const response = await speechFetch('/tts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

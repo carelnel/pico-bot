@@ -10,7 +10,7 @@ import { kvGet, kvSet } from './db'
 import { FIRMWARE_VERSION } from './firmware'
 import { findServers, measureDownload, measureUpload } from './ndt7'
 import { getRobot, holdCommand, queueCommand } from './robots'
-import { getSettings } from './settings'
+import { settingsFor } from './settings'
 import { setCommandAudio, speechForRobot } from './speech'
 
 const HISTORY = 'speedtest:history'
@@ -87,7 +87,7 @@ function slowerThanUsual(result: SpeedResult, earlier: SpeedResult[]): boolean {
 }
 
 async function say(robotId: string, key: string, vars: Record<string, string>, expression: ExpressionKey) {
-  if (getSettings().sound.muted) return
+  if (settingsFor(robotId).sound.muted) return
   const p = await personalityFor(robotId)
   const text = speechify(await line(p, key, { ...baseVars(p, robotId), ...vars })).text
   if (!text) return

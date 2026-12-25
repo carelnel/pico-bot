@@ -16,7 +16,7 @@ import { seasons } from '../../shared/seasons'
 import { FONT, SEGMENTS, SKY } from '../../shared/clock'
 import { WEATHER_ICON_MS, WEATHER_TEMP_MS, weatherWords } from '../../shared/weather'
 import { CHIME_ATTACK_MS, CHIME_OCTAVE, chimes, startupRing, startupTimeline } from '../../shared/startup'
-import { getSettings, robotConfig } from './settings'
+import { baseSettings, robotConfig } from './settings'
 import { assetText } from './assetText'
 import { rootsPy } from './roots'
 
@@ -36,7 +36,7 @@ const py = (value: unknown): string => {
 
 export function configPy(req: FirmwareRequest): string {
   const b = boardDef(req.board)
-  const defaults = robotConfig({}, getSettings())
+  const defaults = robotConfig(baseSettings())
   // Only wires this board has: a form saved by an older portal may still name a pin that's gone (the
   // head servo, taken out in 0.4.2).
   const pins = { ...b.pins, ...Object.fromEntries(Object.entries(req.pins).filter(([k]) => k in b.pins)) }

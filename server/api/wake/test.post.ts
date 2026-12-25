@@ -1,11 +1,11 @@
-import { getSettings } from '../../utils/settings'
+import { settingsFor } from '../../utils/settings'
 import { speechJson } from '../../utils/speech'
 
-// Tries the wake word settings (sent as the query, so unsaved changes can be tried) on a recording
+// Tries the wake word settings of a robot (?robot=, with what is sent as the query on top, so unsaved changes can be tried) on a recording
 // from the browser, or on the phrase spoken by Piper (?say=Hey%20Jarvis).
 export default defineEventHandler(async (event) => {
   const q = getQuery(event)
-  const { wake, voice } = getSettings()
+  const { wake, voice } = settingsFor(q.robot ? String(q.robot) : null)
   const params = new URLSearchParams({
     engine: String(q.engine ?? wake.engine),
     model: String(q.model ?? wake.model),

@@ -252,6 +252,9 @@ export const heartbeatSchema = z.object({
   events: z.array(z.object({ type: z.string().max(20), detail: z.string().max(200).nullish() })).max(5000).transform((list) => list.slice(-100)).optional(),
 })
 
+/** What the virtual robot is called until somebody names it. */
+export const VIRTUAL_NAME = 'Virtual robot'
+
 export interface RobotSummary {
   id: string
   name: string
@@ -264,7 +267,6 @@ export interface RobotSummary {
   lastSeen: string | null
   lastActive: string | null
   state: RobotState
-  overrides: Record<string, unknown>
   capabilities: Record<string, unknown>
   /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
   again?: boolean

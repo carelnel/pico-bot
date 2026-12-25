@@ -9,15 +9,11 @@ import { defaultReplies } from '../../shared/replies'
 import { gestureKeys } from '../../shared/face'
 import { pickFresh } from '../../shared/look'
 import { getPersonality } from './personality'
-import { conversations, robotOverrides } from './robots'
-import { getSettings, timeZone } from './settings'
+import { conversations } from './robots'
+import { settingsFor, timeZone } from './settings'
 
-/** The personality a robot uses: its own, or the shared one. */
-export async function personalityFor(robotId: string | null): Promise<Personality> {
-  const settings = getSettings()
-  const own = robotId ? robotOverrides(robotId).personality : undefined
-  return getPersonality(own || settings.ai.personality)
-}
+/** The personality a robot has. */
+export const personalityFor = (robotId: string | null): Promise<Personality> => getPersonality(settingsFor(robotId).ai.personality)
 
 export interface RobotVoice {
   voice: string
@@ -27,19 +23,19 @@ export interface RobotVoice {
 }
 
 /**
- * The voice a reply is spoken in: the robot's own, else the personality's suggestion, else the shared
- * one. The same order for the robot effects on top of it.
+ * The voice a robot speaks in. A personality can bring a voice and effects of its own; those are used
+ * unless that is switched off for this robot (which picking a voice for it by hand does).
  */
 export async function voiceFor(robotId: string | null, personality?: Personality): Promise<RobotVoice> {
-  const settings = getSettings()
-  const overrides = robotId ? robotOverrides(robotId) : {}
+  const { voice } = settingsFor(robotId)
   const p = personality ?? (await personalityFor(robotId))
-  const preset = effectPreset(overrides.voiceEffects) ?? effectPreset(p.effects)
+  const brought = voice.personalityVoice ? p.voice : undefined
+  const preset = voice.personalityEffects ? effectPreset(p.effects) : undefined
   return {
-    voice: overrides.ttsVoice || p.voice || settings.voice.ttsVoice,
-    speaker: overrides.speaker ?? (p.voice && !overrides.ttsVoice ? 0 : settings.voice.speaker),
-    speed: Math.min(2, Math.max(0.5, settings.voice.speed * (p.speed ?? 1))),
-    effects: preset?.effects ?? settings.voice.effects ?? defaultEffects,
+    voice: brought || voice.ttsVoice,
+    speaker: brought ? 0 : voice.speaker,
+    speed: Math.min(2, Math.max(0.5, voice.speed * (p.speed ?? 1))),
+    effects: preset?.effects ?? voice.effects ?? defaultEffects,
   }
 }
 
@@ -68,7 +64,7 @@ export async function spoken(p: Personality, key: string, vars: Vars, maxSentenc
 }
 
 export function baseVars(p: Personality, robotId: string | null): Vars {
-  const settings = getSettings()
+  const settings = settingsFor(robotId)
   const { ai } = settings
   const now = zonedDate(timeZone(settings))
   return {

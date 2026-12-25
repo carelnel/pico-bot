@@ -2,6 +2,7 @@ import { freshData, secretOf, statusOf } from './setup'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { announce, commandHistory, finishCommand, getRobot, listRobots, pair, queueCommand, removeRobot, robotSpeaks, takeCommands, touchRobot, updateRobot } from '../../server/utils/robots'
 import { kvGet, kvSet, useDb } from '../../server/utils/db'
+import { settingsFor, updateSection } from '../../server/utils/settings'
 
 const hello = (id: string, n = 1) => ({ id, secret: secretOf(n), name: `Robot ${id}`, firmware: '0.10.0' })
 
@@ -78,13 +79,15 @@ describe('pairing', () => {
 
   it('lets a robot whose storage was wiped take its place back once its code is typed', () => {
     paired('pb-one')
-    updateRobot('pb-one', { name: 'Pico', overrides: { volume: 40 } as never })
+    updateRobot('pb-one', { name: 'Pico' })
+    updateSection('voice', { volume: 40 }, 'pb-one')
     queueCommand('pb-one', { type: 'expression', name: 'happy', seconds: 2 })
     // Wiped: same chip, so the same id, and a secret made afresh.
     const a = announce(hello('pb-one', 2), '10.0.0.7')
     expect(a).toMatchObject({ status: 'pending', name: 'Pico' })
     const robot = pair('pb-one', a.code!)
-    expect(robot).toMatchObject({ status: 'paired', name: 'Pico', ip: '10.0.0.7', overrides: { volume: 40 } })
+    expect(robot).toMatchObject({ status: 'paired', name: 'Pico', ip: '10.0.0.7' })
+    expect(settingsFor('pb-one').voice.volume).toBe(40)
     expect(announce(hello('pb-one', 2), '10.0.0.7').status).toBe('paired')
     expect(listRobots('pending')).toHaveLength(0)
     // Nothing queued for the old one is handed over, bar the hello it is greeted with.

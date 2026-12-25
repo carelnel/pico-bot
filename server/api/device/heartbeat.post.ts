@@ -2,9 +2,9 @@ import { heartbeatSchema } from '../../../shared/protocol'
 import { eyesFor } from '../../../shared/look'
 import { focusing, wakeLightFor } from '../../utils/day'
 import { onBackOnline, onPresence, onRobotEvent, restingLook } from '../../utils/quirks'
-import { authenticateRobot, finishCommand, logEvent, returnCommands, robotOverrides, takeCommands, touchRobot } from '../../utils/robots'
+import { authenticateRobot, finishCommand, logEvent, returnCommands, takeCommands, touchRobot } from '../../utils/robots'
 import { clockTime } from '../../../shared/clock'
-import { POLL_MS, getSettings, robotConfig, timeZone, updateSection } from '../../utils/settings'
+import { POLL_MS, robotConfig, settingsFor, timeZone, updateSection } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
 import { buttonPending, onButton } from '../../utils/buttons'
 import { onMusicEnd, onMusicTouch } from '../../utils/music'
@@ -73,11 +73,11 @@ export default defineEventHandler(async (event) => {
     else if (e.type === 'touch') onMusicTouch(robot.id)
     else if (e.type === 'presence') void onPresence(robot, e.detail === '1').catch((error) => console.error('[presence]', error))
     else if (e.type === 'volume') {
-      // The knob on the robot: its volume and mute become the settings, so the portal and the voice agree.
+      // The knob on the robot: its volume and mute become its settings, so the portal and the voice agree.
       const [level, muted] = (e.detail ?? '').split(',').map(Number)
-      const now = getSettings()
-      if (Number.isFinite(level) && level !== now.voice.volume) updateSection('voice', { volume: Math.max(0, Math.min(100, Math.round(level!))) })
-      if ((muted === 1) !== now.sound.muted) updateSection('sound', { muted: muted === 1 })
+      const now = settingsFor(robot.id)
+      if (Number.isFinite(level) && level !== now.voice.volume) updateSection('voice', { volume: Math.max(0, Math.min(100, Math.round(level!))) }, robot.id)
+      if ((muted === 1) !== now.sound.muted) updateSection('sound', { muted: muted === 1 }, robot.id)
     }
   }
   if (!robot.online) onBackOnline(robot)
@@ -89,11 +89,11 @@ export default defineEventHandler(async (event) => {
   touchRobot(robot.id, state ? { ...state, secure: Boolean(door), link } : state, getRequestIP(event, { xForwardedFor: true }), Boolean(events?.some((e) => !(e.type === 'presence' && e.detail !== '1'))))
   // Away from home, or the Demo page's switch: it is among other people (server/utils/demo.ts).
   const seenNow = { id: robot.id, state: { ...robot.state, link } }
-  const settings = getSettings()
+  const settings = settingsFor(robot.id)
   noteAway(robot.id, link)
   // What was said before the demo still gets its diary line; what is said during it never does.
   if (noteDemo(seenNow, settings) === 'began' && settings.demo.hide.memory) void writeDiary(robot.id, true).catch(() => null)
-  const config = robotConfig(robotOverrides(robot.id), settings, { demo: demoFor(seenNow, settings).on, focus: focusing(robot.id), ...restingLook(robot), bright: wakeLightFor(robot.id) })
+  const config = robotConfig(settings, { demo: demoFor(seenNow, settings).on, focus: focusing(robot.id), ...restingLook(robot), bright: wakeLightFor(robot.id) })
   // A story or a stretch in progress hands over its next step here.
   await showOnHeartbeat(robot.id, state?.mode).catch((error) => console.error('[show]', error))
   const taken = takeCommands(robot.id, demoFor(seenNow, settings).on)

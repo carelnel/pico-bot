@@ -1,8 +1,7 @@
 import { z } from 'zod'
-import { robotOverrides } from '../../../../shared/settings'
 import { updateRobot } from '../../../utils/robots'
 
-const patch = z.object({ name: z.string().min(1).max(40).optional(), overrides: robotOverrides.optional() })
+const patch = z.object({ name: z.string().min(1).max(40).optional() })
 
 export default defineEventHandler(async (event) => {
   const body = patch.safeParse(await readBody(event))
