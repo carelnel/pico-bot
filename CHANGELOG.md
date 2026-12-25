@@ -5,7 +5,11 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
-Nothing yet.
+- **A voice library.** A new page, **Voice library**, shows the 190 voices the Piper project keeps on Hugging Face: language, accent, size, number of speakers, and what each voice's card says about whose recordings it learned from and under what licence. Every voice has a recorded sample, and every speaker of a voice with several, which plays without downloading anything. A download runs in the background with a progress bar and can be stopped; the page shows what is on the server, how much room the voices take and how much disk is left, and removes the ones you don't use.
+- **Voices other people published.** The same page searches the Piper voices that anybody has put on Hugging Face (an Australian accent, languages Piper has none for, characters). Nobody checks those, so the server does: it fetches only the voice's two files at the exact version it showed you, checks the settings file, reads the model file through and throws it away unless it is a plain Piper voice that needs nothing else from the server. A voice Hugging Face's own scan has flagged is not downloaded. Their descriptions are shown as plain text. The licence shown is the publisher's own choice, and the page says so.
+- The model file of a voice you upload, or fetch from a link, is read through in the same way before it is kept.
+- The **Voice** page now lists the voices on the server and sends you to the library for more. Pressing play there no longer downloads a voice you only wanted to hear.
+- Piper's voice list is refreshed once a day again (it was only read once per start), and when the server is offline it is asked for again after five minutes rather than a day.
 
 ## 0.13.1 (2026-12-25)
 

@@ -30,13 +30,14 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 import effects as fx
+import library as voice_library
 
 try:
     from piper_tts import PiperVoice, SynthesisConfig
-    from piper_tts.download_voices import download_voice, get_voices
+    from piper_tts.download_voices import download_voice
 except ImportError:  # piper-tts before 1.9 called its package "piper"
     from piper import PiperVoice, SynthesisConfig
-    from piper.download_voices import download_voice, get_voices
+    from piper.download_voices import download_voice
 
 log = logging.getLogger("pico-bot-speech")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -230,14 +231,21 @@ def voice(key: str):
 
 def catalog():
     """Piper's voice list (voices.json), kept for a day; offline, just the installed voices."""
-    if _catalog["voices"] is None or time.time() - _catalog["at"] > 86400:
+    if _catalog["voices"] is None or time.time() > _catalog["at"]:
         cache = DATA / "voices.json"
         try:
-            voices = get_voices()
+            voices = voice_library.hf_json(f"/{voice_library.OFFICIAL}/resolve/main/voices.json", 20_000_000)
+            if not isinstance(voices, dict) or not voices:
+                raise ValueError("empty")
             cache.write_text(json.dumps(voices))
+            again = 86400
         except Exception:
-            voices = json.loads(cache.read_text()) if cache.exists() else {}
-        _catalog.update(at=time.time(), voices=voices)
+            try:
+                voices = json.loads(cache.read_text())
+            except Exception:
+                voices = {}
+            again = 300  # offline just now: the list on the disk will do, and it is asked for again soon
+        _catalog.update(at=time.time() + again, voices=voices)
     return _catalog["voices"]
 
 
@@ -278,6 +286,9 @@ MAX_VOICE_BYTES = 400_000_000
 def custom_voice_info(key: str) -> dict:
     """What an installed voice that isn't in Piper's catalog says about itself."""
     info = {"key": key, "name": key, "installed": True, "custom": True, "speakers": 1, "speakerNames": []}
+    source = LIBRARY.source_of(key)
+    if source.get("source") == "community":
+        info.update(source="community", repo=source.get("repo"), licence=source.get("licence"))
     try:
         config = json.loads((VOICES_DIR / f"{key}.onnx.json").read_text())
         lang = config.get("language") or {}
@@ -315,6 +326,19 @@ def forget_voice(key: str):
     _raw.clear()
 
 
+def read_through(model: Path):
+    """A model file that came from somewhere else is read through before it is kept (library.py)."""
+    try:
+        voice_library.inspect_onnx(model)
+    except ValueError as reason:
+        raise HTTPException(400, f"That .onnx file was not kept: {reason}.")
+
+
+# The voice library (library.py): Piper's collection and other people's voices on Hugging Face.
+LIBRARY = voice_library.Library(DATA, VOICES_DIR, catalog, installed_voices, forget_voice)
+app.include_router(voice_library.router(LIBRARY))
+
+
 @app.put("/tts/voices/custom/{file}")
 async def tts_voice_upload(file: str, request: Request):
     """One of a voice's two files. Send both; the voice appears once both are there."""
@@ -334,10 +358,13 @@ async def tts_voice_upload(file: str, request: Request):
             check_voice_config(part.read_bytes())
         elif size < 100_000:
             raise HTTPException(400, "That .onnx file is too small to be a voice.")
+        else:
+            read_through(part)
         part.replace(target)
     finally:
         part.unlink(missing_ok=True)
     key = file[: -len(".onnx.json")] if file.endswith(".json") else file[: -len(".onnx")]
+    (VOICES_DIR / f"{key}.source.json").unlink(missing_ok=True)
     forget_voice(key)
     return {"key": key, "file": file, "bytes": size, "ready": key in installed_voices()}
 
@@ -422,10 +449,12 @@ def tts_voice_fetch(req: FetchRequest):
     config = VOICES_DIR / f"{name}.onnx.json"
     download(config_url, config, 5_000_000)
     try:
-        check_voice_config(config.read_bytes())
+        voice_library.strict_voice_config(config.read_bytes())
         size = download(url, VOICES_DIR / f"{name}.onnx", MAX_VOICE_BYTES)
         if size < 100_000:
             raise HTTPException(400, "That .onnx file is too small to be a voice.")
+        read_through(VOICES_DIR / f"{name}.onnx")
+        (VOICES_DIR / f"{name}.source.json").unlink(missing_ok=True)
     except HTTPException:
         config.unlink(missing_ok=True)
         (VOICES_DIR / f"{name}.onnx").unlink(missing_ok=True)
@@ -440,7 +469,7 @@ def tts_voice_delete(key: str):
     if not VOICE_FILE.match(key + ".onnx"):
         raise HTTPException(400, "Not a voice name.")
     removed = False
-    for path in (VOICES_DIR / f"{key}.onnx", VOICES_DIR / f"{key}.onnx.json"):
+    for path in (VOICES_DIR / f"{key}.onnx.json", VOICES_DIR / f"{key}.onnx", VOICES_DIR / f"{key}.source.json"):
         if path.exists():
             path.unlink()
             removed = True

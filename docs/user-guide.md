@@ -113,6 +113,7 @@ Night mode switches to one of these, and dims the lights, between hours you choo
 | Things to say | The built-in commands, a box to try a phrase, commands of your own |
 | Face & chest | Face theme, colours, expressions, chest animations and editor, clock faces |
 | Voice | Listening (Whisper) and speaking (Piper) settings, robot effects, your own voices |
+| Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
 | Wake word | Hands-free listening |
 | Weather & calendar | Place, calendar feeds, briefing, links to other systems |
 | Music | Spotify, radio, your own files |
