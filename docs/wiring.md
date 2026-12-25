@@ -143,6 +143,23 @@ Every part's GND goes to a GND pin of the board. Use a 5 V 2 A USB supply: a com
 
 - Turning the wrong way is a switch on the robot's page, not a re-solder.
 
+## Touch buttons (3x TTP223)
+
+**Power:** VCC to 3V3 (not 5 V: the pins take 3.3 V), GND to GND, I/O to the pin.
+
+| Its pin | Raspberry Pi Pico W | Raspberry Pi Pico 2 W | ESP32-S3 N16R8 | FireBeetle 2 ESP32-S3 |
+| --- | --- | --- | --- | --- |
+| I/O | GP0 | GP0 | GPIO 8 | TX · IO43 |
+| I/O | GP4 | GP4 | GPIO 18 | RX · IO44 |
+| I/O | GP5 | GP5 | GPIO 0 | D9 · IO0 |
+
+- What each one does is set on the portal's Buttons page. Left and right are as you look at the robot.
+- A TTP223 rests low as it is sold. On an ESP32-S3, the one on IO0 must rest high instead, or the board waits for new firmware at power-on: bridge its AHLB pad (usually marked A) and leave "rests high" on for it. It then works together with the BOOT button.
+- Leave the TOG pad (usually marked B) open, or every touch counts as half a press.
+- Put a resistor of about 1 k in the wires to IO0 and IO43. IO43 sends text while the board starts, and pressing BOOT joins IO0 to GND; the resistor keeps the two sides from fighting.
+- Don't touch the button on IO0 while you switch the robot on.
+- They feel for changes from how things were at power-on, so mount them before you judge them. After about 12 seconds without a touch the first one can take a fifth of a second to be felt.
+
 ## Talk button
 
 Nothing to wire: the board's own button does it (BOOT on a FireBeetle 2 or ESP32-S3, BOOTSEL on a Pico). Hold it while you speak. For a bigger button, wire one from any free pin to GND and type that pin on Build & flash.
@@ -174,7 +191,7 @@ Nothing to wire: the board's own button does it (BOOT on a FireBeetle 2 or ESP32
 - Flash the SPIRAM_OCT ("Octal-SPIRAM") build of MicroPython: its ESP32-S3-WROOM-1-N16R8 module has 8 MB of octal PSRAM.
 - The screen goes on the same pins as the board's GDI display connector. The backlight shares IO21 with the little green LED, so the small onboard LED lights up with the screen.
 - Speaker, arm servos and touch use pins that also go to the camera connector. Unplug the camera if you fit any of them; the face screen, chest matrix and microphone never touch the camera's pins. IO6 (A2) is spare.
-- The BOOT button (IO0) doubles as the talk button once the robot is running. Leave TX/RX (IO43/44) free.
+- The BOOT button (IO0) doubles as the talk button once the robot is running. TX and RX (IO43/44) are only used by the touch buttons.
 - A volume knob goes on IO6, IO47 and IO2, a presence sensor on IO1: the last free pins. IO1 is also where a touch pad would go, so a robot with both needs the arm-servo pins (IO7/IO8) for one of them.
 - Power the MAX7219, amplifier and servos from VCC, and everything else from 3V3. One USB-C port does power, flashing and Thonny.
 - Pins SDA · IO1, SCL · IO2, A0 · IO4, A1 · IO5, A2 · IO6, D5 · IO7, A3 · IO8 are shared with the camera connector (CAM): pico-bot doesn't use the camera. Unplug its ribbon cable (flip up the dark latch on the CAM connector, slide the cable out) before you wire these, or the camera fights the speaker, servos and touch for the pins.

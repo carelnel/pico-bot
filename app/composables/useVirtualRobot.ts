@@ -1,6 +1,7 @@
 // The one virtual robot of this browser tab. It lives outside the pages, so it keeps running while
 // you move around the portal (change its eyes on Face & chest and watch it change), and stops when
 // the tab is closed, like unplugging a robot.
+import type { ButtonKey } from '~~/shared/buttons'
 import type { RobotSummary } from '~~/shared/protocol'
 import { faceLook } from '~~/shared/settings'
 import { blankView, defaultParts, VirtualRobot, type Credentials, type VirtualParts } from '~/lib/virtual/engine'
@@ -153,6 +154,8 @@ export function useVirtualRobot() {
     endListening: () => engine().endListening(),
     type: (text: string) => engine().type(text),
     setPresent: (present: boolean) => engine().setPresent(present),
+    buttonDown: (name: ButtonKey) => engine().buttonDown(name),
+    buttonUp: (name: ButtonKey) => engine().buttonUp(name),
     knob: (what: number | 'press' | 'hold') => engine().knob(what),
   }
 }

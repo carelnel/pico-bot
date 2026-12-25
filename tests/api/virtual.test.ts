@@ -347,6 +347,53 @@ describe('the virtual robot\'s engine against the real server', () => {
   })
 
   // What came with 0.13: the virtual robot keeps up with the board (reactions, stories, the show, the speed dial).
+  it('has the three touch buttons: each press does what the Buttons page says', async () => {
+    const asked = async () => (await s.api(`/api/robots/${me.id}/conversations`)).json.map((c: { heard: string }) => c.heard) as string[]
+    const slot = (what: string, text = '') => ({ do: what, text })
+    const none = slot('none')
+    expect((await s.api('/api/settings/buttons', { method: 'PUT', body: { left: { tap: slot('time'), double: slot('coin'), triple: slot('say', 'roll a dice'), hold: slot('mute') }, center: { tap: slot('sleep'), double: none, triple: none, hold: none } } })).status).toBe(200)
+    const internals = bot as unknown as { cfg: { buttons?: { center: object } } }
+    await until(() => JSON.stringify(internals.cfg.buttons?.center) === '{"tap":"sleep"}', 'the settings to arrive')
+    const press = async (name: 'left' | 'center' | 'right', times = 1, ms = 60) => {
+      for (let i = 0; i < times; i++) {
+        bot.buttonDown(name)
+        await sleep(ms)
+        bot.buttonUp(name)
+        await sleep(80)
+      }
+    }
+    const rests = () => until(() => view.mode === 'idle' && !view.busy && !view.saying.length, 'it to rest', 20)
+    for (const [times, sentence] of [[1, 'what time is it?'], [2, 'flip a coin'], [3, 'roll a dice']] as const) {
+      const before = (await asked()).length
+      await press('left', times)
+      await until(async () => (await asked()).length > before, `"${sentence}" to be answered`)
+      expect((await asked())[0]).toBe(sentence)
+      await until(() => view.saying, 'the answer')
+      await rests()
+    }
+    await press('left', 1, 900)
+    expect(view.muted).toBe(true)
+    await press('left', 1, 900)
+    expect(view.muted).toBe(false)
+    await press('center')
+    expect(view.mode).toBe('sleeping')
+    await press('center')
+    expect(view.mode).toBe('idle')
+    // Tap to talk. Without a microphone on the page it waits for something typed; another tap ends that.
+    await press('right')
+    await until(() => view.typeNow > 0, 'it to listen')
+    await press('right')
+    await until(() => view.typeNow === 0, 'it to stop listening')
+    await rests()
+    // "Try it" on the Buttons page.
+    const before = (await asked()).length
+    expect((await s.api(`/api/robots/${me.id}/button`, { body: slot('fact') })).status).toBe(200)
+    expect((await asked()).length).toBe(before + 1)
+    expect((await s.api(`/api/robots/${me.id}/button`, { body: slot('explode') })).status).toBe(400)
+    await until(() => view.saying, 'the answer')
+    await rests()
+  }, 60_000)
+
   it('says it can do what the newest firmware can, so nothing is held back from it', async () => {
     expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true })
   })

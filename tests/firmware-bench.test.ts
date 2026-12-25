@@ -109,6 +109,34 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.screen_errors).toEqual([])
     })
 
+    it('tells single, double and triple taps and holding apart on its touch buttons', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:buttons'))
+      expect(r.seen).toEqual([['left,tap,ask'], ['left,double,ask'], ['left,triple,ask'], ['left,hold,ask'], []])
+      expect(r.soon, 'the server hears of a press at once').toBeLessThan(900)
+      expect(r.talk, 'tap to talk does not wait for a second tap').toBeLessThan(400)
+      expect(r).toMatchObject({ talks: 1, again: 1, screen_errors: [] })
+      expect(r.short, 'a second tap ends the recording').toBeLessThan(3 * 32000)
+    })
+
+    it('is hushed by any button, and forgets a question it could not ask', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:buttons_quiet'))
+      expect(r.spoke).toBeLessThan(3 * 32000)
+      expect(r).toMatchObject({ hushed: [], left: [], late: [] })
+    })
+
+    it('tests its touch buttons one by one', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:buttons_test'))
+      expect(r.every).toContain('felt left and center and right')
+      expect(r.some).toMatch(/felt left/)
+      expect(r.stuck).toContain('center pressed the whole time')
+    })
+
+    it('leaves out a button that would keep the board from starting', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { buttons: true, buttonsHigh: [] }), 'basics:buttons_wrong'))
+      expect(r.fitted).toEqual(['left', 'center'])
+      expect(JSON.stringify(r.trouble)).toContain('active low')
+    })
+
     it('stops talking at once when the talk button is pressed, drops the rest and listens', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'basics:cut_in'))
       // Six seconds of speech (192,000 bytes) were on their way; it was cut after about one.

@@ -5,6 +5,7 @@ import { clockPalette, validTimeZone, zonedDate } from '../../shared/clock'
 import { faceTheme, retiredThemes } from '../../shared/face'
 import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { WAKE_PORT } from '../../shared/wake'
+import { robotButtons } from '../../shared/buttons'
 import { seasonFor } from '../../shared/seasons'
 import { kvGet, now, parseJson, useDb } from './db'
 import { doorIdentity, doorPort } from './cert'
@@ -128,6 +129,7 @@ export function robotConfig(overrides: RobotOverrides, settings = getSettings(),
     voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds },
     presence: { enabled: presence.enabled, awayMinutes: awake ? 0 : presence.awayMinutes, wake: presence.wake },
     motion,
+    buttons: robotButtons(settings.buttons),
     startup: quiet ? { ...startup, chime: 'off' } : startup,
     wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime && !quiet },
     link: robotLink(away),

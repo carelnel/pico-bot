@@ -126,7 +126,7 @@ function breathFrames(): number[][] {
   return sizes.map(square)
 }
 
-const stopwatchKey = (robotId: string | null) => `stopwatch:${robotId ?? 'portal'}`
+export const stopwatchKey = (robotId: string | null) => `stopwatch:${robotId ?? 'portal'}`
 
 interface Ctx {
   robotId: string | null
@@ -1336,7 +1336,7 @@ const listenRuns = new Map<string, number>()
 // When the server last opened a robot's microphone by itself, after asking something.
 const askedToListen = new Map<string, number>()
 /** Opens the microphone again after a question, unless this has gone on too long. */
-function listenAgain(robotId: string, reply: RobotReply, heard: string): boolean {
+export function listenAgain(robotId: string, reply: RobotReply, heard: string): boolean {
   const run = listenRuns.get(robotId) ?? 0
   // Nothing heard ends it at once; a game may go on longer than a chat.
   const most = activeGame(robotId) ? 30 : 4

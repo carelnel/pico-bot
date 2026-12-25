@@ -6,6 +6,7 @@ import { seasonalChoices } from './seasons'
 import { shellKeys } from './shell'
 import { clockFaceKeys, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
+import { buttonSettings, defaultButtons } from './buttons'
 import { effectsSchema, defaultEffects, effectPresetKeys } from './effects'
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #93e3fb')
@@ -393,7 +394,7 @@ export const hookEvents = [
   { key: 'left', label: 'The room goes empty', blurb: 'The presence sensor sees nobody any more.' },
   { key: 'talk', label: 'A conversation', blurb: 'What was heard and what it answered.' },
   { key: 'alert', label: 'Timers, alarms and reminders', blurb: 'Anything it tells you about by itself.' },
-  { key: 'touch', label: 'A pat on the head', blurb: 'Its touch pad or talk button.' },
+  { key: 'touch', label: 'A pat on the head', blurb: 'Its touch pad, its talk button or one of its three buttons (which one, and how it was pressed).' },
   { key: 'online', label: 'Online and offline', blurb: 'A robot comes back or stops answering.' },
   { key: 'problem', label: 'Problems', blurb: 'A crash, a failed update, weak Wi-Fi.' },
   { key: 'guard', label: 'Guard mode', blurb: 'Somebody was at the desk while it stood guard.' },
@@ -521,6 +522,7 @@ export const settingsSchema = z.object({
   away: awaySettings,
   chat: chatSettings,
   demo: demoSettings,
+  buttons: buttonSettings,
 })
 
 export type Settings = z.infer<typeof settingsSchema>
@@ -533,6 +535,7 @@ export const defaultPersona =
   'Keep answers short and spoken-friendly: one to three sentences, no lists, no markdown, no emoji. Be warm, curious and a little playful.'
 
 export const defaultSettings: Settings = {
+  buttons: defaultButtons,
   demo: { on: false, until: '', whenAway: true, hide: { calendar: true, reminders: true, lists: true, memory: true, messages: true }, keepAwake: true, bright: true, acts: [], greeting: 'HI!', message: 'HELLO!', farewell: 'BYE!' },
   face: {
     theme: 'classic',

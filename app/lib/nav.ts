@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, LibraryBig, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, LibraryBig, LifeBuoy, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
 import type { Component } from 'vue'
 
 export interface NavItem {
@@ -32,6 +32,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/quirks', label: 'Quirks & habits', icon: PartyPopper, about: 'Fidgets, moods, greetings and little routines' },
       { to: '/ai', label: 'Brain (AI)', icon: Sparkles, about: 'Claude or OpenAI, for real conversation' },
       { to: '/memory', label: 'Memory', icon: BookHeart, about: 'What it knows about you, and its diary' },
+      { to: '/buttons', label: 'Buttons', icon: Pointer, about: 'What a tap, double tap, triple tap or long press on its base does' },
       { to: '/commands', label: 'Things to say', icon: MessageSquareQuote, about: 'Everything it answers, and your own commands' },
     ],
   },

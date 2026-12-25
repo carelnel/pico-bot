@@ -1,6 +1,7 @@
 // The boards a pico-bot can be built on, and which pin does what on each. The firmware page shows
 // these as a wiring table and writes them into config.py; every pin can be changed there.
 import { z } from 'zod'
+import { buttonKeys } from './buttons'
 
 export type BoardKey = 'pico_w' | 'pico2_w' | 'esp32s3' | 'firebeetle2_s3'
 export const boardKeys = ['pico_w', 'pico2_w', 'esp32s3', 'firebeetle2_s3'] as const satisfies readonly BoardKey[]
@@ -40,6 +41,9 @@ export const pinDefs: PinDef[] = [
   { key: 'enc_clk', label: 'CLK', part: 'Volume knob (KY-040)' },
   { key: 'enc_dt', label: 'DT', part: 'Volume knob (KY-040)' },
   { key: 'enc_sw', label: 'SW', part: 'Volume knob (KY-040)' },
+  { key: 'btn_left', label: 'I/O', part: 'Touch button, left (TTP223)' },
+  { key: 'btn_center', label: 'I/O', part: 'Touch button, center (TTP223)' },
+  { key: 'btn_right', label: 'I/O', part: 'Touch button, right (TTP223)' },
 ]
 
 /** One pin on a board's edge, for the wiring picture. `gpio` is what config.py calls it. */
@@ -90,6 +94,8 @@ const rp2Pins = {
   // -1: use the BOOTSEL button on the board itself as the talk button.
   talk_button: -1,
   presence_pin: 26, enc_clk: 6, enc_dt: 14, enc_sw: 19,
+  // GP4 and GP5 are the touch screen's: with one fitted, give the buttons other pins.
+  btn_left: 0, btn_center: 4, btn_right: 5,
 }
 
 // The Pico W's 40 pins, pin 1 (GP0) at the top left with the USB plug pointing up.
@@ -180,6 +186,8 @@ export const boards: Board[] = [
       touch_pin: 13, touch_sda: 8, touch_scl: 18,
       talk_button: 0,
       presence_pin: 1, enc_clk: 39, enc_dt: 38, enc_sw: 48,
+      // The touch screen's two pins, and the BOOT button's. (GPIO 43/44 go to the USB chip on many of these boards.)
+      btn_left: 8, btn_center: 18, btn_right: 0,
     },
     neuralSize: 200,
     lcdSpiId: 2,
@@ -214,6 +222,8 @@ export const boards: Board[] = [
       // The last free pins: IO6 and IO47, and the two touch pins (IO1 is the touch pad's, IO2 the touch
       // screen's). With a touch pad fitted as well, give the sensor another pin on the Build page.
       presence_pin: 1, enc_clk: 6, enc_dt: 47, enc_sw: 2,
+      // TX and RX are free, because this board's USB port is on the chip itself. The third shares IO0 with BOOT.
+      btn_left: 43, btn_center: 44, btn_right: 0,
     },
     neuralSize: 200,
     lcdSpiId: 2,
@@ -235,7 +245,7 @@ export const boards: Board[] = [
       'Flash the SPIRAM_OCT ("Octal-SPIRAM") build of MicroPython: its ESP32-S3-WROOM-1-N16R8 module has 8 MB of octal PSRAM.',
       'The screen goes on the same pins as the board\'s GDI display connector. The backlight shares IO21 with the little green LED, so the small onboard LED lights up with the screen.',
       'Speaker, arm servos and touch use pins that also go to the camera connector. Unplug the camera if you fit any of them; the face screen, chest matrix and microphone never touch the camera\'s pins. IO6 (A2) is spare.',
-      'The BOOT button (IO0) doubles as the talk button once the robot is running. Leave TX/RX (IO43/44) free.',
+      'The BOOT button (IO0) doubles as the talk button once the robot is running. TX and RX (IO43/44) are only used by the touch buttons.',
       'A volume knob goes on IO6, IO47 and IO2, a presence sensor on IO1: the last free pins. IO1 is also where a touch pad would go, so a robot with both needs the arm-servo pins (IO7/IO8) for one of them.',
       'Power the MAX7219, amplifier and servos from VCC, and everything else from 3V3. One USB-C port does power, flashing and Thonny.',
     ],
@@ -259,6 +269,7 @@ export interface FittedParts {
   touch: 'none' | 'pad' | 'cst816s'
   presence?: boolean
   knob?: boolean
+  buttons?: boolean
 }
 
 /** The wires that matter for what's fitted. Parts that aren't fitted may share a pin with ones that are. */
@@ -271,11 +282,15 @@ export function usedPins(parts: FittedParts): PinDef[] {
     if (p.key === 'touch_pin') return parts.touch === 'pad'
     if (p.key === 'touch_sda' || p.key === 'touch_scl') return parts.touch === 'cst816s'
     if (p.key === 'talk_button') return parts.audio
+    if (p.key.startsWith('btn_')) return Boolean(parts.buttons)
     if (p.key === 'presence_pin') return Boolean(parts.presence)
     if (p.key.startsWith('enc_')) return Boolean(parts.knob)
     return true
   })
 }
+
+/** A button may sit on the talk button's own pin: it takes over from it, and both then do the same thing. */
+export const sharesTalkButton = (keys: string[]): boolean => keys.every((k) => k === 'talk_button' || k.startsWith('btn_')) && keys.filter((k) => k !== 'talk_button').length === 1
 
 /** How a pin reads on the board: "GP10", "GPIO 10", or "A0 · IO4" where the board prints a name. */
 export function pinName(b: Board, n: number, key?: string): string {
@@ -300,13 +315,16 @@ export const firmwareRequest = z.object({
   /** A presence sensor (RD-04) and a volume knob (KY-040): off unless ticked. */
   presence: z.boolean().default(false),
   knob: z.boolean().default(false),
+  /** The three touch buttons on the base, and which of them rest high (active low). */
+  buttons: z.boolean().default(false),
+  buttonsHigh: z.array(z.enum(buttonKeys)).max(3).optional(),
   pins: z.record(z.string(), z.number().int().min(-1).max(48)),
 })
 export type FirmwareRequest = z.infer<typeof firmwareRequest>
 
 /** Everything a part needs besides its signal wires: power, ground, and the mistakes people make with it. */
 export interface PartGuide {
-  key: 'screen' | 'max7219' | 'ws2812' | 'mic' | 'amp' | 'servos' | 'touch' | 'touchscreen' | 'presence' | 'knob'
+  key: 'screen' | 'max7219' | 'ws2812' | 'mic' | 'amp' | 'servos' | 'touch' | 'touchscreen' | 'presence' | 'knob' | 'buttons'
   name: string
   /** Which pins from pinDefs are this part's signal wires. */
   pins: string[]
@@ -328,6 +346,14 @@ export const partGuides: PartGuide[] = [
   { key: 'touchscreen', name: 'Touch screen (CST816S, on screens sold as "touch")', pins: ['touch_sda', 'touch_scl'], power: '3V3', supply: 'Shares the screen\'s VCC and GND.', notes: ['Its INT and RST pins stay unconnected.'] },
   { key: 'presence', name: 'Presence sensor (Ai-Thinker RD-04)', pins: ['presence_pin'], power: '3V3', supply: 'VIN to 3V3, GND to GND, OUT to the pin.', notes: ['SDA, SCL and IIC_EN stay unconnected.', 'Radar sees through plastic, thin wood and desks: aim it at your chair.'] },
   { key: 'knob', name: 'Volume knob (KY-040 rotary encoder)', pins: ['enc_clk', 'enc_dt', 'enc_sw'], power: '3V3', supply: '+ to 3V3 (not 5 V), GND to GND.', notes: ['Turning the wrong way is a switch on the robot\'s page, not a re-solder.'] },
+  { key: 'buttons', name: 'Touch buttons (3x TTP223)', pins: ['btn_left', 'btn_center', 'btn_right'], power: '3V3', supply: 'VCC to 3V3 (not 5 V: the pins take 3.3 V), GND to GND, I/O to the pin.', notes: [
+    'What each one does is set on the portal\'s Buttons page. Left and right are as you look at the robot.',
+    'A TTP223 rests low as it is sold. On an ESP32-S3, the one on IO0 must rest high instead, or the board waits for new firmware at power-on: bridge its AHLB pad (usually marked A) and leave "rests high" on for it. It then works together with the BOOT button.',
+    'Leave the TOG pad (usually marked B) open, or every touch counts as half a press.',
+    'Put a resistor of about 1 k in the wires to IO0 and IO43. IO43 sends text while the board starts, and pressing BOOT joins IO0 to GND; the resistor keeps the two sides from fighting.',
+    'Don\'t touch the button on IO0 while you switch the robot on.',
+    'They feel for changes from how things were at power-on, so mount them before you judge them. After about 12 seconds without a touch the first one can take a fifth of a second to be felt.',
+  ] },
 ]
 
 /** The part guides for what is fitted. */
@@ -340,6 +366,7 @@ export function fittedGuides(parts: FittedParts): PartGuide[] {
     if (g.key === 'touch') return parts.touch === 'pad'
     if (g.key === 'touchscreen') return parts.touch === 'cst816s'
     if (g.key === 'presence') return Boolean(parts.presence)
-    return Boolean(parts.knob)
+    if (g.key === 'knob') return Boolean(parts.knob)
+    return Boolean(parts.buttons)
   })
 }

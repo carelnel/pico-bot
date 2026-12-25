@@ -127,7 +127,7 @@ def _undo(fails, at_boot):
                     with open('robot.json.new', 'w') as f:
                         json.dump(state, f)
                     os.rename('robot.json.new', 'robot.json')
-                    ota.note('The pins just added were forgotten', 'It crashed twice in a row after getting new pins for the sensor or knob. Check the pin numbers and add them again.')
+                    ota.note('The pins just added were forgotten', 'It crashed twice in a row after getting new pins for the sensor, knob or buttons. Check the pin numbers and add them again.')
             except (OSError, ValueError):
                 pass
     except Exception as e:

@@ -5,6 +5,16 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.15.0',
+    title: 'Three touch buttons that do what you choose',
+    note: 'Update the server first, then each robot from its page: the buttons need firmware 0.15.0.',
+    items: [
+      { what: 'Buttons: three touch buttons on the robot\'s base, each with its own action for a tap, a double tap, a triple tap and a long press. Pick from 40-odd actions, your own commands, or any sentence you could say to it.', to: '/buttons' },
+      { what: 'Tap to talk: tap the right button and it listens, no wake word needed.', to: '/buttons' },
+      { what: 'The virtual robot has the same three buttons, so you can try them before the parts arrive.', to: '/virtual' },
+    ],
+  },
+  {
     version: '0.14.0',
     title: 'A voice library, a portal that fits your phone, and a steadier robot',
     note: 'Update the server first, then each robot from its page: the quicker start and the steadier sound need firmware 0.14.0.',

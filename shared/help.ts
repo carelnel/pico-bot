@@ -21,7 +21,7 @@ export const boardTests: BoardTest[] = [
   { file: '05_speaker', title: 'The speaker', about: 'Four rising notes; on an ESP32-S3 it then tries every order of the three wires.', needs: 'Listen and answer yes or no.' },
   { file: '06_mic', title: 'The microphone', about: 'A loudness bar for six seconds and a verdict; on an ESP32-S3 it finds swapped wires by itself.', needs: 'Talk or clap while the bar runs.' },
   { file: '07_servos', title: 'The arm servos', about: 'Moves each arm a little and asks which one moved.', needs: 'Watch the arms; type l, r or n.' },
-  { file: '08_inputs', title: 'Button, touch, knob, presence sensor', about: 'Prints every change for 40 seconds.', needs: 'Press, touch, turn, walk away and come back.' },
+  { file: '08_inputs', title: 'Buttons, touch, knob, presence sensor', about: 'Prints every change for 40 seconds.', needs: 'Press, touch, turn, walk away and come back.' },
   { file: '09_find_pin', title: 'Find a pin', about: 'Touch a wire from GND to any pin, or to the far end of any wire, and it names the pin: proof that a header pin is soldered and a wire is whole and in the right hole.', needs: 'One loose jumper wire.' },
   { file: '10_find_crash', title: 'Find the crash', about: 'Starts the robot one part at a time and writes each step to diag.log first, so even a board that drops off USB leaves a note of the step that did it.', needs: 'The robot\'s files on the board.' },
 ]
@@ -321,6 +321,19 @@ export const helpItems: HelpItem[] = [
       'How far they swing, and their resting position, is set on **Face & chest**.',
     ],
     test: '07_servos',
+  },
+  {
+    id: 'touch-buttons', group: 'Arms, knob and sensor', symptom: 'A touch button on the base does nothing, or does the wrong thing',
+    likely: 'It rests the other way than the robot was told, or it is on another pin.',
+    steps: [
+      'Portal → the robot\'s page → **Test its parts** → *Touch buttons*: touch all three within ten seconds. The face shows a + for each one it felt.',
+      'One that seems pressed all the time rests the other way. Change **Rests high** for it on the robot\'s page, under *Wi-Fi & update*. A TTP223 as it is sold rests low; with its AHLB pad (usually marked A) bridged it rests high.',
+      'It works every second touch: the TOG pad (usually marked B) is bridged. Open it again.',
+      'A double tap counts as two single ones, or a tap as holding: change the times on the portal\'s **Buttons** page, under *Your fingers*.',
+      'A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. Set those to *Nothing* for the button you talk with.',
+      'The robot won\'t start with the buttons fitted: the one on IO0 must rest high. If it rests low, the board waits for new firmware instead. Unplug that button to check.',
+    ],
+    test: '08_inputs',
   },
   {
     id: 'knob', group: 'Arms, knob and sensor', symptom: 'The volume knob does nothing, counts the wrong way, or skips',
