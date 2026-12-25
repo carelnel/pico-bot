@@ -6,6 +6,7 @@ import { chestKeyPattern } from './chest'
 import { expressionKeys, gestureKeys } from './face'
 import { clockFaceKeys } from './clock'
 import { eyeMoveKeys } from './life'
+import { buttonKeys } from './buttons'
 import { reaction, reactionKeys } from './reactions'
 
 export const PROTOCOL_VERSION = 1
@@ -63,11 +64,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('clock'), on: z.boolean(), seconds: z.number().min(1).max(600).optional(), face: z.enum(clockFaceKeys).optional(), ambient }),
   z.object({ type: z.literal('reboot') }),
   /** Another Wi-Fi network to remember (for the next place it is plugged in), or one to forget. */
-  // Which pins a presence sensor and a volume knob are on (-1: not fitted). The robot restarts to use them.
-  z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional() }),
+  // Which pins a presence sensor, a volume knob and the touch buttons are on (-1: not fitted). The robot restarts to use them.
+  z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional(), btn_left: z.number().int().min(-1).max(48).optional(), btn_center: z.number().int().min(-1).max(48).optional(), btn_right: z.number().int().min(-1).max(48).optional(), btn_high: z.array(z.enum(buttonKeys)).max(3).optional() }),
   z.object({ type: z.literal('wifi'), ssid: z.string().min(1).max(32).optional(), password: z.string().max(64).optional(), forget: z.string().min(1).max(32).optional() }),
   /** A look at every fitted part in turn, or at one of them (firmware/checkup.py). What it measured comes back as a note. */
-  z.object({ type: z.literal('selftest'), part: z.enum(['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'button']).optional() }),
+  z.object({ type: z.literal('selftest'), part: z.enum(['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'button', 'buttons']).optional() }),
   /** Fetch the program files from the server and restart with them. */
   z.object({ type: z.literal('update'), files: z.array(z.string().regex(/^[a-z0-9_]+\.py$/)).min(1).max(40), version: z.string().max(20) }),
   /** Play a stream of sound from the server (a path under /api/device/) until it ends or is stopped. */
@@ -155,7 +156,7 @@ export function describeCommand(c: Command): string {
     case 'reboot':
       return 'Restart'
     case 'parts':
-      return 'New pins for the presence sensor or knob (restarts)'
+      return 'New pins for the sensor, knob or buttons (restarts)'
     case 'wifi':
       return c.forget ? `Forget the Wi-Fi network ${c.forget}` : `Remember the Wi-Fi network ${c.ssid}`
     case 'selftest':

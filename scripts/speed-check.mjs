@@ -39,6 +39,8 @@ try {
   await api('PUT', '/api/settings/voice', { recordSeconds: 2 })
   robot = powerOn(micropython, await boardFrom(portal, 'Pico'), { quiet: !process.env.DEBUG })
   const id = await pair(portal, robot, 'Pico')
+  // No greetings of its own: on a holiday "Merry Christmas!" would come in the middle and be taken for the result.
+  await api('PUT', '/api/settings/quirks', { enabled: false })
   const shot = async (name) => {
     if (!shots) return
     robot.order(`shot ${join(shots, name)}.ppm`)

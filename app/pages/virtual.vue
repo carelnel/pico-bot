@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { AudioLines, CircleAlert, CircleCheck, DoorOpen, ExternalLink, FastForward, Keyboard, LoaderCircle, Lock, Mic, MicOff, Minus, MonitorPlay, Music, Plus, Power, Puzzle, ScrollText, Send, SlidersHorizontal, Sparkles, Square, UserRound, UserRoundX, Volume2, VolumeX } from '@lucide/vue'
+import { buttonKeys, buttonLabels, slotLabel } from '~~/shared/buttons'
+import type { ButtonKey } from '~~/shared/buttons'
+import { useEventListener } from '@vueuse/core'
 import type { VirtualParts } from '~/lib/virtual/engine'
 
 const v = useVirtualRobot()
@@ -63,13 +66,30 @@ const tricks = ['What can you do?', 'Set a timer for one minute', 'What\'s the w
 // Parts.
 const chestKinds: { value: VirtualParts['chest']; label: string }[] = [{ value: 'max7219', label: 'Red (MAX7219)' }, { value: 'ws2812', label: 'Colour (WS2812)' }, { value: 'none', label: 'None' }]
 const chestKind = computed({ get: () => parts.chest, set: (chest) => v.setParts({ chest }) })
-const partRows: { key: 'audio' | 'arms' | 'touch' | 'presence' | 'knob'; label: string; hint: string }[] = [
+const partRows: { key: 'audio' | 'arms' | 'touch' | 'presence' | 'knob' | 'buttons'; label: string; hint: string }[] = [
   { key: 'audio', label: 'Speaker and microphone', hint: 'Without them it shows what it would say, and can\'t be talked to.' },
   { key: 'arms', label: 'Arms (two servos)', hint: 'Waves, flaps and cheers.' },
   { key: 'touch', label: 'Touch on its head', hint: 'Click its face to pat it; hold to make it listen.' },
   { key: 'presence', label: 'Presence sensor', hint: 'It knows when you walk in and when the room is empty.' },
   { key: 'knob', label: 'Volume knob', hint: 'Turn for volume, push to mute.' },
+  { key: 'buttons', label: 'Touch buttons', hint: 'Three on its base: tap, double tap, triple tap or hold.' },
 ]
+
+// The three touch buttons. The finger may lift anywhere on the page.
+const pressed = ref<ButtonKey | null>(null)
+function buttonDown(name: ButtonKey) {
+  pressed.value = name
+  v.buttonDown(name)
+}
+function buttonUp() {
+  if (pressed.value) v.buttonUp(pressed.value)
+  pressed.value = null
+}
+useEventListener('pointerup', buttonUp)
+useEventListener('pointercancel', buttonUp)
+useEventListener('blur', buttonUp)
+onBeforeUnmount(buttonUp)
+const tapDoes = (name: ButtonKey) => (settings.value ? slotLabel(settings.value.buttons[name].tap, settings.value.own.commands) : '')
 
 // The microphone, and the secure address that makes it possible.
 const here = ref({ origin: '', host: '', secure: true })
@@ -133,6 +153,29 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
               </template>
               <Button v-else size="lg" class="rounded-2xl shadow-lg" :disabled="v.starting.value" @click="switchOn"><Power /> Switch it on</Button>
             </div>
+          </div>
+
+          <!-- The touch buttons on its base -->
+          <div v-if="on && parts.buttons" class="grid grid-cols-3 gap-2" role="group" aria-label="The touch buttons on its base">
+            <button
+              v-for="b in buttonKeys"
+              :key="b"
+              type="button"
+              class="flex min-w-0 touch-none flex-col items-center gap-1 rounded-2xl border px-2 py-2.5 text-center transition select-none [-webkit-touch-callout:none]"
+              :class="pressed === b ? 'scale-95 border-primary bg-primary/15' : 'bg-background/40 hover:border-primary/50'"
+              :disabled="view.power !== 'on'"
+              :aria-label="`${buttonLabels[b]} button. Tap: ${tapDoes(b)}`"
+              @pointerdown="buttonDown(b)"
+              @contextmenu.prevent
+              @keydown.enter.prevent="!$event.repeat && buttonDown(b)"
+              @keydown.space.prevent="!$event.repeat && buttonDown(b)"
+              @keyup.enter="buttonUp"
+              @keyup.space="buttonUp"
+            >
+              <span class="size-4 rounded-full border-2 border-primary" :class="pressed === b && 'bg-primary'" />
+              <span class="text-xs font-bold">{{ buttonLabels[b] }}</span>
+              <span class="w-full truncate text-[11px] text-muted-foreground">{{ tapDoes(b) }}</span>
+            </button>
           </div>
 
           <!-- What was said -->

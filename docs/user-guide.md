@@ -7,7 +7,7 @@ thing is in the portal. For the full list of sentences it understands, see
 - [The first ten minutes](#the-first-ten-minutes)
 - [Talking to it](#talking-to-it)
 - [What it does by itself](#what-it-does-by-itself)
-- [Touch, the knob and the button](#touch-the-knob-and-the-button)
+- [Touch, the knob and the buttons](#touch-the-knob-and-the-buttons)
 - [Keeping it quiet](#keeping-it-quiet)
 - [Where things are in the portal](#where-things-are-in-the-portal)
 - [Moving it to another Wi-Fi](#moving-it-to-another-wi-fi)
@@ -34,9 +34,11 @@ problem is fixed.
 
 ## Talking to it
 
-There are three ways to start:
+There are four ways to start:
 
 - **Hold the talk button** while you speak, and let go when you are done. Always works.
+- **Tap the right touch button**, if you fitted the three on its base: it listens until you stop
+  talking. No wake word, nothing to hold. Tap again for "that's all".
 - **Say the wake word.** Switch one on at **Wake word** ("Hey Jarvis" and others ready-made, or
   any phrase you type). The robot then listens for it all the time. This needs the microphone
   and a steady Wi-Fi connection.
@@ -70,7 +72,7 @@ you would say.
 - **Notices you**, with a presence sensor: it dozes when you leave, wakes and says hello when
   you return, and tells you what went off while you were out.
 
-## Touch, the knob and the button
+## Touch, the knob and the buttons
 
 | You do | It does |
 | --- | --- |
@@ -80,7 +82,23 @@ you would say.
 | Turn the knob | Volume, shown as a ring on the face |
 | Press the knob | Mute and unmute |
 | Hold the knob | Starts listening |
+| Tap, double tap, triple tap or hold a touch button on the base | What you chose for it (below) |
 | Hold BOOT in the first 3 seconds after power-on | Stays stopped, so Thonny can connect |
+
+The three touch buttons are set on the portal's **Buttons** page. As they come (left and right as
+you look at the robot):
+
+| | Left | Center | Right |
+| --- | --- | --- | --- |
+| Tap | The weather | Your next event | **Talk to it** |
+| Double tap | The time | What's on today | |
+| Triple tap | Internet speed test | A joke | |
+| Hold | The day ahead | Focus session on/off | Mute on/off |
+
+Each of the twelve can be any action from the list, one of your own commands from **Things to
+say**, or a sentence of your own, which works as if you had said it. The right button has no double
+or triple tap on purpose: with one set, a single tap has to wait a moment to see if another
+follows. While the robot speaks, any button hushes it; while an alarm rings, any button stops it.
 
 ## Keeping it quiet
 

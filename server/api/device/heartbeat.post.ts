@@ -6,6 +6,7 @@ import { authenticateRobot, finishCommand, logEvent, returnCommands, robotOverri
 import { clockTime } from '../../../shared/clock'
 import { POLL_MS, getSettings, robotConfig, timeZone, updateSection } from '../../utils/settings'
 import { commandAudio } from '../../utils/speech'
+import { buttonPending, onButton } from '../../utils/buttons'
 import { onMusicEnd, onMusicTouch } from '../../utils/music'
 import { interruptRobot } from '../../utils/respond'
 import { robotWeatherNow } from '../../utils/weather'
@@ -49,7 +50,11 @@ export default defineEventHandler(async (event) => {
   }
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
   // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
-  for (const e of events ?? []) void onRobotEvent(robot, e.type).catch((error) => console.error('[robot event]', error))
+  // (A touch button on its base has its own say in that: it silences what rings, or does what it is set to.)
+  for (const e of events ?? []) {
+    if (e.type === 'press') void onButton(robot, e.detail ?? '').catch((error) => console.error('[button]', error))
+    else void onRobotEvent(robot, e.type).catch((error) => console.error('[robot event]', error))
+  }
   for (const e of events ?? []) {
     if (e.type === 'touch') tally(robot.id, 'pats')
     else if (e.type === 'volume') tally(robot.id, 'knob')
@@ -105,6 +110,7 @@ export default defineEventHandler(async (event) => {
   const weather = robotWeatherNow()
   // How far its wall clock is from UTC, in minutes: kept on the robot for when it can't reach this server.
   const utcOffset = Math.round((Date.UTC(t.y, t.mo - 1, t.d, t.h, t.m, t.s) - Date.now()) / 60_000)
-  // While it performs, it checks in more often, so the pause between two steps is a breath.
-  return { commands, pollMs: performing(robot.id) ? SHOW_POLL_MS : POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], utcOffset, weather, ...(configVersion !== config.version ? { config } : {}) }
+  // While it performs, it checks in more often, so the pause between two steps is a breath. The same
+  // while the answer to a button is being made: nobody likes to press something and wait.
+  return { commands, pollMs: performing(robot.id) ? SHOW_POLL_MS : buttonPending(robot.id) ? 400 : POLL_MS, time: [t.y, t.mo, t.d, t.h, t.m, t.s, t.wd], utcOffset, weather, ...(configVersion !== config.version ? { config } : {}) }
 })

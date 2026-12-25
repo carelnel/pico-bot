@@ -87,6 +87,14 @@ export function firmware09(robot: Pick<RobotSummary, 'firmware'>): boolean {
   return major > 0 || minor >= 9
 }
 
+/** Firmware 0.15 knows the three touch buttons on the base, and can be told their pins. */
+export function firmware015(robot: Pick<RobotSummary, 'firmware'>): boolean {
+  const v = robot.firmware ?? ''
+  if (!/^\d/.test(v)) return true // the simulator
+  const [major = 0, minor = 0] = v.split('.').map(Number)
+  return major > 0 || minor >= 15
+}
+
 /** A chest drawing for a while. A robot that doesn't have the drawing yet gets it sent as dots. */
 export function drawing(robot: Pick<RobotSummary, 'firmware'>, name: string, seconds: number): Command {
   const builtIn = chestAnimations.findIndex((a) => a.key === name)

@@ -93,7 +93,9 @@ describe('boards', () => {
     const onHeader = new Set([...fb.header!.left, ...fb.header!.right].map((p) => p.gpio).filter((n) => n !== undefined))
     for (const [key, n] of Object.entries(fb.pins)) {
       expect(onHeader.has(n), `${key} on IO${n}`).toBe(true)
-      expect([19, 20, 43, 44, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 45, 46]).not.toContain(n)
+      // (TX and RX carry the start-up text: only a touch button, with a resistor, may sit there.)
+      if (!key.startsWith('btn_')) expect([43, 44], key).not.toContain(n)
+      expect([19, 20, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 45, 46]).not.toContain(n)
     }
     // The screen sits on the board's own GDI display pins.
     expect(fb.pins).toMatchObject({ lcd_sck: 17, lcd_mosi: 15, lcd_cs: 18, lcd_dc: 3, lcd_rst: 38, lcd_bl: 21 })

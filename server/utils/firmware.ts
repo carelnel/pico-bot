@@ -5,6 +5,7 @@ import qrcode from 'qrcode-generator'
 import { strToU8, zipSync } from 'fflate'
 import { board as boardDef } from '../../shared/boards'
 import type { FirmwareRequest } from '../../shared/boards'
+import { restsHighByDefault } from '../../shared/buttons'
 import { chestAnimations, frameBytes, SPEAKING_MS, speakingHeights } from '../../shared/chest'
 import { eyeSize, faceGeometry, faceThemes, happyArch, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, pixelTalk, poses } from '../../shared/face'
 import { eyeMoves, eyeNumbers, eyeStyles, lifeNumbers } from '../../shared/life'
@@ -19,7 +20,7 @@ import { getSettings, robotConfig } from './settings'
 import { assetText } from './assetText'
 import { rootsPy } from './roots'
 
-export const FIRMWARE_VERSION = '0.14.0'
+export const FIRMWARE_VERSION = '0.15.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
 export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'speed.py']
@@ -62,6 +63,9 @@ export function configPy(req: FirmwareRequest): string {
     '# A presence sensor (Ai-Thinker RD-04: OUT to presence_pin) and a volume knob (KY-040: CLK, DT, SW).',
     `PRESENCE = ${py(req.presence)}`,
     `KNOB = ${py(req.knob)}`,
+    '# Three touch buttons (TTP223: I/O to btn_left, btn_center, btn_right), and which of them rest high instead of low.',
+    `BUTTONS = ${py(req.buttons)}`,
+    `BUTTONS_HIGH = ${py(req.buttonsHigh ?? restsHighByDefault(pins))}`,
     '',
     '# Which pin each wire goes to. -1 for talk_button means the board\'s own BOOT/BOOTSEL button.',
     'PINS = {',
@@ -80,7 +84,7 @@ export function configPy(req: FirmwareRequest): string {
     `NEURAL_SIZE = ${b.neuralSize}`,
     '',
     '# Looks until the server sends the ones set in the portal.',
-    `DEFAULTS = ${py({ face: defaults.face, chest: defaults.chest, voice: defaults.voice, motion: defaults.motion, startup: defaults.startup })}`,
+    `DEFAULTS = ${py({ face: defaults.face, chest: defaults.chest, voice: defaults.voice, motion: defaults.motion, startup: defaults.startup, buttons: defaults.buttons })}`,
     '',
   ]
   return lines.join('\n')

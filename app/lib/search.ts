@@ -144,6 +144,12 @@ export const searchEntries: SearchEntry[] = [
     ['Downloaded voices and disk space', 'On this server', 'remove delete installed storage room free'],
     ['Community voices from Hugging Face', 'Voices other people made', 'custom character accent search unofficial third party australian'],
   ]),
+  ...on('Buttons', '/buttons', [
+    ['What each touch button does', 'What they do', 'tap double triple long press hold action configure left center right base ttp223'],
+    ['Tap to talk', 'What they do', 'push to talk button instead of wake word'],
+    ['How fast to tap, how long to hold', 'Your fingers', 'speed double tap gap long press time'],
+    ['Fitting the touch buttons', 'Fitting them', 'pins wiring ttp223 gpio boot'],
+  ]),
   ...on('Wake word', '/wake', [
     ['Choose the wake word', 'Which word?', 'hey jarvis alexa name call hotword'],
     ['Wake word sensitivity', 'How it listens', 'false triggers misses'],

@@ -1,4 +1,4 @@
-# Pico-Bot board test 8: talk button, touch pad, volume knob, presence sensor.
+# Pico-Bot board test 8: talk button, touch buttons, touch pad, volume knob, presence sensor.
 # Prints every change for 40 seconds while you press, touch, turn and walk about.
 #
 # Run it from Thonny. Nothing is saved on the board:
@@ -16,7 +16,7 @@ BOARD_NAME = 'FireBeetle 2 ESP32-S3'
 PREFIX = 'IO'
 SILK = {0: 'D9', 1: 'SDA', 2: 'SCL', 3: 'D2', 4: 'A0', 5: 'A1', 6: 'A2', 7: 'D5', 8: 'A3', 9: 'D7', 10: 'A4', 11: 'A5', 12: 'D12', 13: 'D11', 14: 'D10', 15: 'MOSI', 16: 'MISO', 17: 'SCK', 18: 'D6', 21: 'D13', 38: 'D3', 43: 'TX', 44: 'RX', 47: 'D14'}
 HEADER = (17, 15, 16, 2, 1, 0, 9, 18, 7, 38, 3, 43, 44, 47, 11, 10, 8, 6, 5, 4, 21, 12, 13, 14)
-PINS = {'lcd_sck': 17, 'lcd_mosi': 15, 'lcd_cs': 18, 'lcd_dc': 3, 'lcd_rst': 38, 'lcd_bl': 21, 'mx_clk': 12, 'mx_din': 11, 'mx_cs': 10, 'np_pin': 11, 'mic_sck': 13, 'mic_ws': 14, 'mic_sd': 16, 'amp_bclk': 9, 'amp_lrc': 4, 'amp_din': 5, 'servo_left': 7, 'servo_right': 8, 'touch_pin': 1, 'touch_sda': 1, 'touch_scl': 2, 'talk_button': 0, 'presence_pin': 1, 'enc_clk': 6, 'enc_dt': 47, 'enc_sw': 2}
+PINS = {'lcd_sck': 17, 'lcd_mosi': 15, 'lcd_cs': 18, 'lcd_dc': 3, 'lcd_rst': 38, 'lcd_bl': 21, 'mx_clk': 12, 'mx_din': 11, 'mx_cs': 10, 'np_pin': 11, 'mic_sck': 13, 'mic_ws': 14, 'mic_sd': 16, 'amp_bclk': 9, 'amp_lrc': 4, 'amp_din': 5, 'servo_left': 7, 'servo_right': 8, 'touch_pin': 1, 'touch_sda': 1, 'touch_scl': 2, 'talk_button': 0, 'presence_pin': 1, 'enc_clk': 6, 'enc_dt': 47, 'enc_sw': 2, 'btn_left': 43, 'btn_center': 44, 'btn_right': 0}
 LCD_SPI_ID = 2
 FILES = ('main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'speed.py', 'chest_frames.py', 'face_data.py', 'moves_data.py', 'season_data.py', 'clock_data.py', 'startup_data.py', 'setup_data.py', 'roots.py', 'version.py', 'config.py')
 # --- end board ---
@@ -49,7 +49,7 @@ def say(*lines):
 
 
 say('', 'Pico-Bot board test 8: buttons, touch, the volume knob and the presence sensor.', '',
-    'For 40 seconds I print every change. Press the talk button, touch the head, turn and press the knob,',
+    'For 40 seconds I print every change. Press the talk button and the three touch buttons, touch the head, turn and press the knob,',
     'walk away from the sensor and come back. Parts you have not fitted simply stay quiet.', '')
 
 watch = []      # (name, read function, words for 0 and 1)
@@ -84,6 +84,22 @@ add('the knob\'s push button (SW)', 'enc_sw', Pin.PULL_UP, 'PRESSED', 'let go')
 clk = add('the knob\'s CLK', 'enc_clk', Pin.PULL_UP, '0', '1')
 dt = add('the knob\'s DT', 'enc_dt', Pin.PULL_UP, '0', '1')
 add('the presence sensor (OUT)', 'presence_pin', Pin.PULL_DOWN, 'nobody there', 'SOMEONE THERE')
+
+# The three touch buttons on the base. Most rest low; one with its AHLB pad bridged, or a plain
+# button to GND, rests high: how each is now is taken as "nobody is touching it".
+high = getattr(config, 'BUTTONS_HIGH', ()) if config else ()
+for name in ('left', 'center', 'right'):
+    n = PINS.get('btn_' + name, -1)
+    if n is None or n < 0:
+        continue
+    if n == talk:
+        say('  (the %s touch button shares %s with the talk button: either one shows as the talk button)' % (name, pin(n)))
+        continue
+    up = name in high or n == 0
+    p = add('the %s touch button' % name, 'btn_' + name, Pin.PULL_UP if up else Pin.PULL_DOWN, 'TOUCHED' if up else 'let go', 'let go' if up else 'TOUCHED')
+    if p and p.value() != (1 if up else 0):
+        say('    It reads as touched already. If nothing touches it, it rests %s: bridge or open its AHLB pad,' % ('low' if up else 'high'),
+            '    or switch "rests high" %s for it in the portal.' % ('off' if up else 'on'))
 add('the touch pad (OUT)', 'touch_pin', Pin.PULL_DOWN, 'not touched', 'TOUCHED')
 say('')
 

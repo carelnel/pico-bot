@@ -1,5 +1,6 @@
-# Extra inputs a robot can have: a presence sensor (is somebody there?) and a rotary knob
-# (turn for volume, press to mute). Both are optional; picobot.py asks them a few times a second.
+# Extra inputs a robot can have: a presence sensor (is somebody there?), a rotary knob (turn for
+# volume, press to mute) and up to three touch buttons (single, double and triple taps, and holding).
+# All are optional; picobot.py asks them a few times a second.
 import time
 from machine import Pin, disable_irq, enable_irq
 
@@ -50,6 +51,16 @@ def pin_trouble(n, taken, board=''):
         if n > 48:
             return 'there is no pin %d' % n
     return None
+
+
+def button_trouble(n, high, taken, board=''):
+    """The same for a touch button. It may sit on the talk button's pin (BOOT), and then stands in
+    for it. On an ESP32 a low IO0 at power-on means "wait for new firmware", so there it has to rest high."""
+    if n == 0 and not high and pin_trouble(26, {}, board):      # (pin 26: only trouble on an ESP32-S3)
+        return 'pin 0 has to rest high, or the board would not start: make this button active low'
+    if taken.get(n) == 'the talk button':
+        return None if high else 'pin %d is the talk button, which rests high: make this button active low' % n
+    return pin_trouble(n, taken, board)
 
 
 class Presence:
@@ -154,3 +165,113 @@ class Knob:
         if was is not None and was != -1 and time.ticks_diff(now, was) > 30:
             return 'press'
         return None
+
+
+class Button:
+    """A touch button: a TTP223's I/O pin, or a plain push button to GND (that one rests high).
+    Every change is noted the moment it happens, with its time, so quick taps are told apart however
+    busy the robot is; poll() makes "tap", "double", "triple" and "hold" out of them."""
+
+    BOUNCE = 20     # ms: shorter than this is a contact bouncing, not a finger
+    STUCK = 20000   # ms: held for this long is not a finger either
+
+    def __init__(self, name, pin, high=False):
+        self.name = name
+        self.pin_no = pin
+        self.rest = 1 if high else 0
+        self.pin = Pin(pin, Pin.IN, Pin.PULL_UP if high else Pin.PULL_DOWN)
+        self._at = [0] * 16         # the newest changes: when...
+        self._to = [False] * 16     # ...and whether that was a finger arriving
+        self._w = 0                 # changes noted (only the interrupt counts this up)
+        self._r = 0                 # changes dealt with (only poll does)
+        self._level = self.down()
+        self._skip = self._level    # this touch is dealt with (or was there at power-on): nothing until it lifts
+        self._down_at = time.ticks_ms() if self._level else None
+        self._up_at = 0
+        self._taps = 0
+        self.stuck = None           # True once it has been "touched" for far too long (False: said)
+        self.pin.irq(self._edge, Pin.IRQ_RISING | Pin.IRQ_FALLING)
+
+    def down(self):
+        """A finger is on it right now."""
+        return self.pin.value() != self.rest
+
+    def pressed(self):
+        """A finger is on it that hasn't been dealt with yet. For use while something else has the
+        robot's attention (speaking) and nobody calls poll()."""
+        if self.down():
+            return not self._skip
+        if self._skip:
+            self.swallow()
+        return False
+
+    def swallow(self):
+        """Whatever was going on with this button is dealt with: it starts afresh when the finger lifts."""
+        self._r = self._w
+        self._taps = 0
+        self._skip = self._level
+        self._down_at = time.ticks_ms() if self._level else None
+
+    def _edge(self, _pin):
+        down = self.down()
+        if down != self._level:
+            self._level = down
+            i = self._w & 15
+            self._at[i] = time.ticks_ms()
+            self._to[i] = down
+            self._w += 1
+
+    def poll(self, used, gap=350, hold=700):
+        """Returns 'tap', 'double', 'triple', 'hold' or None. `used` holds the presses that do
+        something: with no double or triple among them a tap is reported at once, not after `gap`."""
+        self._edge(None)        # (in case a change was missed)
+        most = 3 if 'triple' in used else 2 if 'double' in used else 1
+        if self._w - self._r > 16:
+            self._r = self._w - 16
+        while self._r != self._w:
+            i = self._r & 15
+            at = self._at[i]
+            if self._to[i]:
+                if self._taps and time.ticks_diff(at, self._up_at) > gap:
+                    return self._settle(used)       # (this touch begins something new: next time)
+                self._r += 1
+                self._down_at = at
+                continue
+            self._r += 1
+            began = self._down_at
+            self._down_at = None
+            if self.stuck is False:
+                self.stuck = None
+            if self._skip:
+                self._skip = False
+                self._taps = 0
+                continue
+            if began is None:
+                continue
+            ms = time.ticks_diff(at, began)
+            if ms < self.BOUNCE:
+                continue
+            if ms > hold and 'hold' in used:        # let go before anybody had time to look
+                self._taps = 0
+                return 'hold'
+            self._taps += 1
+            self._up_at = at
+            if self._taps >= most:
+                return self._settle(used)
+        now = time.ticks_ms()
+        if self._down_at is not None:
+            held = time.ticks_diff(now, self._down_at)
+            if held > self.STUCK and self.stuck is None:
+                self.stuck = True
+            if not self._skip and held > hold and 'hold' in used:
+                self._taps = 0
+                self._skip = True
+                return 'hold'
+        elif self._taps and time.ticks_diff(now, self._up_at) > gap:
+            return self._settle(used)
+        return None
+
+    def _settle(self, used):
+        what = ('tap', 'double', 'triple')[min(self._taps, 3) - 1]
+        self._taps = 0
+        return what if what in used else None

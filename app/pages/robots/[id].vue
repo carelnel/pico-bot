@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { boardName, boards } from '~~/shared/boards'
+import { buttonKeys, buttonLabels } from '~~/shared/buttons'
+import type { ButtonKey } from '~~/shared/buttons'
 import { AlarmClock, ArrowLeft, BellOff, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
 import { effectPresets } from '~~/shared/effects'
 import { allChestAnimations } from '~~/shared/chest'
@@ -146,10 +148,15 @@ const canManage = computed(() => {
   const [major = 0, minor = 0] = (robot.value?.firmware ?? '0').split('.').map(Number)
   return robot.value?.firmware === 'sim' || major > 0 || minor >= 8
 })
-// A presence sensor and a volume knob, added after the robot was built: it is told the pins and restarts.
+// A presence sensor, a volume knob and touch buttons, added after the robot was built: it is told the pins and restarts.
 const canFit = computed(() => {
   const [major = 0, minor = 0] = (robot.value?.firmware ?? '0').split('.').map(Number)
   return robot.value?.firmware === 'sim' || major > 0 || minor >= 9
+})
+// The touch buttons came with 0.15.
+const canButtons = computed(() => {
+  const [major = 0, minor = 0] = (robot.value?.firmware ?? '0').split('.').map(Number)
+  return robot.value?.firmware === 'sim' || major > 0 || minor >= 15
 })
 // Three crashes in a row: it reports mode "rescue" and does nothing but update or restart.
 const rescue = computed(() => Boolean(robot.value?.online && robot.value.state.mode === 'rescue'))
@@ -171,6 +178,7 @@ const testParts = computed(() => {
     { part: 'sensor' as const, label: 'Presence sensor', show: has('presence') },
     { part: 'knob' as const, label: 'Volume knob', show: has('knob') },
     { part: 'touch' as const, label: 'Touch', show: has('touch') },
+    { part: 'buttons' as const, label: 'Touch buttons', show: has('buttons') },
     { part: 'button' as const, label: 'Talk button', show: has('button') },
   ].filter((x) => x.show)
 })
@@ -197,7 +205,7 @@ usePoll(async () => {
   if (found.length) testNotes.value = found.map((r) => ({ ...r, title: r.title.replace(/^.*?: (Self-test|Check-up)(: )?/, '') }))
 }, 2000)
 const testWaiting = computed(() => Boolean(testing.value && !testNotes.value.length))
-const fit = reactive({ presence: false, knob: false, presence_pin: 1, enc_clk: 6, enc_dt: 47, enc_sw: 2, enc_reverse: false })
+const fit = reactive({ presence: false, knob: false, presence_pin: 1, enc_clk: 6, enc_dt: 47, enc_sw: 2, enc_reverse: false, buttons: false, btn: { left: 43, center: 44, right: 0 } as Record<ButtonKey, number>, high: { left: false, center: false, right: true } as Record<ButtonKey, boolean> })
 const fitReady = ref(false)
 watch(robot, (r) => {
   if (!r || fitReady.value) return
@@ -206,12 +214,20 @@ watch(robot, (r) => {
   if (pins) Object.assign(fit, { presence_pin: pins.presence_pin ?? 1, enc_clk: pins.enc_clk ?? 6, enc_dt: pins.enc_dt ?? 47, enc_sw: pins.enc_sw ?? 2 })
   fit.presence = Boolean(r.capabilities.presence)
   fit.knob = Boolean(r.capabilities.knob)
+  // The pins its buttons are on now, or the usual ones for its board.
+  const now = r.capabilities.buttons as Partial<Record<ButtonKey, number>> | false | undefined
+  const high = (r.capabilities.buttonsHigh as string[] | undefined) ?? []
+  fit.buttons = Boolean(now)
+  for (const k of buttonKeys) {
+    fit.btn[k] = now ? (now[k] ?? -1) : (pins?.[`btn_${k}`] ?? fit.btn[k])
+    fit.high[k] = now ? high.includes(k) : fit.btn[k] === 0
+  }
 }, { immediate: true })
 const fitting = ref(false)
 async function saveParts() {
   if (!(await confirmIt({ title: `Restart ${robot.value?.name} with the new pins?`, text: 'It is back in about half a minute.', yes: 'Send and restart' }))) return
   fitting.value = true
-  const r = await api(`/api/robots/${id.value}/parts`, { method: 'POST', body: { presence_pin: fit.presence ? fit.presence_pin : -1, enc_clk: fit.knob ? fit.enc_clk : -1, enc_dt: fit.knob ? fit.enc_dt : -1, enc_sw: fit.knob ? fit.enc_sw : -1, enc_reverse: fit.enc_reverse } })
+  const r = await api(`/api/robots/${id.value}/parts`, { method: 'POST', body: { presence_pin: fit.presence ? fit.presence_pin : -1, enc_clk: fit.knob ? fit.enc_clk : -1, enc_dt: fit.knob ? fit.enc_dt : -1, enc_sw: fit.knob ? fit.enc_sw : -1, enc_reverse: fit.enc_reverse, ...(canButtons.value ? { ...Object.fromEntries(buttonKeys.map((k) => [`btn_${k}`, fit.buttons ? fit.btn[k] : -1])), btn_high: buttonKeys.filter((k) => fit.high[k]) } : {}) } })
   fitting.value = false
   if (r) useToast().good('Sent. It restarts and is back in half a minute.')
 }
@@ -395,6 +411,7 @@ watch(robot, (r) => {
             <Badge :tone="caps.touch && caps.touch !== 'none' ? 'good' : 'neutral'">{{ caps.touch && caps.touch !== 'none' ? 'Touch' : 'No touch' }}</Badge>
             <Badge v-if="caps.presence" :tone="robot.state.present ? 'good' : 'neutral'">{{ robot.state.present ? 'Someone is there' : 'Nobody there' }}</Badge>
             <Badge v-if="caps.knob" tone="good">Volume knob</Badge>
+            <Badge v-if="caps.buttons" tone="good">Touch buttons</Badge>
             <Badge v-if="caps.matrix" tone="brand">{{ caps.matrix === 'ws2812' ? 'Colour matrix' : caps.matrix === 'none' ? 'No matrix' : 'MAX7219 matrix' }}</Badge>
           </div>
         </Card>
@@ -538,7 +555,7 @@ watch(robot, (r) => {
             </div>
 
             <div class="rounded-2xl border px-4 py-4">
-              <p class="flex items-center gap-2 font-bold"><Radar class="size-4 text-primary" /> Presence sensor and volume knob</p>
+              <p class="flex items-center gap-2 font-bold"><Radar class="size-4 text-primary" /> Presence sensor, volume knob and touch buttons</p>
               <p class="mt-1 text-sm text-muted-foreground">Fitted one after the robot was built? Say which pins it is on and the robot restarts to use it. No cable, no new files.</p>
               <p v-if="!canFit" class="mt-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Update the robot to 0.9 first, with the button above.</p>
               <div class="mt-3 grid gap-4 sm:grid-cols-2">
@@ -555,6 +572,17 @@ watch(robot, (r) => {
                   </div>
                   <Field v-if="fit.knob" label="Turning it the wrong way round?" hint="Swaps louder and quieter." inline><Switch v-model="fit.enc_reverse" aria-label="Reverse the knob" /></Field>
                 </div>
+              </div>
+              <div class="mt-4 space-y-2">
+                <Field label="Touch buttons (three TTP223)" hint="VCC to 3V3, GND to GND, I/O to these pins. Left and right as you look at it; -1 for one that isn't there." inline><Switch v-model="fit.buttons" :disabled="!canButtons" aria-label="Touch buttons fitted" /></Field>
+                <p v-if="!canButtons" class="text-xs text-muted-foreground">They need the 0.15 update first.</p>
+                <div v-if="fit.buttons" class="flex flex-wrap gap-x-6 gap-y-3">
+                  <div v-for="k in buttonKeys" :key="k" class="flex items-end gap-3">
+                    <Field :label="`${buttonLabels[k]} pin`" :for="`fit-btn-${k}`"><Input :id="`fit-btn-${k}`" v-model.number="fit.btn[k]" type="number" min="-1" max="48" class="w-20" /></Field>
+                    <label class="flex h-9 items-center gap-2 text-xs font-semibold"><Switch v-model="fit.high[k]" :aria-label="`${buttonLabels[k]} button rests high`" /> Rests high</label>
+                  </div>
+                </div>
+                <p v-if="fit.buttons" class="text-xs text-pretty text-muted-foreground">“Rests high” is off for a TTP223 as it is sold, and on when its AHLB pad (usually marked A) is bridged. A button on IO0 must rest high, or the board won't start. What they do is on the <NuxtLink to="/buttons" class="font-semibold text-primary">Buttons</NuxtLink> page.</p>
               </div>
               <Button class="mt-3 rounded-xl" variant="secondary" :disabled="!canFit || fitting || !robot.online" @click="saveParts"><LoaderCircle v-if="fitting" class="animate-spin" /> Save and restart the robot</Button>
             </div>

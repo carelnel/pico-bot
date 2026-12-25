@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Camera, Check, Copy, Cpu, Download, FileCode, FlaskConical, LifeBuoy, LoaderCircle, ShoppingBasket, TriangleAlert, Wrench } from '@lucide/vue'
-import { fittedGuides, pinName, usedPins as partsPins } from '~~/shared/boards'
+import { buttonKeys, buttonLabels, buttonPinTrouble, restsHighByDefault } from '~~/shared/buttons'
+import type { ButtonKey } from '~~/shared/buttons'
+import { fittedGuides, pinName, sharesTalkButton, usedPins as partsPins } from '~~/shared/boards'
 import type { Board, BoardKey, FirmwareRequest, PinDef } from '~~/shared/boards'
 
 interface Meta { boards: Board[]; pinDefs: PinDef[]; files: string[]; version: string; serverUrl: string }
@@ -18,6 +20,7 @@ const form = reactive<FirmwareRequest>({
   touch: 'none',
   presence: false,
   knob: false,
+  buttons: false,
   pins: {},
 })
 onMounted(async () => {
@@ -31,24 +34,32 @@ watch(settings, (s) => s && form.robotName === 'Pico' && (form.robotName = s.ai.
 watch(form, () => localStorage.setItem('pico-bot-firmware', JSON.stringify({ ...form, wifiPassword: undefined })), { deep: true })
 
 const board = computed(() => meta.value?.boards.find((b) => b.key === form.board))
-watch(() => form.board, () => (form.pins = {}))
+watch(() => form.board, () => ((form.pins = {}), (form.buttonsHigh = undefined)))
 const pinOf = (key: string) => form.pins[key] ?? board.value?.pins[key] ?? -1
 function setPin(key: string, value: string) {
   const n = Number(value)
   if (Number.isInteger(n)) form.pins = { ...form.pins, [key]: n }
 }
+// Which touch buttons rest high: the one on IO0 has to, the others don't, until somebody says otherwise.
+const buttonPins = computed(() => Object.fromEntries(buttonKeys.map((k) => [`btn_${k}`, pinOf(`btn_${k}`)])))
+const restsHigh = computed(() => form.buttonsHigh ?? restsHighByDefault(buttonPins.value))
+function setHigh(key: ButtonKey, on: boolean) {
+  form.buttonsHigh = buttonKeys.filter((k) => (k === key ? on : restsHigh.value.includes(k)))
+}
+const buttonTrouble = computed(() => (form.buttons && board.value ? buttonPinTrouble(board.value.family, Object.fromEntries(buttonKeys.map((k) => [k, pinOf(`btn_${k}`)])), restsHigh.value) : null))
 const usedPins = computed(() => (meta.value ? partsPins(form) : []))
 const guides = computed(() => fittedGuides(form))
 const pinLabel = (n: number, key?: string) => (board.value ? pinName(board.value, n, key) : String(n))
 // Two fitted parts on one pin, and wires on pins the board also uses for something else (the FireBeetle's camera).
 const clashes = computed(() => {
-  const seen = new Map<number, string[]>()
+  const seen = new Map<number, { key: string; name: string }[]>()
   for (const p of usedPins.value) {
     const n = pinOf(p.key)
     if (n < 0) continue
-    seen.set(n, [...(seen.get(n) ?? []), `${p.part} ${p.label}`])
+    seen.set(n, [...(seen.get(n) ?? []), { key: p.key, name: `${p.part} ${p.label}` }])
   }
-  return [...seen.entries()].filter(([, parts]) => parts.length > 1).map(([n, parts]) => ({ pin: pinLabel(n), parts }))
+  // (A touch button may sit on the talk button's pin: it takes over from it.)
+  return [...seen.entries()].filter(([, parts]) => parts.length > 1 && !sharesTalkButton(parts.map((p) => p.key))).map(([n, parts]) => ({ pin: pinLabel(n), parts: parts.map((p) => p.name) }))
 })
 const onShared = computed(() => {
   const shared = board.value?.shared
@@ -163,7 +174,15 @@ const guideOptions = [
           </Field>
           <Field label="Presence sensor" hint="Ai-Thinker RD-04 radar (or any sensor with an OUT pin that goes high): it dozes off when nobody is there and wakes when you walk in. VIN to 3V3, GND to GND, OUT to the pin below." inline><Switch v-model="form.presence" /></Field>
           <Field label="Volume knob" hint="KY-040 rotary encoder: turn for volume, push to mute, hold to talk. Its + goes to 3V3 (not 5 V), GND to GND." inline><Switch v-model="form.knob" /></Field>
-          <p v-if="form.presence || form.knob" class="text-xs text-muted-foreground">Already have a robot running? You don't need this download: update it over Wi-Fi, then set these pins on its own page under <i>Wi-Fi &amp; update</i>.</p>
+          <Field label="Touch buttons" hint="Three TTP223 pads on the base. A tap, double tap, triple tap and press-and-hold each do something of their own: you choose what on the Buttons page." inline><Switch v-model="form.buttons" /></Field>
+          <div v-if="form.buttons" class="space-y-3 rounded-2xl bg-muted/50 p-4">
+            <p class="text-xs text-pretty text-muted-foreground"><b class="text-foreground">Rests high?</b> Off for a TTP223 as it is sold. On when its AHLB pad (usually marked A) is bridged, or for a plain push button to GND.<template v-if="board?.family === 'esp32s3'"> A button on IO0 must rest high.</template></p>
+            <div class="flex flex-wrap gap-x-6 gap-y-2">
+              <label v-for="k in buttonKeys" :key="k" class="flex items-center gap-2 text-sm font-semibold"><Switch :model-value="restsHigh.includes(k)" :aria-label="`${buttonLabels[k]} button rests high`" @update:model-value="setHigh(k, $event)" /> {{ buttonLabels[k] }}</label>
+            </div>
+            <p v-if="buttonTrouble" class="flex gap-2 text-sm"><TriangleAlert class="size-5 shrink-0 text-destructive" /> {{ buttonTrouble }}</p>
+          </div>
+          <p v-if="form.presence || form.knob || form.buttons" class="text-xs text-muted-foreground">Already have a robot running? You don't need this download: update it over Wi-Fi, then set these pins on its own page under <i>Wi-Fi &amp; update</i>.</p>
         </Card>
 
         <!-- 4. Wiring -->

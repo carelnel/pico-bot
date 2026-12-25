@@ -29,6 +29,7 @@ server is even installed.
 | Touch | TTP223 touch pad, or a screen sold as "touch" (CST816S) | optional |
 | Presence | Ai-Thinker RD-04 radar sensor | optional |
 | Volume knob | KY-040 rotary encoder | optional |
+| Touch buttons | 3 TTP223 touch pads for the base, and two resistors of about 1 k | optional |
 | Power | a 5 V 2 A USB supply and a USB **data** cable | yes |
 
 A plain Raspberry Pi Pico without the "W" has no Wi-Fi and can't be used.
@@ -137,7 +138,7 @@ with jumper wires; solder the final wiring only when everything has passed its t
 | 3 | Amplifier and speaker | [`05_speaker.py`](../boardtests/05_speaker.py) | you hear four rising notes |
 | 4 | Microphone | [`06_mic.py`](../boardtests/06_mic.py) | the bar moves when you speak or clap |
 | 5 | Servos | [`07_servos.py`](../boardtests/07_servos.py) | each arm moves in turn |
-| 6 | Touch, presence sensor, knob | [`08_inputs.py`](../boardtests/08_inputs.py) | each one is seen when you touch, move or turn it |
+| 6 | Touch, touch buttons, presence sensor, knob | [`08_inputs.py`](../boardtests/08_inputs.py) | each one is seen when you touch, move or turn it |
 | 7 | Wi-Fi | [`02_wifi.py`](../boardtests/02_wifi.py) | it joins your network and reaches the server |
 
 The tests need nothing on the board but MicroPython. Each asks what you see or hear and then
@@ -209,7 +210,7 @@ checkup.run()
 It shows or plays something on each part in turn, says what you should see or hear, records the
 microphone and plays it back, and for a part that fails lists which wire goes to which pin.
 `checkup.run('mic')` checks one part: `screen`, `chest`, `speaker`, `mic`, `arms`, `sensor`,
-`knob`, `touch` or `button`. The robot page's **Run a self-test** does the same without the
+`knob`, `touch`, `buttons` or `button`. The robot page's **Run a self-test** does the same without the
 questions and puts what it measured on the Diagnostics page.
 
 The board tests of step 4 and this check-up overlap on purpose. The board tests need nothing on

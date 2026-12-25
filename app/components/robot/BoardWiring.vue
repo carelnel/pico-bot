@@ -15,10 +15,13 @@ const groups: { prefix: string; name: string; color: string }[] = [
   { prefix: 'amp_', name: 'Amp', color: '#f59e0b' },
   { prefix: 'servo_', name: 'Servo', color: '#34d399' },
   { prefix: 'touch_', name: 'Touch', color: '#f472b6' },
+  { prefix: 'presence_', name: 'Sensor', color: '#a3e635' },
+  { prefix: 'enc_', name: 'Knob', color: '#fb923c' },
+  { prefix: 'btn_', name: 'Button', color: '#22d3ee' },
   { prefix: 'talk_', name: 'Talk', color: '#94a3b8' },
 ]
 const groupOf = (key: string) => groups.find((g) => key.startsWith(g.prefix))!
-const servoName: Record<string, string> = { servo_left: 'L arm', servo_right: 'R arm' }
+const ownName: Record<string, string> = { servo_left: 'L arm', servo_right: 'R arm', btn_left: 'left', btn_center: 'center', btn_right: 'right' }
 
 interface Tag { text: string; color: string; clash: boolean }
 const tags = computed(() => {
@@ -29,7 +32,7 @@ const tags = computed(() => {
     // The talk button on the board's own BOOT pin needs no wire; it's shown under the picture instead.
     if (p.key === 'talk_button' && n === props.board.pins.talk_button) continue
     const g = groupOf(p.key)
-    const what = p.key.startsWith('servo_') ? servoName[p.key] : p.label.split(' ')[0]
+    const what = ownName[p.key] ?? p.label.split(' ')[0]
     const list = byPin.get(n) ?? []
     list.push({ text: `${g.name} ${what}`, color: g.color, clash: false })
     byPin.set(n, list)

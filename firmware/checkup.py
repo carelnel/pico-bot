@@ -4,7 +4,7 @@
 #   With Thonny: press Stop, type  import checkup  and then  checkup.run()  in the Shell.
 #   It shows or plays something on each part, says what you should see or hear, and asks whether
 #   that worked. For a part that didn't, it lists which wire goes to which pin. One part alone:
-#   checkup.run('mic')  (screen, chest, speaker, mic, arms, sensor, knob, touch, button).
+#   checkup.run('mic')  (screen, chest, speaker, mic, arms, sensor, knob, touch, button, buttons).
 #
 #   How quickly the board draws the moving face:  checkup.pace()
 #
@@ -289,6 +289,42 @@ def touch(r, seconds=6):
     return (True, 'it felt a touch', 'felt a touch') if seen else (None, 'no touch felt', 'not touched')
 
 
+def buttons(r, seconds=10):
+    felt = {}
+    stuck = {}
+    for b in r.buttons:
+        stuck[b.name] = b.down()
+    end = time.ticks_add(time.ticks_ms(), int(seconds * 1000))
+    shown = None
+    while time.ticks_diff(end, time.ticks_ms()) > 0 and len(felt) < len(r.buttons):
+        for b in r.buttons:
+            if not b.down():
+                stuck[b.name] = False
+            elif not stuck[b.name]:
+                felt[b.name] = True
+        words = tuple(b.name[0].upper() + ('+' if b.name in felt else '-') for b in r.buttons)
+        if words != shown:
+            r.face.show_text('TOUCH ALL', ' '.join(words))
+            shown = words
+        time.sleep_ms(30)
+    for b in r.buttons:
+        b.swallow()         # these were for the test
+    on = [b.name for b in r.buttons if stuck[b.name]]
+    if on:
+        return False, '%s pressed the whole time: change "rests high" for it in the portal (robot page, Wi-Fi & update)' % ' and '.join(on)
+    felt = [b.name for b in r.buttons if b.name in felt]    # (left to right)
+    if not felt:
+        return None, 'no touch felt. Check VCC to 3V3, GND, and I/O on ' + _pins_of(r), 'not touched'
+    missing = [b.name for b in r.buttons if b.name not in felt]
+    if missing:
+        return True, 'felt %s, but not %s (touch it, or check its wire: %s)' % (' and '.join(felt), ' or '.join(missing), _pins_of(r)), 'felt ' + ' and '.join(felt)
+    return True, 'all of them work', 'felt ' + ' and '.join(felt)
+
+
+def _pins_of(r):
+    return ', '.join('%s = pin %d' % (b.name, b.pin_no) for b in r.buttons)
+
+
 def button(r, seconds=5):
     seen = 0
     end = time.ticks_add(time.ticks_ms(), int(seconds * 1000))
@@ -319,7 +355,9 @@ STEPS = (
      lambda: 'Counting down when turned clockwise: switch on "reverse" in the portal. Nothing: CLK, DT and SW on the pins set in the portal, + to 3V3, GND to GND.'),
     ('touch', 'The touch sensor', lambda r: bool(r.touch), touch, 'Touch its head within six seconds.',
      lambda: 'Check ' + (_pins('touch_pin') if config.TOUCH == 'pad' else _pins('touch_sda', 'touch_scl')) + ', 3V3 and GND.'),
-    ('button', 'The talk button', lambda r: True, button, 'Press the talk button (BOOT on the board) within five seconds.',
+    ('buttons', 'The touch buttons', lambda r: bool(r.buttons), buttons, 'Touch each of the buttons on its base within ten seconds. The face shows a + for each one it felt.',
+     lambda: 'VCC to 3V3, GND to GND, I/O to the pin set in the portal. One that seems pressed all the time rests the other way: change "rests high" for it.'),
+    ('button', 'The talk button', lambda r: not any(b.pin_no == config.PINS.get('talk_button', -1) for b in r.buttons), button, 'Press the talk button (BOOT on the board) within five seconds.',
      lambda: 'Check ' + _pins('talk_button') + ' (the button joins it to GND).'),
 )
 
@@ -375,7 +413,7 @@ def run(part=None):
                 got = (False, 'it could not be started: %s' % e)
                 rec = None
             fine, words = got[0], got[1]
-            if fine is not None or name in ('sensor', 'knob', 'touch', 'button'):
+            if fine is not None or name in ('sensor', 'knob', 'touch', 'button', 'buttons'):
                 print('  -> ' + words)
             if name == 'mic' and fine and rec:
                 print('  Playing it back...')

@@ -23,7 +23,7 @@ A finished robot also has a guided check-up of its own: in Thonny's Shell, press
 | 5 | [The speaker](../boardtests/05_speaker.py) | Four rising notes; on an ESP32-S3 it then tries every order of the three wires. | Listen and answer yes or no. |
 | 6 | [The microphone](../boardtests/06_mic.py) | A loudness bar for six seconds and a verdict; on an ESP32-S3 it finds swapped wires by itself. | Talk or clap while the bar runs. |
 | 7 | [The arm servos](../boardtests/07_servos.py) | Moves each arm a little and asks which one moved. | Watch the arms; type l, r or n. |
-| 8 | [Button, touch, knob, presence sensor](../boardtests/08_inputs.py) | Prints every change for 40 seconds. | Press, touch, turn, walk away and come back. |
+| 8 | [Buttons, touch, knob, presence sensor](../boardtests/08_inputs.py) | Prints every change for 40 seconds. | Press, touch, turn, walk away and come back. |
 | 9 | [Find a pin](../boardtests/09_find_pin.py) | Touch a wire from GND to any pin, or to the far end of any wire, and it names the pin: proof that a header pin is soldered and a wire is whole and in the right hole. | One loose jumper wire. |
 | 10 | [Find the crash](../boardtests/10_find_crash.py) | Starts the robot one part at a time and writes each step to diag.log first, so even a board that drops off USB leaves a note of the step that did it. | The robot's files on the board. |
 
@@ -265,6 +265,19 @@ Board test 8 settles it: [`08_inputs.py`](../boardtests/08_inputs.py).
 5. How far they swing, and their resting position, is set on **Face & chest**.
 
 Board test 7 settles it: [`07_servos.py`](../boardtests/07_servos.py).
+
+### A touch button on the base does nothing, or does the wrong thing
+
+**Most likely:** It rests the other way than the robot was told, or it is on another pin.
+
+1. Portal → the robot's page → **Test its parts** → *Touch buttons*: touch all three within ten seconds. The face shows a + for each one it felt.
+2. One that seems pressed all the time rests the other way. Change **Rests high** for it on the robot's page, under *Wi-Fi & update*. A TTP223 as it is sold rests low; with its AHLB pad (usually marked A) bridged it rests high.
+3. It works every second touch: the TOG pad (usually marked B) is bridged. Open it again.
+4. A double tap counts as two single ones, or a tap as holding: change the times on the portal's **Buttons** page, under *Your fingers*.
+5. A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. Set those to *Nothing* for the button you talk with.
+6. The robot won't start with the buttons fitted: the one on IO0 must rest high. If it rests low, the board waits for new firmware instead. Unplug that button to check.
+
+Board test 8 settles it: [`08_inputs.py`](../boardtests/08_inputs.py).
 
 ### The volume knob does nothing, counts the wrong way, or skips
 

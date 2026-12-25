@@ -646,6 +646,20 @@ def _():
     has(out, 'shares IO1 (SDA) with the presence sensor')
 
 
+@case('inputs: the touch buttons, one of them resting the wrong way round')
+def _():
+    looks = {'n': 0}
+
+    def touched(pin):
+        looks['n'] += 1
+        CLOCK[0] += 400
+        return 1 if 20 < looks['n'] < 40 else 0
+
+    out = run('08_inputs', inputs={0: lambda pin: 1, 43: touched, 44: lambda pin: 1})
+    has(out, 'the left touch button: TOUCHED', 'the left touch button: let go', 'the right touch button shares IO0 (D9) with the talk button',
+        'It reads as touched already', 'switch "rests high" on for it')
+
+
 @case('find a pin: names a touched pin and what the robot uses it for')
 def _():
     looks = {'n': 0}

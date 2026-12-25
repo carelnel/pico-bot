@@ -30,6 +30,10 @@ ALONE = (('happy', 'happy', 'flap'), ('wink', 'sparkle', None), ('surprised', 's
 GENTLE = False      # main.py sets it when the board keeps losing power just after starting
 
 
+# What the touch buttons do until the server has said (shared/buttons.ts: 'ask' is anything it does).
+BUTTONS = {'left': {}, 'center': {}, 'right': {'tap': 'talk', 'hold': 'mute'}}
+
+
 def _talk_button():
     pin = P.get('talk_button', -1)
     if pin is None or pin < 0:
@@ -94,15 +98,22 @@ class Robot:
             except Exception as e:
                 self._left_out('touch sensor', e)
         self.talk = _talk_button()
-        # A presence sensor and a volume knob: fitted when the robot was built (config.py), or added
+        # A presence sensor, a volume knob and touch buttons: fitted when the robot was built (config.py), or added
         # later from the portal (kept in robot.json, so config.py doesn't need editing).
         parts = dict(net.load_state().get('parts') or {})
         if 'presence_pin' not in parts and getattr(config, 'PRESENCE', False):
             parts['presence_pin'] = P.get('presence_pin', -1)
         if 'enc_clk' not in parts and getattr(config, 'KNOB', False):
             parts.update({'enc_clk': P.get('enc_clk', -1), 'enc_dt': P.get('enc_dt', -1), 'enc_sw': P.get('enc_sw', -1)})
+        if getattr(config, 'BUTTONS', False):
+            for key in ('btn_left', 'btn_center', 'btn_right'):
+                if key not in parts:
+                    parts[key] = P.get(key, -1)
         self.presence = None
         self.knob = None
+        self.buttons = []
+        self.hurry = False          # something was just asked with a button: check in now, not in two seconds
+        self.asking = False         # a question is being recorded or answered
         try:
             import inputs
             # Pins that came from the portal are checked first: one the board needs for itself
@@ -128,6 +139,22 @@ class Robot:
                     self.knob = inputs.Knob(parts['enc_clk'], parts['enc_dt'], parts.get('enc_sw', -1), parts.get('enc_steps', 4), bool(parts.get('enc_reverse')))
         except Exception as e:
             self._left_out('presence sensor or knob', e)
+        high = parts.get('btn_high', getattr(config, 'BUTTONS_HIGH', ())) or ()
+        for name in ('left', 'center', 'right'):
+            n = parts.get('btn_' + name, -1)
+            if n is None or n < 0:
+                continue
+            try:
+                why = inputs.button_trouble(n, name in high, taken, config.BOARD)
+                if why:
+                    self._left_out(name + ' touch button', why)
+                    continue
+                if taken.get(n) == 'the talk button':
+                    self.talk = lambda: False       # this button stands in for it, with its own settings
+                self.buttons.append(inputs.Button(name, n, name in high))
+                taken[n] = 'the %s touch button' % name
+            except Exception as e:
+                self._left_out(name + ' touch button', e)
         self.volume = self.cfg['voice'].get('level', self.cfg['voice'].get('volume', 70))
         self.muted = bool(self.cfg['voice'].get('muted'))
         self.knob_news = None       # the volume and mute the server hasn't heard about yet
@@ -589,6 +616,8 @@ class Robot:
             'firmware': self.version, 'ip': net.address(self.wlan),
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
                              'presence': bool(self.presence), 'knob': bool(self.knob),
+                             # Which pin each touch button is on, and which of them rest high.
+                             'buttons': {b.name: b.pin_no for b in self.buttons} or False, 'buttonsHigh': [b.name for b in self.buttons if b.rest],
                              # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial.
                              'life': 1, 'show': True, 'speedtest': True},
         }
@@ -786,6 +815,8 @@ class Robot:
                 self.fidget_at = None
             if self.knob:
                 self.use_knob()
+            if self.buttons:
+                self.use_buttons()
             if self.touch:
                 t = self.touch.poll()
                 if self.touch.slow:
@@ -830,6 +861,7 @@ class Robot:
         while True:
             if self.fatal:
                 raise self.fatal
+            self.hurry = False
             now = time.ticks_ms()
             self._up_ms += time.ticks_diff(now, self._up_at)
             self._up_at = now
@@ -910,6 +942,10 @@ class Robot:
             if failures and net.signal(self.wlan) is None:
                 dropped = True      # (the chip usually gets back on by itself; this is for the record)
             self.missed = failures
+            if failures >= 2 and any(e['type'] == 'press' for e in self.events):
+                # Asked with a button and never delivered: said now, not carried out minutes later.
+                self.events = [e for e in self.events if e['type'] != 'press']
+                self.cannot_ask()
             demo = self.in_demo()
             guarded = self.server.guarded()
             if guarded and not failures and self.server.route == 'away' and time.ticks_diff(time.ticks_ms(), self.looked_home) > 60000:
@@ -949,7 +985,16 @@ class Robot:
             gc.collect()
             # Alone (another building, or the server is off): look for it less often. (In a demo a
             # little more often: the hotspot is probably about to come back.)
-            await asyncio.sleep_ms((5000 if demo else 10000) if self.offline and failures else poll)
+            await self.nap((5000 if demo else 10000) if self.offline and failures else poll)
+
+    async def nap(self, ms):
+        """The pause between two check-ins. A button that asks the server something ends it early."""
+        end = time.ticks_add(time.ticks_ms(), int(ms))
+        while not self.hurry:
+            left = time.ticks_diff(end, time.ticks_ms())
+            if left <= 0:
+                return
+            await asyncio.sleep_ms(min(left, 60))
 
     async def run(self, cmd):
         kind = cmd.get('type')
@@ -1172,13 +1217,16 @@ class Robot:
                 self.event('button')
                 self.listen()
             return
-        if clicks:
-            # Faster turning takes bigger steps. Turning it up while muted brings the sound back.
-            step = 2 if abs(clicks) == 1 else 5
-            self.volume = max(0, min(100, self.volume + clicks * step))
-            if self.muted and clicks > 0:
-                self.muted = False
-        if pushed == 'press':
+        # Faster turning takes bigger steps.
+        self.set_volume(clicks * (2 if abs(clicks) == 1 else 5), pushed == 'press')
+
+    def set_volume(self, by, mute=False):
+        """Louder or quieter by so much, or (mute) the sound off and on again: from the knob or a button."""
+        if by:
+            self.volume = max(0, min(100, self.volume + by))
+            if self.muted and by > 0:
+                self.muted = False      # turning it up while muted brings the sound back
+        if mute:
             self.muted = not self.muted
         self.knob_at = time.ticks_ms()
         if self.audio:
@@ -1187,16 +1235,99 @@ class Robot:
             self.face.show_volume(self.volume, self.muted)
         # Told to the server with the next heartbeat: only the newest setting, however far it was turned.
         self.knob_news = '%d,%d' % (self.volume, 1 if self.muted else 0)
-        if self.mode in ('clock', 'sleeping') and pushed:
+        if self.mode in ('clock', 'sleeping') and mute:
             self.poke('touch')
         else:
             self.last_active = time.ticks_ms()
 
+    # --- the touch buttons on its base ----------------------------------------------------
+
+    def button_plan(self, b):
+        """What each press of this button does: {'tap': 'talk', 'hold': 'ask', ...}."""
+        return (self.cfg.get('buttons') or BUTTONS).get(b.name) or {}
+
+    def use_buttons(self):
+        cfg = self.cfg.get('buttons') or BUTTONS
+        for b in self.buttons:
+            what = b.poll(self.button_plan(b), cfg.get('gap', 350), cfg.get('hold', 700))
+            if b.stuck:
+                b.stuck = False     # (said once)
+                self.note('Its %s button seems to be pressed all the time' % b.name, 'Either something is touching it, or it rests the other way: change "rests high" for it on the robot\'s page in the portal, under Wi-Fi & update.')
+            if what:
+                self.press(b, what)
+
+    def press(self, b, what):
+        """A button was tapped once, twice or three times, or held. A few things it does itself, at
+        once; 'ask' is for the server, which knows what this press means (server/utils/buttons.ts)."""
+        act = self.button_plan(b).get(what)
+        if self.show:
+            self.stop_show()        # any button ends the show, and does nothing else
+            self.event('press', '%s,%s,show' % (b.name, what))
+            return
+        if self.busy or self.asking or self.mode == 'listening':
+            return
+        if act in ('ask', 'talk') and self.in_demo() and self.alone():
+            self.start_show()       # nobody to ask, in front of people: the show, as with its talk button
+            return
+        if act == 'ask' and self.alone():
+            self.cannot_ask()
+            return
+        if act == 'talk' and not self.audio:
+            self.express('confused', 3)
+            return
+        self.event('press', '%s,%s,%s' % (b.name, what, act))
+        self.hurry = True
+        if act == 'talk':
+            # Held, it listens for as long as the finger stays; tapped, until you stop talking or tap again.
+            self.listen(b.down if what == 'hold' else self._until_tapped(b))
+        elif act == 'mute':
+            self.set_volume(0, True)
+        elif act in ('louder', 'quieter'):
+            self.set_volume(10 if act == 'louder' else -10)
+        elif act == 'sleep':
+            if self.mode == 'sleeping':
+                self.poke()
+            else:
+                self.go_to_sleep()
+        elif act == 'stop':
+            self.music_stop = bool(self.music)
+            self.poke()
+            if self.mode == 'idle':
+                self.idle()
+        elif act == 'ask':
+            # A touch button doesn't click: it shows at once that it felt it, before the answer is there.
+            self.poke('touch')
+            if self.mode == 'idle' and not self.speed:
+                self.express('thinking', 6)
+            self.chest.play('thinking', 6)
+
+    def cannot_ask(self):
+        """A button asked for something only the server can do, and the server is out of reach."""
+        if self.poke('touch'):
+            self.express('confused', 3)
+        self.chest.play('wifi', 3)
+
+    def _until_tapped(self, b):
+        """For a recording that began with a tap: goes on until the button is tapped again."""
+        began = time.ticks_ms()
+        lifted = [False]
+
+        def going():
+            if time.ticks_diff(time.ticks_ms(), began) < 700:
+                return True         # (somebody who double-taps out of habit isn't finished yet)
+            if not b.down():
+                lifted[0] = True
+            elif lifted[0]:
+                b.swallow()         # this tap was "that's all", not another question
+                return False
+            return True
+        return going
+
     def parts(self, cmd):
-        """The portal says which pins a presence sensor and a knob are on (-1: not fitted)."""
+        """The portal says which pins a presence sensor, a knob and the buttons are on (-1: not fitted)."""
         state = net.load_state()
         parts = dict(state.get('parts') or {})
-        for key in ('presence_pin', 'enc_clk', 'enc_dt', 'enc_sw', 'enc_steps', 'enc_reverse'):
+        for key in ('presence_pin', 'enc_clk', 'enc_dt', 'enc_sw', 'enc_steps', 'enc_reverse', 'btn_left', 'btn_center', 'btn_right', 'btn_high'):
             if key in cmd:
                 parts[key] = cmd[key]
         state['parts'] = parts
@@ -1447,9 +1578,14 @@ class Robot:
             await asyncio.sleep_ms(40)
 
     def _cut_in(self):
-        """While it speaks: the talk button, a touch on the head or a push on the knob stops it."""
+        """While it speaks: any button, a touch on the head or a push on the knob stops it."""
         if self.talk():
             return True         # (and the input loop then starts listening: "wait, I meant...")
+        for b in self.buttons:
+            if b.pressed():
+                if self.button_plan(b).get('tap') != 'talk':
+                    b.swallow()     # this press was "be quiet" (the one that talks goes on to listen)
+                return True
         if self.knob and self.knob.sw and self.knob.sw.value() == 0:
             self.knob._down_at = -1     # this push was "be quiet", not "mute"
             return True
@@ -1514,6 +1650,7 @@ class Robot:
             headers += 'X-Cut: %s\r\n' % (cut[-1].get('detail') or '0')
         s = None
         kept = None
+        self.asking = True
         try:
             # Over an encrypted route the connection takes a second or two to set up, and it only
             # looks like it is listening once it really is: what is said before would be lost.
@@ -1553,6 +1690,7 @@ class Robot:
                 self.chest.play('warning', 3)
             return
         finally:
+            self.asking = False
             if s:
                 s.close()
         await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'))

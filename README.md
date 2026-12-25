@@ -62,6 +62,9 @@ talks back (Piper), and gives you a web portal to play with and configure every 
   which timers and reminders went off while you were out.
 - **A volume knob.** A rotary encoder (KY-040): turn for volume, with a ring and the number on its
   face; push to mute; hold to talk.
+- **Three touch buttons.** A tap, double tap, triple tap and long press on each do what you choose on
+  the **Buttons** page: talk to it without the wake word, the weather, your next event, a speed
+  test, or any sentence of your own.
 - **Other systems.** Home Assistant, a script or a doorbell can make it say or show something
   with one web request (`POST /api/notify`, examples on the Connections page).
 
@@ -330,6 +333,32 @@ do about it (how long alone before dozing off, greetings, "while you were out", 
 empty room) is on the **Quirks & habits** page. "Can you see me?" asks it directly. To try it
 without hardware: `pico-bot sim "Desk Pal" --quick --presence --knob`, then type `leave`,
 `arrive`, `+`, `-` or `mute` in its terminal.
+
+## Touch buttons
+
+Three TTP223 touch pads (or plain push buttons to GND), optional, added the same way as the sensor
+and the knob: on **Build & flash**, or on the page of a robot that is already running.
+
+| Button (as you look at it) | FireBeetle 2 | Pico W | ESP32-S3 |
+| --- | --- | --- | --- |
+| Left | IO43 (TX) | GP0 | GPIO 8 |
+| Center | IO44 (RX) | GP4 | GPIO 18 |
+| Right (tap to talk) | IO0, beside BOOT | GP5 | GPIO 0, beside BOOT |
+
+VCC goes to 3V3 and GND to GND. Three things to know on an ESP32-S3:
+
+- **IO0 has to rest high.** Low at power-on means "wait for new firmware", so the TTP223 there must
+  be active low: bridge its AHLB pad (usually marked A). "Rests high" is a switch per button, and
+  the portal refuses IO0 without it. Don't touch that button while switching the robot on.
+- **Put about 1 k in the wires to IO43 and IO0.** IO43 sends text while the board starts, and the
+  BOOT button joins IO0 to GND; the resistor keeps the two sides from fighting.
+- A button on IO0 takes over from BOOT as the talk button, with its own settings.
+
+The robot tells the presses apart itself (`firmware/inputs.py`) and does talk, stop, mute, volume
+and sleep on the spot. For everything else it sends which button was pressed how, and
+`server/utils/buttons.ts` answers as if the action's sentence had been spoken. The list of actions
+and the defaults are in `shared/buttons.ts`. To try it without hardware use the **virtual robot**,
+or `pico-bot sim "Desk Pal" --buttons` and type `press left double`.
 
 ## Keeping up to date
 

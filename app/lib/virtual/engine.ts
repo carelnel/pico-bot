@@ -12,6 +12,8 @@ import { chestAnimations } from '~~/shared/chest'
 import type { ClockPalette } from '~~/shared/clock'
 import type { ShowAct, ShowScore, ShowStep } from '~~/shared/demo'
 import { describeCommand, type Command } from '~~/shared/protocol'
+import { buttonKeys, buttonLabels, pressLabels } from '~~/shared/buttons'
+import type { ButtonKey, PressKey, RobotButtons } from '~~/shared/buttons'
 import { reaction } from '~~/shared/reactions'
 import type { RobotWeather } from '~~/shared/weather'
 
@@ -25,8 +27,10 @@ export interface VirtualParts {
   touch: boolean
   presence: boolean
   knob: boolean
+  /** The three touch buttons on its base. */
+  buttons: boolean
 }
-export const defaultParts: VirtualParts = { chest: 'max7219', audio: true, arms: true, touch: true, presence: false, knob: false }
+export const defaultParts: VirtualParts = { chest: 'max7219', audio: true, arms: true, touch: true, presence: false, knob: false, buttons: true }
 
 export interface LogLine { at: number; kind: 'in' | 'out' | 'note' | 'heard' | 'said'; text: string }
 
@@ -149,6 +153,8 @@ interface Config {
   chest: { brightness?: number; idleAnimation?: string; colors?: Record<string, string>; custom?: Record<string, unknown> }
   voice: { volume?: number; level?: number; muted?: boolean; recordSeconds?: number }
   presence?: { enabled?: boolean; awayMinutes?: number; wake?: boolean }
+  /** What each press of a touch button does: something of its own, or 'ask' (the server). */
+  buttons?: RobotButtons
   motion: { armRest?: number; armUp?: number; gestureWithMood?: boolean }
   startup?: { enabled?: boolean; chime?: string }
   wake?: { enabled?: boolean; chime?: boolean }
@@ -191,6 +197,8 @@ export class VirtualRobot {
   private speaking: Playback | null = null
   private musicPlaying: Playback | null = null
   private talkHeld = false
+  private fingers = Object.fromEntries(buttonKeys.map((k) => [k, { downAt: null, upAt: 0, taps: 0, skip: false }])) as Record<ButtonKey, { downAt: number | null; upAt: number; taps: number; skip: boolean }>
+  private hurry = false // something was just asked with a button: check in now, not in two seconds
   private recordStop = false
   private audioVolume = 70
   private todo: Cmd[] = []
@@ -436,7 +444,7 @@ export class VirtualRobot {
   /** What a real robot tells the server about how it was built. */
   private capabilities() {
     const p = this.parts
-    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, virtual: true, life: 1, show: true, speedtest: true }
+    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true }
   }
 
   private async announce() {
@@ -539,15 +547,23 @@ export class VirtualRobot {
         if (error instanceof HttpError && (error.status === 401 || error.status === 409)) return
         this.failures += 1
         if (this.failures >= 3) this.view.link = 'lost'
+        if (this.failures >= 2 && this.events.some((e) => e.type === 'press')) {
+          // Asked with a button and never delivered: said now, not carried out minutes later.
+          this.events = this.events.filter((e) => e.type !== 'press')
+          this.cannotAsk()
+        }
         if (this.failures % 5 === 0 && this.view.mode === 'idle') this.chestPlay('wifi', 4)
       }
-      await this.io.sleep(poll)
+      // A button that asks the server something ends the pause early.
+      const until = this.now() + poll
+      while (run === this.run && !this.hurry && this.now() < until) await this.io.sleep(Math.min(60, Math.max(1, until - this.now())))
     }
   }
 
   /** One check-in: says how it is, hands in results, gets settings and things to do. Returns how long to wait. */
   private async beat(): Promise<number> {
     const v = this.view
+    this.hurry = false
     const sent = { done: this.done.slice(), events: this.events.slice() }
     const news = this.knobNews
     const body = {
@@ -610,6 +626,7 @@ export class VirtualRobot {
     while (run === this.run) {
       await this.io.sleep(100)
       if (run !== this.run) return
+      this.watchButtons()
       const now = this.now()
       const v = this.view
       if (this.sceneUntil && now > this.sceneUntil) this.sceneUntil = null // (the picture ends it by itself)
@@ -743,12 +760,17 @@ export class VirtualRobot {
       return
     }
     if (what === 'press' && this.cutIn()) return
-    if (typeof what === 'number') {
-      // Faster turning takes bigger steps. Turning it up while muted brings the sound back.
-      const step = Math.abs(what) === 1 ? 2 : 5
-      v.volume = Math.max(0, Math.min(100, v.volume + what * step))
-      if (v.muted && what > 0) v.muted = false
-    } else v.muted = !v.muted
+    // Faster turning takes bigger steps.
+    if (typeof what === 'number') this.setVolume(what * (Math.abs(what) === 1 ? 2 : 5))
+    else this.setVolume(0, true)
+  }
+
+  /** Louder or quieter by so much, or (mute) the sound off and on again: from the knob or a button. */
+  private setVolume(by: number, mute = false) {
+    const v = this.view
+    v.volume = Math.max(0, Math.min(100, v.volume + by))
+    if (v.muted && by > 0) v.muted = false // turning it up while muted brings the sound back
+    if (mute) v.muted = !v.muted
     this.knobAt = this.now()
     this.audioVolume = v.muted ? 0 : v.volume
     if (!v.busy) {
@@ -757,8 +779,98 @@ export class VirtualRobot {
     }
     // Told to the server with the next heartbeat: only the newest setting, however far it was turned.
     this.knobNews = `${v.volume},${v.muted ? 1 : 0}`
-    if ((v.mode === 'clock' || v.mode === 'sleeping') && what === 'press') this.poke('touch')
+    if ((v.mode === 'clock' || v.mode === 'sleeping') && mute) this.poke('touch')
     else this.lastActive = this.now()
+  }
+
+  // The touch buttons on its base (firmware: inputs.Button and Robot.press). The page says when a
+  // finger lands and lifts; which press that makes is worked out here, with the same waits.
+
+  buttonDown(name: ButtonKey) {
+    if (!this.on || !this.parts.buttons) return
+    const f = this.fingers[name]
+    if (f.downAt !== null) return
+    this.watchButtons()
+    f.downAt = this.now()
+    f.skip = false
+    if (this.view.recording || this.typed) {
+      f.skip = true // "that's all", not another question
+      return this.endListening()
+    }
+    // While it speaks any button hushes it; the one that talks then goes on to listen.
+    if (this.cutIn() && this.cfg.buttons?.[name]?.tap !== 'talk') f.skip = true
+  }
+
+  buttonUp(name: ButtonKey) {
+    const f = this.fingers[name]
+    if (f.downAt === null) return
+    const ms = this.now() - f.downAt
+    f.downAt = null
+    if (f.skip) return void Object.assign(f, { skip: false, taps: 0 })
+    const used = this.cfg.buttons?.[name] ?? {}
+    if (ms > (this.cfg.buttons?.hold ?? 700) && used.hold) {
+      f.taps = 0
+      return this.press(name, 'hold')
+    }
+    f.taps += 1
+    f.upAt = this.now()
+    if (f.taps >= (used.triple ? 3 : used.double ? 2 : 1)) this.settleTaps(name)
+  }
+
+  private watchButtons() {
+    const { gap = 350, hold = 700 } = this.cfg.buttons ?? {}
+    for (const name of buttonKeys) {
+      const f = this.fingers[name]
+      if (f.downAt !== null) {
+        if (f.skip || this.now() - f.downAt <= hold || !this.cfg.buttons?.[name]?.hold) continue
+        Object.assign(f, { taps: 0, skip: true })
+        this.press(name, 'hold')
+      } else if (f.taps && this.now() - f.upAt > gap) this.settleTaps(name)
+    }
+  }
+
+  private settleTaps(name: ButtonKey) {
+    const f = this.fingers[name]
+    const what = (['tap', 'double', 'triple'] as const)[Math.min(f.taps, 3) - 1]!
+    f.taps = 0
+    this.press(name, what)
+  }
+
+  private press(name: ButtonKey, what: PressKey) {
+    const act = this.cfg.buttons?.[name]?.[what]
+    if (!act || !this.on) return
+    const v = this.view
+    this.log('out', `${buttonLabels[name]} button: ${pressLabels[what].toLowerCase()}.`)
+    if (this.showing) {
+      this.showStop = true // any button ends the show, and does nothing else
+      return this.event('press', `${name},${what},show`)
+    }
+    if (v.busy || v.mode === 'listening' || v.mode === 'thinking') return
+    if (act === 'ask' && this.failures >= 2) return this.cannotAsk()
+    if (act === 'talk' && !this.parts.audio) return this.express('confused', 3)
+    this.event('press', `${name},${what},${act}`)
+    this.hurry = true
+    if (act === 'talk') this.listen(what === 'hold' ? () => this.fingers[name].downAt !== null : undefined)
+    else if (act === 'mute') this.setVolume(0, true)
+    else if (act === 'louder' || act === 'quieter') this.setVolume(act === 'louder' ? 10 : -10)
+    else if (act === 'sleep') {
+      if (v.mode === 'sleeping') this.poke()
+      else this.goToSleep()
+    } else if (act === 'stop') {
+      this.musicPlaying?.stop()
+      this.poke()
+      if (v.mode === 'idle') this.idle()
+    } else if (act === 'ask') {
+      this.poke('touch')
+      if (v.mode === 'idle' && v.screen !== 'speed') this.express('thinking', 6)
+      this.chestPlay('thinking', 6)
+    }
+  }
+
+  /** A button asked for something only the server can do, and the server is out of reach. */
+  private cannotAsk() {
+    if (this.poke('touch')) this.express('confused', 3)
+    this.chestPlay('wifi', 3)
   }
 
   /** A sentence typed instead of said. It goes down the same road as a recording, minus the microphone. */
@@ -1315,12 +1427,12 @@ export class VirtualRobot {
     const v = this.view
     const run = this.run
     const sound = this.io.sound
-    const fitted: Record<string, boolean> = { screen: true, chest: this.parts.chest !== 'none', speaker: this.parts.audio, mic: this.parts.audio, arms: this.parts.arms, sensor: this.parts.presence, knob: this.parts.knob, touch: this.parts.touch, button: true }
+    const fitted: Record<string, boolean> = { screen: true, chest: this.parts.chest !== 'none', speaker: this.parts.audio, mic: this.parts.audio, arms: this.parts.arms, sensor: this.parts.presence, knob: this.parts.knob, touch: this.parts.touch, buttons: this.parts.buttons, button: true }
     const fine: string[] = []
     const notes: [string, string][] = []
     v.busy = true
     try {
-      for (const name of ['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'button']) {
+      for (const name of ['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'buttons', 'button']) {
         if ((part && part !== name) || (name === 'button' && !part)) continue
         if (run !== this.run) return
         if (!fitted[name]) {
@@ -1363,6 +1475,7 @@ export class VirtualRobot {
         } else if (name === 'sensor') fine.push(`sensor says ${v.present ? 'somebody is here' : 'nobody is here'}`)
         else if (name === 'knob') fine.push(`knob at ${v.volume}%${v.muted ? ', muted' : ''}`)
         else if (name === 'touch') fine.push('touch ready (click its face)')
+        else if (name === 'buttons') fine.push('three buttons ready (under its picture)')
         else if (name === 'button') fine.push('button ready (the Talk button on the page)')
       }
     } finally {

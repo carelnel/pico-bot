@@ -274,3 +274,148 @@ async def cut_in(b):
     # The server hears of the cut once: from a check-in, or with the new recording if that goes first.
     told = [e.get('detail') for e in b.ctl()['events'] if e['type'] == 'interrupt'] + [c['cut'] for c in heard if c['cut'] is not None]
     b.finish(spoke=spoke, first=d1, second=d2, told=told)
+
+
+BTN = {'left': (43, 0), 'center': (44, 0), 'right': (0, 1)}     # pin, and how it rests
+
+
+def buttons_before(b):
+    machine.set_pin(0, 1)       # its pads are bridged for active low, so it rests high
+
+
+buttons_quiet_before = buttons_before
+
+
+async def press(b, name, *ms):
+    """Touches a button: 80 ms on, 100 ms off, 80 ms on, ..."""
+    n, rest = BTN[name]
+    level = rest
+    for t in ms:
+        level = 1 - level
+        machine.set_pin(n, level)
+        await b.asyncio.sleep_ms(t)
+    machine.set_pin(n, rest)
+
+
+async def buttons(b):
+    """The three touch buttons: every kind of press is told apart, and does what the settings say."""
+    r = await up(b)
+    b.check([x.name for x in r.buttons] == ['left', 'center', 'right'], 'not all three buttons started: %s' % r.trouble)
+    cfg = b.ctl()['config']
+    cfg['version'] = 2
+    ask = {'tap': 'ask', 'double': 'ask', 'triple': 'ask', 'hold': 'ask'}
+    cfg['buttons'] = {'left': ask, 'center': {'tap': 'louder', 'hold': 'sleep'}, 'right': {'tap': 'talk', 'hold': 'mute'}, 'gap': 350, 'hold': 700}
+    b.ctl(config=cfg)
+    await b.wait(lambda: r.config_version == 2, 15, 'the settings')
+    r.cfg['voice']['recordSeconds'] = 1
+
+    def heard():
+        return [e.get('detail') for e in b.ctl()['events'] if e['type'] == 'press']
+    seen = []
+    for name, ms in (('left', (80,)), ('left', (80, 100, 80)), ('left', (80, 100, 80, 100, 80)), ('left', (1000,)), ('left', (5,))):
+        b.ctl(clear=True)
+        await press(b, name, *ms)
+        await b.asyncio.sleep(1.2)
+        seen.append(heard())
+    # How soon the server hears of it: a check-in goes out at once, not at the next two-second beat.
+    b.ctl(clear=True)
+    t0 = time.ticks_ms()
+    await press(b, 'left', 1000)
+    await b.wait(heard, 5, 'the press to arrive')
+    soon = time.ticks_diff(time.ticks_ms(), t0) - 1000
+    # Done by the robot itself.
+    volume = r.volume
+    await press(b, 'center', 80)
+    await b.wait(lambda: r.volume == min(100, volume + 10), 5, 'it to get louder')
+    await press(b, 'center', 900)
+    await b.wait(lambda: r.mode == 'sleeping', 5, 'it to doze off')
+    await press(b, 'center', 900)
+    await b.wait(lambda: r.mode == 'idle', 5, 'it to wake up')
+    await press(b, 'right', 900)
+    await b.wait(lambda: r.muted, 5, 'it to be mute')
+    b.check(not b.ctl()['converse'], 'holding the talking button should not make it listen as well')
+    await press(b, 'right', 900)
+    await b.wait(lambda: not r.muted, 5, 'its sound to come back')
+    # Tap to talk: no waiting for a second tap, and no second recording afterwards.
+    listen = r.listen
+    at = []
+
+    def noted(*a):
+        at.append(time.ticks_ms())
+        listen(*a)
+    r.listen = noted
+    await press(b, 'right', 80)
+    t0 = time.ticks_ms()
+    await b.wait(lambda: at, 5, 'it to listen')
+    talk = time.ticks_diff(at[0], t0)
+    await b.wait(lambda: b.ctl()['converse'] and r.mode == 'idle' and not r.asking, 20, 'the answer')
+    await b.asyncio.sleep(1)
+    talks = len(b.ctl()['converse'])
+    # The same button again, a second into a long recording: "that's all".
+    b.ctl(clear=True)
+    r.cfg['voice']['recordSeconds'] = 6
+    machine.later(1500, 0, 0)
+    machine.later(1600, 0, 1)
+    await press(b, 'right', 80)
+    got = await b.wait(lambda: b.ctl()['converse'], 20, 'the second recording')
+    await b.wait(lambda: r.mode == 'idle' and not r.asking and not r.busy, 20, 'the second answer')
+    await b.asyncio.sleep(1)
+    b.finish(seen=seen, soon=soon, talk=talk, talks=talks, short=got[0]['sound'], again=len(b.ctl()['converse']), trouble=r.trouble, screen_errors=machine.screen.errors)
+LIMITS['buttons'] = 90
+
+
+async def buttons_quiet(b):
+    """While it speaks any button hushes it; without a server a question is dropped, not kept for later."""
+    r = await up(b)
+    r.cfg['buttons'] = {'left': {'tap': 'ask'}, 'center': {}, 'right': {'tap': 'talk'}, 'gap': 350, 'hold': 700}
+    b.ctl(audio_seconds=6)
+    p0 = machine.sound.played
+    machine.later(1000, 43, 1)
+    machine.later(1100, 43, 0)
+    d = await b.done(b.command(type='say', text='a long sentence', audio={'id': 'a1'}), 20)
+    spoke = machine.sound.played - p0
+    await b.asyncio.sleep(1)
+    hushed = [e.get('detail') for e in b.ctl()['events'] if e['type'] == 'press']
+    b.ctl(mode='error', clear=True)
+    await press(b, 'left', 80)          # it doesn't know yet that the server is gone
+    await b.wait(lambda: r.missed >= 2, 30, 'it to miss the server')
+    left = [e for e in r.events if e['type'] == 'press']
+    await press(b, 'left', 80)          # and now it does
+    await b.wait(lambda: r.face.expression == 'confused', 5, 'a puzzled face')
+    b.ctl(mode='ok')
+    await b.wait(lambda: r.missed == 0, 30, 'the server to be back')
+    await b.asyncio.sleep(1)
+    b.finish(ok=d['ok'], spoke=spoke, hushed=hushed, left=left, late=[e.get('detail') for e in b.ctl()['events'] if e['type'] == 'press'])
+LIMITS['buttons_quiet'] = 90
+
+
+async def buttons_wrong(b):
+    """A button on a pin that can't work is left out with a reason; the others and the talk button still work."""
+    r = await up(b)
+    b.finish(fitted=[x.name for x in r.buttons], trouble=r.trouble)
+
+
+buttons_test_before = buttons_before
+
+
+async def buttons_test(b):
+    """The portal's "Test its parts" for the buttons: says which were felt, and which rests the wrong way."""
+    await up(b)
+
+    async def note(*presses):
+        b.ctl(clear=True)
+        for ms, name in presses:
+            n, rest = BTN[name]
+            machine.later(ms, n, 1 - rest)
+            machine.later(ms + 100, n, rest)
+        await b.done(b.command(type='selftest', part='buttons'), 30)
+        got = await b.wait(lambda: [e['detail'] for e in b.ctl()['events'] if e['type'] == 'log' and e['detail'].startswith('Self-test')], 10, 'the note')
+        b.check(not [e for e in b.ctl()['events'] if e['type'] == 'press'], 'a touch for the test also did what the button does')
+        return got[0]
+    # (The test starts when the command arrives, up to two seconds from now, and listens for ten.)
+    every = await note((3500, 'left'), (4000, 'center'), (4500, 'right'))
+    some = await note((3500, 'left'))
+    machine.set_pin(44, 1)
+    stuck = await note((3500, 'left'))
+    b.finish(every=every, some=some, stuck=stuck)
+LIMITS['buttons_test'] = 90

@@ -3,13 +3,14 @@
 // (prints) its pairing code, checks in every couple of seconds, carries out commands and reports
 // back. For trying the portal before the hardware is built. No dependencies: plain Node 22.
 //
-//   node scripts/sim-robot.mjs [server-url] [--name "Desk Pal"] [--id pb-sim1] [--quick] [--firmware 0.5.2] [--presence] [--knob]
+//   node scripts/sim-robot.mjs [server-url] [--name "Desk Pal"] [--id pb-sim1] [--quick] [--firmware 0.5.2] [--presence] [--knob] [--buttons]
 //
 // While it runs, press Enter (or type "tap") to pat its head, "hold" for a long press and "button"
 // for the talk button: that is how you stop a ringing timer or get a hello out of it.
 // --firmware pretends to be an older robot, to see what the portal does for one.
 // --presence fits a presence sensor: type "leave" and "arrive" to empty the room and walk back in.
 // --knob fits a volume knob: "+" and "-" turn it, "mute" pushes it.
+// --buttons fits the three touch buttons: "press right", "press left double", "press center hold".
 //
 // Like the real robot it rests when left alone: the clock or weather face after "Show it after"
 // minutes, dozing off after "sleep after" minutes (Face & chest). --quick counts those in seconds.
@@ -53,6 +54,7 @@ let lastActive = Date.now()
 // A presence sensor and a volume knob, when asked for.
 const hasPresence = args.includes('--presence')
 const hasKnob = args.includes('--knob')
+const hasButtons = args.includes('--buttons')
 if (hasPresence) state.present = true
 let presentSince = Date.now()
 let awaySleep = false
@@ -81,7 +83,7 @@ async function pair() {
   let shown
   for (;;) {
     try {
-      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob, show: true } })
+      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob, buttons: hasButtons ? { left: 43, center: 44, right: 0 } : false, buttonsHigh: ['right'], show: true } })
       if (a.status === 'paired') return log(`Paired as "${a.name}".`)
       if (a.code !== shown) {
         shown = a.code
@@ -223,7 +225,7 @@ async function run(cmd) {
       log(`Wi-Fi networks it remembers: ${state.networks.join(', ')}`)
       break
     case 'parts':
-      log(`New pins: presence ${cmd.presence_pin}, knob ${cmd.enc_clk}/${cmd.enc_dt}/${cmd.enc_sw}. Restarting (pretend).`)
+      log(`New pins: presence ${cmd.presence_pin}, knob ${cmd.enc_clk}/${cmd.enc_dt}/${cmd.enc_sw}, buttons ${cmd.btn_left}/${cmd.btn_center}/${cmd.btn_right}. Restarting (pretend).`)
       break
     case 'selftest':
       log(cmd.part ? `Self-test of the ${cmd.part}.` : 'Self-test: faces, chest, beep, arms.')
@@ -315,6 +317,15 @@ process.stdin.on('data', (chunk) => {
     if (word === '+') knob.muted = false
     events.push({ type: 'volume', detail: `${knob.volume},${knob.muted ? 1 : 0}` })
     log(knob.muted ? 'Face shows: SOUND OFF.' : `Face shows the volume ring at ${knob.volume}%.`)
+    return
+  }
+  if (hasButtons && word.startsWith('press ')) {
+    const [, button, press = 'tap'] = word.split(/\s+/)
+    const act = config?.buttons?.[button]?.[press]
+    if (!act) return log(`Nothing is set for ${button}, ${press}.`)
+    events.push({ type: 'press', detail: `${button},${press},${act}` })
+    wake('touch')
+    log(act === 'ask' ? 'Asked the server.' : `I do that myself: ${act}.`)
     return
   }
   // Diagnostics, by hand: a crash report, a restart, a weak signal, a note.

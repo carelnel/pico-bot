@@ -3,6 +3,17 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.15.0 (2026-12-25)
+
+Three touch buttons. Update the server first, then each robot from its page.
+
+- **Touch buttons on the base.** Three TTP223 pads, each telling a tap, a double tap, a triple tap and a long press apart. The new **Buttons** page sets what each press does: one of some forty actions (the weather, your next event, a timer, a focus session, a speed test, a joke...), one of your own commands, or any sentence you could say to the robot. A Try button does it on the spot.
+- **Tap to talk.** Out of the box the right button makes it listen, without the wake word. It has no double or triple tap, so it reacts at once instead of waiting to see if another tap follows. Tap it again to say "that's all"; hold it to mute. The left button is for looking things up (weather, time, speed test, the day ahead), the center one for your day (next event, today's calendar, a joke, a focus session).
+- Any button hushes the robot while it speaks, stops an alarm that rings and ends its show. A question asked while the server is out of reach is dropped with a puzzled look, not answered minutes later.
+- **Build & flash** has the wiring: IO43, IO44 and IO0 on a FireBeetle 2, all of which can be changed. The button on IO0 works beside BOOT and has to rest high, or the board would not start; the portal refuses the combination that would not work. On a running robot the pins are set on its own page.
+- The virtual robot has the buttons too, the self-test and board test 8 check them, and the *touch* webhook says which button was pressed and how.
+- Fixed: the wiring picture on **Build & flash** broke when a presence sensor or a volume knob was switched on.
+
 ## 0.14.0 (2026-12-25)
 
 A voice library, and a round of refining: the portal on a phone, how the robot itself runs, and
