@@ -1,0 +1,112 @@
+import './setup'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it } from 'vitest'
+// @ts-expect-error a plain script, shared with the checks in scripts/
+import { acceptWebSocket } from '../../scripts/ws-standin.mjs'
+import { hearLive } from '../../server/utils/speech'
+
+// A stand-in speech service: /hear says "end" once it has had `endAfter` bytes of sound, and then
+// the words; /stt (the old way: the whole recording at once) answers with what it was given.
+interface StandIn { url: string; heardBytes: number; sttCalls: number; close: () => void }
+const open: StandIn[] = []
+async function speech(opts: { hear?: boolean; endAfter?: number; text?: string; dropAfterEnd?: boolean } = {}): Promise<StandIn> {
+  const state: StandIn = { url: '', heardBytes: 0, sttCalls: 0, close: () => {} }
+  const server = createServer(async (req, res) => {
+    let size = 0
+    for await (const chunk of req) size += (chunk as Buffer).length
+    state.sttCalls += 1
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ text: `whole recording of ${size - 44} bytes` }))
+  })
+  server.on('upgrade', (req, socket) => {
+    if (opts.hear === false || !req.url?.startsWith('/hear')) return socket.destroy()
+    const peer = acceptWebSocket(req, socket)
+    let ended = false
+    peer.send(JSON.stringify({ event: 'ready' }))
+    const say = () => {
+      if (opts.dropAfterEnd) return socket.destroy()
+      peer.send(JSON.stringify({ event: 'text', text: opts.text ?? 'what time is it' }))
+      peer.close()
+    }
+    peer.onMessage = (data: Buffer | string, binary: boolean) => {
+      if (!binary) {
+        if (!ended && JSON.parse(String(data)).type === 'end') say()
+        return
+      }
+      state.heardBytes += (data as Buffer).length
+      if (!ended && opts.endAfter && state.heardBytes >= opts.endAfter) {
+        ended = true
+        peer.send(JSON.stringify({ event: 'end' }))
+        setTimeout(say, 30)
+      }
+    }
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  state.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  state.close = () => server.closeAllConnections?.() ?? server.close()
+  process.env.SPEECH_URL = state.url
+  open.push(state)
+  return state
+}
+afterEach(() => {
+  for (const s of open.splice(0)) s.close()
+})
+
+/** A recording that arrives the way a microphone makes it: a piece every few milliseconds. */
+async function* recording(pieces: number, size = 2048, everyMs = 5, onPiece?: (n: number) => void) {
+  for (let i = 0; i < pieces; i++) {
+    await new Promise((r) => setTimeout(r, everyMs))
+    onPiece?.(i)
+    yield Buffer.alloc(size, 1)
+  }
+}
+
+describe('hearing a recording while it arrives', () => {
+  it('knows the words, and says so, before the recording is over', async () => {
+    const service = await speech({ endAfter: 10 * 2048 })
+    let arrived = 0
+    let toldAt = -1
+    let wordsAt = -1
+    const hearing = hearLive(recording(60, 2048, 5, (n) => { arrived = n }), { sampleRate: 16000, onEnd: () => { toldAt = arrived } })
+    void hearing.text.then(() => { wordsAt = arrived })
+    expect(await hearing.text).toBe('what time is it')
+    expect(await hearing.done).toBe(60 * 2048)
+    expect(toldAt).toBeGreaterThan(5)
+    expect(toldAt).toBeLessThan(40)
+    expect(wordsAt).toBeLessThan(55)
+    // Nothing more is passed on once the service has heard enough, and the old way is not used.
+    expect(service.heardBytes).toBeLessThan(50 * 2048)
+    expect(service.sttCalls).toBe(0)
+  })
+
+  it('hands over what there is when the recording ends before the speaker does', async () => {
+    const service = await speech({ text: 'tell me a very long story' })
+    let told = false
+    const hearing = hearLive(recording(20), { sampleRate: 16000, onEnd: () => { told = true } })
+    expect(await hearing.text).toBe('tell me a very long story')
+    expect(told).toBe(false)
+    expect(service.heardBytes).toBe(20 * 2048)
+  })
+
+  it('falls back to the whole recording with a speech service that cannot listen along', async () => {
+    const service = await speech({ hear: false })
+    const hearing = hearLive(recording(20), { sampleRate: 16000 })
+    expect(await hearing.text).toBe(`whole recording of ${20 * 2048} bytes`)
+    expect(service.sttCalls).toBe(1)
+  })
+
+  it('falls back when the speech service goes away after saying it heard enough', async () => {
+    const service = await speech({ endAfter: 5 * 2048, dropAfterEnd: true })
+    const hearing = hearLive(recording(20), { sampleRate: 16000 })
+    expect(await hearing.text).toBe(`whole recording of ${20 * 2048} bytes`)
+    expect(service.sttCalls).toBe(1)
+  })
+
+  it('uses the old way for a microphone that is not at 16 kHz, and hears nothing in next to nothing', async () => {
+    const service = await speech({ endAfter: 2048 })
+    expect(await hearLive(recording(20), { sampleRate: 8000 }).text).toBe(`whole recording of ${20 * 2048} bytes`)
+    expect(service.heardBytes).toBe(0)
+    expect(await hearLive(recording(1, 1000), { sampleRate: 16000 }).text).toBe('')
+  })
+})

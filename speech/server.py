@@ -20,6 +20,7 @@ import threading
 import time
 import wave
 from collections import OrderedDict
+from math import gcd
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -86,7 +87,21 @@ NOT_SPEECH = {
 }
 # Whisper's guesses for noise that are also things people say to a robot ("music" plays music,
 # "silence" stops it): dropped only when Whisper itself doubted there was speech.
-MAYBE_NOT_SPEECH = {"you", "music", "applause", "silence", "so", "the"}
+MAYBE_NOT_SPEECH = {"you", "music", "applause", "silence", "so", "the", "thank you", "thanks", "i", "okay", "bye"}
+
+# How Whisper is asked, the same wherever a recording comes from (talk button, wake word, portal).
+# Measured on real recordings (docs/speech-measurements.md): weighing five readings of a sentence
+# instead of one, and not asking for timestamps, gets more words right in the same time.
+WHISPER_OPTIONS = dict(beam_size=5, without_timestamps=True, condition_on_previous_text=False)
+
+
+def loud_enough(samples: np.ndarray) -> np.ndarray:
+    """A faint recording (a soft voice, somebody across the room, a microphone set low) brought up
+    to the level Whisper is used to. Left alone, Whisper hears nothing at all in some of them."""
+    peak = float(np.abs(samples).max()) if len(samples) else 0.0
+    if 0.002 < peak < 0.25:
+        return samples * min(0.5 / peak, 30.0)
+    return samples
 
 
 def heard_text(segments) -> str:
@@ -101,6 +116,63 @@ def heard_text(segments) -> str:
     return text
 
 
+def resample(samples: np.ndarray, rate: int, target: int) -> np.ndarray:
+    """The same sound at another sample rate. Going down (Piper's 22 kHz to the robot's 16 kHz), what
+    the lower rate cannot carry is filtered out first: left in, it comes back as a harsh edge on
+    every "s"."""
+    if not target or target == rate or not len(samples):
+        return samples
+    try:
+        from scipy.signal import resample_poly
+
+        g = gcd(int(rate), int(target))
+        out = resample_poly(samples.astype(np.float32), int(target) // g, int(rate) // g)
+    except ImportError:  # no scipy: straight lines between the samples
+        n = int(len(samples) * target / rate)
+        out = np.interp(np.linspace(0, len(samples) - 1, n), np.arange(len(samples)), samples.astype(np.float32))
+    if samples.dtype == np.int16:
+        return np.clip(np.rint(out), -32768, 32767).astype(np.int16)
+    return out.astype(np.float32)
+
+
+def wav_samples(audio: bytes):
+    """A plain WAV recording (what robots and the portal send) as 16 kHz samples between -1 and 1,
+    read right here. None for anything else, which is left to Whisper's own decoder (ffmpeg)."""
+    if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return None
+    try:
+        with wave.open(io.BytesIO(audio)) as w:
+            if w.getsampwidth() != 2 or w.getcomptype() != "NONE" or not 4000 <= w.getframerate() <= 96000:
+                return None
+            rate, channels = w.getframerate(), w.getnchannels()
+            pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+    except (wave.Error, EOFError, ValueError):
+        return None
+    if channels > 1:
+        pcm = pcm[: len(pcm) - len(pcm) % channels].reshape(-1, channels).mean(axis=1)
+    return resample(pcm.astype(np.float32) / 32768.0, rate, 16000)
+
+
+def recognise(audio, model: str, language: str, hotwords: str | None = None, trim: bool = True):
+    """Whisper on a recording: 16 kHz samples, or a file's bytes. Returns the words and the language.
+    `trim` drops the stretches without a voice first (a robot's recording is mostly room)."""
+    # The English-only models know no other language, whatever the setting says.
+    if model.endswith(".en"):
+        language = "en"
+    options = dict(language=None if language in ("", "auto") else language, vad_filter=trim, **WHISPER_OPTIONS)
+    if isinstance(audio, np.ndarray):
+        audio = loud_enough(audio)
+    source = audio if isinstance(audio, np.ndarray) else io.BytesIO(audio)
+    try:
+        segments, info = whisper(model).transcribe(source, hotwords=(hotwords or "").strip() or None, **options)
+        segments = list(segments)
+    except TypeError:  # faster-whisper without hotwords
+        source = audio if isinstance(audio, np.ndarray) else io.BytesIO(audio)
+        segments, info = whisper(model).transcribe(source, **options)
+        segments = list(segments)
+    return heard_text(segments), info.language
+
+
 @app.post("/stt")
 async def stt(request: Request, model: str = Query("base"), language: str = Query("en"), hotwords: str = Query("")):
     """`hotwords` are names worth listening for (the robot's, the owner's, the personalities'):
@@ -109,26 +181,15 @@ async def stt(request: Request, model: str = Query("base"), language: str = Quer
     if not audio:
         raise HTTPException(400, "No audio arrived.")
     started = time.time()
-    options = dict(
-        language=None if language in ("", "auto") else language,
-        beam_size=1,
-        vad_filter=True,
-        condition_on_previous_text=False,
-    )
+    samples = wav_samples(audio)
     try:
-        try:
-            segments, info = whisper(model).transcribe(io.BytesIO(audio), hotwords=hotwords.strip() or None, **options)
-            segments = list(segments)
-        except TypeError:  # faster-whisper without hotwords
-            segments, info = whisper(model).transcribe(io.BytesIO(audio), **options)
-            segments = list(segments)
-        text = heard_text(segments)
+        text, spoken = recognise(audio if samples is None else samples, model, language, hotwords)
     except HTTPException:
         raise
     except Exception as error:  # a broken or unknown model, an audio format Whisper can't read
         log.exception("Transcription failed")
         raise HTTPException(500, f"Whisper couldn't transcribe that: {error}")
-    return {"text": text, "language": info.language, "seconds": round(time.time() - started, 2)}
+    return {"text": text, "language": spoken, "seconds": round(time.time() - started, 2)}
 
 
 @app.post("/stt/preload")
@@ -433,14 +494,6 @@ def speak(v, key: str, text: str, speaker, length_scale: float) -> np.ndarray:
     return samples
 
 
-def resample(samples: np.ndarray, rate: int, target: int) -> np.ndarray:
-    if not target or target == rate:
-        return samples
-    n = int(len(samples) * target / rate)
-    x = np.linspace(0, len(samples) - 1, n)
-    return np.interp(x, np.arange(len(samples)), samples.astype(np.float32)).astype(np.int16)
-
-
 @app.post("/tts")
 def tts(req: SayRequest):
     text = req.text.strip()
@@ -493,16 +546,9 @@ def wake_models():
     return _wake_models
 
 
-def transcribe_samples(samples: np.ndarray, model: str, language: str, hotwords: str | None = None) -> str:
-    """Whisper on raw 16 kHz float samples (the wake word stream)."""
-    options = dict(language=None if language in ("", "auto") else language, beam_size=1, condition_on_previous_text=False, vad_filter=False)
-    try:
-        segments, _ = whisper(model).transcribe(samples, hotwords=hotwords, **options)
-        segments = list(segments)
-    except TypeError:  # faster-whisper without hotwords
-        segments, _ = whisper(model).transcribe(samples, **options)
-        segments = list(segments)
-    return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.6).strip()
+def transcribe_samples(samples: np.ndarray, model: str, language: str, hotwords: str | None = None, trim: bool = False) -> str:
+    """Whisper on raw 16 kHz float samples (the wake word stream and a robot's live recording)."""
+    return recognise(samples, model, language, hotwords, trim=trim)[0]
 
 
 def _number(value, fallback: float, low: float, high: float) -> float:
@@ -522,6 +568,7 @@ def wake_options(params) -> dict:
         "stt_model": params.get("stt_model", "base"),
         "language": params.get("language", "en"),
         "max_seconds": _number(params.get("max_seconds"), 8, 1, 30),
+        "hotwords": (params.get("hotwords") or "")[:300],
     }
 
 
@@ -531,6 +578,15 @@ async def wake_stream(ws: WebSocket):
 
     await ws.accept()
     await wake.serve(ws, wake_models(), transcribe_samples, wake_options(ws.query_params))
+
+
+@app.websocket("/hear")
+async def hear_stream(ws: WebSocket):
+    """A robot's recording while it is being made: says when the speaker has finished, then what was said."""
+    import wake
+
+    await ws.accept()
+    await wake.hear(ws, wake_models(), transcribe_samples, wake_options(ws.query_params))
 
 
 @app.get("/wake/models")

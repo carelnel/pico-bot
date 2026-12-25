@@ -698,26 +698,52 @@ async def _once(host, port, message):
             pass
 
 
+def answering(s):
+    """A check for "has the other end begun to answer?" on a connection that is still being written
+    to. None where that can't be asked, and then nothing stops early. Not over an encrypted
+    connection: there the other end also sends things that are no answer at all (session tickets),
+    which look just the same from here."""
+    if hasattr(s, 'io'):
+        return None
+    try:
+        import select
+        poller = select.poll()
+        poller.register(getattr(s, 'sock', s), select.POLLIN)
+    except Exception:
+        return None
+
+    def check():
+        try:
+            return bool(poller.poll(0))
+        except Exception:
+            return False
+    return check
+
+
 async def read_head(reader, headers=None):
     """Status and content length of an answer. Give it a dict to also get the other headers
     (names in lower case)."""
-    line = await reader.readline()
-    try:
-        status = int(line.split(b' ')[1])
-    except (IndexError, ValueError):
-        raise HttpError(0, 'no answer')
-    length = 0
     while True:
         line = await reader.readline()
-        if not line or line == b'\r\n':
-            break
-        k, _, v = line.decode().partition(':')
-        k = k.strip().lower()
-        if k == 'content-length':
-            length = int(v.strip())
-        if headers is not None:
-            headers[k] = v.strip()
-    return status, length
+        try:
+            status = int(line.split(b' ')[1])
+        except (IndexError, ValueError):
+            raise HttpError(0, 'no answer')
+        length = 0
+        while True:
+            line = await reader.readline()
+            if not line or line == b'\r\n':
+                break
+            k, _, v = line.decode().partition(':')
+            k = k.strip().lower()
+            if k == 'content-length':
+                length = int(v.strip())
+            if headers is not None:
+                headers[k] = v.strip()
+        # A "102" is the server saying it is working on it (it has heard the end of a recording):
+        # the real answer follows.
+        if status not in (100, 102, 103):
+            return status, length
 
 
 async def read_body(reader, length):

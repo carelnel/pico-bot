@@ -83,9 +83,10 @@ class Audio:
     def _amp(self):
         return self.amp()
 
-    def record_to(self, sock, seconds, keep_going=None, tick=None):
+    def record_to(self, sock, seconds, keep_going=None, tick=None, enough=None):
         """Records `seconds` of sound and writes it to `sock` as 16-bit samples. If keep_going()
-        turns False early (the talk button let go), the rest is sent as silence."""
+        turns False early (the talk button let go) or enough() turns true (the server has heard
+        the end of the sentence), the rest is sent as silence."""
         total = int(seconds * RATE)
         raw = bytearray(CHUNK * 4)
         out = bytearray(CHUNK * 2)
@@ -100,6 +101,7 @@ class Audio:
                 if silent:
                     for i in range(n * 2):
                         out[i] = 0
+                    self.heard = 0
                 else:
                     mic.readinto(memoryview(raw)[:n * 4])
                     _to16(raw, out, n, self.mic_shift)
@@ -107,6 +109,8 @@ class Audio:
                 sock.write(memoryview(out)[:n * 2])
                 sent += n
                 if keep_going and not silent and not keep_going():
+                    silent = True
+                if enough and not silent and enough():
                     silent = True
                 if tick:
                     tick()
