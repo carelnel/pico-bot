@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
   // How it came to be listening: a tap, a conversation, or an answer to something it asked.
   const asked = askedOf(getHeader(event, 'x-asked'))
   const ended = talkIsOver(robot.id, asked)
-  // From 0.19 on a robot has tones for "I heard you" and "I heard nothing". It says so (X-Tones), and
+  // From 0.20 on a robot has tones for "I heard you" and "I heard nothing". It says so (X-Tones), and
   // with '1' that the second one will sound: then that is the answer when nobody spoke.
   const tones = getHeader(event, 'x-tones')
 
