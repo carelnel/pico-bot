@@ -3,6 +3,10 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Not released yet
+
+- **Names said right.** On the **Voice** page, under **Names and words**, tell the robot how a name or any other word sounds: spelled another way ("Shivawn" for Siobhan), read the way another language reads it (Afrikaans, Dutch, French and more), or as exact sounds. A play button lets you hear each one before saving. It works with every voice and for every robot, and needs nothing new on the robot. Captions and memory keep the real spelling. For your own name there is a **How it sounds** box right under **Your name** on the **Brain (AI)** page.
+
 ## 0.17.0 (2026-12-26)
 
 The robot's Wi-Fi, from the portal. Update the server first, then each robot from its page.

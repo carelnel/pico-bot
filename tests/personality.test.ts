@@ -43,7 +43,7 @@ describe('personality files', () => {
   })
 
   it('fills templates and leaves no braces behind', () => {
-    expect(fillTemplate('Hi {owner}, it is {time}.{nope}', { owner: 'Carel', time: 'ten past five' })).toBe('Hi Carel, it is ten past five.')
+    expect(fillTemplate('Hi {owner}, it is {time}.{nope}', { owner: 'Siobhan', time: 'ten past five' })).toBe('Hi Siobhan, it is ten past five.')
   })
 })
 

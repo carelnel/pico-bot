@@ -562,7 +562,7 @@ def _():
     hasnt(out, 'Step 2')
 
 
-@case('matrix: CLK and CS swapped (what happened to Carel)')
+@case('matrix: CLK and CS swapped')
 def _():
     out = run('04_matrix', swapped('mx_clk', 'mx_cs'))
     has(out, 'RESULT: found it.', 'the module\'s CLK wire sits on IO10 (A4)', 'the module\'s CS wire sits on IO12 (D12)',

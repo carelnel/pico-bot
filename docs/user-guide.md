@@ -115,6 +115,23 @@ voice ("quiet mode", "silent mode", "do not disturb", "back to normal"):
 
 Night mode switches to one of these, and dims the lights, between hours you choose.
 
+## When it says a name wrong
+
+A voice reads a name the way its own language would. On **Voice**, under **Names and words**, add the
+name and say how it sounds. There are three ways, and a play button to compare them:
+
+- **Spelled another way.** Write it as you would for somebody who has never heard it: "Shivawn" for
+  Siobhan. This is the one to try first.
+- **The way of a language.** Pick the language the name comes from, such as Afrikaans or French. The
+  voice gets as close as its own sounds allow: an English voice has no Afrikaans "g".
+- **Exact sounds**, in the phonetic alphabet (IPA), for when neither is right.
+
+For your own name, **How it sounds** under **Your name** on the **Brain (AI)** page does the same. Keep the
+real spelling in **Your name** itself: that is what the AI reads.
+
+The list is the same for every robot and works with every voice (a few, such as the Chinese and
+Japanese ones, only take the first way). Captions, memory and the AI keep the real spelling.
+
 ## Where things are in the portal
 
 With more than one robot, each has settings of its own: another face, another voice, another wake
@@ -134,7 +151,7 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Every line can be edited or deleted |
 | Things to say | The built-in commands, a box to try a phrase, commands of your own |
 | Face & chest (per robot) | Face theme, colours, expressions, chest animations and editor, clock faces |
-| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, your own voices |
+| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, how it says names and other words, your own voices |
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
 | Wake word (per robot) | Hands-free listening. Give two robots in one room different words |
 | Buttons (per robot) | What each press of the touch buttons does |

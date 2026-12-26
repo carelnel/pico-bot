@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { CircleCheck, CircleAlert, Download, Ear, LibraryBig, Link2, LoaderCircle, Mic, Play, RotateCcw, Square, Trash2, Upload, Volume2, Wand2 } from '@lucide/vue'
+import { CircleCheck, CircleAlert, Download, Ear, LibraryBig, Link2, LoaderCircle, MessageSquareQuote, Mic, Play, Plus, RotateCcw, Square, Trash2, Upload, Volume2, Wand2 } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
 import { defaultEffects, effectKnobs, effectPresets, effectsOff } from '~~/shared/effects'
 import type { VoiceEffects } from '~~/shared/effects'
 import type { Personality } from '~~/shared/personality'
+import type { SpokenWord } from '~~/shared/pronounce'
+import { readAs, tidyWords, wordFor, wordReady } from '~~/shared/pronounce'
 
 interface Voice {
   key: string
@@ -70,10 +72,10 @@ const current = computed(() => voices.value.find((v) => v.key === voice.value?.t
 const busy = ref<string | null>(null)
 const sample = ref('Hi! I\'m your little desk robot. Shall we get some work done?')
 let audio: HTMLAudioElement | null = null
-async function preview(key: string, speaker?: number, effects: VoiceEffects | null = fx.value, tag = key) {
+async function preview(key: string, speaker?: number, effects: VoiceEffects | null = fx.value, tag = key, text = sample.value) {
   busy.value = tag
   try {
-    const blob = await $fetch<Blob>('/api/speech/say', { method: 'POST', body: { text: sample.value, voice: key, speaker: speaker ?? 0, speed: voice.value?.speed, effects }, responseType: 'blob' })
+    const blob = await $fetch<Blob>('/api/speech/say', { method: 'POST', body: { text, voice: key, speaker: speaker ?? 0, speed: voice.value?.speed, effects, words: tidyWords(voice.value?.words ?? []) }, responseType: 'blob' })
     audio?.pause()
     audio = new Audio(URL.createObjectURL(blob))
     audio.volume = (voice.value?.volume ?? 70) / 100
@@ -166,6 +168,24 @@ const voiceNow = computed(() => (broughtVoice.value ? { key: broughtVoice.value,
 const hear = () => preview(voiceNow.value.key, voiceNow.value.speaker, fx.value, 'fx')
 const hearPlain = () => preview(voiceNow.value.key, voiceNow.value.speaker, null, 'plain')
 
+// --- names and words --------------------------------------------------------------------------------
+const ownerName = computed(() => settings.value?.ai.ownerName.trim() ?? '')
+const ownerMissing = computed(() => ownerName.value && !wordFor(voice.value?.words ?? [], ownerName.value))
+const wordList = ref<HTMLElement | null>(null)
+async function addWord(word = '') {
+  voice.value?.words.push({ word, say: '', read: 'voice' })
+  await nextTick()
+  const inputs = wordList.value?.querySelectorAll<HTMLInputElement>('li:last-child input')
+  inputs?.[word ? 1 : 0]?.focus()
+}
+const hearWord = (w: SpokenWord, i: number) => preview(voiceNow.value.key, voiceNow.value.speaker, fx.value, `word-${i}`, `Hello ${w.word}. Is that how you say ${w.word}?`)
+const sayHint = (w: SpokenWord) => (w.read === 'voice' ? 'Write it the way it sounds' : w.read === 'ipa' ? 'e.g. ʃɪˈvɔːn' : 'Leave empty to read the word itself')
+async function saveVoice() {
+  // Rows that were never filled in are dropped.
+  voice.value!.words = tidyWords(voice.value!.words)
+  return Boolean(await save('voice', voice.value!))
+}
+
 // --- your own voices ----------------------------------------------------------------------------------
 const mine = computed(() => voices.value.filter((v) => v.custom))
 const picker = ref<HTMLInputElement | null>(null)
@@ -215,7 +235,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
 <template>
   <div v-if="voice">
     <PageHeader eyebrow="Look &amp; sound" title="Voice" subtitle="How your robot hears (Whisper), how it sounds (Piper) and how robotic that sound is. All of it runs on your own server; nothing is sent to the cloud.">
-      <SaveBar :changed="changed" :save="async () => Boolean(await save('voice', voice!))" :undo="() => settings && (voice = clone(settings.voice))" />
+      <SaveBar :changed="changed" :save="saveVoice" :undo="() => settings && (voice = clone(settings.voice))" />
     </PageHeader>
 
     <Card class="mb-6 flex-row items-center gap-4 px-6 py-4">
@@ -374,6 +394,31 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
       <p class="text-xs text-muted-foreground">Effects are added on the server, so they work with every voice and need nothing new on the robot.</p>
     </Card>
 
+    <!-- Names and words -->
+    <Card class="mt-6 gap-5 px-6">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><MessageSquareQuote class="size-5" /></span>
+        <div class="min-w-0 flex-1 basis-64">
+          <h2 class="flex flex-wrap items-center gap-2 text-lg font-extrabold">Names and words <SharedMark /></h2>
+          <p class="text-sm text-muted-foreground">Does it say a name wrong? Tell it how the name sounds. Only its speech changes: captions and its memory keep the real spelling.</p>
+        </div>
+        <Button v-if="ownerMissing" variant="outline" class="rounded-full" @click="addWord(ownerName)"><Plus /> Add “{{ ownerName }}”</Button>
+        <Button class="rounded-full" :disabled="voice.words.length >= 100" @click="addWord()"><Plus /> Add a word</Button>
+      </div>
+      <ul v-if="voice.words.length" ref="wordList" class="grid gap-3">
+        <li v-for="(w, i) in voice.words" :key="i" class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-3 rounded-xl border bg-background/40 p-3 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]">
+          <Field label="When it's spelled" class="col-span-3 lg:col-span-1"><Input v-model="w.word" maxlength="60" placeholder="e.g. Siobhan" /></Field>
+          <Field label="Say it" class="col-span-3 lg:col-span-1">
+            <Select v-model="w.read"><option v-for="r in readAs" :key="r.value" :value="r.value">{{ r.label }}</option></Select>
+          </Field>
+          <Field :label="w.read === 'voice' ? 'Like this' : w.read === 'ipa' ? 'These sounds' : 'Written as (optional)'"><Input v-model="w.say" maxlength="100" :placeholder="sayHint(w)" /></Field>
+          <Button class="rounded-full" size="icon" :disabled="!wordReady(w) || busy === `word-${i}`" :aria-label="`Hear ${w.word || 'this word'}`" @click="hearWord(w, i)"><LoaderCircle v-if="busy === `word-${i}`" class="animate-spin" /><Play v-else /></Button>
+          <Button variant="ghost" size="icon" :aria-label="`Remove ${w.word || 'this word'}`" @click="voice.words.splice(i, 1)"><Trash2 /></Button>
+        </li>
+      </ul>
+      <p class="text-xs text-muted-foreground">Simple spellings work best: “Shivawn” for Siobhan. Or pick the language a name comes from and it is read that way, as closely as the chosen voice can. The play button uses what is on the page, also before you save.</p>
+    </Card>
+
     <!-- Your own voices -->
     <Card class="mt-6 gap-5 px-6">
       <div class="flex flex-wrap items-center gap-3">
@@ -419,7 +464,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
       </div>
       <p v-if="loadingVoices" class="py-6 text-center text-sm text-muted-foreground">Looking at the voices on the server…</p>
       <p v-else-if="!shown.length" class="py-6 text-center text-sm text-muted-foreground">No voice is on the server yet. Download one from the voice library.</p>
-      <div v-else class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <div v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         <div
           v-for="v in shown"
           :key="v.key"

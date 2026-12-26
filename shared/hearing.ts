@@ -108,9 +108,9 @@ export function fixName(text: string, robotName: string): string {
 }
 
 export interface Correction {
-  /** What it keeps hearing: "pekoe", "carol". */
+  /** What it keeps hearing: "pekoe", "shiv on". */
   heard: string
-  /** What was meant: "Pico", "Carel". */
+  /** What was meant: "Pico", "Siobhan". */
   meant: string
 }
 
