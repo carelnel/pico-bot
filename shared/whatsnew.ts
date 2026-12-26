@@ -5,6 +5,18 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.20.0',
+    title: 'Listening tones, drawings with its answers, and Spotify on its speaker',
+    note: 'Update the server first, then each robot from its page: the tones and the drawings need firmware 0.20.0.',
+    items: [
+      { what: 'Hear when it listens: a tone when it starts, one when it heard you, and one when nobody spoke and it stopped. Five sets of sounds to choose from.', to: '/voice' },
+      { what: 'Drawings with its answers: a die that tumbles, a coin that lands, tonight\'s moon, the days until Christmas and more.', to: '/studio' },
+      { what: 'Spotify on the robot\'s own speaker: pick your robot in the Spotify app. Needs Premium and a server on Debian 13 or Ubuntu 24.04.', to: '/music' },
+      { what: 'Answers no longer lose titles and names: ask for a book and it says which one.', to: '/ai' },
+      { what: 'Conversations under Activity on a robot\'s page read like a chat, with the newest at the bottom.' },
+    ],
+  },
+  {
     version: '0.19.0',
     title: 'Conversations, dates it remembers, and a face of your own',
     note: 'Update the server first, then each robot from its page: conversations and the new things on its face need firmware 0.19.0.',

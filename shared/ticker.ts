@@ -17,7 +17,7 @@ export type TickerMode = (typeof tickerModes)[number]['key']
 export const tickerModeKeys = tickerModes.map((m) => m.key) as [TickerMode, ...TickerMode[]]
 export const TICKER_MOMENT = 15
 
-export const tickerKinds = ['stopwatch', 'timer', 'focus', 'break', 'count', 'breathe'] as const
+export const tickerKinds = ['stopwatch', 'timer', 'focus', 'break', 'count', 'breathe', 'music'] as const
 export type TickerKind = (typeof tickerKinds)[number]
 
 export interface TickerCard {
@@ -57,7 +57,7 @@ export function tickerTime(s: number): string {
 export const tickerStep = (card: TickerCard, ms: number): number => Math.floor(ms / (card.kind === 'breathe' ? 250 : 1000))
 
 /** Big digits in a row, centred on the screen. */
-function digits(out: ClockShape[], s: string, cy: number, color: string) {
+export function digits(out: ClockShape[], s: string, cy: number, color: string) {
   const n = s.replace(/:/g, '').length
   const [w, h, t, gap, colon] = n <= 2 ? [52, 88, 13, 12, 0] : n <= 4 ? [34, 62, 10, 7, 12] : [21, 42, 7, 5, 8]
   const dots = s.length - n
@@ -96,6 +96,11 @@ function icon(out: ClockShape[], kind: TickerKind, tick: number, colors: ClockPa
     out.push(['e', 120, 51, 18, 18, fg], ['e', 120, 51, 14, 14, bg], ['e', 120, 51, 9, 9, fg], ['e', 120, 51, 6, 6, bg])
     const r = tick % 2 ? 4 : 3
     out.push(['e', 120, 51, r, r, accent])
+  } else if (kind === 'music') {
+    // Two notes on a beam, bobbing along.
+    const y = tick % 2 ? 2 : 0
+    out.push(['e', 110, 64 + y, 6, 5, accent], ['e', 130, 60 + y, 6, 5, accent])
+    out.push(['l', [[115, 63 + y], [115, 43 + y]], 3, accent], ['l', [[135, 59 + y], [135, 39 + y]], 3, accent], ['l', [[115, 43 + y], [135, 39 + y]], 5, accent])
   } else {
     // A cup, steaming.
     out.push(['e', 134, 57, 7, 7, fg], ['e', 134, 57, 4, 4, bg], ['r', 107, 49, 25, 17, fg], ['e', 119, 66, 12, 4, fg])

@@ -685,6 +685,7 @@ const tab = usePageTabs(tabs)
         </Card>
 
         <TickerCard v-show="tab === 'looks'" v-model="face" data-tab="looks" :look="look" />
+        <SketchCard v-show="tab === 'looks'" v-model="face" data-tab="looks" :look="look" />
         <PlayingCard v-show="tab === 'looks'" v-model="face" data-tab="looks" :look="look" />
         <PictureCard v-show="tab === 'looks'" data-tab="looks" :robot-id="robotId" />
 

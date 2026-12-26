@@ -304,6 +304,32 @@ describe('startup show', () => {
   })
 })
 
+describe('listening tones', () => {
+  it('are short, tell the three moments apart, and go to the robot as loud as they are set', async () => {
+    const { defaultTones, fromWire, robotTones, toneMoments, toneSetKeys, toneSets } = await import('../shared/tones')
+    const { chimeMs, renderNotes } = await import('../shared/startup')
+    expect(toneSets.map((s) => s.key)).toEqual([...toneSetKeys])
+    for (const s of toneSets) {
+      // It only listens once the first is over.
+      expect(chimeMs({ notes: s.start })).toBeLessThanOrEqual(270)
+      expect(chimeMs({ notes: s.heard })).toBeLessThanOrEqual(270)
+      expect(chimeMs({ notes: s.nothing })).toBeLessThanOrEqual(460)
+      const end = (n: { freq: number; to?: number }) => n.to ?? n.freq
+      if (s.key !== 'tick') {
+        expect(end(s.start.at(-1)!), `${s.key} goes up when it listens`).toBeGreaterThan(s.start[0]!.freq)
+        expect(end(s.nothing.at(-1)!), `${s.key} goes down when it stops`).toBeLessThan(s.nothing[0]!.freq)
+      }
+      expect(s.heard.at(-1)!.freq).toBe(s.heard[0]!.freq)
+      for (const m of toneMoments) expect(Math.max(...renderNotes(s[m], 100)!)).toBeLessThan(0.6)
+    }
+    const wire = robotTones({ ...defaultTones, heard: false, volume: 50 })
+    expect(wire.heard).toEqual([])
+    expect(wire.start[0]).toEqual([0, 1480, 1480, 70, 0.3, 55])
+    expect(fromWire(wire.start)).toHaveLength(2)
+    expect(robotTones(defaultTones, true)).toEqual({ start: [], heard: [], nothing: [] })
+  })
+})
+
 describe('weather on the chest and the face', () => {
   it('maps weather codes to icons, with the moon at night', async () => {
     const { describeWeatherCode } = await import('../shared/weather')

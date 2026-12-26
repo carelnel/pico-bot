@@ -17,8 +17,9 @@ import { allChestAnimations } from '../../shared/chest'
 import type { Command } from '../../shared/protocol'
 import type { ScreenCard } from '../../shared/card'
 import { figureCard, makeCard } from '../../shared/card'
+import { sketches } from '../../shared/sketch'
 import { tickerTime } from '../../shared/ticker'
-import { zonedDate } from '../../shared/clock'
+import { clockFigures, zonedDate } from '../../shared/clock'
 import { sunTimes } from '../../shared/sun'
 import { cityZones, moonFrame, moonOn, riddles } from '../../shared/extras'
 import { activeGame, endGame, givesUp, riddleRight, startGuess, startRiddle } from './games'
@@ -54,7 +55,7 @@ import type { CalendarEvent } from './calendar'
 import { addLocalEvent, changeableEvents, changeEvent, eventTitles, undoEventChange, upcomingEvents } from './calendar'
 import type { Vars } from './character'
 import { baseVars, knowsWho, line, listWords, personalityFor, pick, voiceFor } from './character'
-import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, restOfDay, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, weatherSentence } from './day'
+import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, restOfDay, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, todayKey, weatherSentence } from './day'
 import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSoundMode, soundNow } from './notify'
 import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
@@ -74,6 +75,7 @@ import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../sha
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
 import { FIRMWARE_VERSION } from './firmware'
+import { sketchFor } from './sketch'
 import { hasTicker, showTicker, stopwatchKey } from './ticker'
 import { aboutRobot, cardAsked, factCard, sayAddress } from './about'
 import { startSpeedTest } from './speedtest'
@@ -256,6 +258,11 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
 
   /** Does what runs for a while (a timer, counting) show on this robot's face? */
   const ticks = Boolean(robotId) && settings.face.ticker !== 'off' && hasTicker(safeRobot(robotId!))
+
+  /** A drawing with the answer, on a robot that can and may show one. */
+  const draw = (card: ScreenCard | undefined) => sketchFor(robotId, card)
+  /** A time on its face, in figures: "5:12", or "5:12 AM". */
+  const figures = (d: Date) => clockFigures(d, settings.clock.hour24)
 
   // Lines about a place start with it now and then: "the kitchen" gets its capital back.
   const sayPlace = async (key: string, extra: Vars = {}) => (await say(key, extra)).replace(/(^|[.!?] )(\p{Ll})/gu, (_, before: string, c: string) => `${before}${c.toUpperCase()}`)
@@ -855,14 +862,15 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       const there = zonedDate(cityZones[place])
       const here = wallNow()
       const days = Math.round((new Date(there.getFullYear(), there.getMonth(), there.getDate()).getTime() - new Date(here.getFullYear(), here.getMonth(), here.getDate()).getTime()) / 86_400_000)
-      return { ...look, say: await say('time_in', { what: place.replace(/(^|[ -])(?!the )\w/g, (c) => c.toUpperCase()).replace(/^La$/, 'Los Angeles').replace(/^The Uk$/i, 'the UK'), time: spokenTime(there), day: days > 0 ? ', tomorrow' : days < 0 ? ', yesterday' : '' }) }
+      return { ...look, card: draw(sketches.clock(there.getHours() * 60 + there.getMinutes(), place, figures(there))), say: await say('time_in', { what: place.replace(/(^|[ -])(?!the )\w/g, (c) => c.toUpperCase()).replace(/^La$/, 'Los Angeles').replace(/^The Uk$/i, 'the UK'), time: spokenTime(there), day: days > 0 ? ', tomorrow' : days < 0 ? ', yesterday' : '' }) }
     }
     case 'moon': {
       const moon = moonOn()
       const until = (d: number) => (d < 0.8 ? 'tonight' : d < 1.5 ? 'tomorrow' : `in ${countOf(Math.round(d), 'day')}`)
       const summary = match.target === 'new' ? `The next new moon is ${until(moon.daysToNew)}.` : moon.phase === 'full' ? 'Have a look outside.' : `The next full moon is ${until(moon.daysToFull)}.`
       const robot = robotId ? safeRobot(robotId) : null
-      return { ...look, say: await say('moon', { what: moon.phase, count: String(moon.lit), summary }), then: robot && modernFirmware(robot) ? [[0, { type: 'matrix', frames: framesToHex([moonFrame()]), ms: 1000, loops: 0, seconds: 10, label: `The moon: ${moon.phase}` }]] : undefined }
+      const south = (settings.weather.latitude ?? 0) < 0
+      return { ...look, card: draw(sketches.moon(moon.turn, moon.lit, south)), say: await say('moon', { what: moon.phase, count: String(moon.lit), summary }), then: robot && modernFirmware(robot) ? [[0, { type: 'matrix', frames: framesToHex([moonFrame(new Date(), south)]), ms: 1000, loops: 0, seconds: 10, label: `The moon: ${moon.phase}` }]] : undefined }
     }
     case 'umbrella': {
       const report = settings.weather.enabled ? await getWeather().catch(() => null) : null
@@ -904,7 +912,7 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
     case 'stretch': {
       // "Carry on" with no story waiting, and a focus session on hold: that is what was meant.
       if (match.key === 'story_continue' && robotId && !pausedShow(robotId) && focusFor(robotId)?.pausedLeft !== undefined) return runCommand({ key: 'focus_resume' }, heard, ctx)
-      const r = await runPlay(match, { robotId, p, dry, heard: ctx.heard ?? heard, say })
+      const r = await runPlay(match, { robotId, p, dry, heard: ctx.heard ?? heard, say, draw })
       return r ?? { ...look, say: await say('didnt_catch') }
     }
     case 'riddle': {
@@ -921,13 +929,13 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
         g.at = Date.now()
         if (n === g.answer) {
           endGame(robotId)
-          return { ...look, expression: 'excited', chest: 'sparkle', gesture: 'cheer', say: await say('guess_right', { count: numberWords(n), tries: countOf(g.tries, 'guess').replace('guesss', 'guesses') }) }
+          return { ...look, expression: 'excited', chest: 'sparkle', gesture: 'cheer', card: draw(sketches.guess(n, 0)), say: await say('guess_right', { count: numberWords(n), tries: countOf(g.tries, 'guess').replace('guesss', 'guesses') }) }
         }
-        return { ...look, expression: 'wink', chest: 'off', say: await say(n < g.answer ? 'guess_higher' : 'guess_lower', { count: numberWords(n) }), then: [arrow(n < g.answer)] }
+        return { ...look, expression: 'wink', chest: 'off', card: draw(sketches.guess(n, n < g.answer ? 1 : -1)), say: await say(n < g.answer ? 'guess_higher' : 'guess_lower', { count: numberWords(n) }), then: [arrow(n < g.answer)] }
       }
       if (g.kind !== 'riddle') {
         // The quiz and twenty questions keep their own rules.
-        const r = await runPlay(match, { robotId, p, dry, heard: ctx.heard ?? heard, say })
+        const r = await runPlay(match, { robotId, p, dry, heard: ctx.heard ?? heard, say, draw })
         return r ?? { ...look, say: await say('didnt_catch') }
       }
       const r = riddles[g.index]!
@@ -999,7 +1007,7 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       const count = kvGet<number>(key, 0) + (dry ? 0 : add)
       if (!dry && add) kvSet(key, count)
       const glasses = countOf(count, 'glass').replace('glasss', 'glasses')
-      return { ...look, chest: 'drop', say: await say(!add ? 'water_count' : count === 8 ? 'water_goal' : 'water_add', { count: glasses }), then: count <= 99 ? [[1.5, { type: 'matrix', frames: framesToHex([numberFrame(count)]), ms: 1000, loops: 0, seconds: 6, label: `${count} glasses of water` }]] : undefined }
+      return { ...look, chest: 'drop', card: draw(sketches.water(count, count - add)), say: await say(!add ? 'water_count' : count === 8 ? 'water_goal' : 'water_add', { count: glasses }), then: count <= 99 ? [[1.5, { type: 'matrix', frames: framesToHex([numberFrame(count)]), ms: 1000, loops: 0, seconds: 6, label: `${count} glasses of water` }]] : undefined }
     }
     case 'countdown_pin': {
       if (match.target === 'off') {
@@ -1018,7 +1026,7 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       if (!at) return { ...look, expression: 'confused', chest: 'off', say: await say('days_until_unknown', { what: raw.replace(/^my /, 'your ') }) }
       const days = daysUntil(at)
       if (!dry) kvSet('countdown', { label: what, date: `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` })
-      return { ...look, say: await say('countdown_pin', { what, count: countOf(days, 'day') }), then: days <= 99 ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(days)]), ms: 1000, loops: 0, seconds: 8, label: `${days} days to ${what}`.slice(0, 60) }]] : undefined }
+      return { ...look, card: draw(sketches.days(days, what)), say: await say('countdown_pin', { what, count: countOf(days, 'day') }), then: days <= 99 ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(days)]), ms: 1000, loops: 0, seconds: 8, label: `${days} days to ${what}`.slice(0, 60) }]] : undefined }
     }
 
     // --- music ---
@@ -1049,6 +1057,7 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
     case 'music_timer': {
       if (dry || !robotId) return { ...look, say: await say(match.target === 'left' ? 'music_timer_left' : match.target === 'off' ? 'music_timer_off' : 'music_timer', { duration: spokenDuration(match.seconds ?? 1800), left: 'twenty minutes' }) }
       const left = musicStopsIn(robotId)
+      if (match.target === 'left' && left !== null) showTicker(robotId, 'music')
       if (match.target === 'left') return left === null ? { ...look, say: await say(await whatsPlaying(robotId).catch(() => null) ? 'music_timer_none' : 'music_none') } : { ...look, say: await say('music_timer_left', { left: spokenDuration(left < 90 ? left : Math.round(left / 60) * 60) }) }
       if (match.target === 'off') {
         stopMusicIn(robotId, null)
@@ -1079,7 +1088,7 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
     }
     case 'music_volume': {
       const step = match.target === 'up' ? 15 : -15
-      const to = dry ? 60 : await spotifyVolume(step).catch(() => null)
+      const to = dry ? 60 : await spotifyVolume(step, robotId).catch(() => null)
       if (to !== null) return { ...look, say: await say('music_volume', { count: String(to) }) }
       if (robotId && nowPlaying(robotId)) {
         const volume = Math.max(10, Math.min(100, settings.voice.volume + step))
@@ -1100,9 +1109,12 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       if (!sun.sunrise || !sun.sunset) return { ...look, expression: 'surprised', chest: 'night', say: await say('sun_none') }
       const wall = (d: Date) => spokenTime(zonedDate(timeZone(), d))
       const day = tomorrow ? 'tomorrow' : 'today'
-      if (match.target === 'day') return { ...look, chest: 'sun', say: await say('daylight', { duration: spokenDuration(sun.daylightMinutes * 60), time: wall(sun.sunrise), until: wall(sun.sunset) }) }
-      if (match.target === 'rise') return { ...look, chest: 'sun', say: await say('sunrise', { time: wall(sun.sunrise), day }) }
-      return { ...look, chest: 'night', say: await say('sunset', { time: wall(sun.sunset), day }) }
+      const minute = (d: Date) => d.getHours() * 60 + d.getMinutes()
+      const [rises, sets] = [zonedDate(timeZone(), sun.sunrise), zonedDate(timeZone(), sun.sunset)]
+      const path = (at: Date, label: string, line: string) => draw(sketches.sun(minute(at), minute(rises), minute(sets), label, line))
+      if (match.target === 'day') return { ...look, chest: 'sun', card: path(wallNow(), 'Daylight', `${Math.floor(sun.daylightMinutes / 60)}H ${Math.round(sun.daylightMinutes) % 60}M`), say: await say('daylight', { duration: spokenDuration(sun.daylightMinutes * 60), time: wall(sun.sunrise), until: wall(sun.sunset) }) }
+      if (match.target === 'rise') return { ...look, chest: 'sun', card: path(rises, 'Sunrise', figures(rises)), say: await say('sunrise', { time: wall(sun.sunrise), day }) }
+      return { ...look, chest: 'night', card: path(sets, 'Sunset', figures(sets)), say: await say('sunset', { time: wall(sun.sunset), day }) }
     }
     case 'days_until': {
       // Said back with its capitals: "Friday", "the third of March", "Christmas".
@@ -1127,8 +1139,8 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       // In a shared room "my aunt" is still the owner's, the only one it knows. It says whose she is.
       const whose = what.replace(/^my /, knowsWho(who, settings) ? 'your ' : `${vars.owner}'s `)
       // "When is Sam's birthday?" wants the date, not only how long it is.
-      if (match.target === 'date') return { ...look, chest: 'cake', say: await say('date_known', { what: /^your birthday$/.test(raw) && robotId ? 'My birthday' : whose.replace(/^./, (c) => c.toUpperCase()), day: spokenDay(at.getMonth() + 1, at.getDate()), count }), then }
-      return { ...look, expression: days <= 7 ? 'excited' : look.expression, say: await say('days_until', { count, what: /^your birthday$/.test(raw) && robotId ? 'my birthday' : whose }), then }
+      if (match.target === 'date') return { ...look, chest: 'cake', card: draw(sketches.days(days, raw)), say: await say('date_known', { what: /^your birthday$/.test(raw) && robotId ? 'My birthday' : whose.replace(/^./, (c) => c.toUpperCase()), day: spokenDay(at.getMonth() + 1, at.getDate()), count }), then }
+      return { ...look, expression: days <= 7 ? 'excited' : look.expression, card: draw(sketches.days(days, raw)), say: await say('days_until', { count, what: /^your birthday$/.test(raw) && robotId ? 'my birthday' : whose }), then }
     }
     case 'dates_in': {
       const items = await datesFor(match.dates!, robotId, guests?.hide)
@@ -1178,20 +1190,29 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       const rest = first ? await restOfDay(robotId) : ''
       return { ...look, ...(rest ? { chest: 'calendar' } : {}), say: `${await say('hello')} ${rest}`.trim() }
     }
-    case 'coin':
-      return { ...look, say: await say('coin', { result: Math.random() < 0.5 ? 'heads' : 'tails' }) }
-    case 'dice':
-      return { ...look, say: await say('dice', { result: numberWords(1 + Math.floor(Math.random() * 6)) }) }
+    case 'coin': {
+      const heads = Math.random() < 0.5
+      return { ...look, card: draw(sketches.coin(heads)), say: await say('coin', { result: heads ? 'heads' : 'tails' }) }
+    }
+    case 'dice': {
+      const n = 1 + Math.floor(Math.random() * 6)
+      return { ...look, card: draw(sketches.dice(n)), say: await say('dice', { result: numberWords(n) }) }
+    }
+    case 'eightball': {
+      const answer = await say('eightball')
+      return { ...look, card: draw(sketches.ball(answer)), say: answer }
+    }
     case 'pick_number': {
       const [lo = 1, hi = 10] = match.numbers ?? []
-      return { ...look, say: await say('pick_number', { result: numberWords(lo + Math.floor(Math.random() * (hi - lo + 1))) }) }
+      const n = lo + Math.floor(Math.random() * (hi - lo + 1))
+      return { ...look, card: draw(sketches.number(n)), say: await say('pick_number', { result: numberWords(n) }) }
     }
     case 'rps': {
       if (!match.text) return { ...look, expression: 'excited', say: await say('rps_ask') }
       const hands = ['rock', 'paper', 'scissors']
       const mine = pick(hands)
       const result = mine === match.text ? 'draw' : (hands.indexOf(match.text) - hands.indexOf(mine) + 3) % 3 === 1 ? 'win' : 'lose'
-      return { ...look, expression: result === 'win' ? 'surprised' : result === 'lose' ? 'excited' : 'wink', say: await say(`rps_${result}`, { mine }) }
+      return { ...look, expression: result === 'win' ? 'surprised' : result === 'lose' ? 'excited' : 'wink', card: draw(sketches.hand(mine)), say: await say(`rps_${result}`, { mine }) }
     }
     case 'mood': {
       const mood = robotId ? moodFor(getRobot(robotId)) : null
@@ -1792,6 +1813,8 @@ export interface ReplyTo {
   onNext?: (again: Again) => void
   /** How the question came in, for "why this answer?". */
   hearing?: Hearing
+  /** Nobody spoke, and the robot has a tone for that (shared/tones.ts): no "I didn't catch that" on top. */
+  letGo?: boolean
 }
 
 /** Puts a card on its face by itself. Firmware from before cards shows the text when it is one short line. */
@@ -1851,7 +1874,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
   // so it lets the matter rest instead of saying "I didn't catch that" to nobody.
   const asked = askedToListen.get(robotId)
   askedToListen.delete(robotId)
-  if (!heard && ((asked && Date.now() - asked < 45_000) || (how && how !== 'tap'))) {
+  if (!heard && (opts.letGo || (asked && Date.now() - asked < 45_000) || (how && how !== 'tap'))) {
     listenRuns.delete(robotId)
     turns.delete(robotId)
     opts.onNext?.(null)

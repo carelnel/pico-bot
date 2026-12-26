@@ -21,7 +21,7 @@ const ms = computed(() => (props.card.paused ? held.value : Math.max(0, now.valu
 // (Only a new picture when it ticks, not ten times a second.)
 const step = computed(() => Math.floor(ms.value / 250) * 250)
 const shapes = computed(() => tickerShapes(props.card, step.value, { bg: props.look?.backgroundColor || '#0b0f18', fg: props.look?.eyeColor || '#93e3fb', accent: props.look?.accentColor || '#ff6b9a' }))
-const names = { stopwatch: 'The stopwatch', timer: 'A timer', focus: 'A focus session', break: 'A break', count: 'Counting', breathe: 'Breathing along' }
+const names = { stopwatch: 'The stopwatch', timer: 'A timer', focus: 'A focus session', break: 'A break', count: 'Counting', breathe: 'Breathing along', music: 'Music that stops' }
 const label = computed(() => `${names[props.card.kind]}${props.card.kind === 'timer' && props.card.label ? ` (${props.card.label.toLowerCase()})` : ''}${props.card.total && !['count', 'breathe'].includes(props.card.kind) ? ` of ${tickerTime(props.card.total)}` : ''}`)
 </script>
 

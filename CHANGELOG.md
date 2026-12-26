@@ -3,6 +3,32 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.20.0 (2026-12-26)
+
+Update the server first, then each robot from its page: the listening tones and the drawings on its face need firmware 0.20.0. Everything else works at once, and the virtual robot has all of it.
+
+### Hear when it listens
+
+- **You can hear when it listens**, like on a two-way radio: two rising notes when it starts, two the same when it heard you, and two falling ones when nobody spoke and it stopped. In a conversation the first one sounds after every answer, when it is your turn again. **Voice → Listening tones** has five sets of sounds, a loudness, and a switch for each of the three. Silent while the robot is muted, on do not disturb or in a quiet hour.
+- When nobody spoke, that last tone takes the place of "I didn't catch that". It still says so when it heard a voice but no words, and when you switch the tone off.
+- With the wake word on, the robot shows that it is thinking as soon as you stop talking, not only once your words have been read.
+
+### Drawings with its answers
+
+- **Drawings with its answers.** A die tumbles across its face, a coin spins and lands, and the magic eight ball floats up its answer. Rock paper scissors shows its hand, guess the number an arrow up or down, "pick a number" rolls its digits, and the quiz your score.
+- **Things you ask get one too**: a calendar for the days until Christmas, the sun on its path for sunrise and sunset, tonight's moon (the right way round for where you live), a clock for the time in Tokyo and a glass that fills up as you count your water. An alarm that goes off is a ringing alarm clock.
+- "Stop the music in 30 minutes" shows the time left for a moment, and again when you ask. It doesn't stay, because it is there to fall asleep with.
+- **Face & chest → Looks & pictures → Drawings with its answers** shows them all, and turns them off. Each robot has its own switch.
+
+### Spotify on its own speaker
+
+- **Spotify on the robot's own speaker.** Your robot can now be in the Spotify app's list of devices: pick it there and the music comes out of it. The server runs Spotify's own player for home-made devices (Spotify Soloist) for this. It needs Premium, a free personal key from Spotify and a server on Debian 13 or Ubuntu 24.04 (Debian 12 is too old for Spotify's player), and it is off until you set it up on the **Music** page. The song waits while you talk to the robot. Works with the firmware the robot has.
+
+### Talking and reading back
+
+- **Answers no longer lose the names in them.** The AI writes titles in italics, and the robot took anything in italics for an action to act out, like *waves*, and left it out: ask for a book and you got its rating and release date without its title. Now only real actions are left out. A year at the end of a sentence, a title that is a link and a "#1" are said too, and the AI is told to put the name first and keep figures to one or two.
+- **Conversations read like a chat.** Under **Activity** on a robot's page the oldest is now at the top and the newest at the bottom, and the list opens at the newest. Before, the newest question came first with its answer below it, so it read in neither direction. **Talk to it** on the **Brain** page now scrolls along with the answers too.
+
 ## 0.19.0 (2026-12-26)
 
 One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures, songs and timers on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.

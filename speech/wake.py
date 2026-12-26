@@ -205,6 +205,7 @@ class Listener:
         self.state = "waiting"  # waiting -> capturing -> (busy) -> waiting
         self.capture = []
         self.heard_speech = False
+        self.spoke = False  # a voice since it began to listen (heard_speech also counts what came with the wake phrase)
         self.quiet_frames = 0
         self.capture_frames = 0
         self.start_timeout = 0
@@ -291,7 +292,7 @@ class Listener:
         self.capture.append(frame)
         self.capture_frames += 1
         if self._is_speech(frame):
-            self.heard_speech = True
+            self.heard_speech = self.spoke = True
             self.quiet_frames = 0
         else:
             self.quiet_frames += 1
@@ -347,6 +348,8 @@ async def serve(ws, models: WakeModels, transcribe, opts: dict):
             else:
                 listener.listen(4.0, keep_burst=True)
         elif kind == "audio":
+            # At once, before Whisper has read it: the robot shows (and sounds) that it stopped listening.
+            await ws.send_text(json.dumps({"event": "end", "speech": listener.spoke}))
             started = time.time()
             text = await loop.run_in_executor(None, transcribe, to_float(payload), listener.stt_model, listener.language, None)
             text = strip_wake(text, listener.phrase) if listener.engine == "openwakeword" or listener.phrase else text
@@ -379,8 +382,9 @@ async def serve(ws, models: WakeModels, transcribe, opts: dict):
 
 async def hear(ws, models: WakeModels, transcribe, opts: dict):
     """The /hear websocket: one recording, sent while it is made (binary messages, 16 kHz 16-bit).
-    Answers {"event": "end"} the moment the speaker has stopped, so whoever is recording can stop
-    too, and then {"event": "text"} with the words. {"type": "end"} from the sender means that was
+    Answers {"event": "speech"} once somebody begins to speak, {"event": "end"} the moment the
+    speaker has stopped, so whoever is recording can stop too, and then {"event": "text"} with the
+    words. The last two say in "speech" whether there was a voice at all. {"type": "end"} from the sender means that was
     all of it."""
     loop = asyncio.get_running_loop()
     try:
@@ -407,6 +411,7 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
     head_start = max(1, listener.quiet_limit // 2)
     early = None
     reading = None
+    told = False  # (that somebody speaks)
     try:
         while audio is None:
             message = await ws.receive()
@@ -417,10 +422,14 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
                     audio = np.concatenate(listener.capture + [listener.pending]) if listener.capture else listener.pending
                     early = early if early and listener.quiet_frames >= head_start else None
                 continue
-            for kind, payload in listener.feed(message.get("bytes") or b""):
+            events = listener.feed(message.get("bytes") or b"")
+            if listener.heard_speech and not told:
+                told = True
+                await ws.send_text(json.dumps({"event": "speech"}))
+            for kind, payload in events:
                 if kind in ("audio", "nothing"):  # (nothing: nobody began to speak)
                     audio = payload
-                    await ws.send_text(json.dumps({"event": "end", "seconds": round(len(audio) / RATE, 2)}))
+                    await ws.send_text(json.dumps({"event": "end", "speech": told, "seconds": round(len(audio) / RATE, 2)}))
             if audio is None and listener.heard_speech:
                 if listener.quiet_frames == 0:
                     early = None
@@ -434,7 +443,7 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
             # A recording in which no voice was noticed is still read, but carefully: with the
             # voiceless stretches taken out first, or Whisper makes words out of the room's noise.
             text = await read(audio, unsure=not listener.heard_speech)
-        await ws.send_text(json.dumps({"event": "text", "text": text.strip(), "seconds": round(time.time() - started, 2), "heard": round(len(audio) / RATE, 2)}))
+        await ws.send_text(json.dumps({"event": "text", "text": text.strip(), "speech": told, "seconds": round(time.time() - started, 2), "heard": round(len(audio) / RATE, 2)}))
         await ws.close()
     except Exception as error:  # the sender went away, or Whisper failed: the sender falls back
         log.info("Live recording ended early: %s", error)

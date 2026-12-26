@@ -19,6 +19,10 @@ import type { PlayingCard } from '~~/shared/playing'
 import type { TickerCard } from '~~/shared/ticker'
 import { PICTURE_BYTES } from '~~/shared/picture'
 import { reaction } from '~~/shared/reactions'
+import { chimeMs } from '~~/shared/startup'
+import type { ChimeNote } from '~~/shared/startup'
+import { fromWire } from '~~/shared/tones'
+import type { RobotTones, ToneMoment } from '~~/shared/tones'
 import type { RobotWeather } from '~~/shared/weather'
 
 /** The parts this robot was "built" with. Switch one off to see what the robot does without it. */
@@ -141,10 +145,12 @@ export interface VirtualSound {
   play(body: ReadableStream<Uint8Array>, sampleRate: number, volume: number): Playback
   beeps(notes: [number, number][], volume: number): void
   chime(key: string, volume: number): void
+  /** A few notes, such as a listening tone (shared/tones.ts). */
+  notes(notes: ChimeNote[], volume: number): void
   /** Whether a microphone can be used right now ('insecure': the browser refuses on a page that isn't https). */
   mic(): 'ok' | 'insecure' | 'denied' | 'none'
-  /** Records up to `seconds` at 16 kHz; stops early when keepGoing() turns false. `onPiece` gets the sound as it is made. */
-  record(seconds: number, keepGoing: () => boolean, onLevel: (level: number) => void, onPiece?: (samples: Int16Array) => void): Promise<Int16Array>
+  /** Records up to `seconds` at 16 kHz; stops early when keepGoing() turns false. `onPiece` gets the sound as it is made. `onOpen` is called once the microphone hears, and says how many milliseconds from then to leave out. */
+  record(seconds: number, keepGoing: () => boolean, onLevel: (level: number) => void, onPiece?: (samples: Int16Array) => void, onOpen?: () => number): Promise<Int16Array>
   /** Opens the microphone and hands over 16 kHz samples until the returned function is called. */
   listen(onChunk: (samples: Int16Array) => void): Promise<() => void>
 }
@@ -174,6 +180,8 @@ interface Config {
   motion: { armRest?: number; armUp?: number; gestureWithMood?: boolean }
   startup?: { enabled?: boolean; chime?: string }
   wake?: { enabled?: boolean; chime?: boolean }
+  /** The sounds around listening (shared/tones.ts); a moment without notes is silent. */
+  tones?: RobotTones
   /** The show it can play by itself, while a demo is on (shared/demo.ts). */
   demo?: { on?: boolean; score?: ShowScore }
 }
@@ -229,6 +237,8 @@ export class VirtualRobot {
   private tappedAt = 0 // when a button that talks was last pressed
   private hurry = false // something was just asked with a button: check in now, not in two seconds
   private recordStop = false
+  /** Until then what the wake word's microphone picks up is its own tone. */
+  private deafUntil = 0
   private audioVolume = 70
   private todo: Cmd[] = []
   private chain: Promise<unknown> = Promise.resolve()
@@ -496,6 +506,21 @@ export class VirtualRobot {
     return this.audioVolume
   }
 
+  private hasTone(moment: ToneMoment): boolean {
+    return Boolean(this.parts.audio && this.io.sound && this.loudness() > 0 && this.cfg.tones?.[moment]?.length)
+  }
+
+  /** One of the little sounds around listening (firmware: Robot.tone). Returns how long it takes, in milliseconds. */
+  private tone(moment: ToneMoment): number {
+    if (!this.hasTone(moment)) return 0
+    const notes = fromWire(this.cfg.tones![moment])
+    this.io.sound!.notes(notes, this.loudness())
+    // (And a little longer: a computer's speaker lags behind.)
+    const ms = chimeMs({ notes }) + 80
+    this.deafUntil = this.now() + ms
+    return ms
+  }
+
   // --- switching on and off ---------------------------------------------------------------------
 
   get on(): boolean {
@@ -505,7 +530,7 @@ export class VirtualRobot {
   /** What a real robot tells the server about how it was built. */
   private capabilities() {
     const p = this.parts
-    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true, talk: 1, panels: 1, ticker: 1 }
+    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true, talk: 1, panels: 1, ticker: 1, sketches: 1 }
   }
 
   private async announce() {
@@ -1172,8 +1197,9 @@ export class VirtualRobot {
     // The longest it listens. The server hears the recording while it is made and says when the
     // speaker has stopped, which is what normally ends it.
     const seconds = this.cfg.voice.listenSeconds ?? this.cfg.voice.recordSeconds ?? 5
-    const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'x-sample-rate': '16000', 'x-play-rate': '16000', 'x-asked': asked }
+    const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'x-sample-rate': '16000', 'x-play-rate': '16000', 'x-asked': asked, 'x-tones': this.hasTone('nothing') ? '1' : '0' }
     let pcm: Int16Array = new Int16Array(0)
+    const listened = typed === undefined
     if (typed === undefined) {
       this.lookListening(asked === 'more' || asked === 'answer')
       v.busy = true
@@ -1186,6 +1212,7 @@ export class VirtualRobot {
           // it goes up a piece at a time, and each answer says whether the end has been heard.
           let fed = true
           let first = true
+          let spoke = false
           let waiting: Int16Array[] = []
           const going: { now: Promise<void> | null } = { now: null }
           const send = (): Promise<void> => {
@@ -1203,7 +1230,10 @@ export class VirtualRobot {
             return this.io.fetch(`${this.io.base}/api/device/hear`, { method: 'POST', headers: this.headers(extra), body: body.buffer as ArrayBuffer })
               .then(async (res) => {
                 if (!res.ok) throw new HttpError(res.status, '')
-                if (((await res.json()) as { end?: boolean }).end) this.recordStop = true
+                const said = (await res.json()) as { end?: boolean; spoke?: boolean }
+                if (said.spoke !== undefined) spoke = said.spoke
+                else if (said.end) spoke = true // (a speech service that doesn't say)
+                if (said.end) this.recordStop = true
               })
               .catch(() => { fed = false })
               .then(() => { going.now = null })
@@ -1212,12 +1242,14 @@ export class VirtualRobot {
             if (!fed) return
             waiting.push(samples)
             if (!going.now && waiting.reduce((n, p) => n + p.length, 0) >= 3200) going.now = send()
-          })
+          }, () => this.tone('start'))
           await going.now
           if (fed && waiting.length) await send()
+          if (spoke && run === this.run && !this.closing) this.tone('heard')
           if (fed && !first) headers['x-heard'] = 'fed'
         } else {
           // No microphone on this page: it listens for something typed instead, a little longer.
+          this.tone('start')
           typed = await this.waitForTyping(asked === 'tap' ? seconds + 12 : 30, run)
         }
       } catch (error) {
@@ -1233,6 +1265,7 @@ export class VirtualRobot {
       if (this.closing) {
         // "End the conversation": what was recorded isn't a question.
         this.idle()
+        this.tone('nothing')
         return null
       }
     }
@@ -1271,8 +1304,9 @@ export class VirtualRobot {
       this.log('heard', answer.heard)
     }
     if (!answer.heard && !answer.say) {
-      // Nobody said anything: that was it, without a word or a sound.
+      // Nobody said anything: that was it, without a word.
       this.idle(!this.reading())
+      if (listened) this.tone('nothing')
       return null
     }
     const cuts = this.cuts
@@ -1908,7 +1942,7 @@ export class VirtualRobot {
         this.wakeInbox = []
         close = await sound.listen((samples) => {
           // While it speaks or is busy the microphone is ignored, so it doesn't hear itself.
-          if (v.busy || this.wakeOut.length > 40) return
+          if (v.busy || this.now() < this.deafUntil || this.wakeOut.length > 40) return
           for (let at = 0; at < samples.length; at += 16000) {
             const part = samples.subarray(at, at + 16000)
             const frame = new Uint8Array(3 + part.byteLength)
@@ -1918,7 +1952,6 @@ export class VirtualRobot {
           }
         })
         if (run !== this.run) return
-        let chime = true
         while (run === this.run && this.wakeWanted()) {
           const frames = this.wakeOut.splice(0)
           const body = new Uint8Array(frames.reduce((n, f) => n + f.length, 0))
@@ -1940,7 +1973,6 @@ export class VirtualRobot {
           this.wakeOn = true
           v.wake = 'listening'
           v.wakeNote = ''
-          chime = answer.chime !== false
           for (const msg of answer.events) {
             if (msg.event === 'wake') {
               this.poke('voice')
@@ -1950,7 +1982,11 @@ export class VirtualRobot {
               this.chestPlay('listening')
               v.talking = Boolean(msg.talk)
               this.log('out', 'It heard its wake word.')
-              if (chime) sound.beeps([[1175, 70]], this.loudness())
+              if (!msg.word || this.cfg.wake?.chime !== false) this.tone('start')
+            } else if (msg.event === 'got') {
+              // It heard you, and works out the words.
+              this.thinking(true)
+              this.tone('heard')
             } else if (msg.event === 'thinking') {
               if (msg.heard) {
                 v.heard = String(msg.heard)
@@ -1963,9 +1999,15 @@ export class VirtualRobot {
               v.talking = Boolean(msg.talk)
               this.poke('voice')
               this.lookListening(true)
-            } else if (msg.event === 'idle') {
+              this.tone('start')
+            } else if (msg.event === 'idle' || (msg.event === 'reply' && !msg.say && !msg.audio)) {
+              // Nobody spoke, or there were no words in it. (Or the answer failed: then it was thinking.)
+              const over = msg.event === 'reply' || v.mode === 'listening'
               v.talking = false
               this.idle(!this.reading())
+              if (over) this.tone('nothing')
+              if (msg.event === 'reply') this.wakeSend({ type: 'ready' })
+              continue
             }
             if (msg.event === 'reply') {
               // Said while this loop keeps in touch, so the session is still there for a follow-up.

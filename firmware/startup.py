@@ -8,8 +8,6 @@ import json
 import math
 import time
 
-import micropython
-
 import startup_data as S
 from face import Canvas
 from gc9a01 import mix, rgb565
@@ -69,58 +67,10 @@ def split_dots(t, eye_dx, eye_y):
 
 # --- the chime ------------------------------------------------------------------------------
 
-@micropython.viper
-def _note(buf: ptr16, n: int, table: ptr16, inc: int, glide: int, amp: int, attack: int, octave: int):
-    # One soft bell note, added onto what's already in buf: a sine plus a quieter one an octave up,
-    # a short fade-in, then a fade-out that starts fast and tails off (the square of a straight line).
-    phase = 0
-    decay = n - attack
-    for i in range(n):
-        if i < attack:
-            env = (i * 32767) // attack
-        else:
-            r = ((n - i) * 32767) // decay
-            env = (r * r) >> 15
-        s = int(table[(phase >> 16) & 255])
-        if s & 0x8000:
-            s -= 0x10000
-        h = int(table[(phase >> 15) & 255])
-        if h & 0x8000:
-            h -= 0x10000
-        v = ((s * (4 - octave) + h * octave) >> 2)
-        v = (((v * env) >> 15) * amp) >> 15
-        old = int(buf[i])
-        if old & 0x8000:
-            old -= 0x10000
-        v += old
-        if v > 32767:
-            v = 32767
-        elif v < -32768:
-            v = -32768
-        buf[i] = v
-        phase += inc
-        inc += glide
-
-
 def render_chime(key, volume):
     """The chime as 16-bit samples, ready for the speaker; None if there is no such chime."""
-    notes = S.CHIMES.get(key)
-    if not notes or volume <= 0:
-        return None
-    from array import array
-    total = max(at + ms for at, _f, _t, ms, _g in notes) * RATE // 1000
-    pcm = bytearray(total * 2)
-    table = array('h', (_round(32767 * math.sin(2 * math.pi * i / 256)) for i in range(256)))
-    attack = S.ATTACK_MS * RATE // 1000
-    for at, freq, to, ms, gain in notes:
-        start = at * RATE // 1000
-        n = min(ms * RATE // 1000, total - start)
-        # The phase counts 256 table steps in its top bits: 2^24 per full wave.
-        inc = int(freq * 16777216 / RATE)
-        glide = int((to - freq) * 16777216 / RATE / n)
-        amp = int(14000 * gain * volume / 100)
-        _note(memoryview(pcm)[start * 2:], n, table, inc, glide, amp, attack, S.OCTAVE)
-    return pcm
+    import audio
+    return audio.render(S.CHIMES.get(key), volume, S.ATTACK_MS, S.OCTAVE)
 
 
 # --- the show -------------------------------------------------------------------------------

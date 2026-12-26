@@ -49,6 +49,10 @@ There are four ways to start:
 While it listens the face shows the listening eyes and the chest a sound wave; while it thinks,
 the thinking animation. Then it answers out loud.
 
+You can hear it too, like on a two-way radio: two rising notes for "go ahead", two the same for "got it",
+and two falling ones when nobody spoke and it stopped listening. Speak after the first one. Choose
+other sounds, their loudness, or switch any of the three off under **Voice → Listening tones**.
+
 What you say is first matched against the built-in commands, which are answered at once and work
 without internet: the time, timers, reminders, lists, the weather, the volume and so on. Anything
 else goes to the AI, when you gave it a key. Without a key it can't answer those.
@@ -126,6 +130,11 @@ All of this is on **Face & chest**.
 - **Timers and the stopwatch.** While a stopwatch, a timer or a focus session runs, it ticks away on
   the face. A tap brings the eyes back and the timer runs on; ask "how long is left?" to see it again.
   Choose between as long as it runs, for a moment, or never.
+- **Drawings with its answers.** Roll a dice and it tumbles across the face; flip a coin, ask the
+  magic eight ball, play rock paper scissors, guess the number or a quiz, and you see it happen. So
+  do days until a date, sunrise and sunset, tonight's moon, the time in another city, your glasses of
+  water and an alarm that goes off. They stay for a few seconds after the words. One switch turns
+  them all off.
 - **What's playing.** The song, who it is by and how far along it is: when a song starts, for as long
   as it plays, or never. Spotify you started on your phone counts too if you switch that on.
 
@@ -182,6 +191,28 @@ own speaker, made by your server, so nothing is downloaded and they never loop. 
 something, or a reminder is said, the sound goes on by itself. Anything that plays, Spotify and
 radio too, stops when you say "stop in 30 minutes" or "turn the music off at eleven"; a sleep
 sound fades out. The **Music** page has buttons for all of this.
+
+## Spotify on the robot's own speaker
+
+Your robot can be in the Spotify app's list of devices, like any other speaker. You need Spotify
+Premium and a server on Debian 13 or Ubuntu 24.04 (Debian 12 is too old for Spotify's player). It is
+off until you set it up on the **Music** page, under **Spotify on the robot's speaker**:
+
+1. Make a free personal key on [Spotify's page](https://developer.spotify.com/dashboard/soloist)
+   and paste it in.
+2. Press **Switch on**. Your server downloads Spotify's own player for home-made devices.
+3. On a phone on the same Wi-Fi as the server, open Spotify, tap the **devices** icon and pick your
+   robot. That signs it in, once.
+
+Spotify only checks the key at that last step. If it isn't right, the Music page says so then.
+
+From then on you pick it in the Spotify app whenever you like. Pause, skip and volume in the app
+work. When you talk to the robot the song waits and goes on afterwards, and a tap on its head
+pauses it. It is a small speaker, so think kitchen radio, not hi-fi. The key and the sign-in stay on
+your server and are left out of backups. With several robots, one of them is the Spotify speaker.
+
+Doesn't it show up in the app? The phone and the server have to be on the same network, and a guest
+Wi-Fi usually isn't.
 
 ## Reminders on your phone
 
@@ -243,7 +274,8 @@ makes, for example to a Home Assistant webhook.
 **Make a command** starts a command of your own from one.
 
 To see why it answered the way it did, open the robot's page, then **Activity → Conversations → Why
-this answer?** It shows what was heard, who answered, and which step took the time.
+this answer?** It shows what was heard, who answered, and which step took the time. Conversations
+read like a chat: the newest is at the bottom, and that is where the list opens.
 
 ## When it wakes up for nothing
 
@@ -270,14 +302,14 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Facts are sorted into categories, with the date in each one marked and a switch for being reminded of it (a week before, the day before, on the day). Every line can be edited or deleted |
 | Things to say | The built-in commands, a box to try a phrase, what it didn't understand this week, commands of your own with several steps or a set time |
 | Face & chest (per robot) | Face theme, colours, the shape of the eyes, expressions, chest animations and editor, clock faces, whole looks, pictures, timers on its face, what's playing |
-| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, a shortlist to compare voices, how it says names and other words, your own voices |
+| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, the sounds when it starts and stops listening, robot effects, a shortlist to compare voices, how it says names and other words, your own voices |
 | Mic & speaker (per robot) | A live level, a recording to listen back to, and the right loudness for its microphone |
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
 | Wake word (per robot) | Hands-free listening, and a list of when it woke up. Give two robots in one room different words |
 | Buttons (per robot) | What each press of the touch buttons does |
 | Weather & calendar | Place, calendar feeds, which calendar new events go in, briefing, links to other systems |
 | Phone alerts | Reminders and warnings on your phone when you are out |
-| Music | Spotify, a search for radio stations, your own files (drag them in), sleep and focus sounds, a stop timer |
+| Music | Spotify by voice and on the robot's own speaker, a search for radio stations, your own files (drag them in), sleep and focus sounds, a stop timer |
 | Away from home | An address for when the robot leaves the house, encrypted connections, a test |
 | Add a robot | Pairing |
 | Build & flash | Wiring, setting up a board over the USB cable, the robot's files, the steps with Thonny |
