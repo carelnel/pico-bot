@@ -18,7 +18,7 @@ import { speechify } from '../../shared/personality'
 import type { Command, RobotSummary } from '../../shared/protocol'
 import type { AlertKind, QuirkKey, Settings } from '../../shared/settings'
 import { deliveryFor, inSpan, minutesOf, quirkOn } from '../../shared/settings'
-import { baseVars, line, personalityFor, pick } from './character'
+import { baseVars, knowsWho, line, personalityFor, pick } from './character'
 import type { Vars } from './character'
 import { briefingText, doneToday, firstToday, focusFor } from './day'
 import { kvGet, kvSet, useDb } from './db'
@@ -48,10 +48,10 @@ export function chatsToday(robotId: string): number {
 }
 
 /** What kind of day it is, if any: for celebrations and moods. */
-export function specialDay(settings: Settings, robot?: Pick<RobotSummary, 'firstSeen'>): { key: 'birthday_owner' | 'birthday_robot' | 'new_year' | 'christmas' | 'halloween'; label: string } | null {
+export function specialDay(settings: Settings, robot?: Pick<RobotSummary, 'id' | 'firstSeen'>): { key: 'birthday_owner' | 'birthday_robot' | 'new_year' | 'christmas' | 'halloween'; label: string } | null {
   const t = wallNow()
   const md = `${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
-  if (settings.quirks.ownerBirthday && settings.quirks.ownerBirthday === md) return { key: 'birthday_owner', label: 'your birthday' }
+  if (settings.quirks.ownerBirthday && settings.quirks.ownerBirthday === md) return { key: 'birthday_owner', label: robot && !knowsWho(robot.id, settings) ? `${settings.ai.ownerName || 'my owner'}'s birthday` : 'your birthday' }
   if (md === '01-01') return { key: 'new_year', label: 'New Year\'s Day' }
   if (md === '12-25') return { key: 'christmas', label: 'Christmas' }
   if (md === '10-31') return { key: 'halloween', label: 'Halloween' }
@@ -258,7 +258,9 @@ async function moments(robot: RobotSummary, settings: Settings): Promise<void> {
   if (quirkOn(q, 'celebrations') && hour >= 8 && hour < 20) {
     const special = specialDay(settings, robot)
     if (special && once(special.key)) {
-      await say(robot, special.key, 'chatter', { expression: 'excited', chest: 'cake', gesture: 'cheer', scroll: special.key === 'birthday_owner' ? 'Happy birthday!' : special.label }, { days: daysWords(daysTogether(robot)) })
+      // Among other people it tells them whose birthday it is, rather than wish it to whoever is there.
+      const forOthers = special.key === 'birthday_owner' && !knowsWho(robot.id, settings)
+      await say(robot, forOthers ? 'birthday_today' : special.key, 'chatter', { expression: 'excited', chest: 'cake', gesture: 'cheer', scroll: special.key === 'birthday_owner' && !forOthers ? 'Happy birthday!' : special.label }, { days: daysWords(daysTogether(robot)), ...(forOthers ? { what: settings.ai.ownerName || 'my owner' } : {}) })
       return
     }
     if (t.getDay() === 5 && hour === 16 && once('friday')) {

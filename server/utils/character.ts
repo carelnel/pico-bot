@@ -9,6 +9,7 @@ import { defaultReplies } from '../../shared/replies'
 import { gestureKeys } from '../../shared/face'
 import { pickFresh } from '../../shared/look'
 import { getPersonality } from './personality'
+import { demoForId } from './demo'
 import { conversations } from './robots'
 import { settingsFor, timeZone } from './settings'
 
@@ -63,13 +64,20 @@ export async function spoken(p: Personality, key: string, vars: Vars, maxSentenc
   return speechify(await line(p, key, vars), { gestures: gestureKeys, maxSentences })
 }
 
-export function baseVars(p: Personality, robotId: string | null): Vars {
-  const settings = settingsFor(robotId)
+/**
+ * Whether a robot takes whoever is talking for its owner, and may call them by name. Not in a shared
+ * room (the switch on the Brain page), and not in a demo, where it is among other people.
+ */
+export const knowsWho = (robotId: string | null, settings = settingsFor(robotId)): boolean => settings.ai.callByName && !demoForId(robotId, settings).on
+
+/** `as`: without a robot (the portal's own chat), whose settings to go by. */
+export function baseVars(p: Personality, robotId: string | null, as: string | null = robotId): Vars {
+  const settings = settingsFor(as)
   const { ai } = settings
   const now = zonedDate(timeZone(settings))
   return {
     name: ai.robotName,
-    owner: ai.ownerName || p.owner,
+    ...(knowsWho(as, settings) ? { owner: ai.ownerName || p.owner } : { owner: ai.ownerName || 'my owner', stranger: p.owner }),
     greeting: greetingFor(now),
     time: spokenTime(now),
     date: spokenDate(now),
