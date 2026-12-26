@@ -3,6 +3,7 @@
 import type { AlarmTune } from '../../shared/settings'
 import { randomUUID } from 'node:crypto'
 import type { VoiceEffects } from '../../shared/effects'
+import type { SpokenWord } from '../../shared/pronounce'
 import { effectsOff } from '../../shared/effects'
 import { voiceFor } from './character'
 import { listRobots } from './robots'
@@ -206,7 +207,7 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
   return { text, done }
 }
 
-export async function synthesize(text: string, options: { voice?: string; speaker?: number; speed?: number; sampleRate?: number; effects?: VoiceEffects | null } = {}): Promise<Buffer> {
+export async function synthesize(text: string, options: { voice?: string; speaker?: number; speed?: number; sampleRate?: number; effects?: VoiceEffects | null; words?: SpokenWord[] } = {}): Promise<Buffer> {
   const { voice } = settingsFor(null)
   const response = await speechFetch('/tts', {
     method: 'POST',
@@ -218,6 +219,8 @@ export async function synthesize(text: string, options: { voice?: string; speake
       length_scale: options.speed ?? voice.speed,
       sample_rate: options.sampleRate ?? null,
       effects: effectsOff(options.effects === undefined ? voice.effects : options.effects) ? null : (options.effects ?? voice.effects),
+      // Only here, at the last moment: everything else keeps the real spelling.
+      words: options.words ?? voice.words,
     }),
   })
   return Buffer.from(await response.arrayBuffer())

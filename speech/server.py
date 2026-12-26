@@ -27,10 +27,11 @@ from urllib.parse import urlparse
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import effects as fx
 import library as voice_library
+import pronounce
 
 try:
     from piper_tts import PiperVoice, SynthesisConfig
@@ -496,6 +497,14 @@ def tts_download(key: str):
     return {"key": key, "seconds": round(time.time() - started, 1)}
 
 
+class Word(BaseModel):
+    """A word to say differently (pronounce.py). `read`: "voice" (just as `say` is written), "ipa", or a
+    language whose way of reading to use, such as "af"."""
+    word: str = Field(max_length=100)
+    say: str = Field("", max_length=200)
+    read: str = Field("voice", max_length=20)
+
+
 class SayRequest(BaseModel):
     text: str
     voice: str = "en_US-lessac-medium"
@@ -504,6 +513,7 @@ class SayRequest(BaseModel):
     sample_rate: int | None = None
     # Robot effects (see effects.py and shared/effects.ts). None: the voice as it is.
     effects: dict | None = None
+    words: list[Word] = Field(default_factory=list, max_length=200)
 
 
 # The last few sentences as Piper made them, so that trying another effect on the same sentence
@@ -512,14 +522,14 @@ _raw: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
 _raw_lock = threading.Lock()
 
 
-def speak(v, key: str, text: str, speaker, length_scale: float) -> np.ndarray:
-    cache_key = (key, speaker, round(length_scale, 3), text)
+def speak(v, key: str, pieces: list[str], speaker, length_scale: float) -> np.ndarray:
+    cache_key = (key, speaker, round(length_scale, 3), tuple(pieces))
     with _raw_lock:
         if cache_key in _raw:
             _raw.move_to_end(cache_key)
             return _raw[cache_key]
     config = SynthesisConfig(speaker_id=speaker, length_scale=length_scale)
-    chunks = [c.audio_int16_array for c in v.synthesize(text, syn_config=config)]
+    chunks = [c.audio_int16_array for piece in pieces for c in v.synthesize(piece, syn_config=config)]
     samples = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.int16)
     with _raw_lock:
         _raw[cache_key] = samples
@@ -548,14 +558,19 @@ def tts(req: SayRequest):
     speaker = req.speaker if v.config.num_speakers > 1 and req.speaker < v.config.num_speakers else None
     rate = v.config.sample_rate
     robot = None if fx.is_off(req.effects) else req.effects
+    pieces = [text]
+    try:
+        pieces = pronounce.respell(v, text, [w.model_dump() for w in req.words])
+    except Exception:  # a name said wrongly is better than a robot that says nothing
+        log.exception("The word list failed; the voice reads the words its own way")
     # A higher pitch is the same recording played faster, so Piper speaks that much slower first.
-    samples = speak(v, req.voice, text, speaker, req.length_scale * (fx.pitch_factor(robot) if robot else 1.0))
+    samples = speak(v, req.voice, pieces, speaker, req.length_scale * (fx.pitch_factor(robot) if robot else 1.0))
     if robot:
         try:
             samples = fx.apply(samples, rate, robot, text)
         except Exception:  # a voice with an odd sample rate, a missing library: the plain voice still speaks
             log.exception("Voice effects failed; using the plain voice")
-            samples = speak(v, req.voice, text, speaker, req.length_scale)
+            samples = speak(v, req.voice, pieces, speaker, req.length_scale)
     samples = resample(samples, rate, req.sample_rate or rate)
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
