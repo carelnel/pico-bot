@@ -184,7 +184,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
           <!-- What was said -->
           <div class="min-h-[3.25rem] space-y-1.5 px-1" aria-live="polite">
             <p v-if="view.heard" class="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-md bg-muted px-3 py-1.5 text-sm">{{ view.heard }}</p>
-            <p v-if="view.saying" class="w-fit max-w-[90%] rounded-2xl rounded-bl-md bg-primary/12 px-3 py-1.5 text-sm font-medium">{{ view.saying }}</p>
+            <VirtualCaption v-if="view.saying" :text="view.saying" :at="view.sayingAt" class="max-h-40 w-fit max-w-[90%] rounded-2xl rounded-bl-md bg-primary/12 px-3 py-1.5 text-sm font-medium" />
             <p v-if="on && !view.heard && !view.saying" class="py-1.5 text-center text-sm text-muted-foreground">{{ parts.touch ? 'Click its face to pat it. ' : '' }}{{ parts.audio ? (mic === 'ok' ? 'Hold Talk and speak, or type below.' : 'Type below to talk to it.') : 'Without a speaker and microphone it only shows things.' }}</p>
           </div>
 

@@ -356,6 +356,23 @@ def short_licence(text: str) -> str:
     return text if len(text) <= 28 else text[:27].rstrip() + "…"
 
 
+# Where a voice that is not from Piper's collection can have come from: somebody's page on Hugging
+# Face (through the library), a link the person pasted, or files the person uploaded.
+OUTSIDE = ("community", "link", "upload")
+# File names that say nothing about the voice in them.
+NAMELESS = ("model", "voice", "output", "final", "checkpoint", "export", "tts", "piper", "onnx")
+
+
+def voice_title(repo: str, path: str, fallback: str) -> str:
+    """What to call a published voice: its file's name, or its repository's when the file is
+    only called "model"."""
+    stem = path.rsplit("/", 1)[-1]
+    stem = stem[: -len(".onnx")] if stem.endswith(".onnx") else stem
+    if not stem or stem.lower() in NAMELESS:
+        stem = repo.split("/")[-1] if "/" in repo else ""
+    return plain(stem, 80) or fallback
+
+
 def licence_use(text: str) -> str:
     """What a licence line allows, as far as its wording tells: "open" (anything, perhaps with
     credit), "noncommercial" (not for business), or "unclear"."""
@@ -538,12 +555,49 @@ class Library:
         out.sort(key=lambda v: (v.get("languageName") or "", v.get("region") or "", v["name"], v.get("quality") or ""))
         if catalog:
             self.fill_cards()
-        mine = []
-        for key in sorted(installed - set(catalog)):
-            source = self.source_of(key)
-            size = (self.voices_dir / f"{key}.onnx").stat().st_size
-            mine.append({"key": key, "sizeMb": round(size / 1e6), "source": source.get("source", "yours"), "repo": source.get("repo"), "licence": source.get("licence"), "author": source.get("author")})
+        # Where a voice came from is what its note on the disk says, not what its name looks like:
+        # a voice somebody published stays theirs even when Piper's collection has one of that name.
+        sources = {key: self.source_of(key) for key in installed}
+        elsewhere = {key for key, source in sources.items() if source.get("source") in OUTSIDE}
+        for v in out:
+            v["installed"] = v["key"] in installed and v["key"] not in elsewhere
+            if v["installed"]:
+                v["addedAt"] = sources[v["key"]].get("addedAt")
+        mine = [self._other(key, sources[key]) for key in sorted((installed - set(catalog)) | elsewhere)]
         return {"voices": out, "others": mine, "disk": self.disk(), "online": bool(catalog), "cardsReady": all(v["licence"] is not None for v in out)}
+
+    def _other(self, key: str, source: dict) -> dict:
+        """A voice on the server that is not from Piper's collection: where it came from, and what
+        its own settings file says it is."""
+        kind = source.get("source") if source.get("source") in OUTSIDE else "yours"
+        repo = plain(source.get("repo"), 200) if kind == "community" else ""
+        info = {
+            "key": key,
+            "title": voice_title(repo, str(source.get("path") or ""), key) if repo else key,
+            "sizeMb": round((self.voices_dir / f"{key}.onnx").stat().st_size / 1e6),
+            "source": kind,
+            "repo": repo or None,
+            "author": plain(source.get("author") or repo.split("/")[0], 96) if repo else None,
+            "host": plain(source.get("host"), 100) if kind == "link" else None,
+            "licence": plain(source.get("licence"), 80) or None,
+            "use": source.get("use") if source.get("use") in ("open", "noncommercial", "unclear") else None,
+            "addedAt": source.get("addedAt") if isinstance(source.get("addedAt"), int) else None,
+            "speakers": 1,
+            "speakerNames": [],
+        }
+        try:
+            config = json.loads((self.voices_dir / f"{key}.onnx.json").read_text())
+            lang = config.get("language") if isinstance(config.get("language"), dict) else {}
+            speakers = config.get("speaker_id_map") if isinstance(config.get("speaker_id_map"), dict) else {}
+            info.update(
+                language=plain(lang.get("code") or (config.get("espeak") or {}).get("voice"), 20) or None,
+                quality=plain((config.get("audio") or {}).get("quality"), 20) or None,
+                speakers=max(1, int(config.get("num_speakers") or 1)),
+                speakerNames=[plain(name, 40) for name in sorted(speakers, key=lambda n: speakers[n])][:300],
+            )
+        except Exception:
+            pass
+        return info
 
     def sample(self, key: str, speaker: int) -> bytes:
         voice = (self.catalog() or {}).get(key)
@@ -642,10 +696,17 @@ class Library:
 
     def key_for(self, repo: str, path: str) -> str:
         """The name a published voice gets on this server. One that would take the name of a voice
-        from Piper's own collection (or of somebody else's voice) gets its publisher's name added."""
-        stem = re.sub(r"[^A-Za-z0-9_+\-.]", "_", path.rsplit("/", 1)[-1][: -len(".onnx")]).strip("._")[:60] or "voice"
+        from Piper's own collection (or of somebody else's voice) gets its publisher's name added.
+        A file with a name that says nothing ("model.onnx") is called after its repository."""
+        # A voice that is here already keeps the name it was given, whatever the rule is today.
+        for note in self.voices_dir.glob("*.source.json"):
+            key = note.name[: -len(".source.json")]
+            source = self.source_of(key)
+            if source.get("repo") == repo and source.get("path") == path and source.get("source") == "community" and (self.voices_dir / f"{key}.onnx").exists():
+                return key
+        stem = re.sub(r"[^A-Za-z0-9_+\-.]", "_", voice_title(repo, path, "voice")).strip("._")[:60] or "voice"
         owner = re.sub(r"[^A-Za-z0-9_\-]", "_", repo.split("/")[0])[:18]
-        taken = stem in (self.catalog() or {}) or stem.lower() in ("model", "voice", "output", "final")
+        taken = stem in (self.catalog() or {}) or stem.lower() in NAMELESS
         if not taken and (self.voices_dir / f"{stem}.onnx").exists():
             taken = self.source_of(stem).get("repo") != repo
         return f"{stem}-by-{owner}" if taken else stem
