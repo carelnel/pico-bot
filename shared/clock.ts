@@ -312,7 +312,7 @@ function segment(out: ClockShape[], x0: number, y0: number, x1: number, y1: numb
 }
 
 /** A seven-segment digit in the box (x, y, w, h). Unlit segments are drawn in `off` when given. */
-function digit(out: ClockShape[], ch: string, x: number, y: number, w: number, hh: number, t: number, style: 'hex' | 'round', on: string, off: string | null) {
+export function digit(out: ClockShape[], ch: string, x: number, y: number, w: number, hh: number, t: number, style: 'hex' | 'round', on: string, off: string | null) {
   const lit = SEGMENTS[ch] ?? ''
   const h = Math.floor(t / 2)
   const xl = x + h

@@ -718,6 +718,15 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r).toMatchObject({ gone: true, mode: 'eyes', screen_errors: [], notes: [] })
     })
 
+    it('lets a timer tick by itself, gives it back after anything that covers it, and takes it off when told', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'panels:ticker'))
+      expect(r.lit).toBeGreaterThan(1000)
+      expect(r.ran).toBeGreaterThanOrEqual(2000)
+      expect(r.ran).toBeLessThan(4000)
+      expect(r).toMatchObject({ ticked: true, stayed: true, faces: ['ticker'], label: 'PASTA', held: 480000, screen_errors: [], notes: [] })
+      expect(r.slept).not.toBe('ticker')
+    })
+
     it('refuses a picture that stops halfway, and leaves nothing of it behind', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'panels:cut'))
       expect(r).toMatchObject({ refused: true, left: [], mode: 'eyes' })

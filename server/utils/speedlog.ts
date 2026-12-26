@@ -49,6 +49,6 @@ export function tickSpeedTests(): void {
   // Never more in any 24 hours than was asked for, however the dice fall.
   const { n } = useDb().prepare('SELECT COUNT(*) AS n FROM speed_log WHERE auto = 1 AND at > ?').get(new Date(Date.now() - 24 * HOUR).toISOString()) as { n: number }
   if (n >= times) return void kvSet(NEXT, Date.now() + HOUR)
-  const started = startSpeedTest(null, false, true)
+  const started = startSpeedTest(null, false, { auto: true })
   kvSet(NEXT, Date.now() + (started.ok ? nextWait(times) : HOUR / 4))
 }

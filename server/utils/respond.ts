@@ -16,7 +16,8 @@ import { allReplyKeys, faceNames, matchCommand, normalizeHeard, numberIn as numb
 import { allChestAnimations } from '../../shared/chest'
 import type { Command } from '../../shared/protocol'
 import type { ScreenCard } from '../../shared/card'
-import { figureCard } from '../../shared/card'
+import { figureCard, makeCard } from '../../shared/card'
+import { tickerTime } from '../../shared/ticker'
 import { zonedDate } from '../../shared/clock'
 import { sunTimes } from '../../shared/sun'
 import { cityZones, moonFrame, moonOn, riddles } from '../../shared/extras'
@@ -73,6 +74,7 @@ import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../sha
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
 import { FIRMWARE_VERSION } from './firmware'
+import { hasTicker, showTicker, stopwatchKey } from './ticker'
 import { aboutRobot, cardAsked, factCard, sayAddress } from './about'
 import { startSpeedTest } from './speedtest'
 import { charts } from './stats'
@@ -171,8 +173,6 @@ function breathFrames(): number[][] {
   return sizes.map(square)
 }
 
-export const stopwatchKey = (robotId: string | null) => `stopwatch:${robotId ?? 'portal'}`
-
 interface Ctx {
   robotId: string | null
   /** Whose settings count when it isn't said to a robot (the portal's chat, "try it"). */
@@ -253,6 +253,9 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
 
   /** An answer that is a number, for its screen when the settings say it may show those. */
   const figure = (n: number) => (settings.chat.onScreen === 'answers' ? figureCard(new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(n)) ?? undefined : undefined)
+
+  /** Does what runs for a while (a timer, counting) show on this robot's face? */
+  const ticks = Boolean(robotId) && settings.face.ticker !== 'off' && hasTicker(safeRobot(robotId!))
 
   // Lines about a place start with it now and then: "the kitchen" gets its capital back.
   const sayPlace = async (key: string, extra: Vars = {}) => (await say(key, extra)).replace(/(^|[.!?] )(\p{Ll})/gu, (_, before: string, c: string) => `${before}${c.toUpperCase()}`)
@@ -343,12 +346,14 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       const timers = robotId ? pendingReminders({ robotId, kind: 'timer' }) : []
       const named = match.text ? timers.find((t) => t.text && (t.text.includes(match.text!) || match.text!.includes(t.text))) : undefined
       const t = named ?? timers[0]
+      if (!dry) showTicker(robotId, t ? 'timer' : 'focus')
       if (t) return { ...look, say: await say('timer_left', { left: spokenDuration(Math.max(0, (Date.parse(t.dueAt) - Date.now()) / 1000)) }) }
       const focus = robotId ? focusFor(robotId) : null
       if (focus) return { ...look, chest: 'focus', say: await say(focus.phase === 'break' ? 'break_left' : 'focus_left', { left: spokenDuration(focusLeft(focus)) }) }
       return { ...look, say: await say('timer_none') }
     }
     case 'timer_list': {
+      if (!dry) showTicker(robotId, 'timer')
       const timers = robotId ? pendingReminders({ robotId, kind: 'timer' }) : []
       if (!timers.length) return { ...look, say: await say('timer_none') }
       return { ...look, say: await say('timer_list', { items: listWords(timers.map(timerLabel)) }) }
@@ -702,6 +707,7 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       return more ? { ...look, say: await say('focus_skip', { count: numberWords((focus.round ?? 1) + 1), total: numberWords(focus.rounds ?? 1) }) } : { ...look, expression: 'happy', chest: 'check', say: await say('focus_skip_end') }
     }
     case 'focus_status': {
+      if (!dry) showTicker(robotId, 'focus')
       const focus = robotId ? focusFor(robotId) : null
       if (!focus) return { ...look, chest: 'off', say: await say('focus_none') }
       const left = spokenDuration(focusLeft(focus))
@@ -757,10 +763,10 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       if (robotId && !dry) setFeeling(robotId, null)
       return { ...look, expression: was === 'sulky' ? 'happy' : look.expression, say: await say('forgive') }
     }
-    case 'praise':
-    case 'love':
     case 'talk_start':
       return { ...look, say: await say('talk_start') }
+    case 'praise':
+    case 'love':
     case 'thanks':
       if (robotId && !dry && match.key !== 'thanks') setFeeling(robotId, 'chuffed')
       return { ...look, say: await say(match.key) }
@@ -818,11 +824,12 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       const down = match.target === 'down'
       const list = Array.from({ length: n + (down ? 1 : 0) }, (_, i) => (down ? n - i : i + 1))
       const then: Later[] = [[0, { type: 'matrix', frames: framesToHex(list.map((v) => numberFrame(v))), ms: 1000, loops: 1, label: down ? `Counting down from ${n}` : `Counting to ${n}` }]]
+      if (ticks) then.push([0, { type: 'ticker', on: true, kind: 'count', label: '', total: list.length, from: list[0], down }])
       then.push([list.length + 0.5, { type: 'expression', name: 'excited', seconds: 4 }], [list.length + 0.5, { type: 'chest', name: 'sparkle', seconds: 4 } as Command])
       return { ...look, say: await say('count', { what: down ? `down from ${numberWords(n)}` : `to ${numberWords(n)}` }), then }
     }
     case 'breathe':
-      return { ...look, say: await say('breathe'), then: [[0, { type: 'matrix', frames: framesToHex(breathFrames()), ms: 500, loops: 7, label: 'Breathing' }], [0, { type: 'expression', name: 'sleepy', seconds: 56 }], [57, { type: 'expression', name: 'happy', seconds: 4 }], [57, { type: 'chest', name: 'check', seconds: 4 } as Command]] }
+      return { ...look, say: await say('breathe'), then: [[0, { type: 'matrix', frames: framesToHex(breathFrames()), ms: 500, loops: 7, label: 'Breathing' }], ticks ? [0, { type: 'ticker', on: true, kind: 'breathe', label: '', total: 56 }] : [0, { type: 'expression', name: 'sleepy', seconds: 56 }], [57, { type: 'expression', name: 'happy', seconds: 4 }], [57, { type: 'chest', name: 'check', seconds: 4 } as Command]] }
 
     // --- stopwatch, dates, sums ---
     case 'stopwatch_start':
@@ -833,8 +840,9 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       if (!since) return { ...look, expression: 'confused', chest: 'off', say: await say('stopwatch_none') }
       const checking = /^(how|what|check|read)/i.test(heard.trim().replace(/^(hey|ok|okay|please)\s+/i, ''))
       if (!checking && !dry) kvSet(stopwatchKey(robotId), null)
+      if (checking && !dry) showTicker(robotId, 'stopwatch')
       const seconds = Math.max(1, Math.round((Date.now() - since) / 1000))
-      return { ...look, chest: checking ? 'timer' : look.chest, say: await say(checking ? 'stopwatch_check' : 'stopwatch_stop', { duration: spokenDuration(seconds) }) }
+      return { ...look, chest: checking ? 'timer' : look.chest, card: !checking && settings.face.ticker !== 'off' ? makeCard('STOPWATCH', tickerTime(seconds), 8) ?? undefined : undefined, say: await say(checking ? 'stopwatch_check' : 'stopwatch_stop', { duration: spokenDuration(seconds) }) }
     }
     // --- handy answers ---
     case 'convert': {
@@ -1247,7 +1255,7 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
     }
     case 'speedtest': {
       if (dry) return { ...look, say: await say('speedtest_start') }
-      const started = startSpeedTest(robotId)
+      const started = startSpeedTest(robotId, true, { asked: true })
       if (!started.ok) return { ...look, expression: started.why === 'busy' ? 'neutral' : 'confused', chest: 'off', say: await say(`speedtest_${started.why}`) }
       return { ...look, say: await say('speedtest_start') }
     }

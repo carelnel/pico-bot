@@ -1,5 +1,6 @@
 import type { TalkTrace } from '../../shared/why'
 import { keepTrace, tracesOf } from './why'
+import { demoForId } from './demo'
 import { countTalk } from './stats'
 import { fireHook } from './hooks'
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
@@ -9,6 +10,7 @@ import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import { kvGet, kvSet, now, parseJson, useDb } from './db'
 import { noteGuestTalk } from './guests'
 import { songOn } from './songs'
+import { tickerOn } from './ticker'
 import { forgetVirtualList, isVirtual } from './virtual'
 import { tidyRoom } from '../../shared/rooms'
 
@@ -54,6 +56,7 @@ const roomKey = (id: string) => `room:${id}`
 function summary(row: RobotRow): RobotSummary {
   const state = parseJson<RobotState>(row.state, {})
   const song = state.expression === 'playing' ? songOn(row.id) : undefined
+  const ticker = state.expression === 'ticker' ? tickerOn(row.id) : undefined
   return {
     id: row.id,
     name: row.name,
@@ -67,6 +70,7 @@ function summary(row: RobotRow): RobotSummary {
     lastActive: row.last_active,
     state,
     ...(song ? { song } : {}),
+    ...(ticker ? { ticker } : {}),
     capabilities: parseJson(row.capabilities, {}),
     room: kvGet<string | null>(roomKey(row.id), null),
     ...(isVirtual(row.id) ? { virtual: true } : {}),
@@ -450,7 +454,8 @@ export function saveConversation(robotId: string, heard: string, reply: string, 
     .run(robotId, heard, reply, expression, ms, kind, now())
   noteGuestTalk(robotId, Number(lastInsertRowid))
   if (trace) keepTrace(Number(lastInsertRowid), trace)
-  countTalk(robotId, kind, reply, ms)
+  // (What an audience says during a demo is not your own use of it.)
+  if (!demoForId(robotId).on) countTalk(robotId, kind, reply, ms)
   void fireHook('talk', { id: robotId, name: row(robotId)?.name ?? '' }, { heard, reply, kind })
   useDb().prepare('DELETE FROM conversations WHERE robot_id = ? AND id NOT IN (SELECT id FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT 500)').run(robotId, robotId)
 }

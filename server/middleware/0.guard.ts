@@ -16,6 +16,8 @@ const bigBodies: [RegExp, number][] = [
   [/^\/api\/speech\/listen$/, 32 * MB],
   [/^\/api\/wake\/test$/, 32 * MB],
   [/^\/api\/wake\/models\/custom$/, 24 * MB],
+  // One song at a time, written to disk as it arrives.
+  [/^\/api\/music\/files$/, 300 * MB],
   // Streamed straight through to the speech service, which stops at 400 MB itself.
   [/^\/api\/speech\/voices\/custom$/, Infinity],
 ]

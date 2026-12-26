@@ -9,6 +9,7 @@ import { baseVars, line, personalityFor, voiceFor } from './character'
 import { kvGet, kvSet } from './db'
 import { FIRMWARE_VERSION } from './firmware'
 import { findServers, measureDownload, measurePing, measureUpload } from './ndt7'
+import { soundNow } from './notify'
 import { getRobot, holdCommand, queueCommand } from './robots'
 import { settingsFor } from './settings'
 import { logSpeed } from './speedlog'
@@ -16,6 +17,8 @@ import { setCommandAudio, speechForRobot } from './speech'
 
 const HISTORY = 'speedtest:history'
 const AGREED = 'speedtest:agreed'
+/** When the tests of the last day started, the ones that failed included: they count for Measurement Lab too. */
+const STARTED = 'speedtest:started'
 /** Measurement Lab allows 40 tests a day from one connection; this stays well under. */
 const DAILY_LIMIT = 20
 /** How long the test waits for the robot to show its dial (it has to finish talking and check in first). */
@@ -89,8 +92,11 @@ function slowerThanUsual(result: SpeedResult, earlier: SpeedResult[]): boolean {
   return downs.length >= 3 && result.down < downs[Math.floor(downs.length / 2)]! * 0.6
 }
 
-async function say(robotId: string, key: string, vars: Record<string, string>, expression: ExpressionKey) {
-  if (settingsFor(robotId).sound.muted) return
+async function say(robotId: string, key: string, vars: Record<string, string>, expression: ExpressionKey, asked: boolean) {
+  // Started from the portal, the result is an announcement: on do not disturb (or showing only) it is on
+  // its face and in the portal, without a word. To somebody who asked the robot itself, it is an answer.
+  const sound = soundNow(settingsFor(robotId))
+  if (sound.muted || (!asked && (sound.mode === 'dnd' || sound.mode === 'visual'))) return
   const p = await personalityFor(robotId)
   const text = speechify(await line(p, key, { ...baseVars(p, robotId), ...vars })).text
   if (!text) return
@@ -105,7 +111,7 @@ async function say(robotId: string, key: string, vars: Record<string, string>, e
   }
 }
 
-async function run(robotId: string | null, announce: boolean, auto: boolean) {
+async function run(robotId: string | null, announce: boolean, asked: boolean, auto: boolean) {
   // (A robot that was removed a moment ago must not leave the test "running" for ever.)
   let robot: ReturnType<typeof getRobot> | null = null
   try {
@@ -147,7 +153,7 @@ async function run(robotId: string | null, announce: boolean, auto: boolean) {
           const slow = slowerThanUsual(result, earlier)
           const said = result.ping === null ? '' : `${Math.max(1, Math.round(result.ping))} milliseconds`
           // A moment for the result to sit on its face before it starts talking.
-          setTimeout(() => void say(robot.id, slow ? 'speedtest_slow' : said ? 'speedtest_done' : 'speedtest_done_plain', { down: speedWords(result.down), up: speedWords(result.up), ping: said }, slow ? 'sad' : 'happy').catch((error) => console.error('[speedtest]', error)), 1200)
+          setTimeout(() => void say(robot.id, slow ? 'speedtest_slow' : said ? 'speedtest_done' : 'speedtest_done_plain', { down: speedWords(result.down), up: speedWords(result.up), ping: said }, slow ? 'sad' : 'happy', asked).catch((error) => console.error('[speedtest]', error)), 1200)
         }
         return
       } catch (error) {
@@ -159,19 +165,26 @@ async function run(robotId: string | null, announce: boolean, auto: boolean) {
     console.error('[speedtest]', error)
     if (auto) logSpeed(null, auto)
     tell({ running: false, phase: 'failed', mbps: 0, error: error instanceof Error ? error.message : 'The speed test did not work.' })
-    if (robot && announce) void say(robot.id, 'speedtest_failed', {}, 'sad').catch(() => {})
+    if (robot && announce) void say(robot.id, 'speedtest_failed', {}, 'sad', asked).catch(() => {})
   } finally {
     robotCame = null
   }
 }
 
-/** Starts a test, shown on this robot's face when one is named. `announce`: the robot says the result. `auto`: it runs by itself, on the schedule. */
-export function startSpeedTest(robotId: string | null, announce = true, auto = false): { ok: true } | { ok: false; why: StartRefusal } {
+/**
+ * Starts a test, shown on this robot's face when one is named. `announce`: the robot says the result.
+ * `asked`: somebody asked the robot for it. `auto`: it runs by itself, on the schedule.
+ */
+export function startSpeedTest(robotId: string | null, announce = true, { asked = false, auto = false } = {}): { ok: true } | { ok: false; why: StartRefusal } {
   if (!speedAgreed()) return { ok: false, why: 'setup' }
   if (now.running) return { ok: false, why: 'busy' }
   const dayAgo = Date.now() - 24 * 3600_000
-  if (speedHistory().filter((r) => new Date(r.at).getTime() > dayAgo).length >= DAILY_LIMIT) return { ok: false, why: 'limit' }
+  // (Before 0.19 only the results were kept: they count until they are a day old.)
+  const started = kvGet<number[] | null>(STARTED, null) ?? speedHistory().map((r) => Date.parse(r.at))
+  const recent = started.filter((at) => at > dayAgo)
+  if (recent.length >= DAILY_LIMIT) return { ok: false, why: 'limit' }
+  kvSet(STARTED, [...recent, Date.now()])
   now = { ...idle(), running: true, phase: 'waiting' }
-  void run(robotId, announce, auto)
+  void run(robotId, announce, asked, auto)
   return { ok: true }
 }

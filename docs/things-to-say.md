@@ -26,8 +26,8 @@ Hold the talk button while you speak, or say the wake word first if you switched
 
 | Say | What happens | Needs |
 | --- | --- | --- |
-| "Set a timer for 5 minutes"<br>"Set a pasta timer for ten minutes"<br>"Timer for an hour and a half" | Counts down on the server and calls out when it ends, with the minutes left on its chest. Name it ("a pasta timer for ten minutes") to run several at once. |  |
-| "How long is left?"<br>"How much time is left on the timer?" | Says how long the timer has to go. |  |
+| "Set a timer for 5 minutes"<br>"Set a pasta timer for ten minutes"<br>"Timer for an hour and a half" | Counts down on its face and calls out when it ends, with the minutes left on its chest. Name it ("a pasta timer for ten minutes") to run several at once. |  |
+| "How long is left?"<br>"How much time is left on the timer?" | Says how long the timer has to go, and puts it back on its face. |  |
 | "Cancel the timer"<br>"Cancel the pasta timer"<br>"Cancel all timers" | Stops the countdown. |  |
 | "What timers are running?"<br>"List my timers" | Names every running timer and how long each has left. |  |
 | "Remind me to call mum at three"<br>"Remind me in 20 minutes to check the oven"<br>"Remind me every weekday at 8 to take my pills" | Keeps it on the server and tells you when the time comes: out loud, softly or only on its face, depending on the sound mode. |  |
@@ -38,8 +38,8 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Cancel my alarm"<br>"Turn off the alarm" | Cancels the next alarm ("all my alarms" for every one). |  |
 | "Snooze"<br>"Remind me later"<br>"Five more minutes" | Brings back the reminder or alarm that just went off, a little later. |  |
 | "Remind me to call the bank when I'm back"<br>"When I get back, remind me to water the plants" | With a presence sensor: it keeps the reminder until it sees you again. | presence sensor |
-| "Start the stopwatch"<br>"Time me" | Starts counting up. Ask "how long has it been?" or stop it to hear the time. |  |
-| "Stop the stopwatch"<br>"How long has it been?" | Says how long it ran. |  |
+| "Start the stopwatch"<br>"Time me" | Starts counting up, ticking away on its face. A tap brings its eyes back and the stopwatch runs on; ask "how long has it been?" to see and hear it, or stop it for the time. |  |
+| "Stop the stopwatch"<br>"How long has it been?" | Says how long it ran and leaves the time on its face for a moment. "How long has it been?" lets it run on. |  |
 
 ## Your day
 
@@ -118,14 +118,14 @@ Hold the talk button while you speak, or say the wake word first if you switched
 
 | Say | What happens | Needs |
 | --- | --- | --- |
-| "Start a focus session"<br>"Focus for 45 minutes"<br>"Pomodoro"<br>"Three rounds of focus" | Do not disturb for the session, a target on its chest, then it tells you to take a break and when the break is over. "Pomodoro" is a set of rounds with breaks between (four, unless you change it); each next round starts by itself. |  |
+| "Start a focus session"<br>"Focus for 45 minutes"<br>"Pomodoro"<br>"Three rounds of focus" | Do not disturb for the session, with the time left on its face, then it tells you to take a break and when the break is over. "Pomodoro" is a set of rounds with breaks between (four, unless you change it); each next round starts by itself. |  |
 | "Pause the focus session"<br>"Back to work" | Holds the countdown (and lifts do not disturb) when something interrupts you; "back to work" carries on where it stopped. |  |
 | "Back to work"<br>"Resume the focus session" | Carries on a paused session. |  |
 | "Skip the break"<br>"Next round" | Ends a break early; the next round starts if there is one. |  |
 | "How long is left in my focus session?"<br>"Which round am I on?" | Says the round, whether it is a session or a break, and how long is left. |  |
 | "Let's stretch"<br>"Lead me through a stretch" | About a minute of stretching at your desk. It shows each move with its own arms and waits while you hold it. Stop it with the talk button; "carry on" picks it up again. | Arms make it better |
 | "Stop the focus session"<br>"End focus" | Ends the session early. |  |
-| "Breathe with me"<br>"Help me calm down" | A minute of slow breathing: in while the square on its chest grows, out while it shrinks. |  |
+| "Breathe with me"<br>"Help me calm down" | A minute of slow breathing: in while the circle on its face (and the square on its chest) grows, out while it shrinks. |  |
 
 ## The robot
 
@@ -177,7 +177,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Sing a song"<br>"Sing for me" | It tries. Music on the chest and a little dance. |  |
 | "Make a face"<br>"Show me your angry face"<br>"Look surprised"<br>"Show me all your faces" | Pulls the face you name, a random one, or all sixteen in a row. |  |
 | "Show a heart on your chest"<br>"Draw the rain"<br>"Show me your chest animations" | Plays the chest animation you name (your own drawings too), or a tour of them. |  |
-| "Count to ten"<br>"Count down from five" | Counts on its chest, one number a second. Up to 99. |  |
+| "Count to ten"<br>"Count down from five" | Counts on its face and chest, one number a second. Up to 99. |  |
 | "Choose between pizza and pasta"<br>"Pick tea, coffee or juice" | Picks one, fair and square. |  |
 | "Let's play a game"<br>"What games do you know?" | Says which games it knows and waits for you to pick one. |  |
 | "Let's play guess the number" | It thinks of a number from 1 to 100; you guess and it says higher or lower, with an arrow on its chest. |  |

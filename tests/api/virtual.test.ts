@@ -493,7 +493,7 @@ describe('the virtual robot\'s engine against the real server', () => {
   }, 100_000)
 
   it('says it can do what the newest firmware can, so nothing is held back from it', async () => {
-    expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true, panels: 1 })
+    expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true, panels: 1, ticker: 1 })
   })
 
   it('plays a reaction when patted and when sent one, and a nod of the eyes', async () => {
@@ -565,6 +565,23 @@ describe('the virtual robot\'s engine against the real server', () => {
     await until(() => view.saying.length > 0 && view.mode === 'speaking', 'it to say the result', 20)
     await until(() => view.mode === 'idle' && !view.busy && view.screen === 'eyes' && !view.speed, 'the eyes to come back', 40)
   }, 120_000)
+
+  it('has the stopwatch ticking on its face from "start" to "stop", with counting in between', async () => {
+    await until(() => view.mode === 'idle' && !view.busy, 'it to be free', 30)
+    bot.type('start the stopwatch')
+    await until(() => view.screen === 'ticker' && view.ticker?.card.kind === 'stopwatch', 'the stopwatch on its face', 20)
+    // It began when it was asked for, not when the words had been said.
+    const began = view.ticker!.began
+    const r = await until(async () => (await s.api(`/api/robots/${me.id}`)).json.ticker, 'the portal to know')
+    expect(Math.abs(r.began - began)).toBeLessThan(3000)
+    await send({ type: 'ticker', on: true, kind: 'count', label: '', total: 2, from: 1 })
+    await until(() => view.ticker?.card.kind === 'count', 'the counting')
+    await until(() => view.screen === 'ticker' && view.ticker?.card.kind === 'stopwatch', 'the stopwatch to be back')
+    expect(Math.abs(view.ticker!.began - began)).toBeLessThan(1500)
+    bot.type('stop the stopwatch')
+    await until(() => view.screen === 'text' && view.card?.title === 'STOPWATCH', 'the time it took', 20)
+    await until(() => view.screen === 'eyes' && !view.ticker, 'the eyes to come back', 20)
+  }, 100_000)
 
   it('shows a picture on its face until it is taken away, and the song that is playing', async () => {
     await until(() => view.mode === 'idle' && !view.busy && view.screen === 'eyes', 'it to be free', 40)

@@ -12,7 +12,7 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## 0.19.0 (2026-12-26)
 
-One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures and songs on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.
+One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures, songs and timers on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.
 
 ### Talking with it
 
@@ -75,6 +75,11 @@ One release for a long list of ideas. Update the server first, then each robot f
 - **A clock face of your own.** **Face & chest → Clock or weather while resting → Your own**: choose the dial, the hands, the numbers, the seconds, the colours, and what stands above and below the middle (the date, the time in digits, the weather, a word of your own).
 - **A picture on its face.** Add a logo or a photo, move and zoom it inside the circle, and the robot shows it on its whole screen: until you take it away, or for a while. "Show the logo" works too. Pick one on **Demo mode** and it is part of the show, also without a connection.
 - **What's playing, on its face.** The song and who it is by, with a ring that fills up as the song goes on: when a song starts, for the whole song, or never. For music the robot plays, for Spotify it was asked to play and, if you like, for Spotify you started yourself. "What's playing?" shows it as well.
+- **The stopwatch ticks on its face.** Say "start the stopwatch" and the seconds count up on its round screen, with a hand that jumps every second and a ring that fills up each minute. "How long has it been?" says it and lets it run on. "Stop the stopwatch" leaves the time in big letters for a moment.
+- **So do timers and focus sessions.** A timer shows its name and the time left, with a ring that runs out and digits that blink in the last ten seconds. A focus session shows the round you are in, its break a steaming cup, and it says so when it is on hold. With several timers you see the one that ends first.
+- **Counting and breathing along are on its face too**, next to the ones on its chest: big numbers, and a circle that grows while you breathe in.
+- A tap on its head brings its eyes back while the timer runs on. Ask how long is left to see it again. When it has something to say its eyes come first, and then the timer is back.
+- **Face & chest → Looks & pictures → Timers and the stopwatch**: as long as they run, for a moment, or never. Each robot has its own.
 
 ### Setting up a robot
 
@@ -83,6 +88,25 @@ One release for a long list of ideas. Update the server first, then each robot f
 - **A microphone and speaker helper.** The new **Mic & speaker** page shows a live level while the robot listens, plays the recording back in the browser or on the robot, and sets the right loudness with one button. That number used to sit in `config.py`; the one there still counts until you set one here. The robot needs its next update for it.
 - The robot prints a line for each step between power-on and paired.
 - The address Build & flash suggests for the server is right when the portal is open on its secure address.
+
+### Less to type
+
+Where the robot or the server knows the answer, you pick it from a list.
+
+- **Pick the Wi-Fi when you build a robot, and the hotspot for a demo.** **Build & flash** and **Demo mode** list the networks a robot you already have can hear, with their strength. Typing a name still works, and is the only way for your first robot.
+- **A new Wi-Fi for every robot at once.** On a robot's page, adding a network has a switch **Give it to every robot**. Robots that are off or too old are named, so you know which to do later.
+- **Find a radio station by name** on the **Music** page, listen to it first, and add it. The search uses the free directory radio-browser.info; only the words you type are sent there.
+- **Drag songs into the Music page**, or a whole folder as an album. They never replace a file that is there, and only songs added this way can be removed there.
+- **Spotify's sign-in finishes by itself** when the portal's secure address is on. Without it, the old way of copying an address still works.
+- **Correct a misheard word where it happened.** On a robot's page, tap a sentence under **Conversations** and type what you said. It remembers just the part it got wrong.
+- **The list of AI models is asked from your own account**, so a new model is there the day you can use it. For an AI server of your own, **Look for it** finds Ollama and LM Studio on the server and on the computer you are using.
+- **Weather for where you are.** **Use where I am** asks your browser. Browsers only allow that on the portal's secure address. The place is kept to about a kilometre.
+- **Pick your calendar from a list.** Choose iCloud, Fastmail or another service, sign in with an app password, and choose the calendar new events go in.
+- **Only pins that are free.** Where a part's pin is chosen, the list leaves out pins the board needs and says what is on the others. A robot on the new firmware tells the portal which pins it uses.
+- **Plain words on the robot's page.** The Wi-Fi signal reads "strong" or "weak", and memory is only mentioned when it runs low. The exact figures are on **Diagnostics**.
+- Fixed: a speed test started in the portal was spoken out loud on do not disturb. If you ask the robot itself, it still answers.
+- Fixed: the limit of 20 speed tests a day counted only the ones that worked.
+- Fixed: **Stats** counted what an audience said during a demo.
 
 ### Your portal
 
@@ -94,7 +118,7 @@ One release for a long list of ideas. Update the server first, then each robot f
 - **Shorter pages.** Face & chest, Things to say and System have tabs.
 - For copies to a network drive or a disk under `/mnt`, run `pico-bot update --force` once on the server after this update: the program that does it is installed by the new installer, and the first update still runs the old one.
 
-Tried with the real firmware on a PC, pretend robots and the virtual robot. Not tried yet: a real board (setting one up from the browser ran against a pretend chip and a real MicroPython on a PC), real presence sensors, a real network drive, a real CalDAV calendar and real phone notifications.
+Tried with the real firmware on a PC, pretend robots and the virtual robot. Not tried yet: a real board (setting one up from the browser ran against a pretend chip and a real MicroPython on a PC), real presence sensors, a real network drive, a real CalDAV calendar, Spotify's sign-in over the secure address and real phone notifications.
 
 ## 0.18.0 (2026-12-26)
 
