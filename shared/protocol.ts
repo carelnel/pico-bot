@@ -1,6 +1,7 @@
 // What the portal and a robot say to each other. Robots talk plain HTTP + JSON to /api/device/*,
 // asking every couple of seconds whether there is something to do (a "heartbeat"). That keeps the
 // MicroPython side small: no websockets, no open ports on the robot.
+import type { TalkTrace } from './why'
 import { z } from 'zod'
 import { chestKeyPattern } from './chest'
 import { expressionKeys, gestureKeys } from './face'
@@ -319,6 +320,8 @@ export interface ConversationRecord {
   expression: string | null
   ms: number
   createdAt: string
+  /** How the answer came to be. Missing for conversations from before this was kept. */
+  why?: TalkTrace
 }
 
 /** A robot is online while its heartbeats keep coming; it sends one every couple of seconds. */

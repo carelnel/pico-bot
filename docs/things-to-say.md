@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 124 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 125 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -122,6 +122,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Never mind"<br>"Stop"<br>"Be quiet" | A short "okay" and back to idle. |  |
 | "Say that again"<br>"What did you say?" | Repeats its last answer. |  |
 | "Switch to Grumble"<br>"Change personality to Reginald"<br>"Next personality" | Swaps this robot to another personality. The new one says hello. |  |
+| "That wasn't me"<br>"I wasn't talking to you"<br>"Nobody called you" | It woke up by mistake: it goes quiet, and marks that wake-up as a false one on the Wake word page. | The wake word |
 | "What can you do?"<br>"Help" | Lists a few of these commands out loud. |  |
 | "Can you see me?"<br>"Is anyone there?" | With a presence sensor fitted: whether it notices somebody nearby. | presence sensor |
 | "Guard my desk"<br>"Keep watch" | With a presence sensor: it speaks up when somebody comes near while you are away, and counts the visits. | presence sensor |

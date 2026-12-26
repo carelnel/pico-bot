@@ -102,6 +102,9 @@ export const searchEntries: SearchEntry[] = [
   ...on('Things to say', '/commands', [
     ['The list of voice commands', undefined, 'cheat sheet print phrases what can i say'],
     ['Teach it your own commands', 'Your own', 'custom phrase webhook smart home'],
+    ['One phrase that does several things', 'Your own', 'routine scene good night morning steps macro automation'],
+    ['Run a command at a set time', 'Your own', 'schedule routine every day weekdays automatic'],
+    ['What it didn\'t understand', 'What it didn\'t understand', 'failed phrases misheard unknown missed unclear'],
   ]),
   ...on('Face & chest', '/studio', [
     ['Copy a look to another robot', undefined, 'same settings duplicate clone share robots'],
@@ -139,6 +142,8 @@ export const searchEntries: SearchEntry[] = [
     ['Robot voice effects', 'Make it sound like a robot', 'pitch warble metallic droid cute tin can retro glitch preset'],
     ['Chirps and beeps', 'Make it sound like a robot', 'r2d2 sounds'],
     ['How it says names', 'Names and words', 'pronounce pronunciation wrong my name say it like spelling phonetic ipa afrikaans'],
+    ['Compare voices one after another', 'Shortlist', 'star favourite favorite shortlist audition'],
+    ['Keep a voice with its effects', 'Shortlist', 'save preset name favourite favorite'],
     ['Upload your own voice', 'Your own voices', 'custom piper onnx'],
     ['Voices on the server', 'Choose a voice', 'pick change installed'],
   ]),
@@ -148,6 +153,7 @@ export const searchEntries: SearchEntry[] = [
     ['Voice licences', 'Piper\'s collection', 'license free commercial model card dataset who made'],
     ['Downloaded voices and disk space', 'On this server', 'remove delete installed storage room free'],
     ['Which voices came from where', 'On this server', 'manage sort tabs piper hugging face uploaded mine source'],
+    ['Star voices to compare', 'Shortlist', 'favourite favorite compare'],
     ['Community voices from Hugging Face', 'Voices other people made', 'custom character accent search unofficial third party australian'],
   ]),
   ...on('Buttons', '/buttons', [
@@ -158,6 +164,7 @@ export const searchEntries: SearchEntry[] = [
   ]),
   ...on('Wake word', '/wake', [
     ['Choose the wake word', 'Which word?', 'hey jarvis alexa name call hotword'],
+    ['It woke up for nothing', 'When it woke up', 'false wake that wasn\'t me trigger log history suggest sensitivity'],
     ['Wake word sensitivity', 'How it listens', 'false triggers misses'],
     ['Follow-up questions', 'How it listens', 'keep listening conversation'],
     ['Beep when it hears the wake word', 'How it listens', 'sound'],

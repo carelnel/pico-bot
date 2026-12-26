@@ -1,3 +1,5 @@
+import type { TalkTrace } from '../../shared/why'
+import { keepTrace, tracesOf } from './why'
 import { countTalk } from './stats'
 import { fireHook } from './hooks'
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
@@ -423,10 +425,11 @@ export function commandHistory(robotId: string, limit = 50, before?: number, fid
 
 // --- Conversations and events ----------------------------------------------------------------
 
-export function saveConversation(robotId: string, heard: string, reply: string, expression: string | null, ms: number, kind = 'ai'): void {
-  useDb()
+export function saveConversation(robotId: string, heard: string, reply: string, expression: string | null, ms: number, kind = 'ai', trace?: TalkTrace): void {
+  const { lastInsertRowid } = useDb()
     .prepare('INSERT INTO conversations (robot_id, heard, reply, expression, ms, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(robotId, heard, reply, expression, ms, kind, now())
+  if (trace) keepTrace(Number(lastInsertRowid), trace)
   countTalk(robotId, kind, reply, ms)
   void fireHook('talk', { id: robotId, name: row(robotId)?.name ?? '' }, { heard, reply, kind })
   useDb().prepare('DELETE FROM conversations WHERE robot_id = ? AND id NOT IN (SELECT id FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT 500)').run(robotId, robotId)
@@ -453,7 +456,8 @@ export function conversations(robotId: string, limit = 30, find = ''): Conversat
     ms: number
     created_at: string
   }[]
-  return rows.map((r) => ({ id: r.id, robotId: r.robot_id, heard: r.heard, reply: r.reply, expression: r.expression, ms: r.ms, createdAt: r.created_at }))
+  const why = tracesOf(rows.map((r) => r.id))
+  return rows.map((r) => ({ id: r.id, robotId: r.robot_id, heard: r.heard, reply: r.reply, expression: r.expression, ms: r.ms, createdAt: r.created_at, why: why.get(r.id) }))
 }
 
 export function logEvent(robotId: string, type: string, detail?: string): void {

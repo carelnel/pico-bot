@@ -5,6 +5,14 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
+- **A shortlist of voices.** Press the star next to a voice, on the **Voice** page or in the **Voice library**, and it joins the **Shortlist**. **Play all** lets them say the same sentence one after another, each as you kept it or all with the robot's own effects. **Keep how it sounds now** saves a voice together with its effects and speed under a name, one tap to go back to.
+- **Your own commands can do several things.** Under **Things to say → Your own** a phrase now has a list of steps, picked from a menu: brightness, volume, sound mode, an alarm, a timer, music, web addresses (more than one), anything it already knows how to answer, going to sleep. "Good night", "Good morning", "Movie time" and "Start work" are there to start from. Commands you made before keep working; their web address is now their first step.
+- **And run at a set time.** Switch on **Also by itself, at a set time** and pick the days. **Sound & alerts** has a line for how these may reach you ("Your own commands").
+- **What it didn't understand.** A new list on **Things to say**: sentences of the last seven days that nothing could answer, that the AI was lost on, or that you had to say again. **Make a command** turns one into a command of your own.
+- **When it woke up.** The **Wake word** page lists every time the wake word fired, how sure it was and what was said after it. Mark the false ones there, or say "that wasn't me", and it suggests a better sensitivity, or says so when the slider can't help. The list starts empty.
+- **Why this answer?** Under each conversation on a robot's page: what it heard, whether a command, your own command or the AI answered, and which step took the time. Conversations from before this don't have it.
+- No firmware files changed: robots need no update for any of this.
+
 ## 0.18.0 (2026-12-26)
 
 Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.

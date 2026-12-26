@@ -210,6 +210,13 @@ copy that, roger, sensors show, on it, steady as she goes, commander, all system
 ### monday
 - Monday, Commander. New mission. Let's launch.
 
+### false_wake
+- False positive logged. Returning to standby.
+- Correction accepted. That signal was not for me.
+
+### false_wake_none
+- No recent activation on record.
+
 ### insult
 - Hostile transmission received, Commander. Logging it.
 - That's a breach of crew morale regulations, {owner}.

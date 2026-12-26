@@ -9,6 +9,7 @@ import { clockFaceKeys, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
 import { buttonSettings, defaultButtons } from './buttons'
 import { effectsSchema, defaultEffects } from './effects'
+import { MAX_STEPS, stepSchema, webAddress } from './steps'
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #93e3fb')
 
@@ -213,6 +214,7 @@ export const alertKinds = [
   { key: 'reminder', label: 'Reminders', priority: 'normal', blurb: '"Remind me to…" comes due.' },
   { key: 'calendar', label: 'Calendar', priority: 'normal', blurb: 'A meeting is about to start.' },
   { key: 'briefing', label: 'Morning briefing', priority: 'normal', blurb: 'The day ahead: weather, calendar, reminders.' },
+  { key: 'routine', label: 'Your own commands', priority: 'normal', blurb: 'One you gave a time ("good night" at half past ten) has its say.' },
   { key: 'message', label: 'Other systems', priority: 'normal', blurb: 'Home Assistant, a script or anything else that sends it a message.' },
   { key: 'weather', label: 'Weather', priority: 'low', blurb: 'Rain on the way, a hot or a freezing day.' },
   { key: 'wellbeing', label: 'Breaks and water', priority: 'low', blurb: 'Time to stretch or have a drink.' },
@@ -350,7 +352,7 @@ export const quirkSettings = z.object({
   bedtimeAt: hhmm,
 })
 
-/** A command of your own: what you say, what it answers, how it looks, and a web address it can call. */
+/** A command of your own: what you say, what it answers, how it looks, and the steps it takes (shared/steps.ts). */
 export const ownCommandSchema = z.object({
   id: z.string().regex(/^[a-z0-9]{1,16}$/),
   phrases: z.array(z.string().trim().min(3).max(80)).min(1).max(6),
@@ -358,15 +360,35 @@ export const ownCommandSchema = z.object({
   expression: z.string().max(20),
   chest: z.string().regex(chestKeyPattern),
   gesture: z.string().max(20),
-  /** Called when you say it: a smart-home hook, a script. Empty for none. */
-  url: z.string().trim().max(500).refine((u) => !u || /^https?:\/\/\S+$/.test(u), 'An address starts with http:// or https://'),
+  /** From before there were steps: the one address it called. The portal turns it into a step when it is saved. */
+  url: webAddress,
   method: z.enum(['GET', 'POST']),
   body: z.string().max(2000),
-  /** Said when the address can't be reached. */
+  /** Said when a web address can't be reached. */
   failed: z.string().trim().max(200),
+  steps: z.array(stepSchema).max(MAX_STEPS).default([]),
+  /** Also by itself, at this time on these days (0 is Sunday), on this robot ('': the first one). Empty: only when it is said. */
+  at: z.union([z.literal(''), hhmm]).default(''),
+  days: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+  robot: z.string().max(64).default(''),
 })
 export type OwnCommand = z.infer<typeof ownCommandSchema>
 export const ownSettings = z.object({ commands: z.array(ownCommandSchema).max(40) })
+
+/**
+ * The voice shortlist: voices you starred to compare, and ones kept with their effects under a name.
+ * With `effects` null it is just the voice, and leaves a robot's effects and speed alone.
+ */
+export const shortlistVoiceSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]{1,16}$/),
+  name: z.string().trim().min(1).max(60),
+  voice: z.string().min(1).max(200),
+  speaker: z.number().int().min(0),
+  effects: effectsSchema.nullable(),
+  speed: z.number().min(0.5).max(2).nullable(),
+})
+export type ShortlistVoice = z.infer<typeof shortlistVoiceSchema>
+export const voicesSettings = z.object({ shortlist: z.array(shortlistVoiceSchema).max(40) })
 
 /** What a presence sensor changes: it dozes off when nobody is there and perks up when someone walks in. */
 export const presenceSettings = z.object({
@@ -529,6 +551,7 @@ export const settingsSchema = z.object({
   quirks: quirkSettings,
   music: musicSettings,
   own: ownSettings,
+  voices: voicesSettings,
   presence: presenceSettings,
   system: systemSettings,
   hooks: hookSettings,
@@ -661,6 +684,7 @@ export const defaultSettings: Settings = {
     caldavPassword: '',
   },
   own: { commands: [] },
+  voices: { shortlist: [] },
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { effectPresets } from '~~/shared/effects'
+import type { Personality } from '~~/shared/personality'
+import type { ShortlistVoice } from '~~/shared/settings'
 import { Check, CircleAlert, Download, ExternalLink, HardDrive, Heart, LoaderCircle, Mic, Pause, Play, Search, ShieldCheck, Trash2, Users, X } from '@lucide/vue'
 
 interface LibraryVoice {
@@ -108,6 +111,7 @@ const playing = ref('')
 const loading = ref('')
 let sound: HTMLAudioElement | null = null
 async function play(id: string, source: string | (() => Promise<Blob>)) {
+  shortlist.value?.stop()
   sound?.pause()
   if (playing.value === id) {
     playing.value = ''
@@ -128,6 +132,10 @@ async function play(id: string, source: string | (() => Promise<Blob>)) {
     else toast.bad(errorText(error))
   }
   if (loading.value === id) loading.value = ''
+}
+function quiet() {
+  sound?.pause()
+  playing.value = ''
 }
 const sampleUrl = (key: string, speaker = 0) => `/api/speech/library/sample?key=${encodeURIComponent(key)}&speaker=${speaker}`
 const playSample = (key: string, speaker = 0) => play(`sample:${key}:${speaker}`, sampleUrl(key, speaker))
@@ -178,6 +186,24 @@ const pretty = (name: string) => name.replace(/_/g, ' ')
 const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`)
 async function useVoice(key: string, speaker = 0) {
   if (await save('voice', { ttsVoice: key, speaker, personalityVoice: false }, true)) toast.good(`That is the voice of ${name.value} now, from its next sentence.`)
+}
+// --- the shortlist -----------------------------------------------------------------------------
+const shortlist = ref<{ stop: () => void }>()
+// What the robot sounds like now, with what its personality brings.
+const personalities = ref<Personality[]>([])
+onMounted(async () => (personalities.value = (await $fetch<Personality[]>('/api/personalities').catch(() => null)) ?? []))
+const soundNow = computed(() => {
+  const v = settings.value!.voice
+  const p = personalities.value.find((x) => x.id === settings.value!.ai.personality)
+  const brought = v.personalityVoice ? p?.voice : ''
+  return { voice: brought || v.ttsVoice, speaker: brought ? 0 : v.speaker, effects: (v.personalityEffects && effectPresets.find((x) => x.key === p?.effects)?.effects) || v.effects, speed: v.speed }
+})
+const capital = (text: string) => text.replace(/^./, (c) => c.toUpperCase())
+const starName = (v: LibraryVoice, i = 0) => `${capital(pretty(v.name))}${v.speakers > 1 && i ? `, ${v.speakerNames[i] ?? `speaker ${i + 1}`}` : ''}`.slice(0, 60)
+const nowName = computed(() => capital(kept.value.find((v) => v.key === soundNow.value.voice)?.title ?? ''))
+async function useKept(v: ShortlistVoice) {
+  const sounds = v.effects ? { effects: v.effects, personalityEffects: false } : {}
+  if (await save('voice', { ttsVoice: v.voice, speaker: v.speaker, personalityVoice: false, ...sounds, ...(v.speed ? { speed: v.speed } : {}) }, true)) toast.good(`${name.value} sounds like “${v.name}” now, from the next sentence.`)
 }
 async function remove(key: string, title: string) {
   if (!(await confirmIt({ title: `Remove “${title}”?`, text: 'It is deleted from the server\'s disk. A robot or character that used it goes back to the usual voice.', yes: 'Remove', danger: true }))) return
@@ -379,6 +405,7 @@ async function downloadTheirs(v: RepoVoice) {
                   <p class="truncate text-sm font-bold" :class="v.voice && 'capitalize'">{{ v.title }}</p>
                   <p class="truncate text-xs text-muted-foreground">{{ v.about }} · {{ size(v.sizeMb) }}</p>
                 </component>
+                <VoiceStar :voice="v.key" :name="v.voice ? starName(v.voice) : v.title.slice(0, 60)" />
                 <Badge v-if="v.key === inUse" tone="brand" :title="`${name}'s voice`"><Check class="size-3" /> in use</Badge>
                 <template v-else>
                   <Button variant="outline" size="sm" class="rounded-full" @click="useVoice(v.key)">Use</Button>
@@ -389,6 +416,8 @@ async function downloadTheirs(v: RepoVoice) {
           </section>
         </template>
       </Card>
+
+      <VoiceShortlist v-if="settings" ref="shortlist" v-model:sentence="sentence" class="mb-6" :installed="kept.map((v) => v.key)" :downloadable="library.online ? library.voices.map((v) => v.key) : []" :now="soundNow" :now-name="nowName" :robot="name" :volume="settings.voice.volume" @use="useKept" @download="(key) => download({ source: 'official', key })" @playing="quiet" />
 
       <!-- Piper's collection -->
       <Card class="mb-6 gap-5 px-6">
@@ -425,6 +454,7 @@ async function downloadTheirs(v: RepoVoice) {
               <p class="truncate text-xs text-muted-foreground">{{ language === 'all' ? `${v.languageName}, ` : '' }}{{ v.region }}{{ v.speakers > 1 ? ` · ${v.speakers} speakers` : '' }} · {{ size(v.sizeMb) }}</p>
               <p class="mt-1 flex"><Badge v-if="v.licence" :tone="useTone(v.use)" class="max-w-full"><span class="truncate">{{ v.use === 'unclear' || v.licence.length > 24 ? useWords[v.use ?? 'unclear'] : v.licence }}</span></Badge><span v-else class="skeleton h-5 w-20 rounded-full" /></p>
             </button>
+            <VoiceStar :voice="v.key" :name="starName(v)" />
             <span v-if="jobFor(v.key)" class="text-xs font-bold text-primary tabular-nums">{{ percent(jobFor(v.key)!) }}%</span>
             <Badge v-else-if="v.installed" tone="good"><Check class="size-3" /> on server</Badge>
             <Button v-else variant="ghost" size="icon-sm" :aria-label="`Download ${pretty(v.name)} (${size(v.sizeMb)})`" @click="download({ source: 'official', key: v.key })"><Download /></Button>
@@ -507,7 +537,8 @@ async function downloadTheirs(v: RepoVoice) {
                 <LoaderCircle v-if="loading === `sample:${open.key}:${i}`" class="size-4 animate-spin" /><Pause v-else-if="playing === `sample:${open.key}:${i}`" class="size-4" /><Play v-else class="size-4" />
               </button>
               <button v-if="open.speakers > 1" type="button" class="min-w-0 flex-1 truncate text-left text-sm" :class="speaker === i && 'font-bold'" :aria-pressed="speaker === i" @click="speaker = i">{{ speakerName(open, i) }}</button>
-              <span v-else class="text-sm">The sample its makers recorded</span>
+              <span v-else class="flex-1 text-sm">The sample its makers recorded</span>
+              <VoiceStar :voice="open.key" :speaker="i" :name="starName(open, i)" />
             </li>
           </ul>
           <Button v-if="open.speakers > speakersShown.length" variant="ghost" size="sm" class="mt-2 rounded-full" @click="allSpeakers = true">Show all {{ open.speakers }} speakers</Button>
