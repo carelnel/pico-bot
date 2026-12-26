@@ -1835,11 +1835,12 @@ class Robot:
             self.mode = 'listening'
             self.face.set('listening')
             self.chest.play('listening')
-        seconds = self.cfg['voice'].get('recordSeconds', 5)
-        total = int(seconds * 16000) * 2
-        # X-Early-Stop: the server may say (with an interim "102") that it has heard the end of the
-        # sentence, and the recording stops there instead of running its full length.
-        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 1\r\n'
+        # The longest it listens. Normally it stops long before: the server hears the recording
+        # while it arrives and answers (first with an interim "102") once the speaker has finished,
+        # and the recording ends at the first sign of an answer. X-Early-Stop: 2 says so: the body
+        # comes in pieces and ends when it ends, and the answer need not wait for all of it.
+        seconds = self.cfg['voice'].get('listenSeconds') or self.cfg['voice'].get('recordSeconds', 5)
+        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 2\r\n'
         # Cut short a moment ago to say this: the server hears of it with the recording, not from a
         # check-in that could arrive while it is already working on the new answer.
         cut = [e for e in self.events if e['type'] == 'interrupt']
@@ -1852,18 +1853,21 @@ class Robot:
         try:
             # Over an encrypted route the connection takes a second or two to set up, and it only
             # looks like it is listening once it really is: what is said before would be lost.
-            s = self.server.open_stream('POST', '/api/device/converse', total, headers, True)
+            s = self.server.open_stream('POST', '/api/device/converse', None, headers, True)
             if self.server.tls:
                 self.mode = 'listening'
                 self.face.set('listening')
                 self.chest.play('listening')
             self.busy = True
-            self.audio.record_to(s, seconds, keep_going, self._listen_tick, net.answering(s))
+            begun = net.answering(s)
+            self.audio.record_to(s, seconds, keep_going, self._listen_tick, begun, True)
             self.busy = False
             self.thinking(True)
             # Waiting for Whisper + the AI + Piper takes a few seconds: keep animating meanwhile.
             s.setblocking(False)
             reader = asyncio.StreamReader(getattr(s, 'io', s))
+            if begun and begun.got:
+                reader = net.Ahead(reader, begun.got)
             got = {}
             # (In a demo it gives up sooner: a room full of people watching it think for a minute and a half is worse.)
             status, length = await asyncio.wait_for(net.read_head(reader, got), 40 if self.in_demo() else 90)

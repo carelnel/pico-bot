@@ -278,8 +278,9 @@ class Listener:
             self.quiet_frames += 1
         seconds = self.capture_frames * FRAME / RATE
         if not self.heard_speech and self.capture_frames >= self.start_timeout:
+            audio = np.concatenate(self.capture)
             self.reset()
-            return [("nothing", None)]
+            return [("nothing", audio)]
         if (self.heard_speech and self.quiet_frames >= self.quiet_limit) or seconds >= self.max_seconds:
             audio = np.concatenate(self.capture)
             self.state = "busy"
@@ -368,7 +369,9 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
         await ws.send_text(json.dumps({"event": "error", "message": f"Couldn't start listening: {error}"}))
         await ws.close()
         return
-    listener.listen(3600)  # nobody speaking is the sender's call: it knows how long it records
+    # How long it waits for somebody to begin. Unless the sender says, that is the sender's call:
+    # it knows how long it records.
+    listener.listen(float(opts.get("start", 3600)))
     await ws.send_text(json.dumps({"event": "ready"}))
     hotwords = opts.get("hotwords") or None
 
@@ -391,7 +394,7 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
                     early = early if early and listener.quiet_frames >= head_start else None
                 continue
             for kind, payload in listener.feed(message.get("bytes") or b""):
-                if kind == "audio":
+                if kind in ("audio", "nothing"):  # (nothing: nobody began to speak)
                     audio = payload
                     await ws.send_text(json.dumps({"event": "end", "seconds": round(len(audio) / RATE, 2)}))
             if audio is None and listener.heard_speech:

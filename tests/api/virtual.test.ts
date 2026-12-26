@@ -110,6 +110,23 @@ describe('the virtual robot on the server', () => {
     expect((await s.api(`/api/robots/${me.id}/conversations`)).text).toContain('what is the meaning of life?')
   })
 
+  it('takes a recording a piece at a time, and says when it has heard the end', async () => {
+    speech.heard = 'what is the meaning of life?'
+    const piece = (first = false) => s.api('/api/device/hear', { raw: new Uint8Array(16000).fill(1), headers: asRobot(me, { 'content-type': 'application/octet-stream', ...(first ? { 'x-first': '1' } : {}) }) })
+    expect((await piece(true)).json).toEqual({ end: false })
+    await piece()
+    await piece()
+    const end = await until(async () => ((await piece()).json.end ? true : null), 'the end of the sentence to be heard')
+    expect(end).toBe(true)
+    const r = await s.api('/api/device/converse', { raw: new Uint8Array(0), headers: asRobot(me, { 'x-heard': 'fed', 'content-type': 'application/octet-stream' }) })
+    expect(r.json.heard).toBe('what is the meaning of life?')
+    expect(r.json.say).toContain('forty-two')
+    // That recording is spent: asking again hears nothing.
+    speech.heard = ''
+    const again = await s.api('/api/device/converse', { raw: new Uint8Array(0), headers: asRobot(me, { 'x-heard': 'fed', 'content-type': 'application/octet-stream' }) })
+    expect(again.json?.heard ?? '').toBe('')
+  })
+
   it('does not let a real robot type, or use the web page\'s wake word route', async () => {
     const real = robot(s, 'pico-real')
     await real.pair()
@@ -118,6 +135,7 @@ describe('the virtual robot on the server', () => {
     expect(r.json?.heard ?? '').not.toContain('pod bay')
     expect((await s.api('/api/device/wake/feed', { raw: new Uint8Array(4), headers: { ...real.headers, 'content-type': 'application/octet-stream' } })).status).toBe(404)
     expect((await s.api('/api/device/wake/feed', { raw: new Uint8Array(4), headers: { 'content-type': 'application/octet-stream' } })).status).toBe(401)
+    expect((await s.api('/api/device/hear', { raw: new Uint8Array(4), headers: { ...real.headers, 'content-type': 'application/octet-stream' } })).status).toBe(404)
   })
 
   it('is left out of everything that counts or watches the real robots', async () => {
@@ -207,7 +225,7 @@ describe('the secure address (for the microphone)', () => {
 function wakeStandIn(server: Server) {
   const it = { armed: false, says: '', bytes: 0, sockets: 0, controls: [] as string[], arm(says: string) { it.says = says; it.bytes = 0; it.armed = true } }
   server.on('upgrade', (req: IncomingMessage, socket: Socket) => {
-    if (!req.url?.startsWith('/wake')) return socket.destroy()
+    if (!req.url?.startsWith('/wake')) return // (the speech stand-in's own sockets)
     const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
     it.sockets += 1
@@ -262,7 +280,7 @@ function wakeStandIn(server: Server) {
 
 /** A microphone that hums and a speaker that swallows: enough for the engine to listen and speak. */
 function standInSound() {
-  const heard = { played: 0, beeps: 0, listening: 0 }
+  const heard = { played: 0, beeps: 0, listening: 0, recorded: 0 }
   const sound: VirtualSound = {
     play(body): Playback {
       let stopped = false
@@ -282,7 +300,17 @@ function standInSound() {
     beeps: () => void (heard.beeps += 1),
     chime: () => {},
     mic: () => 'ok',
-    record: async () => new Int16Array(0),
+    // A tenth of a second of humming at a time, for as long as it is asked to go on.
+    async record(seconds, keepGoing, _onLevel, onPiece) {
+      let tenths = 0
+      while (tenths < seconds * 10 && keepGoing()) {
+        await sleep(100)
+        onPiece?.(new Int16Array(1600).fill(700))
+        tenths += 1
+      }
+      heard.recorded = tenths / 10
+      return new Int16Array(tenths * 1600).fill(700)
+    },
     async listen(onChunk) {
       heard.listening += 1
       const timer = setInterval(() => onChunk(new Int16Array(3200).fill(900)), 100)
@@ -502,6 +530,22 @@ describe('the virtual robot\'s engine against the real server', () => {
     // Switched off in the portal: the microphone is let go.
     await s.api('/api/settings/wake', { method: 'PUT', body: { ...(await s.api('/api/settings')).json.wake, enabled: false } })
     await until(() => view.wake === 'off' && heard.listening === 0, 'the microphone to be let go')
+    io.sound = null
+  })
+
+  it('stops recording when the server has heard the end of the sentence, long before the longest it may listen', async () => {
+    const { sound, heard } = standInSound()
+    io.sound = sound
+    speech.heard = 'what is the meaning of life?'
+    await until(() => view.recordSeconds === 30 && view.mode === 'idle' && !view.busy, 'it to be ready')
+    view.saying = ''
+    bot.talkClick()
+    await until(() => view.recording, 'it to record')
+    await until(() => view.saying.includes('forty-two'), 'the reply', 20)
+    // The stand-in speech service calls a sentence over after a second and a half.
+    expect(heard.recorded).toBeGreaterThanOrEqual(1.5)
+    expect(heard.recorded).toBeLessThan(5)
+    await until(() => view.mode === 'idle' && !view.busy, 'it to finish', 30)
     io.sound = null
   })
 

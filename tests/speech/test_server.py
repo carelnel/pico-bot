@@ -150,7 +150,11 @@ def test_a_public_link_cannot_redirect_into_the_home_network(server, monkeypatch
 def test_wake_word_numbers_fall_back_instead_of_failing(server):
     assert server.wake_options({"sensitivity": "abc", "max_seconds": "nan"})["sensitivity"] == 0.5
     assert server.wake_options({"sensitivity": "abc", "max_seconds": "nan"})["max_seconds"] == 8
-    assert server.wake_options({"sensitivity": "7", "max_seconds": "9999"}) | {} == {**server.wake_options({}), "sensitivity": 1.0, "max_seconds": 30}
+    # The pause that ends a sentence: the service's own unless the portal names one, kept sane.
+    assert "quiet" not in server.wake_options({})
+    assert server.wake_options({"quiet": "2.2"})["quiet"] == 2.2
+    assert server.wake_options({"quiet": "99"})["quiet"] == 4
+    assert server.wake_options({"sensitivity": "7", "max_seconds": "9999"}) | {} == {**server.wake_options({}), "sensitivity": 1.0, "max_seconds": 180}
 
 
 def test_noise_is_dropped_but_a_one_word_command_is_kept(server):

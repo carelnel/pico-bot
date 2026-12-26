@@ -243,7 +243,7 @@ export class BrowserSound implements VirtualSound {
     }
   }
 
-  async record(seconds: number, keepGoing: () => boolean, onLevel: (level: number) => void): Promise<Int16Array> {
+  async record(seconds: number, keepGoing: () => boolean, onLevel: (level: number) => void, onPiece?: (samples: Int16Array) => void): Promise<Int16Array> {
     const total = Math.round(seconds * RATE)
     const out = new Int16Array(total)
     let got = 0
@@ -258,6 +258,7 @@ export class BrowserSound implements VirtualSound {
       const take = samples.subarray(0, total - got)
       out.set(take, got)
       got += take.length
+      onPiece?.(take.slice())
       onLevel(level(samples))
       if (got >= total || !keepGoing()) end()
     })

@@ -780,6 +780,11 @@ class Server:
     def head(self, method, path, length, extra='', keep=False):
         """The request line and headers. Everything is asked the simple way (HTTP/1.0), which also
         tells whatever is in between never to send an answer in pieces."""
+        if length is None:
+            # A body whose length is not known yet (a recording that ends when the speaker does)
+            # goes in pieces, and that takes HTTP/1.1.
+            return ('%s %s%s HTTP/1.1\r\n%sTransfer-Encoding: chunked\r\n%s\r\n' % (
+                method, self.base, path, self._headers('', 'keep-alive' if keep else 'close'), extra)).encode()
         return ('%s %s%s HTTP/1.0\r\n%sContent-Length: %d\r\n%s\r\n' % (
             method, self.base, path, self._headers('', 'keep-alive' if keep else 'close'), length, extra)).encode()
 
@@ -995,26 +1000,61 @@ class Patient:
         return self.s.readline()
 
 
-def answering(s):
-    """A check for "has the other end begun to answer?" on a connection that is still being written
-    to. None where that can't be asked, and then nothing stops early. Not over an encrypted
-    connection: there the other end also sends things that are no answer at all (session tickets),
-    which look just the same from here."""
-    if hasattr(s, 'io'):
-        return None
-    try:
+class Answering:
+    """Asks "has the other end begun to answer?" of a connection that is still being written to.
+    Over an encrypted connection the other end also sends things that are no answer at all
+    (session tickets), which look just the same from outside: there the only way to know is to try
+    to read. What that read brings is kept in `got`, for whoever reads the answer (Ahead)."""
+
+    def __init__(self, s):
         import select
-        poller = select.poll()
-        poller.register(getattr(s, 'sock', s), select.POLLIN)
+        self.s = s
+        self.got = b''
+        self.secure = hasattr(s, 'io')
+        self.poller = select.poll()
+        self.poller.register(getattr(s, 'sock', s), select.POLLIN)
+
+    def __call__(self):
+        if self.got:
+            return True
+        try:
+            if not self.poller.poll(0):
+                return False
+            if not self.secure:
+                return True
+            self.s.setblocking(False)
+            try:
+                first = self.s.read(1)
+            finally:
+                self.s.settimeout(30)
+            if first is None:       # a ticket, or the first part of something
+                return False
+            self.got = first
+            return True             # (nothing at all, b'': it hung up, and that ends a recording too)
+        except Exception:
+            return False
+
+
+def answering(s):
+    """An Answering for this connection, or None where that can't be asked (and then nothing stops early)."""
+    try:
+        return Answering(s)
     except Exception:
         return None
 
-    def check():
-        try:
-            return bool(poller.poll(0))
-        except Exception:
-            return False
-    return check
+
+class Ahead:
+    """A reader whose first bytes were already taken off the connection (by Answering)."""
+
+    def __init__(self, reader, got):
+        self.reader = reader
+        self.got = got
+        self.readexactly = reader.readexactly
+        self.read = reader.read
+
+    async def readline(self):
+        got, self.got = self.got, b''
+        return got + await self.reader.readline()
 
 
 async def read_head(reader, headers=None):

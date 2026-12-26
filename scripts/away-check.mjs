@@ -149,7 +149,7 @@ async function main() {
   try {
     const { api } = portal
     await api('PUT', '/api/settings/weather', { enabled: false }).catch(() => {})
-    await api('PUT', '/api/settings/voice', { recordSeconds: 2 })
+    await api('PUT', '/api/settings/voice', { listenSeconds: 20 })
     const dir = await boardFrom(portal, 'Pico', `http://127.0.0.1:${gate.port}`)
     const on = (env = {}) => powerOn(micropython, dir, { quiet: !process.env.DEBUG, env })
     robot = on()
@@ -165,9 +165,10 @@ async function main() {
       await until(() => robot.see.config && robot.see.mode === 'idle', 20, 'the robot to be ready to talk')
       await new Promise((done) => setTimeout(done, 1000))
       const plays = robot.plays.length
+      const began = Date.now()
       await robot.press()
       await until(() => robot.plays.length > plays, seconds, `an answer to "${sentence}"`)
-      return robot.plays.at(-1)
+      return { ...robot.plays.at(-1), took: (Date.now() - began) / 1000 }
     }
 
     console.log('\nAt home, before anything is set up')
@@ -194,6 +195,7 @@ async function main() {
     check('it checks in through the tunnel, encrypted', true, `set up in ${s.tlsMs} ms on this computer`)
     let played = await talk('what time is it')
     check('a question goes up and the answer comes down through it', played.ok && played.bytes > 8000, `${played.bytes} bytes`)
+    check('it stops listening when the speaker does, through the tunnel too (it would listen for 20 s)', played.took < 12, `${played.took.toFixed(1)} s`)
     played = await talk('Tell me a long story please')
     check('a long answer, made sentence by sentence, plays to its end', played.ok && played.bytes > 60000, `${played.bytes} bytes`)
     await api('POST', '/api/away/try', { robotId: id, to: 'home' })
@@ -217,6 +219,7 @@ async function main() {
     check('the home address it had is still the one it keeps', (onRobot().server ?? null) === home && !(onRobot().homeNets ?? []).includes('office'))
     played = await talk('what time is it')
     check('it talks from the office', played.ok && played.bytes > 8000, `${played.bytes} bytes`)
+    check('and stops listening when the speaker does', played.took < 12, `${played.took.toFixed(1)} s`)
     await api('PUT', '/api/settings/wake', { enabled: true })
     await until(() => /wake word listening/.test(robot.out.slice(-4000)), 40, 'the wake word connection through the tunnel')
     check('the wake word connection is made through the tunnel', true)
