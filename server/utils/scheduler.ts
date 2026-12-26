@@ -21,10 +21,11 @@ import { tickCopies } from './copies'
 import { tickSpeedTests } from './speedlog'
 import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './care'
 import { problem } from './diagnostics'
+import { performing } from './perform'
 import { timeZone } from './settings'
 import { tally } from './stats'
 import { tickRoutines } from './routines'
-import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate } from './updates'
+import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate, tickWantedUpdates } from './updates'
 import { anyDemo, madeInDemo, tickDemo } from './demo'
 
 let timer: ReturnType<typeof setInterval> | undefined
@@ -115,6 +116,8 @@ async function tick(): Promise<void> {
       await tickBriefing()
       await tickRoutines()
       await tickQuirks()
+      // Not while people are watching, and not in the middle of a story.
+      if (!anyDemo()) tickWantedUpdates((robot) => performing(robot.id))
     }
     if (ticks % 600 === 30) await tickWeather()
     if (ticks % 60 === 50) tickSpeedTests()

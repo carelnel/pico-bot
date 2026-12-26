@@ -15,6 +15,7 @@ import { countHeartbeat, tally } from '../../utils/stats'
 import { onEventHook } from '../../utils/hooks'
 import { viaDoor } from '../../utils/door'
 import { SHOW_POLL_MS, performing, showOnDone, showOnHeartbeat } from '../../utils/perform'
+import { stopBanter } from '../../utils/banter'
 import { demoFor, noteAway, noteDemo } from '../../utils/demo'
 import { writeDiary } from '../../utils/ai'
 import { isVirtual, virtualSessionOk } from '../../utils/virtual'
@@ -49,6 +50,8 @@ export default defineEventHandler(async (event) => {
     checkUpdate(robot, state?.firmware)
   }
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
+  // A tap on either one ends the chat two robots are having.
+  if (events?.some((e) => e.type === 'touch' || e.type === 'press')) stopBanter(robot.id)
   // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
   // (A touch button on its base has its own say in that: it silences what rings, or does what it is set to.)
   for (const e of events ?? []) {

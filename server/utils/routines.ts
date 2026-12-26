@@ -6,6 +6,7 @@ import type { OwnCommand } from '../../shared/settings'
 import type { Step } from '../../shared/steps'
 import type { Command } from '../../shared/protocol'
 import type { ScreenCard } from '../../shared/card'
+import type { BanterPlan } from './banter'
 import type { PlayOutcome } from './play'
 import { zonedDate } from '../../shared/clock'
 import { gestureKeys } from '../../shared/face'
@@ -33,7 +34,7 @@ export interface RoutineOutcome {
   /** Commands for the robot once the words are said, with how many seconds after them. */
   then: [number, Command][]
   after?: 'sleep' | 'clock' | 'weather'
-  show?: PlayOutcome['show']
+  show?: PlayOutcome['show'] | BanterPlan
   /** Something to read on its face, from a step that asked for one of its own facts. */
   card?: ScreenCard
   /** One of the steps needs its speaker or its peace (music, do not disturb): a conversation ends there. */
@@ -122,14 +123,14 @@ export async function runRoutine(command: OwnCommand, ctx: RoutineContext, hushL
         return null
       case 'ask': {
         const settings = settingsFor(who)
-        const match = understand(s.text, { robotName: settings.ai.robotName, now: zonedDate(timeZone()), clock: Date.now(), known: known() })?.matches[0]
+        const match = understand(s.text, { robotName: settings.ai.robotName, now: zonedDate(timeZone()), clock: Date.now(), known: known(robotId ?? ctx.as ?? null) })?.matches[0]
         if (!match) return `I don't know how to answer "${s.text}".`
         const r = await runCommand(match, s.text, { robotId, as: ctx.as, p, dry: false, heard: s.text })
         out.then.push(...(r.then ?? []))
         out.after ??= r.after
         out.show ??= r.show
         out.card ??= r.card
-        out.closes ||= closesTalk(match.key)
+        out.closes ||= r.closes || closesTalk(match.key)
         extra.push(speechify(r.say, { gestures: gestureKeys, maxSentences: 10 }).text)
         return null
       }

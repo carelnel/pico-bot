@@ -138,6 +138,8 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', ...(auth.value?.guest?
         </div>
       </Card>
 
+      <AnnounceCard v-if="!guest" />
+
       <div class="grid grid-cols-3 gap-2">
         <Button v-for="q in quick" :key="q.label" variant="outline" class="h-16 flex-col gap-1 rounded-2xl text-xs font-bold" :disabled="!!busy" @click="tell(q.say)">
           <component :is="q.icon" class="size-5" /> {{ q.label }}

@@ -10,6 +10,18 @@ export type Phrase = [heard: string, expect: string]
 
 /** Said clearly, the way the cheat sheet shows it. */
 export const plain: Phrase[] = [
+  ['Tell the kitchen that dinner is ready', 'announce'],
+  ['Announce that we are leaving in ten minutes', 'announce'],
+  ['Ask the study if they want tea', 'announce'],
+  ['Mute the kitchen', 'room_do'],
+  ['Dim the bedroom', 'room_do'],
+  ['Play some jazz in the lounge', 'room_do'],
+  ['Mute all the robots', 'room_do'],
+  ['Which room are you in?', 'room_which'],
+  ['You are in the kitchen now', 'room_set'],
+  ['Update all the robots', 'update_all'],
+  ['Talk to each other', 'banter'],
+  ['Have a chat with the other robot', 'banter'],
   ['What time is it?', 'time'],
   ['What\'s the time?', 'time'],
   ['What\'s the date?', 'date'],
@@ -161,6 +173,15 @@ export const plain: Phrase[] = [
 
 /** The same things said the way people really talk: wordy, polite, half a sentence, with the name. */
 export const natural: Phrase[] = [
+  ['Could you let everyone know that lunch is on the table?', 'announce'],
+  ['Tell the living room to come and eat now', 'announce'],
+  ['Say good night to the kids\' room', 'announce'],
+  ['Turn the volume down in the bedroom', 'room_do'],
+  ['Set the kitchen volume to forty percent', 'room_do'],
+  ['Stop the music in the lounge please', 'room_do'],
+  ['Put the bedroom to sleep', 'room_do'],
+  ['Show us you two talking', 'ai'],
+  ['Talk to each other about cheese', 'banter'],
   ['Hey Pico, what time is it?', 'time'],
   ['Pico, could you tell me the time please?', 'time'],
   ['Do you know what time it is?', 'time'],
@@ -473,6 +494,8 @@ export const mangled: Phrase[] = [
 
 /** Several things asked in one breath. */
 export const several: Phrase[] = [
+  ['Mute the kitchen and set a timer for ten minutes', 'room_do+timer_set'],
+  ['Tell the kitchen that the soup and the bread are ready', 'announce'],
   ['Set a timer for ten minutes and add milk to the shopping list', 'timer_set+list_add'],
   ['What\'s the time and what\'s the weather like?', 'time+weather'],
   ['What\'s the time and the weather?', 'time+weather'],
@@ -509,6 +532,12 @@ export const several: Phrase[] = [
 
 /** Things that sound a bit like a command but aren't: these are for the AI (or the offline brain). */
 export const notCommands: Phrase[] = [
+  ['Tell my sister that I am running late', 'ai'],
+  ['Tell everyone a story about a dragon', 'ai'],
+  ['Say hello to everyone', 'ai'],
+  ['What is the best paint for a kitchen?', 'ai'],
+  ['I was in the bedroom all day', 'ai'],
+  ['Can you talk to my mum for me?', 'ai'],
   ['What time does the pharmacy close?', 'ai'],
   ['What\'s the capital of Australia?', 'ai'],
   ['Why is the sky blue?', 'ai'],

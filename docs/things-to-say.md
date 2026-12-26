@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 144 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 150 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -150,6 +150,11 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "What Wi-Fi are you on?" | The name of the Wi-Fi network it is on, also on its screen, and how strong the signal is. |  |
 | "What's the address of your portal?" | The address to open in a browser for its settings, also on its screen. |  |
 | "Update yourself"<br>"Install the update" | Fetches the newest version over Wi-Fi and restarts with it. |  |
+| "Tell the kitchen that dinner is ready"<br>"Announce that we are leaving in ten minutes"<br>"Ask the study if they want tea" | The robots there say it out loud, each in the way its own sound settings allow. Name a room, a robot, or everyone. Good for one robot in each room; with a single robot there is nobody to tell. | A second robot |
+| "Mute the kitchen"<br>"Dim the bedroom"<br>"Play some jazz in the lounge"<br>"Mute all the robots" | Mute, unmute, louder, quieter, dim, brighten, music on or off, sleep and wake up, for every robot in a room at once. Also with a number: "set the volume in the kitchen to forty". | A room for each robot (My robots) |
+| "Which room are you in?" | Says the room it was given. |  |
+| "You are in the kitchen now"<br>"This is the bedroom" | Remembers the room it stands in, for "tell the kitchen" and "mute the bedroom". The same as picking one on its page. |  |
+| "Update all the robots" | Every robot that is behind fetches the newest version over Wi-Fi. One that is switched off does it when it is back. |  |
 
 ## Fun
 
@@ -182,6 +187,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Tell me a story"<br>"Tell me a bedtime story"<br>"Tell me a story about a dragon" | Tells a short story and acts it out: its face changes with every scene, its arms join in and its chest shows the rain, the stars or the rocket. Ask for a funny one, an adventure or a bedtime story, or for one about something. With an AI set up it makes up a new story about anything you name. Stop it with the talk button. |  |
 | "Carry on"<br>"Finish the story" | Picks up a story (or a stretch) that was stopped, from the scene it had reached. |  |
 | "What stories do you know?" | Names a few of its stories; ask for one by what it is about. |  |
+| "Talk to each other"<br>"Have a chat with the other robot"<br>"Talk to each other about the weather" | Two robots have a short, silly conversation, each in its own voice and character. With an AI set up it is a new one every time, about anything you name. A tap on either one ends it. | A second robot |
 
 ## Chat
 

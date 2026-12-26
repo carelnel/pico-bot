@@ -18,6 +18,10 @@ type Row = [title: string, section?: string, words?: string]
 const on = (page: string, to: string, rows: Row[]): SearchEntry[] => rows.map(([title, section, words]) => ({ title, page, to, section, words }))
 
 export const searchEntries: SearchEntry[] = [
+  ...on('My robots', '/', [
+    ['Rooms: mute, dim or play music by room', undefined, 'kitchen bedroom lounge house group every robot all'],
+    ['Update every robot at once', undefined, 'firmware new version all robots wifi'],
+  ]),
   ...on('Today', '/today', [
     ['Type something to your robot', 'Tell it something', 'say talk chat message text'],
     ['Timers', 'Timers', 'countdown stopwatch pasta egg'],
@@ -51,7 +55,7 @@ export const searchEntries: SearchEntry[] = [
     ['Notifications through the ntfy app', 'The ntfy app', 'push notify topic android iphone'],
     ['What goes to your phone, and when', 'What and when', 'out away always reminders alarms calendar'],
   ]),
-  ...on('Remote', '/remote', [['Remote control for your phone', undefined, 'buttons faces gestures say home screen app']]),
+  ...on('Remote', '/remote', [['Remote control for your phone', undefined, 'buttons faces gestures say home screen app'], ['Announce something to a room or to every robot', undefined, 'message tell intercom broadcast dinner is ready kitchen everyone']]),
   ...on('Virtual robot', '/virtual', [
     ['Try the robot in your browser', undefined, 'simulator emulator pretend demo test without parts before hardware preview'],
     ['Talk to the virtual robot with your microphone', 'Microphone', 'mic https secure address speak talk type certificate'],
@@ -72,6 +76,7 @@ export const searchEntries: SearchEntry[] = [
   ]),
   ...on('Games & stories', '/play', [
     ['Start a game: twenty questions, a quiz', 'Play now', '20 questions trivia guess topics stretch'],
+    ['Two robots talking to each other', undefined, 'chat conversation banter dialogue demo both'],
     ['Stories it acts out, and writing your own', 'Stories', 'bedtime funny adventure tale tell scenes'],
     ['Quiz and game scores', 'Scores', 'best round record tally'],
     ['Quiz length, AI for games, learning new things', 'How it plays', 'rounds bedtime sleep learned'],

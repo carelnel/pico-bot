@@ -69,7 +69,7 @@ export function guestFrom(event: H3Event): GuestLink | null {
   return rest
 }
 
-export const mayUse = (guest: GuestLink, robotId: string): boolean => !guest.robots.length || guest.robots.includes(robotId)
+export const mayUse = (guest: Pick<GuestLink, 'robots'>, robotId: string): boolean => !guest.robots.length || guest.robots.includes(robotId)
 
 /** All that a guest's browser may ask for: what the Remote page needs. */
 export function guestMay(guest: GuestLink, method: string, path: string): boolean {
@@ -111,6 +111,8 @@ const asking = new AsyncLocalStorage<GuestLink>()
 /** Everything done while this runs knows that a guest asked for it. */
 export const asGuest = <T>(guest: GuestLink, run: () => T): T => asking.run(guest, run)
 export const guestAsking = (): GuestLink | null => asking.getStore() ?? null
+/** Whether what is being asked now may reach this robot: always, unless a guest asks whose link is for others. */
+export const mayUseNow = (robotId: string): boolean => mayUse(guestAsking() ?? { robots: [] }, robotId)
 export const guestMayNot = (command: string): boolean => Boolean(guestAsking() && guestNever.includes(command))
 
 const talkKey = (robotId: string) => `guest-talk:${robotId}`

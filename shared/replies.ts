@@ -351,6 +351,28 @@ export const defaultReplies: Record<string, string[]> = {
   sum_unknown: ['That one\'s too big for my little head.'],
   day_summary: ['Today: {summary}'],
   day_summary_quiet: ['A quiet day. Nothing went off and nothing got ticked. That\'s allowed.'],
+  // Other rooms and other robots.
+  announce_sent: ['I\'ve told {place}.', 'Done. {place} just heard it.', 'Passed on to {place}.'],
+  announce_shown: ['No sound for {place} right now, so I put it on the screen instead.'],
+  announce_held: ['It\'s do not disturb for {place}, so I\'ll keep the message until that\'s over.'],
+  announce_off: ['Nobody is switched on there. {place} hears it when it\'s back.'],
+  announce_nowhere: ['I don\'t know a robot in {place}. You can give each robot its room on its page.'],
+  announce_alone: ['I\'m the only robot here, so there\'s nobody to tell.'],
+  announcement: ['{what}'],
+  announcement_from: ['A message from {place}. {what}', 'Word from {place}. {what}'],
+  room_done: ['{place}: {what}.', 'Done. {place}: {what}.'],
+  room_playing: ['{what}, coming up for {place}.', 'Playing {what} for {place}.'],
+  room_off: ['Nobody is switched on there, so {place} stays as it is.'],
+  room_nowhere: ['I don\'t know a robot in {place}. You can give each robot its room on its page.'],
+  room_which: ['I\'m in {place}.', 'This is {place}, isn\'t it? That\'s what I was told.'],
+  room_unknown: ['Nobody told me yet. Say "you\'re in the kitchen now", or pick a room on my page.'],
+  room_set: ['Got it. I live in {place} now.', '{place} it is.'],
+  update_all: ['{count} fetching the new version. That takes a minute or two.'],
+  update_all_current: ['Everyone is up to date already.'],
+  banter_start: ['All right, watch this.', 'Ooh, yes. Listen to us.'],
+  banter_alone: ['I\'d love to, but there\'s no other robot switched on to talk to.'],
+  banter_busy: ['{place} is busy with something else just now.'],
+  banter_muted: ['One of us is muted, and it takes two voices.'],
 }
 
 export const defaultReplyKeys = Object.keys(defaultReplies)

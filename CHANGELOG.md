@@ -42,6 +42,13 @@ What each release brought, newest first. The portal shows the highlights of the 
 - **Why this answer?** Under each conversation on a robot's page: what it heard, whether a command, your own command or the AI answered, and which step took the time. Conversations from before this don't have it.
 - No firmware files changed: robots need no update for any of this.
 
+For a home with more than one robot. All of it is in the server: no firmware file changed. Tried with pretend robots, not with real ones yet.
+
+- **Rooms.** Give each robot a room on its overview, picked from a list or with a name of your own. **My robots** then has a row for each room, and one for all of them, to mute, dim, play music or put to sleep. Or say it: "mute the kitchen", "play some jazz in the lounge", "you live in the study".
+- **Announcements.** "Tell the kitchen that dinner is ready", "tell everyone it's time to go", or the new **Announce** card on Remote. Each robot follows its own sound settings, so one on do not disturb stays quiet, and you see which ones said it.
+- **Update every robot with one button.** **Update all** on My robots, or "update all robots". One that is switched off does it when it is back on, within two weeks.
+- **Robots that chat with each other.** "Talk to each other", or **Let them talk to each other** on Games & stories: a short, silly exchange between two robots, each in its own voice and character, about something you pick if you like. The AI writes a new one each time; without an AI there are ten to choose from. A touch, a button or "stop" ends it.
+
 ## 0.18.0 (2026-12-26)
 
 Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.

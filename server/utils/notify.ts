@@ -217,6 +217,21 @@ function forPhone(a: Alert): Omit<PhoneNote, 'kind'> {
   return { key: a.group ?? `${a.kind}|${a.scroll ?? a.text}`, title: short, body: a.text }
 }
 
+/**
+ * What happens to an alert on one robot right now: said, said softly, only shown, kept for later
+ * ("hold": do not disturb or a demo; "missed": it is switched off) or dropped.
+ */
+export function alertOutcome(robot: RobotSummary, a: Pick<Alert, 'kind' | 'demoSafe'>): Delivery | 'missed' {
+  // Each robot in its own way: one says it out loud, the one in the bedroom only shows it.
+  const settings = settingsFor(robot.id)
+  const how = deliveryFor(settings.sound, a.kind, isNight(settings))
+  if (how === 'drop' || how === 'hold') return how
+  // In front of an audience your reminders, calendar and messages wait until the demo is over.
+  if (demoHolds(robot, a.kind, a.demoSafe, settings)) return 'hold'
+  // A robot that is switched off can't tell you: it keeps it for "what did I miss?".
+  return robot.online ? how : 'missed'
+}
+
 /** Tells one robot, or every paired robot, something: in the way the sound mode says. */
 export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Promise<Delivery[]> {
   if (a.phone !== false && !(a.robotId && isVirtual(a.robotId))) tellPhone({ kind: a.kind, ...(a.phone ?? forPhone(a)) })
@@ -227,18 +242,14 @@ export async function alert(a: Alert, source: 'system' | 'quirk' = 'system'): Pr
   const group = a.group ?? `alert-${++ringGroups}`
   let wanted = false
   for (const robot of robots) {
-    // Each robot in its own way: one says it out loud, the one in the bedroom only shows it.
     const settings = settingsFor(robot.id)
-    const how = deliveryFor(settings.sound, a.kind, isNight(settings))
+    const how = alertOutcome(robot, a)
     if (how === 'drop') {
       out.push('drop')
       continue
     }
-    // In front of an audience your reminders, calendar and messages wait until the demo is over.
-    const guests = demoHolds(robot, a.kind, a.demoSafe, settings)
-    // A robot that is switched off can't tell you: it keeps it for "what did I miss?".
-    if (how === 'hold' || guests || !robot.online) {
-      if (a.kind !== 'chatter' && a.kind !== 'chime') record(robot.id, a, how === 'hold' || guests ? 'hold' : 'missed', false)
+    if (how === 'hold' || how === 'missed') {
+      if (a.kind !== 'chatter' && a.kind !== 'chime') record(robot.id, a, how, false)
       out.push('hold')
       continue
     }

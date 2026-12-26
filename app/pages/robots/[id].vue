@@ -345,6 +345,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
             </form>
             <StatusPill :online="robot.online" />
           </div>
+          <RoomPicker :robot-id="robot.id" :name="robot.name" :room="robot.room" class="-mt-2 w-full" @changed="load" />
           <RobotPreview
             ref="robotPreview"
             :size="260"

@@ -12,6 +12,7 @@ import type { Server, Socket } from 'node:net'
 import { WAKE_PORT } from '../../shared/wake'
 import { useDb } from './db'
 import type { Again, Asked } from './respond'
+import { bantering, stopBanter } from './banter'
 import { replyToRobot } from './respond'
 import { logEvent, markActive, touchRobot } from './robots'
 import { settingsFor } from './settings'
@@ -147,6 +148,8 @@ class WakeSession {
         break
       case 'wake':
         this.info.lastWake = new Date().toISOString()
+        // Somebody has something to say: a chat with another robot ends there.
+        stopBanter(this.robotId)
         // Called by its name, it stays for the conversation (unless that is switched off).
         this.asked = settingsFor(this.robotId).wake.followUp ? 'talk' : 'tap'
         markActive(this.robotId)
@@ -194,7 +197,8 @@ class WakeSession {
   /** The robot finished speaking: listen for what you say to that, or for the wake word again. */
   private ready() {
     this.state = 'listening'
-    const next = this.next
+    // About to chat with another robot: it would take that one's words for an answer.
+    const next = bantering(this.robotId) ? null : this.next
     this.next = null
     if (next) {
       this.asked = next === 'talk' ? 'more' : 'answer'

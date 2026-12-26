@@ -33,7 +33,7 @@ export interface UnderstandOptions {
   clock?: number
   corrections?: Correction[]
   last?: LastCommand | null
-  /** Names of the owner's own lists and calendar events, so that they are recognised. */
+  /** Names of the owner's own lists and calendar events, and of the rooms and the other robots, so that they are recognised. */
   known?: Known
   /** Music is playing: "louder" and "next" are about the music. */
   musicPlaying?: boolean
@@ -167,6 +167,8 @@ function followUp(t: string, last: LastCommand, now: Date, musicPlaying: boolean
     if (k === 'guard_start') return { key: 'guard_stop' }
     if (k === 'lamp_on') return { key: 'lamp_off' }
     if (k === 'music_play' || k === 'noise_play') return { key: 'music_stop' }
+    const back: Record<string, string> = { mute: 'unmute', unmute: 'mute', dim: 'brighten', brighten: 'dim', play: 'music_stop', sleep: 'wake', louder: 'quieter', quieter: 'louder' }
+    if (k === 'room_do' && back[last.match.target ?? '']) return { key: 'room_do', target: back[last.match.target!], places: last.match.places }
     if (k === 'music_timer') return { key: 'music_timer', target: 'off' }
     if (k === 'event_add' || k === 'next_event') return { key: 'event_cancel', target: 'that', text: last.match.text }
     if (k === 'event_cancel' || k === 'event_move') return { key: 'event_undo' }
@@ -278,7 +280,7 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
     if (m) {
       // A respelling may fix the command's own words, never the thing being asked about: "buy a
       // house" must not become a shopping item because "buy" could also have been "bye".
-      const named = ['switch', 'time_in', 'show_face', 'show_chest', 'forget', 'remind_cancel', 'timer_cancel'].includes(m.key) ? m.target ?? '' : ''
+      const named = ['switch', 'time_in', 'show_face', 'show_chest', 'forget', 'remind_cancel', 'timer_cancel'].includes(m.key) ? m.target ?? '' : (m.places ?? []).map((p) => p.name).join(' ')
       const free = new Set(`${m.text ?? ''} ${m.when?.rest ?? ''} ${named}`.toLowerCase().split(/[\s|]+/))
       if ([...r.changed.keys()].some((w) => free.has(w))) continue
       // The words of a reminder or a list item stay the way they were said.
@@ -304,7 +306,7 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
 /** Small talk that gives way when something real was asked in the same breath. */
 const social = new Set(['hello', 'thanks', 'praise', 'sorry'])
 /** Commands whose own words can hold an "and": the whole sentence is theirs. */
-const greedy = new Set(['remember', 'choose', 'birthday_add', 'sum', 'spell', 'convert', 'remind_set', 'event_add', 'event_cancel', 'event_move'])
+const greedy = new Set(['remember', 'choose', 'birthday_add', 'sum', 'spell', 'convert', 'remind_set', 'event_add', 'event_cancel', 'event_move', 'announce'])
 
 /** The places a sentence could be cut in two: "and", "then", "also", a comma, a full stop. */
 function cuts(text: string): number[][] {

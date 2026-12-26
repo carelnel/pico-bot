@@ -1,5 +1,5 @@
 export interface UpdateProgress { version: string; from: string | null; startedAt: string; step: number; total: number; state: 'sent' | 'fetching' | 'restarting' | 'done' | 'failed'; error?: string; auto?: boolean; finishedAt?: string }
-export interface RobotUpdate { id: string; name: string; online: boolean; firmware: string | null; board: string | null; state: 'current' | 'wifi' | 'cable' | 'sim'; progress: UpdateProgress | null }
+export interface RobotUpdate { id: string; name: string; online: boolean; firmware: string | null; board: string | null; state: 'current' | 'wifi' | 'cable' | 'sim'; progress: UpdateProgress | null; /** It was switched off when every robot was told to update: it does so when it is back. */ wanted?: boolean }
 export interface Updates {
   firmware: string
   server: string
