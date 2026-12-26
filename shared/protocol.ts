@@ -291,6 +291,8 @@ export interface RobotSummary {
   lastActive: string | null
   state: RobotState
   capabilities: Record<string, unknown>
+  /** The room it stands in ("Kitchen"), when it was given one. */
+  room?: string | null
   /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
   again?: boolean
   /** A robot that lives in a browser tab (the Virtual robot page), for trying things without the parts. */

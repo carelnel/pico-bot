@@ -3,11 +3,12 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CommandRecord, RobotSummary } from '../../shared/protocol'
+import { stopBanter } from './banter'
 import { dataDir, kvGet, kvSet, now } from './db'
-import { report, setUpdate, updateOf } from './diagnostics'
+import { problem, report, setUpdate, updateOf } from './diagnostics'
 import { FIRMWARE_VERSION, programFiles } from './firmware'
 import { firmware08, isRinging } from './notify'
-import { listRobots, queueCommand } from './robots'
+import { getRobot, listRobots, queueCommand } from './robots'
 import { wallHour } from './stats'
 
 /** 1 when a is newer than b, -1 when older, 0 when the same ("0.10.0" is newer than "0.9.2"). */
@@ -26,15 +27,86 @@ export function updateState(robot: Pick<RobotSummary, 'firmware' | 'online'>): '
   return firmware08(robot) ? 'wifi' : 'cable'
 }
 
+/** Whether an update was started on this robot and is still under way. */
+function updateRunning(robotId: string): boolean {
+  const u = updateOf(robotId)
+  return Boolean(u && (u.state === 'sent' || u.state === 'fetching' || u.state === 'restarting') && Date.now() - Date.parse(u.startedAt) < 10 * 60_000)
+}
+
 export function startUpdate(robot: RobotSummary, auto = false): CommandRecord {
   if (robot.status !== 'paired') throw createError({ statusCode: 400, statusMessage: 'Pair this robot first.' })
   if (!robot.online) throw createError({ statusCode: 409, statusMessage: 'The robot is not switched on, so it can\'t fetch the update.' })
   if (updateState(robot) === 'cable') throw createError({ statusCode: 409, statusMessage: 'This robot\'s firmware is from before 0.8, which can\'t update itself yet. Copy the files over once by cable; after that it can.' })
-  const u = updateOf(robot.id)
-  if (u && (u.state === 'sent' || u.state === 'fetching' || u.state === 'restarting') && Date.now() - Date.parse(u.startedAt) < 10 * 60_000) throw createError({ statusCode: 409, statusMessage: 'An update is already under way.' })
+  if (updateRunning(robot.id)) throw createError({ statusCode: 409, statusMessage: 'An update is already under way.' })
+  kvSet(wantedKey(robot.id), null)
+  // The restart would leave the other robot waiting for an answer.
+  stopBanter(robot.id)
   const command = queueCommand(robot.id, { type: 'update', files: programFiles, version: FIRMWARE_VERSION }, auto ? 'system' : 'portal', auto ? 'automatic' : undefined)
   setUpdate(robot.id, { version: FIRMWARE_VERSION, from: robot.firmware, startedAt: now(), step: 0, total: programFiles.length, state: 'sent', commandId: command.id, auto })
   return command
+}
+
+/** A robot that was switched off when every robot was told to update: it does so once it is back. */
+const wantedKey = (id: string) => `update-wanted:${id}`
+/** Not for ever: a robot found in a drawer months later shouldn't start on something nobody remembers. */
+const WANTED_MS = 14 * 86_400_000
+export function updateWanted(robotId: string): boolean {
+  const w = kvGet<{ version: string; at: number } | null>(wantedKey(robotId), null)
+  return Boolean(w && w.version === FIRMWARE_VERSION && Date.now() - w.at < WANTED_MS)
+}
+
+export interface UpdateAsked {
+  id: string
+  name: string
+  /** started: it is fetching. waiting: it does so when it is back. cable: too old to do it by itself. failed: it could not start. */
+  how: 'started' | 'running' | 'waiting' | 'current' | 'cable' | 'failed'
+  error?: string
+}
+
+/**
+ * One button for the lot: every robot that is behind fetches the newest version. One that is
+ * switched off is remembered. `after` holds one back for so many milliseconds (the robot that was
+ * asked out loud first has to answer).
+ */
+export function updateEveryRobot(opts: { after?: Record<string, number> } = {}): { version: string; robots: UpdateAsked[] } {
+  const robots = listRobots('paired').filter((r) => !r.virtual).map((robot): UpdateAsked => {
+    const { id, name } = robot
+    const state = updateState(robot)
+    if (state === 'current' || state === 'sim') return { id, name, how: 'current' }
+    if (state === 'cable') return { id, name, how: 'cable' }
+    if (updateRunning(id)) return { id, name, how: 'running' }
+    if (!robot.online) {
+      kvSet(wantedKey(id), { version: FIRMWARE_VERSION, at: Date.now() })
+      return { id, name, how: 'waiting' }
+    }
+    const go = () => startUpdate(getRobot(id))
+    try {
+      if (opts.after?.[id]) setTimeout(() => { try { go() } catch (error) { problem('update', error) } }, opts.after[id]).unref?.()
+      else go()
+      return { id, name, how: 'started' }
+    } catch (error) {
+      return { id, name, how: 'failed', error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  return { version: FIRMWARE_VERSION, robots }
+}
+
+/** Robots that missed "update every robot" and are back: now it is their turn (not while they are being shown to people, or in the middle of something). */
+export function tickWantedUpdates(busy: (robot: RobotSummary) => boolean): void {
+  for (const robot of listRobots('paired')) {
+    if (robot.virtual || !robot.online || !updateWanted(robot.id)) continue
+    if (updateState(robot) !== 'wifi') {
+      kvSet(wantedKey(robot.id), null)
+      continue
+    }
+    if (!['sleeping', 'clock', 'idle'].includes(robot.state.mode ?? '') || robot.state.music || isRinging(robot.id) || busy(robot)) continue
+    try {
+      startUpdate(robot)
+    } catch (error) {
+      kvSet(wantedKey(robot.id), null)
+      report('warn', `${robot.name} could not start its update`, error instanceof Error ? error.message : String(error), robot.id)
+    }
+  }
 }
 
 /** Robots that are behind fetch the new version in the small hours, when nobody is using them. */

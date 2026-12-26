@@ -6,6 +6,7 @@ import type { Announce, Command, CommandRecord, ConversationRecord, RobotState, 
 import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import { kvGet, kvSet, now, parseJson, useDb } from './db'
 import { forgetVirtualList, isVirtual } from './virtual'
+import { tidyRoom } from '../../shared/rooms'
 
 interface RobotRow {
   id: string
@@ -43,6 +44,9 @@ function heardFrom(row: RobotRow): number {
   return seen ? Math.max(seen, Math.min(Date.now(), speakingUntil.get(row.id) ?? 0, seen + 180_000)) : 0
 }
 
+/** Where the room a robot stands in is kept: beside the robots, so it goes when the robot is removed. */
+const roomKey = (id: string) => `room:${id}`
+
 function summary(row: RobotRow): RobotSummary {
   return {
     id: row.id,
@@ -57,6 +61,7 @@ function summary(row: RobotRow): RobotSummary {
     lastActive: row.last_active,
     state: parseJson<RobotState>(row.state, {}),
     capabilities: parseJson(row.capabilities, {}),
+    room: kvGet<string | null>(roomKey(row.id), null),
     ...(isVirtual(row.id) ? { virtual: true } : {}),
   }
 }
@@ -257,9 +262,15 @@ export function authenticateRobot(event: H3Event): RobotSummary {
   return summary(r)
 }
 
-export function updateRobot(id: string, patch: { name?: string }): RobotSummary {
+export function updateRobot(id: string, patch: { name?: string; room?: string | null }): RobotSummary {
   getRobot(id)
   if (patch.name !== undefined) useDb().prepare('UPDATE robots SET name = ? WHERE id = ?').run(patch.name.trim(), id)
+  if (patch.room !== undefined) {
+    const said = tidyRoom(patch.room ?? '')
+    // "kitchen" and "Kitchen" are one room: a room there already keeps its spelling.
+    const there = listRobots('paired').find((r) => r.id !== id && r.room?.toLowerCase() === said.toLowerCase())?.room
+    kvSet(roomKey(id), said ? there ?? said : null)
+  }
   return getRobot(id)
 }
 

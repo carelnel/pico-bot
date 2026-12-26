@@ -11,6 +11,7 @@ import { createServer } from 'node:net'
 import type { Server, Socket } from 'node:net'
 import { WAKE_PORT } from '../../shared/wake'
 import { useDb } from './db'
+import { bantering, stopBanter } from './banter'
 import { replyToRobot } from './respond'
 import { logEvent, markActive, touchRobot } from './robots'
 import { settingsFor } from './settings'
@@ -140,6 +141,8 @@ class WakeSession {
         break
       case 'wake':
         this.info.lastWake = new Date().toISOString()
+        // Somebody has something to say: a chat with another robot ends there.
+        stopBanter(this.robotId)
         markActive(this.robotId)
         touchRobot(this.robotId, { mode: 'listening' }, undefined, true)
         logEvent(this.robotId, 'wake', m.heard ? String(m.heard) : `score ${m.score}`)
@@ -173,6 +176,8 @@ class WakeSession {
   /** The robot finished speaking: listen for a follow-up, or for the wake word again. */
   private ready() {
     this.state = 'listening'
+    // About to chat with another robot: it would take that one's words for a follow-up.
+    if (bantering(this.robotId)) this.followUp = false
     if (this.followUp) {
       this.followUp = false
       this.toUpstream(JSON.stringify({ type: 'listen', timeout: 5 }))

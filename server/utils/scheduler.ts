@@ -14,9 +14,10 @@ import { zonedDate } from '../../shared/clock'
 import { tickAutoBackup } from './backup'
 import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './care'
 import { problem } from './diagnostics'
+import { performing } from './perform'
 import { timeZone } from './settings'
 import { tally } from './stats'
-import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate } from './updates'
+import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate, tickWantedUpdates } from './updates'
 import { anyDemo, madeInDemo, tickDemo } from './demo'
 
 let timer: ReturnType<typeof setInterval> | undefined
@@ -92,6 +93,8 @@ async function tick(): Promise<void> {
       await tickMeetings()
       await tickBriefing()
       await tickQuirks()
+      // Not while people are watching, and not in the middle of a story.
+      if (!anyDemo()) tickWantedUpdates((robot) => performing(robot.id))
     }
     if (ticks % 600 === 30) await tickWeather()
     if (ticks % 300 === 45) {

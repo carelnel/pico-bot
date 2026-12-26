@@ -32,6 +32,11 @@ export function think(heard, { system = '', json = true } = {}) {
       if (/nothing at all/.test(about)) return 'I would rather not.'
       return [`TITLE: The Tale of ${about.replace(/^(a|an|the) /, '').replace(/\b\w/g, (c) => c.toUpperCase())}`, `[happy] Once there was ${about}.`, '[surprised] One day something odd happened.', '[scared storm] It was a dark and windy night.', '[thinking] What to do?', '[excited cheer] Then it had an idea!', '[love star] And everything turned out well.'].join('\n')
     }
+    if (/conversations between two small desk robots/.test(system)) {
+      const about = /They talk about: (.+)/.exec(heard)?.[1]
+      if (!about) return 'I would rather not.'
+      return [`A: [happy wave] Hey Botje, have you heard about ${about}?`, `B: [thinking] ${about.replace(/^./, (c) => c.toUpperCase())}? Only good things.`, 'A: [excited cheer] Then we agree on something.', 'B: [surprised] That has never happened before!', 'A: [wink] Don\'t get used to it.'].join('\n')
+    }
     if (/You are playing twenty questions\. The other player/.test(system)) {
       const asked = (heard.match(/^\d+\. /gm) ?? []).length
       return asked === 0 ? 'ASK: Is it bigger than a breadbox?' : asked === 1 ? 'ASK: Does it have keys?' : 'GUESS: a piano'
