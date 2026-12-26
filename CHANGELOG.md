@@ -6,6 +6,9 @@ What each release brought, newest first. The portal shows the highlights of the 
 ## Not released yet
 
 - **Names said right.** On the **Voice** page, under **Names and words**, tell the robot how a name or any other word sounds: spelled another way ("Shivawn" for Siobhan), read the way another language reads it (Afrikaans, Dutch, French and more), or as exact sounds. A play button lets you hear each one before saving. It works with every voice and for every robot, and needs nothing new on the robot. Captions and memory keep the real spelling. For your own name there is a **How it sounds** box right under **Your name** on the **Brain (AI)** page.
+- **Voice library: the voices on the server, sorted by where they came from.** "On this server" now has tabs and headings for **Piper's collection**, **From Hugging Face** and **Added by you** (uploaded, or fetched from a link), each with a count, and a box to find a voice by name. A Hugging Face voice shows who published it, its language and its speakers, and opens its publisher's page when clicked.
+- **A voice whose file is only called "model" is named after its repository.** One downloaded earlier (shown as "model-by-…") keeps its file but is listed under its repository's name, also on the **Voice** page.
+- A voice somebody published that has the same name as one of Piper's is no longer listed as Piper's.
 
 ## 0.17.0 (2026-12-26)
 

@@ -145,6 +145,7 @@ export const searchEntries: SearchEntry[] = [
     ['Listen to a voice before downloading it', 'Piper\'s collection', 'sample preview hear try'],
     ['Voice licences', 'Piper\'s collection', 'license free commercial model card dataset who made'],
     ['Downloaded voices and disk space', 'On this server', 'remove delete installed storage room free'],
+    ['Which voices came from where', 'On this server', 'manage sort tabs piper hugging face uploaded mine source'],
     ['Community voices from Hugging Face', 'Voices other people made', 'custom character accent search unofficial third party australian'],
   ]),
   ...on('Buttons', '/buttons', [

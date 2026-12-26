@@ -289,7 +289,7 @@ def custom_voice_info(key: str) -> dict:
     info = {"key": key, "name": key, "installed": True, "custom": True, "speakers": 1, "speakerNames": []}
     source = LIBRARY.source_of(key)
     if source.get("source") == "community":
-        info.update(source="community", repo=source.get("repo"), licence=source.get("licence"))
+        info.update(source="community", repo=source.get("repo"), licence=source.get("licence"), title=voice_library.voice_title(str(source.get("repo") or ""), str(source.get("path") or ""), key))
     try:
         config = json.loads((VOICES_DIR / f"{key}.onnx.json").read_text())
         lang = config.get("language") or {}
@@ -325,6 +325,11 @@ def forget_voice(key: str):
     with _voices_lock:
         _voices.pop(key, None)
     _raw.clear()
+
+
+def note_source(key: str, source: dict):
+    """Leaves a note next to a voice saying where it came from, for the voice library's lists."""
+    (VOICES_DIR / f"{key}.source.json").write_text(json.dumps({**source, "addedAt": int(time.time())}))
 
 
 def read_through(model: Path):
@@ -365,7 +370,7 @@ async def tts_voice_upload(file: str, request: Request):
     finally:
         part.unlink(missing_ok=True)
     key = file[: -len(".onnx.json")] if file.endswith(".json") else file[: -len(".onnx")]
-    (VOICES_DIR / f"{key}.source.json").unlink(missing_ok=True)
+    note_source(key, {"source": "upload"})
     forget_voice(key)
     return {"key": key, "file": file, "bytes": size, "ready": key in installed_voices()}
 
@@ -455,7 +460,7 @@ def tts_voice_fetch(req: FetchRequest):
         if size < 100_000:
             raise HTTPException(400, "That .onnx file is too small to be a voice.")
         read_through(VOICES_DIR / f"{name}.onnx")
-        (VOICES_DIR / f"{name}.source.json").unlink(missing_ok=True)
+        note_source(name, {"source": "link", "host": urlparse(url).hostname})
     except HTTPException:
         config.unlink(missing_ok=True)
         (VOICES_DIR / f"{name}.onnx").unlink(missing_ok=True)
