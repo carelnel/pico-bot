@@ -10,8 +10,8 @@ import { dataDir } from './db'
 export const MICROPYTHON = {
   version: '1.29.0',
   file: 'ESP32_GENERIC_S3-SPIRAM_OCT-20260824-v1.29.0.bin',
-  /** Of exactly that file. Null: not known, and then only its shape is checked. */
-  sha256: null as string | null,
+  /** Of exactly that file. */
+  sha256: 'ab24eadfe3ef0e6ee38834d730e648def7cd82f3fa51ee0bbc59c29a6e1bd176',
 }
 const from = () => `${process.env.MICROPYTHON_URL || 'https://micropython.org/resources/firmware'}/${MICROPYTHON.file}`
 
@@ -19,7 +19,7 @@ function check(image: Uint8Array): void {
   const trouble = imageTrouble(image)
   if (trouble) throw new Error('what came was not MicroPython for this board')
   // (Somebody's own mirror may well have a newer one under this name.)
-  if (MICROPYTHON.sha256 && !process.env.MICROPYTHON_URL && createHash('sha256').update(image).digest('hex') !== MICROPYTHON.sha256) throw new Error('the file arrived damaged')
+  if (!process.env.MICROPYTHON_URL && createHash('sha256').update(image).digest('hex') !== MICROPYTHON.sha256) throw new Error('the file arrived damaged')
 }
 
 let fetching: Promise<Buffer> | null = null
