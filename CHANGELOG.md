@@ -3,6 +3,10 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Next release
+
+- **A shorter menu.** Pages that belong together now share one line that unfolds when you click it, such as **Voice & hearing** or **Help & repair**, so the menu is about half as long and fits on the screen. The page you are on unfolds its own line, and only one is unfolded at a time. **Music** moved up to the everyday pages. The phone's **More** list works the same way. Every page kept its name and address.
+
 ## 0.20.0 (2026-12-26)
 
 Update the server first, then each robot from its page: the listening tones and the drawings on its face need firmware 0.20.0. Everything else works at once, and the virtual robot has all of it.

@@ -2,6 +2,8 @@
 @import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
+/* A window with room to spare from top to bottom: the menu's lines sit further apart. */
+@custom-variant tall (@media (min-height: 1100px));
 
 /* The typeface travels with the portal, so it looks right on a network with no internet. */
 @font-face {
