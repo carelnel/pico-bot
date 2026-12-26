@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { BellOff, BellRing, Bot, Ellipsis, Eye, EyeOff, Palette, Presentation, Plus, Search, SlidersHorizontal, Volume1, Volume2, VolumeX, WifiOff } from '@lucide/vue'
+import { BellOff, BellRing, Bot, ChevronDown, Ellipsis, Eye, EyeOff, Palette, Presentation, Plus, Search, SlidersHorizontal, Volume1, Volume2, VolumeX, WifiOff } from '@lucide/vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import type { NavGroup } from '~/lib/nav'
-import { isActivePath, navGroups, navItems, ownPage, tabBar } from '~/lib/nav'
+import type { NavEntry, NavFolder, NavGroup } from '~/lib/nav'
+import { folderFor, isActivePath, isFolder, navGroups, navItems, ownPage, tabBar } from '~/lib/nav'
 import { soundModes } from '~~/shared/settings'
 
 const route = useRoute()
@@ -14,7 +14,12 @@ startSections()
 const { robots, robot, robotId, name } = useCurrentRobot()
 const { refresh: refreshRobots } = useRobots()
 usePoll(refreshRobots, 8000)
-const itemsOf = (group: NavGroup) => (group.key === 'robot' && robotId.value ? [ownPage(robotId.value), ...group.items] : group.items)
+const entriesOf = (group: NavGroup): NavEntry[] => (group.key === 'robot' && robotId.value ? [ownPage(robotId.value), ...group.entries] : group.entries)
+// One folder is open at a time, so the menu keeps to one screen. The page you are on opens its own.
+const openFolder = ref(folderFor(route.path)?.key ?? '')
+const toggleFolder = (folder: NavFolder) => (openFolder.value = openFolder.value === folder.key ? '' : folder.key)
+const inFolder = (folder: NavFolder) => folder.items.some((i) => isActive(i.to))
+watch(() => route.path, (path) => (openFolder.value = folderFor(path)?.key ?? ''))
 // A link can say whose settings it means: /voice?robot=pb-1
 const { settings, load: loadSettings } = useSettings()
 watch([() => route.query.robot, settings], async ([id]) => {
@@ -36,6 +41,8 @@ usePoll(async () => {
   refreshUpdates()
 }, 20_000)
 const badge = (to: string) => (to === '/diagnostics' && unseen.value ? 'count' : to === '/about' && serverBehind.value ? 'dot' : '')
+// A folded folder passes on the badge of what is inside.
+const folderBadge = (folder: NavFolder) => (openFolder.value === folder.key ? '' : folder.items.map((i) => badge(i.to)).find(Boolean) ?? '')
 const setupNeedsYou = computed(() => Boolean(unseen.value) || serverBehind.value)
 
 // Mute, sound mode, volume and brightness: one tap away from every page.
@@ -87,10 +94,15 @@ onMounted(() => {
   nextTick(() => sideNav.value?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }))
 })
 onBeforeUnmount(() => window.removeEventListener('resize', measure))
-watch(() => route.path, () => nextTick(() => {
-  sideNav.value?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+/** The open folder with all its pages, or else the page you are on, is in view. */
+function settle() {
+  const el = sideNav.value
+  ;(el?.querySelector('[data-open="true"]') ?? el?.querySelector('[aria-current="page"]'))?.scrollIntoView({ block: 'nearest' })
   measure()
-}))
+}
+// Again once a folder has finished unfolding.
+const onUnfolded = (e: TransitionEvent) => e.propertyName === 'grid-template-rows' && settle()
+watch([() => route.path, openFolder], () => nextTick(settle))
 
 // Phone: everything that isn't on the tab bar.
 const moreOpen = ref(false)
@@ -124,24 +136,56 @@ onMounted(() => useVirtualRobot().resume())
         <kbd class="rounded-md border px-1.5 font-sans text-[11px] font-bold">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd>
       </button>
       <div class="relative flex min-h-0 flex-1 flex-col">
-        <nav ref="sideNav" class="no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1 pt-1 pb-2" aria-label="Pages" @scroll.passive="measure">
-          <div v-for="group in navGroups" :key="group.label">
+        <nav ref="sideNav" class="no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1 pt-1 pb-2" aria-label="Pages" @scroll.passive="measure" @transitionend="onUnfolded">
+          <div v-for="group in navGroups" :key="group.label" class="tall:mb-1.5">
             <div v-if="group.key === 'robot'" class="mt-1 mb-1"><RobotSwitcher wide /></div>
             <p v-else class="mb-0.5 px-3 text-[11px] font-bold tracking-widest text-muted-foreground/80 uppercase">{{ group.label }}</p>
             <div class="flex flex-col gap-px">
-              <NuxtLink
-                v-for="item in itemsOf(group)"
-                :key="item.to"
-                :to="item.to"
-                class="flex items-center gap-3 rounded-xl px-3 py-[5px] text-sm font-semibold transition-colors"
-                :class="isActive(item.to) ? 'bg-primary/12 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
-                :aria-current="isActive(item.to) ? 'page' : undefined"
-              >
-                <component :is="item.icon" class="size-[18px]" />
-                {{ item.label }}
-                <span v-if="badge(item.to) === 'count'" class="ml-auto rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground" :title="`${unseen} new problem${unseen === 1 ? '' : 's'}`">{{ unseen }}<span class="sr-only"> new problems</span></span>
-                <span v-else-if="badge(item.to) === 'dot'" class="ml-auto size-2 rounded-full bg-primary" title="A newer version of the server is out"><span class="sr-only">A newer version is out</span></span>
-              </NuxtLink>
+              <template v-for="entry in entriesOf(group)" :key="entry.label">
+                <div v-if="isFolder(entry)" :data-open="openFolder === entry.key">
+                  <button
+                    type="button"
+                    class="flex w-full items-center gap-3 rounded-xl px-3 py-1 text-left text-sm font-semibold transition-colors tall:py-2"
+                    :class="[inFolder(entry) ? 'text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground', inFolder(entry) && openFolder !== entry.key && 'bg-primary/12']"
+                    :aria-expanded="openFolder === entry.key"
+                    :aria-controls="`menu-${entry.key}`"
+                    @click="toggleFolder(entry)"
+                  >
+                    <component :is="entry.icon" class="size-[18px]" />
+                    <span class="flex-1">{{ entry.label }}</span>
+                    <MenuBadge :kind="folderBadge(entry)" :count="unseen" />
+                    <ChevronDown class="size-4 opacity-60 transition-transform motion-reduce:transition-none" :class="openFolder === entry.key && 'rotate-180'" />
+                  </button>
+                  <div :id="`menu-${entry.key}`" class="grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none" :class="openFolder === entry.key ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'" :inert="openFolder !== entry.key">
+                    <div class="min-h-0 overflow-hidden">
+                      <div class="my-0.5 ml-[21px] flex flex-col gap-px border-l pl-2.5">
+                        <NuxtLink
+                          v-for="item in entry.items"
+                          :key="item.to"
+                          :to="item.to"
+                          class="flex items-center gap-3 rounded-lg px-3 py-[3px] text-sm font-semibold transition-colors tall:py-1.5"
+                          :class="isActive(item.to) ? 'bg-primary/12 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
+                          :aria-current="isActive(item.to) ? 'page' : undefined"
+                        >
+                          <span class="flex-1">{{ item.label }}</span>
+                          <MenuBadge :kind="badge(item.to)" :count="unseen" />
+                        </NuxtLink>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <NuxtLink
+                  v-else
+                  :to="entry.to"
+                  class="flex items-center gap-3 rounded-xl px-3 py-1 text-sm font-semibold transition-colors tall:py-2"
+                  :class="isActive(entry.to) ? 'bg-primary/12 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
+                  :aria-current="isActive(entry.to) ? 'page' : undefined"
+                >
+                  <component :is="entry.icon" class="size-[18px]" />
+                  <span class="flex-1">{{ entry.label }}</span>
+                  <MenuBadge :kind="badge(entry.to)" :count="unseen" />
+                </NuxtLink>
+              </template>
             </div>
           </div>
         </nav>
@@ -251,20 +295,50 @@ onMounted(() => useVirtualRobot().resume())
           <div v-for="group in navGroups" :key="group.label">
             <div v-if="group.key === 'robot'" class="mb-2"><RobotSwitcher wide /></div>
             <p v-else class="mb-1.5 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">{{ group.label }}</p>
-            <div class="grid grid-cols-2 gap-2">
-              <NuxtLink
-                v-for="item in itemsOf(group)"
-                :key="item.to"
-                :to="item.to"
-                class="relative flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-bold"
-                :class="isActive(item.to) ? 'border-primary bg-primary/10 text-primary' : 'bg-background/40'"
-                :aria-current="isActive(item.to) ? 'page' : undefined"
-              >
-                <component :is="item.icon" class="size-5 shrink-0" :class="!isActive(item.to) && 'text-primary'" />
-                <span class="min-w-0 leading-tight">{{ item.label }}</span>
-                <span v-if="badge(item.to) === 'count'" class="ml-auto rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground">{{ unseen }}</span>
-                <span v-else-if="badge(item.to) === 'dot'" class="ml-auto size-2 shrink-0 rounded-full bg-primary" />
-              </NuxtLink>
+            <!-- `grid-flow-dense`: an open folder takes the next whole row, and the tile after it moves up beside the folder. -->
+            <div class="grid grid-flow-dense grid-cols-2 gap-2">
+              <template v-for="entry in entriesOf(group)" :key="entry.label">
+                <template v-if="isFolder(entry)">
+                  <button
+                    type="button"
+                    class="flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-bold"
+                    :class="inFolder(entry) || openFolder === entry.key ? 'border-primary bg-primary/10 text-primary' : 'bg-background/40'"
+                    :aria-expanded="openFolder === entry.key"
+                    :aria-controls="`more-${entry.key}`"
+                    @click="toggleFolder(entry)"
+                  >
+                    <component :is="entry.icon" class="size-5 shrink-0 text-primary" />
+                    <span class="min-w-0 flex-1 leading-tight">{{ entry.label }}</span>
+                    <MenuBadge :kind="folderBadge(entry)" :count="unseen" />
+                    <ChevronDown class="size-4 shrink-0 opacity-60 transition-transform motion-reduce:transition-none" :class="openFolder === entry.key && 'rotate-180'" />
+                  </button>
+                  <div v-show="openFolder === entry.key" :id="`more-${entry.key}`" class="col-span-2 overflow-hidden rounded-xl border border-primary/40 bg-background/40">
+                    <NuxtLink
+                      v-for="item in entry.items"
+                      :key="item.to"
+                      :to="item.to"
+                      class="flex min-h-11 items-center gap-3 border-t px-3 py-2 text-sm font-bold first:border-t-0"
+                      :class="isActive(item.to) && 'bg-primary/10 text-primary'"
+                      :aria-current="isActive(item.to) ? 'page' : undefined"
+                    >
+                      <component :is="item.icon" class="size-5 shrink-0 text-primary" />
+                      <span class="min-w-0 flex-1">{{ item.label }}</span>
+                      <MenuBadge :kind="badge(item.to)" :count="unseen" />
+                    </NuxtLink>
+                  </div>
+                </template>
+                <NuxtLink
+                  v-else
+                  :to="entry.to"
+                  class="flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-bold"
+                  :class="isActive(entry.to) ? 'border-primary bg-primary/10 text-primary' : 'bg-background/40'"
+                  :aria-current="isActive(entry.to) ? 'page' : undefined"
+                >
+                  <component :is="entry.icon" class="size-5 shrink-0 text-primary" />
+                  <span class="min-w-0 flex-1 leading-tight">{{ entry.label }}</span>
+                  <MenuBadge :kind="badge(entry.to)" :count="unseen" />
+                </NuxtLink>
+              </template>
             </div>
           </div>
         </nav>
