@@ -249,8 +249,8 @@ const span = (l: NonNullable<Ready['leftovers']>) => {
                   </div>
                   <form v-if="i.action === 'add-wifi' && wifiFor === robot.id" class="space-y-3 rounded-2xl border p-4" @submit.prevent="addWifi(robot.id)">
                     <div class="grid gap-3 sm:grid-cols-2">
-                      <Field label="Hotspot name" hint="Exactly as your phone shows it. An apostrophe typed plainly is fine.">
-                        <Input v-model="net.ssid" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Sam's iPhone" />
+                      <Field label="Hotspot name" hint="Switch the hotspot on and pick it from the list, or type its name.">
+                        <NetworkPicker v-model="net.ssid" :robot-id="robot.id" placeholder="Sam's iPhone" />
                       </Field>
                       <Field label="Password">
                         <SecretInput v-model="net.password" autocomplete="off" />

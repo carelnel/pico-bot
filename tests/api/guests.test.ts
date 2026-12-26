@@ -96,6 +96,8 @@ describe('guest links', () => {
     expect((await send({ type: 'say', text: 'Hello there' })).status).toBe(200)
     expect((await send({ type: 'reboot' })).status).toBe(403)
     expect((await send({ type: 'wifi_auto' })).status).toBe(403)
+    // Nor one that lets them listen in on the room.
+    expect((await send({ type: 'mic_check', seconds: 5 })).status).toBe(403)
   })
 
   it('answers a guest, and keeps the owner\'s things to itself', async () => {

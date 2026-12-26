@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { boardName, boards } from '~~/shared/boards'
+import { boardName, boards, pinsTaken } from '~~/shared/boards'
 import { buttonKeys, buttonLabels } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
 import { AlarmClock, ArrowLeft, BellOff, Stethoscope, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, gestures } from '~~/shared/face'
 import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~~/shared/protocol'
+import { signalWords } from '~~/shared/signal'
 import { ago, when } from '~/lib/time'
 import { navGroups } from '~/lib/nav'
 import { faceLook } from '~~/shared/settings'
@@ -223,6 +224,22 @@ watch(robot, (r) => {
     fit.high[k] = now ? high.includes(k) : fit.btn[k] === 0
   }
 }, { immediate: true })
+const itsBoard = computed(() => boards.find((b) => b.key === robot.value?.board))
+const taken = computed(() => pinsTaken(robot.value?.board, robot.value?.capabilities ?? {}))
+/** What is on which pin, without the part that is being given one: the robot's fixed parts, and the others on this card. */
+function pinsFor(key: string): Record<number, string> {
+  const out: Record<number, string> = { ...taken.value.taken }
+  const add = (k: string, n: number, what: string) => { if (k !== key && n >= 0) out[n] = what }
+  if (fit.presence) add('presence_pin', fit.presence_pin, 'the presence sensor')
+  if (fit.knob) for (const k of ['enc_clk', 'enc_dt', 'enc_sw'] as const) add(k, fit[k], 'the volume knob')
+  if (fit.buttons) for (const k of buttonKeys) add(k, fit.btn[k], `the ${buttonLabels[k].toLowerCase()} touch button`)
+  return out
+}
+/** A touch button may take over the talk button's own pin, as long as no other part is on it. */
+const talkPin = (key: string) => Object.entries(pinsFor(key)).filter(([, what]) => what === 'the talk button').map(([n]) => Number(n))
+/** Low on memory: the same line Diagnostics draws. */
+const memoryLow = computed(() => typeof robot.value?.state.freeMemory === 'number' && robot.value.state.freeMemory < 60_000)
+const fixing = ref<number | null>(null)
 const fitting = ref(false)
 async function saveParts() {
   if (!(await confirmIt({ title: `Restart ${robot.value?.name} with the new pins?`, text: 'It is back in about half a minute.', yes: 'Send and restart' }))) return
@@ -389,8 +406,8 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
             <div><dt class="text-xs text-muted-foreground">Board</dt><dd class="font-bold">{{ boardName(robot.board) ?? '–' }}</dd></div>
             <div><dt class="text-xs text-muted-foreground">Firmware</dt><dd class="font-bold">{{ robot.firmware ?? '–' }}</dd></div>
             <div><dt class="text-xs text-muted-foreground">Address</dt><dd class="font-mono text-xs font-bold">{{ robot.ip ?? '–' }}</dd></div>
-            <div><dt class="text-xs text-muted-foreground">Wi-Fi signal</dt><dd class="font-bold">{{ robot.state.rssi ? `${robot.state.rssi} dBm` : '–' }}</dd></div>
-            <div><dt class="text-xs text-muted-foreground">Free memory</dt><dd class="font-bold">{{ robot.state.freeMemory ? `${Math.round(robot.state.freeMemory / 1024)} KB` : '–' }}</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Wi-Fi signal</dt><dd class="font-bold first-letter:uppercase" :title="robot.state.rssi ? `${robot.state.rssi} dBm` : undefined">{{ robot.state.rssi ? signalWords(robot.state.rssi).label : '–' }}</dd></div>
+            <div v-if="memoryLow"><dt class="text-xs text-muted-foreground">Memory</dt><dd class="font-bold text-warn-text">Nearly full. A restart clears it.</dd></div>
             <div><dt class="text-xs text-muted-foreground">Paired since</dt><dd class="font-bold">{{ ago(robot.firstSeen) }}</dd></div>
           </dl>
           <div class="mt-4 flex flex-wrap gap-1.5">
@@ -530,27 +547,28 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
               <p class="flex items-center gap-2 font-bold"><Radar class="size-4 text-primary" /> Presence sensor, volume knob and touch buttons</p>
               <p class="mt-1 text-sm text-muted-foreground">Fitted one after the robot was built? Say which pins it is on and the robot restarts to use it. No cable, no new files.</p>
               <p v-if="!canFit" class="mt-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Update the robot to 0.9 first, with the button above.</p>
+              <p v-if="itsBoard && !taken.sure" class="mt-2 text-xs text-pretty text-muted-foreground">Which pins are in use is taken from the usual wiring of a {{ itsBoard.label }}. After its next update the robot says so itself.</p>
               <div class="mt-3 grid gap-4 sm:grid-cols-2">
                 <div class="space-y-2">
                   <Field label="Presence sensor (RD-04)" hint="VIN to 3V3, GND to GND, OUT to this pin." inline><Switch v-model="fit.presence" aria-label="Presence sensor fitted" /></Field>
-                  <Field v-if="fit.presence" label="OUT pin" for="fit-presence"><Input id="fit-presence" v-model.number="fit.presence_pin" type="number" min="0" max="48" class="w-24" /></Field>
+                  <Field v-if="fit.presence" label="OUT pin" for="fit-presence"><PinPicker v-if="itsBoard" id="fit-presence" v-model="fit.presence_pin" :board="itsBoard" :used="pinsFor('presence_pin')" :strict="taken.sure" /><Input v-else id="fit-presence" v-model.number="fit.presence_pin" type="number" min="0" max="48" class="w-24" /></Field>
                 </div>
                 <div class="space-y-2">
                   <Field label="Volume knob (KY-040)" hint="+ to 3V3 (not 5 V), GND to GND." inline><Switch v-model="fit.knob" aria-label="Volume knob fitted" /></Field>
                   <div v-if="fit.knob" class="flex flex-wrap gap-2">
-                    <Field label="CLK" for="fit-clk"><Input id="fit-clk" v-model.number="fit.enc_clk" type="number" min="0" max="48" class="w-20" /></Field>
-                    <Field label="DT" for="fit-dt"><Input id="fit-dt" v-model.number="fit.enc_dt" type="number" min="0" max="48" class="w-20" /></Field>
-                    <Field label="SW" for="fit-sw"><Input id="fit-sw" v-model.number="fit.enc_sw" type="number" min="-1" max="48" class="w-20" /></Field>
+                    <Field label="CLK" for="fit-clk"><PinPicker v-if="itsBoard" id="fit-clk" v-model="fit.enc_clk" :board="itsBoard" :used="pinsFor('enc_clk')" :strict="taken.sure" /><Input v-else id="fit-clk" v-model.number="fit.enc_clk" type="number" min="0" max="48" class="w-20" /></Field>
+                    <Field label="DT" for="fit-dt"><PinPicker v-if="itsBoard" id="fit-dt" v-model="fit.enc_dt" :board="itsBoard" :used="pinsFor('enc_dt')" :strict="taken.sure" /><Input v-else id="fit-dt" v-model.number="fit.enc_dt" type="number" min="0" max="48" class="w-20" /></Field>
+                    <Field label="SW" for="fit-sw"><PinPicker v-if="itsBoard" id="fit-sw" v-model="fit.enc_sw" :board="itsBoard" :used="pinsFor('enc_sw')" :strict="taken.sure" none="Not wired" /><Input v-else id="fit-sw" v-model.number="fit.enc_sw" type="number" min="-1" max="48" class="w-20" /></Field>
                   </div>
                   <Field v-if="fit.knob" label="Turning it the wrong way round?" hint="Swaps louder and quieter." inline><Switch v-model="fit.enc_reverse" aria-label="Reverse the knob" /></Field>
                 </div>
               </div>
               <div class="mt-4 space-y-2">
-                <Field label="Touch buttons (three TTP223)" hint="VCC to 3V3, GND to GND, I/O to these pins. Left and right as you look at it; -1 for one that isn't there." inline><Switch v-model="fit.buttons" :disabled="!canButtons" aria-label="Touch buttons fitted" /></Field>
+                <Field label="Touch buttons (three TTP223)" hint="VCC to 3V3, GND to GND, I/O to these pins. Left and right as you look at it." inline><Switch v-model="fit.buttons" :disabled="!canButtons" aria-label="Touch buttons fitted" /></Field>
                 <p v-if="!canButtons" class="text-xs text-muted-foreground">They need the 0.15 update first.</p>
                 <div v-if="fit.buttons" class="flex flex-wrap gap-x-6 gap-y-3">
                   <div v-for="k in buttonKeys" :key="k" class="flex items-end gap-3">
-                    <Field :label="`${buttonLabels[k]} pin`" :for="`fit-btn-${k}`"><Input :id="`fit-btn-${k}`" v-model.number="fit.btn[k]" type="number" min="-1" max="48" class="w-20" /></Field>
+                    <Field :label="`${buttonLabels[k]} pin`" :for="`fit-btn-${k}`"><PinPicker v-if="itsBoard" :id="`fit-btn-${k}`" v-model="fit.btn[k]" :board="itsBoard" :used="pinsFor(k)" :strict="taken.sure" :allow="talkPin(k)" none="Not there" /><Input v-else :id="`fit-btn-${k}`" v-model.number="fit.btn[k]" type="number" min="-1" max="48" class="w-20" /></Field>
                     <label class="flex h-9 items-center gap-2 text-xs font-semibold"><Switch v-model="fit.high[k]" :aria-label="`${buttonLabels[k]} button rests high`" /> Rests high</label>
                   </div>
                 </div>
@@ -611,7 +629,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
             </div>
             <Button v-if="activity === 'conversations' && chats.length && !find" variant="outline" size="sm" @click="clearChats">Clear</Button>
           </div>
-          <div v-if="activity === 'commands'" class="-mx-2 max-h-[28rem] overflow-y-auto">
+          <div v-if="activity === 'commands'" tabindex="0" role="region" aria-label="Commands" class="-mx-2 max-h-[28rem] overflow-y-auto">
             <p v-if="!history.length" class="px-2 py-6 text-center text-sm text-muted-foreground">{{ find ? `Nothing matches “${find}”.` : 'Nothing yet. Press a face above to send the first command.' }}</p>
             <div v-for="c in history" :key="c.id" class="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-muted/50">
               <span class="w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-bold capitalize" :class="statusTone[c.status]">{{ c.status }}</span>
@@ -623,11 +641,15 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
               <span class="shrink-0 text-xs text-muted-foreground" :title="when(c.createdAt)">{{ ago(c.createdAt) }}</span>
             </div>
           </div>
-          <div v-else class="max-h-[28rem] space-y-4 overflow-y-auto">
+          <div v-else tabindex="0" role="region" aria-label="Conversations" class="max-h-[28rem] space-y-4 overflow-y-auto">
+            <p v-if="chats.length" class="text-xs text-muted-foreground">Did it mishear you? Tap your sentence and put it right.</p>
             <p v-if="!chats.length && find" class="py-6 text-center text-sm text-muted-foreground">Nothing matches “{{ find }}”.</p>
             <p v-else-if="!chats.length" class="py-6 text-center text-sm text-muted-foreground">No conversations yet. Press the robot's talk button (or touch and hold its head) and speak.</p>
             <div v-for="c in chats" :key="c.id" class="space-y-2">
-              <div class="flex justify-end"><p class="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-sm text-primary-foreground">{{ c.heard }}</p></div>
+              <div class="flex justify-end">
+                <button type="button" class="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-left text-sm text-primary-foreground" title="Not what you said? Put it right" :aria-expanded="fixing === c.id" @click="fixing = fixing === c.id ? null : c.id">{{ c.heard }}</button>
+              </div>
+              <MisheardFix v-if="fixing === c.id" :heard="c.heard" @done="fixing = null" />
               <div class="flex items-end gap-2">
                 <MessageCircle class="size-4 shrink-0 text-muted-foreground" />
                 <p class="max-w-[80%] rounded-2xl rounded-bl-md bg-muted px-4 py-2 text-sm">{{ c.reply }}</p>

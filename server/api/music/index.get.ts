@@ -1,4 +1,5 @@
 import { hasFfmpeg, musicFolder, musicStopsIn, nowPlaying, spotifyConnected, spotifyDevices, spotifyName, spotifyPlaylists, tracks, whatsPlaying } from '../../utils/music'
+import { addedSongs } from '../../utils/musicFiles'
 import { listRobots } from '../../utils/robots'
 
 // Everything the Music page shows.
@@ -13,6 +14,7 @@ export default defineEventHandler(async () => {
     folder: musicFolder(),
     tracks: all.length,
     albums: [...new Set(all.map((t) => t.folder).filter(Boolean))].slice(0, 60),
+    added: (await addedSongs()).slice(0, 100),
     sample: all.slice(0, 40).map((t) => t.title),
     robots,
   }

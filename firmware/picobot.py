@@ -78,7 +78,7 @@ class Robot:
         if config.AUDIO:
             try:
                 from audio import Audio
-                self.audio = Audio(P, config.MIC_SHIFT)
+                self.audio = Audio(P, self.cfg['voice'].get('micShift') or config.MIC_SHIFT)
                 self.audio.volume = self.cfg['voice'].get('volume', 70)
                 self.audio.lip_ms = self.cfg['face'].get('lipSyncMs', 250)
             except Exception as e:
@@ -112,6 +112,7 @@ class Robot:
         self.presence = None
         self.knob = None
         self.buttons = []
+        self.pins = {}              # what is on which pin, for the portal to offer only free ones
         self.hurry = False          # something was just asked with a button: check in now, not in two seconds
         self.asking = False         # a question is being recorded or answered
         self.talking = False        # in a conversation: after each answer it listens again
@@ -123,6 +124,7 @@ class Robot:
             # Pins that came from the portal are checked first: one the board needs for itself
             # (its memory, its USB port, the screen) would stop the board dead at every start.
             taken = inputs.pins_in_use(config)
+            self.pins = {str(n): what for n, what in taken.items()}
             if parts.get('presence_pin', -1) >= 0:
                 why = inputs.pin_trouble(parts['presence_pin'], taken, config.BOARD)
                 if why:
@@ -574,6 +576,8 @@ class Robot:
         self.chest.configure(cfg['chest'])
         if self.audio:
             self.audio.lip_ms = cfg['face'].get('lipSyncMs', 250)
+            # How loud the microphone is taken: set on the portal's Mic & speaker page, else as config.py says.
+            self.audio.mic_shift = cfg['voice'].get('micShift') or config.MIC_SHIFT
         self.cfg = cfg
         self.config_version = cfg.get('version')
         # Just after the knob was turned, the server may still be sending the volume from before.
@@ -619,17 +623,24 @@ class Robot:
         self.face.set('sleepy' if quiet else self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play('wifi')
         rounds = 0
+        # (The lines printed from here to "paired" are what the portal's Cable page follows: shared/cable.ts.)
         if not net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD):
             # Built without a network: straight to the hotspot, where a phone tells it one.
             self.wifi_setup()
         while True:
+            known = [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)]
+            if known:
+                print('Wi-Fi: looking for', ' or '.join(known))
             try:
                 self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick)
             except Exception as e:
                 print('wifi:', e)
                 self.wlan = None
             if self.wlan:
+                print('Wi-Fi: joined %s, address %s' % (self._ssid(), net.address(self.wlan)))
                 return
+            if known:
+                print('Wi-Fi: could not join %s (%s)' % (' or '.join(known), net.why))
             rounds += 1
             if self.in_demo() and net.load_state().get('paired'):
                 # Switched on at a demo before the hotspot is up: no "WI-FI ?" and no setup page on
@@ -669,6 +680,7 @@ class Robot:
                 self.wlan = None
             return bool(self.wlan)
         saved = False
+        print('Wi-Fi: my own hotspot is open: Pico-Bot-Setup')
         try:
             saved = setup.run(config.ROBOT_NAME, net.load_state(), config.SERVER_URL, net.save_state, self.chest.tick, again)
         except Exception as e:
@@ -698,9 +710,10 @@ class Robot:
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
                              'presence': bool(self.presence), 'knob': bool(self.knob),
                              # Which pin each touch button is on, and which of them rest high.
+                             'pins': self.pins,
                              'buttons': {b.name: b.pin_no for b in self.buttons} or False, 'buttonsHigh': [b.name for b in self.buttons if b.rest],
-                             # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial; pictures and songs on its face.
-                             'life': 1, 'show': True, 'speedtest': True, 'panels': 1,
+                             # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial; pictures and songs on its face; a microphone check.
+                             'life': 1, 'show': True, 'speedtest': True, 'panels': 1, 'micCheck': True,
                              # The stopwatch, timers and the like on its face.
                              'ticker': 1,
                              # Conversations: it listens again by itself after an answer.
@@ -708,11 +721,13 @@ class Robot:
         }
         shown = None
         failures = 0
+        print('Server: asking', self.server.url)
         while True:
             try:
                 answer = await self.server.request('POST', '/api/device/announce', hello)
                 failures = 0
                 if answer.get('status') == 'paired':
+                    print('Server: paired, all is well')
                     if shown:
                         self.face.set('happy')
                     if not state.get('paired'):
@@ -722,6 +737,7 @@ class Robot:
                     return
                 code = answer.get('code')
                 if code and code != shown:
+                    print('Pairing code: %s for %s' % (code, me['id']))
                     self.face.show_text('PAIR', code)
                     self.chest.play('notification')
                     shown = code
@@ -1119,7 +1135,7 @@ class Robot:
             # Something else was picked for its face, and not just for a moment. (Asleep or as a clock it
             # keeps its timer in mind: that is back when it wakes.)
             self.drop_panels(*(() if kind == 'expression' else ('picture', 'playing')))
-        if self.show and kind in ('picture', 'say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify', 'wifi_join'):
+        if self.show and kind in ('picture', 'say', 'listen', 'sleep', 'music', 'selftest', 'mic_check', 'update', 'reboot', 'parts', 'identify', 'wifi_join'):
             self.stop_show()            # one thing at a time
             for _ in range(20):
                 if not self.show:
@@ -1192,6 +1208,13 @@ class Robot:
                     self.listen(None, bool(cmd.get('talk')))
                 else:
                     ok, error = False, 'no microphone fitted' if not self.audio else 'busy'
+            elif kind == 'mic_check':
+                if not self.audio:
+                    ok, error = False, 'no microphone fitted'
+                elif self.busy or self.asking or self.talking:
+                    ok, error = False, 'busy'
+                else:
+                    await self.mic_check(cmd.get('seconds') or 6)
             elif kind == 'thinking':
                 self.thinking(cmd.get('on', True))
             elif kind == 'text':
@@ -1973,6 +1996,32 @@ class Robot:
         self.face.hear(self.audio.heard)
         self.chest.hear(self.face.life.heard)
         self.tick()
+
+    async def mic_check(self, seconds):
+        """Sends what the microphone hears to the portal's Mic & speaker page, while it hears it: for
+        setting how loud it is taken. Nobody works out what was said."""
+        await self.stop_music()
+        self.busy = True
+        s = None
+        try:
+            if self.wake:
+                await asyncio.sleep_ms(400)     # the wake word lets go of the microphone when it sees "busy"
+            self.face.neural(False)
+            seconds = max(2, min(30, int(seconds)))
+            s = self.server.open_stream('POST', '/api/device/mic', seconds * 32000, 'Content-Type: application/octet-stream\r\nX-Mic-Shift: %d\r\n' % self.audio.mic_shift)
+            self.mode = 'listening'
+            self.face.set('listening')
+            self.chest.play('listening')
+            self.audio.record_to(s, seconds, None, self._listen_tick)
+            s.settimeout(10)
+            status, _ = net.read_head_blocking(s)
+            if status != 200:
+                raise net.HttpError(status)
+        finally:
+            if s:
+                s.close()
+            self.busy = False
+            self.idle()
 
     async def _mime(self, ms):
         """Nothing to hear (no speaker, or its sound is off): the mouth moves to a made-up voice for

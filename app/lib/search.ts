@@ -178,6 +178,10 @@ export const searchEntries: SearchEntry[] = [
     ['Star voices to compare', 'Shortlist', 'favourite favorite compare'],
     ['Community voices from Hugging Face', 'Voices other people made', 'custom character accent search unofficial third party australian'],
   ]),
+  ...on('Mic & speaker', '/mic', [
+    ['Microphone level and loudness', 'Microphone', 'too quiet loud sensitive gain mic_shift record hear me meter'],
+    ['Try the speaker', 'Speaker', 'sound volume test tone hear silent'],
+  ]),
   ...on('Buttons', '/buttons', [
     ['What each touch button does', 'What they do', 'tap double triple long press hold action configure left center right base ttp223'],
     ['Tap to talk', 'What they do', 'push to talk button instead of wake word'],
@@ -212,6 +216,7 @@ export const searchEntries: SearchEntry[] = [
     ['What to do on the day', 'On the day', 'steps guide power bank tailscale phone'],
   ]),
   ...on('Weather & calendar', '/integrations', [
+    ['Weather for where you are now', 'Weather', 'location gps use where i am'],
     ['Weather: your place and units', 'Weather', 'location city town celsius fahrenheit forecast'],
     ['Calendar feeds', 'Calendar', 'ical ics google outlook apple link'],
     ['Morning briefing', 'What it does with them', 'good morning day ahead order weekend parts'],
@@ -220,13 +225,15 @@ export const searchEntries: SearchEntry[] = [
     ['Meeting nudges', 'What it does with them', 'before meeting starts'],
     ['Rain, wind, sun and temperature warnings', 'What it does with them', 'umbrella hot freezing gusts storm uv index sunscreen'],
     ['Focus and break length', 'What it does with them', 'pomodoro minutes'],
-    ['Where new calendar events go', 'Adding to your calendar', 'caldav own calendar subscribe feed'],
+    ['Where new calendar events go', 'Adding to your calendar', 'caldav own calendar subscribe feed icloud fastmail nextcloud find pick'],
     ['Let another system make it speak', 'Other systems', 'home assistant notify api webhook doorbell script curl'],
     ['Tell another system when something happens', 'Tell another system', 'webhook node-red ntfy home assistant presence arrive leave'],
   ]),
   ...on('Music', '/music', [
     ['Spotify', 'Spotify', 'connect premium playlists client id'],
     ['Radio stations and your own files', 'On the robot\'s own speaker', 'stream mp3 somafm upload songs'],
+    ['Find a radio station', 'On the robot\'s own speaker', 'search internet radio add stream'],
+    ['Add songs from your computer', 'On the robot\'s own speaker', 'drag drop upload mp3 flac folder album'],
     ['Rain, sea, fan and white noise', 'Sleep and focus sounds', 'sleeping noise waves concentrate relax'],
     ['Stop the music after a while', 'Sleep and focus sounds', 'sleep timer off'],
     ['Wake up with music', 'On the robot\'s own speaker', 'alarm'],
@@ -237,8 +244,16 @@ export const searchEntries: SearchEntry[] = [
     ['Robot name and Wi-Fi', 'Name and Wi-Fi', 'ssid password network server address'],
     ['Which parts are fitted', 'What\'s fitted', 'microphone speaker servos touch presence knob matrix'],
     ['Wiring and pins', 'Wiring', 'gpio connect diagram pinout'],
+    ['Set up a board from the browser', 'Put it on the board', 'usb cable flash install micropython without thonny chrome edge plug in new'],
     ['Download the firmware', 'Download', 'zip files micropython'],
     ['Step by step: setting up the board', 'Step by step', 'thonny install flash copy guide instructions'],
+  ]),
+  ...on('USB cable', '/cable', [
+    ['See what a robot is doing over the cable', 'What it is doing', 'usb serial console shell log messages thonny start up boot fault error connect'],
+    ['Everything the robot prints', 'Its own words', 'log output text traceback error'],
+    ['Check every part with questions', 'Check its parts', 'check-up checkup wires fault dark silent'],
+    ['Run a board test from the browser', 'Board tests', 'swapped wires pins test without thonny'],
+    ['Update a robot over the cable', 'Put the newest program on', 'old firmware usb repair files'],
   ]),
   ...on('Help', '/help', [
     ['When something doesn\'t work', undefined, 'troubleshooting problem fault broken fix dark screen no sound stuck'],

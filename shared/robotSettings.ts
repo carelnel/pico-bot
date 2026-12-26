@@ -17,7 +17,7 @@ export const robotKeys = {
   // (Drawings of your own are a library: draw one once, use it on any robot.)
   chest: ['driver', 'brightness', 'idleAnimation', 'weatherTemp', 'rotate', 'mirror', 'serpentine', 'colors'],
   // (One Whisper model listens for every robot: each one takes a good part of the server's memory. How a name is said is the same whoever says it.)
-  voice: ['language', 'ttsVoice', 'speaker', 'speed', 'volume', 'recordSeconds', 'listenSeconds', 'pauseSeconds', 'effects', 'personalityVoice', 'personalityEffects'],
+  voice: ['language', 'ttsVoice', 'speaker', 'speed', 'volume', 'recordSeconds', 'listenSeconds', 'pauseSeconds', 'micShift', 'effects', 'personalityVoice', 'personalityEffects'],
   // (The keys and your own name are shared.)
   ai: ['provider', 'anthropicModel', 'openaiModel', 'robotName', 'callByName', 'personality', 'persona', 'rememberTurns', 'useWeather', 'useCalendar'],
   chat: ['replyLength', 'sentenceBySentence', 'listenAfterQuestion', 'answerSeconds', 'askBack', 'webSearch', 'onScreen'],
