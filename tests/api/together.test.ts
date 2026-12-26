@@ -7,13 +7,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { TestServer } from './server'
 import { startServer } from './server'
 
-const freePort = () => new Promise<number>((done, fail) => {
-  const s = createServer()
-  s.once('error', fail)
-  s.listen(0, '127.0.0.1', () => {
-    const { port } = s.address() as { port: number }
-    s.close(() => done(port))
-  })
+// A port that is free now and stays free until it is opened, which is minutes later: not one from
+// the range the system hands out for outgoing connections, where any of the tests running next to
+// this one can be given it in the meantime.
+const freePort = (): Promise<number> => new Promise((done) => {
+  const port = 20000 + Math.floor(Math.random() * 10000)
+  const probe = createServer()
+  probe.once('error', () => done(freePort()))
+  probe.listen(port, '127.0.0.1', () => probe.close(() => done(port)))
 })
 
 let s: TestServer

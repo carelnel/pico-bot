@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { unzipSync } from 'fflate'
 import { startFakeAi } from './fake-ai.mjs'
+import { acceptWebSocket } from './ws-standin.mjs'
 
 export const root = join(import.meta.dirname, '..')
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -31,9 +32,13 @@ export async function until(look, seconds, what) {
   }
 }
 
-/** A stand-in speech service. It "hears" whatever `speech.heard` says, and a voice is silence of the right length. */
+/**
+ * A stand-in speech service. It "hears" whatever `speech.heard` says, and a voice is silence of the
+ * right length. A recording that is sent while it is made (/hear) is "over" after `endAfter`
+ * seconds of it; `hears` keeps how much of each one arrived before the sender stopped.
+ */
 export function startSpeech() {
-  const speech = { heard: '', port: 0, server: null, close: () => {} }
+  const speech = { heard: '', endAfter: 1.5, hears: [], port: 0, server: null, close: () => {} }
   const server = createServer(async (req, res) => {
     const chunks = []
     for await (const c of req) chunks.push(c)
@@ -55,6 +60,27 @@ export function startSpeech() {
     }
     res.statusCode = 404
     res.end('{}')
+  })
+  server.on('upgrade', (req, socket) => {
+    // (Another stand-in may answer the other sockets, such as the wake word's.)
+    if (!req.url?.startsWith('/hear')) return void (server.listenerCount('upgrade') === 1 && socket.destroy())
+    const peer = acceptWebSocket(req, socket)
+    const one = { bytes: 0, told: false }
+    speech.hears.push(one)
+    const say = () => {
+      peer.send(JSON.stringify({ event: 'text', text: speech.heard }))
+      peer.close()
+    }
+    peer.send(JSON.stringify({ event: 'ready' }))
+    peer.onMessage = (data, binary) => {
+      if (!binary) return void (!one.told && JSON.parse(String(data)).type === 'end' && say())
+      one.bytes += data.length
+      if (!one.told && one.bytes >= speech.endAfter * 32000) {
+        one.told = true
+        peer.send(JSON.stringify({ event: 'end' }))
+        setTimeout(say, 200)
+      }
+    }
   })
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     speech.port = server.address().port
@@ -188,7 +214,7 @@ async function main() {
   try {
     const { api } = portal
     await api('PUT', '/api/settings/weather', { enabled: false }).catch(() => {})
-    await api('PUT', '/api/settings/voice', { recordSeconds: 2 })
+    await api('PUT', '/api/settings/voice', { listenSeconds: 20 })
     // Two networks in the air; it was built with the first.
     const air = { BENCH_AIR: JSON.stringify({ home: ['secret', -55], attic: ['loft1234', -40] }) }
     robot = powerOn(micropython, await boardFrom(portal, 'Pico'), { quiet: !process.env.DEBUG, env: air })
@@ -209,13 +235,15 @@ async function main() {
     const talk = async (sentence, seconds = 40) => {
       speech.heard = sentence
       const plays = robot.plays.length
+      const began = Date.now()
       await robot.press()
       await until(() => robot.plays.length > plays, seconds, `an answer to "${sentence}"`)
-      return robot.plays.at(-1)
+      return { ...robot.plays.at(-1), took: (Date.now() - began) / 1000 }
     }
 
     console.log('\nTalking')
     let played = await talk('what time is it')
+    check('it stops listening when the speaker does (it would listen for 20 s)', played.took < 10, `${played.took.toFixed(1)} s`)
     check('a built-in answer is heard, recorded to played', played.ok && played.bytes > 8000 && !played.cut, `${played.bytes} bytes`)
     check('the conversation is in the history', (await history())[0]?.heard === 'what time is it')
     played = await talk('Tell me a long story please')

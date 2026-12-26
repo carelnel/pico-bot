@@ -5,6 +5,20 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.18.0',
+    title: 'It listens until you stop talking',
+    note: 'Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.',
+    items: [
+      { what: 'No more fixed length for a question: silence ends it. The longest it listens at all (30 seconds, up to 2 minutes) is only a safety net for a room that never goes quiet.', to: '/voice' },
+      { what: 'Choose how long a pause counts as finished, for people who stop to think mid-sentence.', to: '/voice' },
+      { what: 'Stopping at silence now also works over the encrypted connection, away from home, and on the virtual robot.' },
+      { what: 'Names said right: tell the robot how a name or a word sounds, and hear it at once.', to: '/voice' },
+      { what: 'A robot in a shared room can stop calling everybody by your name: a switch for each robot, under Personality.', to: '/personality' },
+      { what: 'Voice library: the voices on the server are sorted by where they came from.', to: '/voices' },
+      { what: 'Virtual robot: captions that follow the voice, and a bigger floating robot.', to: '/virtual' },
+    ],
+  },
+  {
     version: '0.17.0',
     title: 'Pick the robot\'s Wi-Fi from the portal',
     note: 'Update the server first, then each robot from its page: this needs firmware 0.17.0.',

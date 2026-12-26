@@ -129,8 +129,8 @@ export interface VirtualSound {
   chime(key: string, volume: number): void
   /** Whether a microphone can be used right now ('insecure': the browser refuses on a page that isn't https). */
   mic(): 'ok' | 'insecure' | 'denied' | 'none'
-  /** Records up to `seconds` at 16 kHz; stops early when keepGoing() turns false. */
-  record(seconds: number, keepGoing: () => boolean, onLevel: (level: number) => void): Promise<Int16Array>
+  /** Records up to `seconds` at 16 kHz; stops early when keepGoing() turns false. `onPiece` gets the sound as it is made. */
+  record(seconds: number, keepGoing: () => boolean, onLevel: (level: number) => void, onPiece?: (samples: Int16Array) => void): Promise<Int16Array>
   /** Opens the microphone and hands over 16 kHz samples until the returned function is called. */
   listen(onChunk: (samples: Int16Array) => void): Promise<() => void>
 }
@@ -153,7 +153,7 @@ interface Config {
   face: Record<string, unknown> & { brightness?: number; idleExpression?: string; sleepAfterMinutes?: number; thinkingStyle?: string; season?: string }
   clock?: { enabled?: boolean; face?: string; afterMinutes?: number; hour24?: boolean; showSeconds?: boolean; showDate?: boolean; whileAsleep?: string; wakeOn?: Record<string, boolean>; colors?: ClockPalette }
   chest: { brightness?: number; idleAnimation?: string; colors?: Record<string, string>; custom?: Record<string, unknown> }
-  voice: { volume?: number; level?: number; muted?: boolean; recordSeconds?: number }
+  voice: { volume?: number; level?: number; muted?: boolean; recordSeconds?: number; listenSeconds?: number }
   presence?: { enabled?: boolean; awayMinutes?: number; wake?: boolean }
   /** What each press of a touch button does: something of its own, or 'ask' (the server). */
   buttons?: RobotButtons
@@ -407,7 +407,7 @@ export class VirtualRobot {
     this.view.look = cfg.face
     this.view.season = cfg.face.season ?? ''
     this.view.robotName = cfg.name ?? ''
-    this.view.recordSeconds = cfg.voice.recordSeconds ?? 5
+    this.view.recordSeconds = cfg.voice.listenSeconds ?? cfg.voice.recordSeconds ?? 5
     // Just after the knob was turned, the server may still be sending the volume from before.
     if (!(this.knobAt && this.now() - this.knobAt < 8000)) {
       this.view.volume = cfg.voice.level ?? cfg.voice.volume ?? 70
@@ -984,7 +984,9 @@ export class VirtualRobot {
     await this.stopMusic()
     this.poke('voice')
     this.neural(false)
-    const seconds = this.cfg.voice.recordSeconds ?? 5
+    // The longest it listens. The server hears the recording while it is made and says when the
+    // speaker has stopped, which is what normally ends it.
+    const seconds = this.cfg.voice.listenSeconds ?? this.cfg.voice.recordSeconds ?? 5
     const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'x-sample-rate': '16000', 'x-play-rate': '16000' }
     let pcm: Int16Array = new Int16Array(0)
     if (typed === undefined) {
@@ -997,7 +999,40 @@ export class VirtualRobot {
         if (sound && sound.mic() === 'ok') {
           v.recording = true
           this.recordStop = false
-          pcm = await sound.record(seconds, () => run === this.run && !this.recordStop && (keepGoing ? keepGoing() : true), (level) => (v.micLevel = level))
+          // A real robot sends its recording as one request while it is made; a page can't, so
+          // it goes up a piece at a time, and each answer says whether the end has been heard.
+          let fed = true
+          let first = true
+          let waiting: Int16Array[] = []
+          const going: { now: Promise<void> | null } = { now: null }
+          const send = (): Promise<void> => {
+            const parts = waiting
+            waiting = []
+            const body = new Int16Array(parts.reduce((n, p) => n + p.length, 0))
+            let at = 0
+            for (const p of parts) {
+              body.set(p, at)
+              at += p.length
+            }
+            const extra: Record<string, string> = { 'content-type': 'application/octet-stream' }
+            if (first) extra['x-first'] = '1'
+            first = false
+            return this.io.fetch(`${this.io.base}/api/device/hear`, { method: 'POST', headers: this.headers(extra), body: body.buffer as ArrayBuffer })
+              .then(async (res) => {
+                if (!res.ok) throw new HttpError(res.status, '')
+                if (((await res.json()) as { end?: boolean }).end) this.recordStop = true
+              })
+              .catch(() => { fed = false })
+              .then(() => { going.now = null })
+          }
+          pcm = await sound.record(seconds, () => run === this.run && !this.recordStop && (keepGoing ? keepGoing() : true), (level) => (v.micLevel = level), (samples) => {
+            if (!fed) return
+            waiting.push(samples)
+            if (!going.now && waiting.reduce((n, p) => n + p.length, 0) >= 3200) going.now = send()
+          })
+          await going.now
+          if (fed && waiting.length) await send()
+          if (fed && !first) headers['x-heard'] = 'fed'
         } else {
           // No microphone on this page: it listens for something typed instead, a little longer.
           typed = await this.waitForTyping(seconds + 12, run)
@@ -1030,7 +1065,7 @@ export class VirtualRobot {
     this.thinking(true)
     let answer: Reply
     try {
-      const res = await this.io.fetch(`${this.io.base}/api/device/converse`, { method: 'POST', headers: this.headers(headers), body: typed !== undefined ? new ArrayBuffer(0) : (pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer) })
+      const res = await this.io.fetch(`${this.io.base}/api/device/converse`, { method: 'POST', headers: this.headers(headers), body: typed !== undefined || headers['x-heard'] ? new ArrayBuffer(0) : (pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer) })
       if (!res.ok) throw new HttpError(res.status, await res.text().catch(() => ''))
       answer = (await res.json()) as Reply
     } catch (error) {

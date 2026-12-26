@@ -5,10 +5,22 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
-- **Names said right.** On the **Voice** page, under **Names and words**, tell the robot how a name or any other word sounds: spelled another way ("Shivawn" for Siobhan), read the way another language reads it (Afrikaans, Dutch, French and more), or as exact sounds. A play button lets you hear each one before saving. It works with every voice and for every robot, and needs nothing new on the robot. Captions and memory keep the real spelling. For your own name there is a **How it sounds** box right under **Your name** on the **Brain (AI)** page.
+## 0.18.0 (2026-12-26)
+
+Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.
+
+- **It listens until you stop talking.** The limit on a question (5 seconds for the talk button, 8 after the wake word) is gone. Silence ends it, and the longest it listens at all is a safety net for a room that never goes quiet: 30 seconds unless you change it, up to 2 minutes, on the **Voice** page under **Hearing**. One setting for the talk button and the wake word. A press after which nobody says anything is given up on after 8 seconds.
+- **How long a pause counts as finished.** New on the **Voice** page: **Waits … s of silence before it answers**, from 0.6 to 3 seconds (1 second until you change it), for each robot. Longer if you pause to think and it cuts in; every tenth here is a tenth later that it answers.
+- **Stopping at silence works on the encrypted connection and away from home too.** Until now the robot only stopped early over the plain connection at home; encrypted, it listened for the whole length every time. The recording is now sent in pieces that simply end, and the robot ends it at the first sign of an answer.
+- **The virtual robot stops at silence as well.** A click on **Talk** used to record the full length. It now sends the recording while it is made and stops when the server has heard the end.
+- A robot on older firmware keeps recording the fixed length it always did (5 seconds unless you had changed it) until it is updated.
+- Someone who pauses often no longer makes the answer wait: only one early reading of the recording runs at a time.
+- Not tried on a real board yet: the firmware side ran on the bench (the real firmware under MicroPython on a PC, plain, encrypted and through a stand-in for Tailscale Funnel).
+- **A robot in a shared room can skip your name.** **Brain (AI) → Personality → Calls you by your name** is a switch for each robot, on unless you change it. Off, lines said to somebody use the personality's own word ("friend", "boss") and the AI is told it can't tell who is talking. A robot in demo mode does the same.
 - **Voice library: the voices on the server, sorted by where they came from.** "On this server" now has tabs and headings for **Piper's collection**, **From Hugging Face** and **Added by you** (uploaded, or fetched from a link), each with a count, and a box to find a voice by name. A Hugging Face voice shows who published it, its language and its speakers, and opens its publisher's page when clicked.
 - **A voice whose file is only called "model" is named after its repository.** One downloaded earlier (shown as "model-by-…") keeps its file but is listed under its repository's name, also on the **Voice** page.
 - A voice somebody published that has the same name as one of Piper's is no longer listed as Piper's.
+- **Names said right.** On the **Voice** page, under **Names and words**, tell the robot how a name or any other word sounds: spelled another way ("Shivawn" for Siobhan), read the way another language reads it (Afrikaans, Dutch, French and more), or as exact sounds. A play button lets you hear each one before saving. It works with every voice and for every robot, and needs nothing new on the robot. Captions and memory keep the real spelling. For your own name there is a **How it sounds** box right under **Your name** on the **Brain (AI)** page.
 
 ## 0.17.0 (2026-12-26)
 

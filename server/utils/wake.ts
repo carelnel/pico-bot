@@ -39,7 +39,7 @@ let server: Server | undefined
 
 function wakeKey(robotId: string): string {
   const { wake, voice } = settingsFor(robotId)
-  return JSON.stringify({ wake, stt: voice.sttModel, lang: voice.language })
+  return JSON.stringify({ wake, stt: voice.sttModel, lang: voice.language, pause: voice.pauseSeconds, most: voice.listenSeconds })
 }
 
 function checkRobot(id: string, secret: string): boolean {
@@ -93,7 +93,8 @@ class WakeSession {
       sensitivity: String(wake.sensitivity),
       stt_model: voice.sttModel,
       language: voice.language,
-      max_seconds: String(wake.maxCommandSeconds),
+      max_seconds: String(voice.listenSeconds),
+      quiet: String(voice.pauseSeconds),
     })
     const ws = new WebSocket(`${speechUrl().replace(/^http/, 'ws')}/wake?${params}`)
     ws.binaryType = 'arraybuffer'

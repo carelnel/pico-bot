@@ -101,7 +101,7 @@ LIMITS['nonsense'] = 90
 async def talk(b):
     """Hold the talk button, speak, get an answer: the recording reaches the server, the reply plays."""
     r = await up(b)
-    r.cfg['voice']['recordSeconds'] = 1
+    r.cfg['voice']['listenSeconds'] = 1
     machine.set_pin(0, 0)                   # BOOT pressed
     await b.asyncio.sleep(0.4)
     machine.set_pin(0, 1)
@@ -118,23 +118,22 @@ async def talk(b):
 
 
 async def heard_enough(b):
-    """The server says it has heard the end of the sentence: the recording stops there, the rest is
-    sent as silence at once, and the answer is played. A server that says nothing gets all of it."""
+    """The server says it has heard the end of the sentence: the recording ends there and the answer
+    is played. So it does when that word is lost on the way and the answer itself is the first
+    thing to arrive. A server that says nothing gets the longest recording there is."""
     r = await up(b)
-    r.cfg['voice']['recordSeconds'] = 4
-    b.ctl(heardEnoughAt=32000)              # one second in
-    began = time.ticks_ms()
-    r.listen()
-    got = await b.wait(lambda: b.ctl()['converse'], 20, 'the recording to reach the server')
-    took = time.ticks_diff(time.ticks_ms(), began)
-    await b.wait(lambda: r.mode == 'idle' and machine.sound.played >= 16000, 20, 'the answer to be played')
-    b.ctl(heardEnoughAt=0, clear=True)
-    began = time.ticks_ms()
-    r.listen()
-    whole = await b.wait(lambda: b.ctl()['converse'], 20, 'the second recording to reach the server')
-    took_whole = time.ticks_diff(time.ticks_ms(), began)
-    await b.wait(lambda: r.mode == 'idle', 20, 'the second answer to be played')
-    b.finish(early=got[0]['early'], bytes=got[0]['bytes'], sound=got[0]['sound'], ms=took, whole_sound=whole[0]['sound'], whole_ms=took_whole)
+    r.cfg['voice']['listenSeconds'] = 4
+    out = {}
+    for name, ctl in (('told', dict(heardEnoughAt=32000)), ('lost', dict(heardEnoughAt=32000, loses102=True)), ('whole', dict(heardEnoughAt=0, loses102=False))):
+        b.ctl(clear=True, **ctl)              # one second in
+        played = machine.sound.played
+        began = time.ticks_ms()
+        r.listen()
+        got = await b.wait(lambda: b.ctl()['converse'], 20, 'the recording to reach the server (%s)' % name)
+        out[name + '_ms'] = time.ticks_diff(time.ticks_ms(), began)
+        await b.wait(lambda: r.mode == 'idle' and machine.sound.played >= played + 16000, 20, 'the answer to be played (%s)' % name)
+        out[name] = got[0]['bytes']
+    b.finish(early=got[0]['early'], pieces=got[0]['pieces'], **out)
 
 
 async def knob_and_sensor(b):
@@ -259,7 +258,7 @@ async def acting(b):
 async def cut_in(b):
     """Press the talk button while it speaks: it stops at once, drops the rest, and listens."""
     r = await up(b)
-    r.cfg['voice']['recordSeconds'] = 1
+    r.cfg['voice']['listenSeconds'] = 1
     b.ctl(audio_seconds=6)
     s = machine.sound
     p0 = s.played
@@ -307,7 +306,7 @@ async def buttons(b):
     cfg['buttons'] = {'left': ask, 'center': {'tap': 'louder', 'hold': 'sleep'}, 'right': {'tap': 'talk', 'hold': 'mute'}, 'gap': 350, 'hold': 700}
     b.ctl(config=cfg)
     await b.wait(lambda: r.config_version == 2, 15, 'the settings')
-    r.cfg['voice']['recordSeconds'] = 1
+    r.cfg['voice']['listenSeconds'] = 1
 
     def heard():
         return [e.get('detail') for e in b.ctl()['events'] if e['type'] == 'press']
@@ -353,7 +352,7 @@ async def buttons(b):
     talks = len(b.ctl()['converse'])
     # The same button again, a second into a long recording: "that's all".
     b.ctl(clear=True)
-    r.cfg['voice']['recordSeconds'] = 6
+    r.cfg['voice']['listenSeconds'] = 6
     machine.later(1500, 0, 0)
     machine.later(1600, 0, 1)
     await press(b, 'right', 80)

@@ -36,7 +36,7 @@ let robot
 try {
   const { api } = portal
   await api('PUT', '/api/settings/weather', { enabled: false }).catch(() => {})
-  await api('PUT', '/api/settings/voice', { recordSeconds: 2 })
+  await api('PUT', '/api/settings/voice', { listenSeconds: 20 })
   robot = powerOn(micropython, await boardFrom(portal, 'Pico'), { quiet: !process.env.DEBUG })
   const id = await pair(portal, robot, 'Pico')
   // No greetings of its own: on a holiday "Merry Christmas!" would come in the middle and be taken for the result.
