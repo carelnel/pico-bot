@@ -20,6 +20,8 @@ interface Voice {
   custom?: boolean
   /** "community": downloaded from somebody's page on Hugging Face through the voice library. */
   source?: string
+  /** What to call a voice from the library whose file is only named "model". */
+  title?: string
 }
 
 const { settings, save } = useSettings({ hold: true })
@@ -399,7 +401,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             <LoaderCircle v-if="busy === v.key" class="size-4 animate-spin" /><Play v-else class="size-4" />
           </button>
           <button type="button" class="min-w-0 flex-1 text-left" @click="choose(v)">
-            <p class="truncate text-sm font-bold">{{ v.key }}</p>
+            <p class="truncate text-sm font-bold">{{ v.title ?? v.key }}</p>
             <p class="truncate text-xs text-muted-foreground">{{ v.source === 'community' ? 'from the voice library' : (v.quality ?? 'your voice') }} · {{ v.sizeMb }} MB{{ v.key === voice.ttsVoice ? ' · chosen' : ' · click to use' }}</p>
           </button>
           <Button variant="ghost" size="icon-sm" :aria-label="`Delete ${v.key}`" :disabled="v.key === settings?.voice.ttsVoice" @click="removeVoice(v)"><Trash2 /></Button>
@@ -430,7 +432,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             <LoaderCircle v-if="busy === v.key" class="size-4 animate-spin" /><Play v-else class="size-4" />
           </button>
           <button type="button" class="min-w-0 flex-1 text-left" @click="choose(v)">
-            <p class="truncate text-sm font-bold" :class="!v.custom && 'capitalize'">{{ v.custom ? v.key : v.name.replace(/_/g, ' ') }}</p>
+            <p class="truncate text-sm font-bold" :class="!v.custom && 'capitalize'">{{ v.custom ? (v.title ?? v.key) : v.name.replace(/_/g, ' ') }}</p>
             <p class="truncate text-xs text-muted-foreground">{{ [v.custom ? '' : `${v.languageName}, ${v.region}`, v.quality, v.speakers > 1 ? `${v.speakers} speakers` : '', v.sizeMb ? `${v.sizeMb} MB` : ''].filter(Boolean).join(' · ') }}</p>
           </button>
           <Badge v-if="v.key === voice.ttsVoice" tone="brand">chosen</Badge>

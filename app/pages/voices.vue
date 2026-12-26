@@ -18,7 +18,7 @@ interface LibraryVoice {
   use: Use | null
 }
 type Use = 'open' | 'noncommercial' | 'unclear'
-interface OtherVoice { key: string; sizeMb: number; source: string; repo?: string | null; licence?: string | null; author?: string | null }
+interface OtherVoice { key: string; title?: string; sizeMb: number; source: 'community' | 'link' | 'upload' | 'yours'; repo?: string | null; licence?: string | null; use?: Use | null; author?: string | null; host?: string | null; language?: string | null; quality?: string | null; speakers?: number; addedAt?: number | null }
 interface Job { id: string; source: string; key: string; label: string; repo: string | null; state: 'waiting' | 'downloading' | 'checking' | 'done' | 'failed' | 'stopped'; bytes: number; total: number; error: string | null }
 interface Library { voices: LibraryVoice[]; others: OtherVoice[]; disk: { freeMb: number; voicesMb: number }; online: boolean; cardsReady: boolean; jobs: Job[] }
 interface Card { licence: string; licenceUrl: string; use: Use; datasetUrl: string; notes: string; text: string }
@@ -136,12 +136,44 @@ const sayIt = (key: string, speaker = 0) =>
 
 // --- what is on the server ---------------------------------------------------------------------
 const inUse = computed(() => settings.value?.voice.ttsVoice)
-const onServer = computed(() => {
+// Three shelves, by where a voice came from: Piper's own collection, somebody's page on Hugging
+// Face, or the person's own files (uploaded, or fetched from a link on the Voice page).
+type Shelf = 'piper' | 'theirs' | 'yours'
+interface Kept { key: string; title: string; about: string; sizeMb: number; shelf: Shelf; words: string; voice?: LibraryVoice; other?: OtherVoice }
+const shelves: { key: Shelf; label: string; about: string; empty: string }[] = [
+  { key: 'piper', label: 'Piper\'s collection', about: 'Downloaded from the collection the Piper project looks after.', empty: 'None of Piper\'s own voices is on the server. Pick one from Piper\'s collection below.' },
+  { key: 'theirs', label: 'From Hugging Face', about: 'Published by other people on Hugging Face, downloaded here and checked by the server.', empty: 'No voice from another publisher is on the server. Search "Voices other people made" at the bottom of this page.' },
+  { key: 'yours', label: 'Added by you', about: 'Voice files you uploaded, or fetched from a link, on the Voice page.', empty: 'You haven\'t added a voice of your own. That is done on the Voice page, under "Your own voices".' },
+]
+const kept = computed<Kept[]>(() => {
   if (!library.value) return []
-  const official = library.value.voices.filter((v) => v.installed).map((v) => ({ key: v.key, title: pretty(v.name), about: `${v.languageName} (${v.region}) · ${v.quality}`, sizeMb: v.sizeMb, from: 'Piper\'s collection', tone: 'neutral' as const, voice: v }))
-  const others = library.value.others.map((v) => ({ key: v.key, title: v.key, about: v.source === 'community' ? `from ${v.repo}` : 'added by you', sizeMb: v.sizeMb, from: v.source === 'community' ? 'someone else\'s' : 'yours', tone: 'brand' as const, voice: undefined }))
-  return [...official, ...others].sort((a, b) => Number(b.key === inUse.value) - Number(a.key === inUse.value) || a.title.localeCompare(b.title))
+  const official: Kept[] = library.value.voices.filter((v) => v.installed).map((v) => ({ key: v.key, title: pretty(v.name), about: `${v.languageName} (${v.region}) · ${v.quality?.replace('x_low', 'lightest')}`, sizeMb: v.sizeMb, shelf: 'piper', words: `${v.name} ${v.key} ${v.languageName} ${v.region}`, voice: v }))
+  const others: Kept[] = library.value.others.map((v) => {
+    const theirs = v.source === 'community'
+    const detail = [v.language ? languageName(v.language.replace('-', '_').split('_')[0]!.toLowerCase()) : '', (v.speakers ?? 1) > 1 ? `${v.speakers} speakers` : ''].filter(Boolean)
+    const from = theirs ? `by ${v.author ?? v.repo}` : v.source === 'link' ? `from a link${v.host ? ` (${v.host})` : ''}` : v.source === 'upload' ? 'uploaded by you' : 'added by you'
+    return { key: v.key, title: v.title || v.key, about: [from, ...detail].join(' · '), sizeMb: v.sizeMb, shelf: theirs ? 'theirs' : 'yours', words: `${v.title} ${v.key} ${v.repo ?? ''} ${v.author ?? ''} ${detail.join(' ')}`, other: v }
+  })
+  return [...official, ...others].sort((a, b) => Number(b.key === inUse.value) - Number(a.key === inUse.value) || a.title.localeCompare(b.title) || a.about.localeCompare(b.about))
 })
+const shelf = ref<'all' | Shelf>('all')
+const findKept = ref('')
+const countOn = (key: Shelf) => kept.value.filter((v) => v.shelf === key).length
+const shelfTabs = computed(() => [{ value: 'all' as const, label: `All (${kept.value.length})` }, ...shelves.map((s) => ({ value: s.key, label: `${s.label} (${countOn(s.key)})` }))])
+const keptShown = computed(() => {
+  const words = findKept.value.trim().toLowerCase()
+  return shelves
+    .filter((s) => shelf.value === 'all' || shelf.value === s.key)
+    .map((s) => ({ ...s, voices: kept.value.filter((v) => v.shelf === s.key && (!words || v.words.toLowerCase().includes(words))) }))
+    // With everything shown, a shelf with nothing on it is left out; opened by its tab, it says how to fill it.
+    .filter((s) => s.voices.length || (shelf.value === s.key && !words))
+})
+const inUseTitle = computed(() => kept.value.find((v) => v.key === inUse.value)?.title)
+const inUseOfficial = computed(() => kept.value.find((v) => v.key === inUse.value)?.shelf === 'piper')
+function openKept(v: Kept) {
+  if (v.voice) void openVoice(v.voice)
+  else if (v.other?.repo) void openRepo({ repo: v.other.repo, author: v.other.author ?? v.other.repo.split('/')[0]!, name: v.other.repo.split('/')[1] ?? v.other.repo, licence: v.other.licence ?? 'Not stated', use: v.other.use ?? 'unclear', languages: [], downloads: 0, likes: 0, updated: '', voices: 1, samples: 0 })
+}
 const pretty = (name: string) => name.replace(/_/g, ' ')
 const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`)
 async function useVoice(key: string, speaker = 0) {
@@ -316,29 +348,46 @@ async function downloadTheirs(v: RepoVoice) {
           <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><HardDrive class="size-5" /></span>
           <div class="min-w-0 flex-1 basis-64">
             <h2 class="text-lg font-extrabold">On this server</h2>
-            <p class="text-sm text-muted-foreground">{{ onServer.length }} {{ onServer.length === 1 ? 'voice' : 'voices' }} downloaded, {{ size(library.disk.voicesMb) }} together. {{ size(library.disk.freeMb) }} of the disk is free.</p>
+            <p class="text-sm text-muted-foreground">{{ kept.length }} {{ kept.length === 1 ? 'voice' : 'voices' }}, {{ size(library.disk.voicesMb) }} together. {{ size(library.disk.freeMb) }} of the disk is free.{{ inUseTitle ? ` ${name} speaks with` : '' }} <strong v-if="inUseTitle" class="font-bold text-foreground" :class="inUseOfficial && 'capitalize'">{{ inUseTitle }}</strong></p>
           </div>
         </div>
         <Field label="What they say when you press play" hint="A downloaded voice says this sentence. A voice that isn't downloaded yet plays the sample its makers recorded.">
           <Input v-model="sentence" maxlength="300" />
         </Field>
-        <EmptyState v-if="!onServer.length" title="No voices on the server yet" compact>Pick one from Piper's collection below. The first one takes a minute to arrive.</EmptyState>
-        <ul v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          <li v-for="v in onServer" :key="v.key" class="flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5" :class="v.key === inUse ? 'border-primary bg-primary/10' : 'bg-background/40'">
-            <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground" :aria-label="`Hear ${v.title} say the sentence`" @click="sayIt(v.key, v.key === inUse ? settings?.voice.speaker : 0)">
-              <LoaderCircle v-if="loading.startsWith(`say:${v.key}:`)" class="size-4 animate-spin" /><Pause v-else-if="playing.startsWith(`say:${v.key}:`)" class="size-4" /><Play v-else class="size-4" />
-            </button>
-            <component :is="v.voice ? 'button' : 'div'" :type="v.voice ? 'button' : undefined" class="min-w-0 flex-1 text-left" @click="v.voice && openVoice(v.voice)">
-              <p class="truncate text-sm font-bold" :class="v.voice && 'capitalize'">{{ v.title }}</p>
-              <p class="truncate text-xs text-muted-foreground">{{ v.about }} · {{ size(v.sizeMb) }}</p>
-            </component>
-            <Badge v-if="v.key === inUse" tone="brand"><Check class="size-3" /> {{ name }}'s voice</Badge>
-            <template v-else>
-              <Button variant="outline" size="sm" class="rounded-full" @click="useVoice(v.key)">Use</Button>
-              <Button variant="ghost" size="icon-sm" :aria-label="`Remove ${v.title}`" @click="remove(v.key, v.title)"><Trash2 /></Button>
-            </template>
-          </li>
-        </ul>
+        <EmptyState v-if="!kept.length" title="No voices on the server yet" compact>Pick one from Piper's collection below. The first one takes a minute to arrive.</EmptyState>
+        <template v-else>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Segmented v-model="shelf" size="sm" :options="shelfTabs" aria-label="Where the voices came from" />
+            <div v-if="kept.length > 6" class="relative ml-auto">
+              <Search class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input v-model="findKept" placeholder="Find a voice here" aria-label="Find a voice on the server" class="w-52 pl-9" />
+            </div>
+          </div>
+          <p v-if="!keptShown.length" class="py-4 text-center text-sm text-muted-foreground">No voice on the server matches that.</p>
+          <section v-for="s in keptShown" :key="s.key" :aria-label="s.label">
+            <div class="mb-2 flex flex-wrap items-baseline gap-x-3">
+              <h3 class="text-sm font-extrabold">{{ s.label }} <span class="font-medium text-muted-foreground">· {{ s.voices.length }}</span></h3>
+              <p class="text-xs text-muted-foreground">{{ s.about }}</p>
+            </div>
+            <p v-if="!s.voices.length" class="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">{{ s.empty }}</p>
+            <ul v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              <li v-for="v in s.voices" :key="v.key" class="flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5" :class="v.key === inUse ? 'border-primary bg-primary/10' : 'bg-background/40'">
+                <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground" :aria-label="`Hear ${v.title} say the sentence`" @click="sayIt(v.key, v.key === inUse ? settings?.voice.speaker : 0)">
+                  <LoaderCircle v-if="loading.startsWith(`say:${v.key}:`)" class="size-4 animate-spin" /><Pause v-else-if="playing.startsWith(`say:${v.key}:`)" class="size-4" /><Play v-else class="size-4" />
+                </button>
+                <component :is="v.voice || v.other?.repo ? 'button' : 'div'" :type="v.voice || v.other?.repo ? 'button' : undefined" class="min-w-0 flex-1 text-left" :title="v.other ? v.key : undefined" @click="openKept(v)">
+                  <p class="truncate text-sm font-bold" :class="v.voice && 'capitalize'">{{ v.title }}</p>
+                  <p class="truncate text-xs text-muted-foreground">{{ v.about }} · {{ size(v.sizeMb) }}</p>
+                </component>
+                <Badge v-if="v.key === inUse" tone="brand" :title="`${name}'s voice`"><Check class="size-3" /> in use</Badge>
+                <template v-else>
+                  <Button variant="outline" size="sm" class="rounded-full" @click="useVoice(v.key)">Use</Button>
+                  <Button variant="ghost" size="icon-sm" :aria-label="`Remove ${v.title}`" @click="remove(v.key, v.title)"><Trash2 /></Button>
+                </template>
+              </li>
+            </ul>
+          </section>
+        </template>
       </Card>
 
       <!-- Piper's collection -->
