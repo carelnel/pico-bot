@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Place } from '../../shared/backup'
 import { backupParts, cloudAddress } from '../../shared/backup'
+import { kvGet, kvSet } from '../../server/utils/db'
 import { lockBackup, lookInBackup, makeBackup, openBackup, restoreBackup, tickAutoBackup } from '../../server/utils/backup'
 import { copiesState, copyNow, davList, forgetPlace, listCopies, offers, placeFrom, readCopy, usePlace } from '../../server/utils/copies'
 import { addListItems, addReminder, listItems, pendingReminders } from '../../server/utils/reminders'
@@ -44,6 +45,26 @@ describe('putting back one part of a backup', () => {
     restoreBackup(backup, ['settings'])
     expect(settingsFor('pb-a').face.theme).toBe('anime')
     expect(baseSettings().weather.units).toBe('imperial')
+  })
+
+  it('keeps what belongs together: list names with the lists, habits with the reminders, rooms with the robots', () => {
+    kvSet('lists', [{ key: 'books', name: 'Books' }])
+    kvSet('habits', [{ id: 'h1', text: 'stretch' }])
+    kvSet('room:pb-a', 'kitchen')
+    kvSet('looks', [{ id: '0000000a', name: 'Work' }])
+    const backup = json(makeBackup('x'))
+    expect(Object.fromEntries(lookInBackup(backup).parts.map((p) => [p.key, p.count]))).toMatchObject({ reminders: 1 })
+    for (const key of ['lists', 'habits', 'room:pb-a', 'looks']) kvSet(key, null)
+    const there = () => ['lists', 'habits', 'room:pb-a', 'looks'].filter((key) => kvGet(key, null) !== null)
+    restoreBackup(backup, ['lists'])
+    expect(there()).toEqual(['lists'])
+    restoreBackup(backup, ['reminders'])
+    restoreBackup(backup, ['robots'])
+    expect(there()).toEqual(['lists', 'habits', 'room:pb-a'])
+    kvSet('habits', [])
+    restoreBackup(backup, ['rest'])
+    expect(there()).toHaveLength(4)
+    expect(kvGet('habits', null)).toEqual([])
   })
 
   it('works when the robots in it are not here', () => {

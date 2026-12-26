@@ -239,7 +239,8 @@ export function robotConfig(settings: Settings, live: { focus?: boolean; idleExp
       showDate: clock.showDate,
       whileAsleep: clock.whileAsleep,
       wakeOn: { touch: clock.wakeOnTouch, voice: clock.wakeOnVoice, command: clock.wakeOnCommand },
-      colors: clockPalette(clockFace, clock.matchFace, look),
+      colors: clockPalette(clockFace, clock.matchFace, look, clock.own),
+      own: { ...clock.own, colors: clockPalette('own', clock.matchFace, look, clock.own) },
     },
     chest: { brightness: full ? Math.max(chest.brightness, 70) : live.bright ? Math.max(chest.brightness, Math.round(live.bright * 0.6)) : dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : (chest.idleAnimation === 'heartbeat' ? live.idleAnimation : undefined) ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     // `volume` is what it plays at now (0 when muted); `level` and `muted` are for a robot with a volume knob.
@@ -252,7 +253,7 @@ export function robotConfig(settings: Settings, live: { focus?: boolean; idleExp
     link: robotLink(away),
     // The show travels with the settings while a demo is on, so the robot can play it with nobody
     // to ask: started from its own button, on a hotspot that has dropped (firmware/show.py).
-    demo: showing ? { on: true, score: buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, clockFace }) } : { on: false },
+    demo: showing ? { on: true, score: buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, picture: demo.picture, clockFace }) } : { on: false },
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)
   return { ...config, version }

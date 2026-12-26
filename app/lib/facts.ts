@@ -52,7 +52,7 @@ export function toldSteps(fact: Fact, on: { week: boolean; before: boolean; day:
   const daysTo = fact.next?.on === last.on ? fact.next.days : -1
   return ([['week', 'A week before', 2], ['before', 'The day before', 1], ['day', 'On the day', 0]] as const).flatMap(([key, label, from]): Step[] => {
     const t = fact.told.find((x) => x.on === last.on && x.stage === key)
-    if (t) return [{ key, label, state: t.seen ? 'seen' : 'said', title: `Said ${new Date(t.at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}${t.tries > 1 ? ' (twice)' : ''}${t.seen ? ', and you were there for it' : ', no answer yet'}` }]
+    if (t) return [{ key, label, state: t.seen ? 'seen' : 'said', title: `${t.robotId ? 'Said' : 'Sent to your phone'} ${new Date(t.at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}${t.tries > 1 ? ' (twice)' : ''}${t.seen ? ', and you were there for it' : ', no answer yet'}` }]
     if (!on[key]) return []
     return fact.remind && daysTo >= from ? [{ key, label, state: 'waiting', title: 'Still to come' }] : [{ key, label, state: 'skipped', title: 'Not said' }]
   })

@@ -109,9 +109,9 @@ async function addWifi(id: string) {
 
 // --- the show ---
 const face = computed(() => its.value?.face)
-const score = computed(() => buildShow({ acts: edits.value?.acts, greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, clockFace: its.value?.clock.face }))
+const score = computed(() => buildShow({ acts: edits.value?.acts, greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, picture: edits.value?.picture, clockFace: its.value?.clock.face }))
 const total = computed(() => Math.round(showMs(score.value) / 1000))
-const lengthOf = (key: string) => Math.round(actMs(buildShow({ acts: [key], greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell })[0]!) / 1000)
+const lengthOf = (key: string) => Math.round(actMs(buildShow({ acts: [key], greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, picture: edits.value?.picture })[0]!) / 1000)
 const actOn = (key: string) => !edits.value?.acts.length || edits.value.acts.includes(key)
 function toggleAct(key: string, value: boolean) {
   if (!edits.value) return
@@ -128,7 +128,7 @@ const clockPreview = computed(() => {
   const c = its.value?.clock
   if (player.look.clock === null || !c) return null
   const key = player.look.clock || c.face
-  return { face: key, colors: clockPalette(key, c.matchFace, faceLook(face.value)), options: c, timeZone: c.timeZone, weather: weather.value }
+  return { face: key, colors: clockPalette(key, c.matchFace, faceLook(face.value), c.own), options: c, timeZone: c.timeZone, weather: weather.value }
 })
 // The little tunes, quietly, in the browser.
 let audio: AudioContext | undefined
@@ -151,7 +151,7 @@ player.onTune.value = (notes) => {
   }
 }
 onBeforeUnmount(() => audio?.close().catch(() => null))
-const preview = (key?: string) => player.play(key ? buildShow({ acts: [key], greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, clockFace: its.value?.clock.face }) : score.value)
+const preview = (key?: string) => player.play(key ? buildShow({ acts: [key], greeting: edits.value?.greeting, message: edits.value?.message, farewell: edits.value?.farewell, picture: edits.value?.picture, clockFace: its.value?.clock.face }) : score.value)
 const actLabel = computed(() => showActs.find((a) => a.key === player.act.value)?.label ?? '')
 
 const sending = ref('')
@@ -305,6 +305,7 @@ const span = (l: NonNullable<Ready['leftovers']>) => {
                   :text="player.look.text"
                   :gesture="player.gesture.value"
                   :clock="clockPreview"
+                  :picture="player.look.picture || null"
                   :look="faceLook(face)"
                   :shell="face?.shell"
                   :mono="settings.chest.driver === 'max7219'"
@@ -340,6 +341,11 @@ const span = (l: NonNullable<Ready['leftovers']>) => {
             <Field label="Goodbye, on its face" hint="The last thing it shows.">
               <Input v-model="edits.farewell" maxlength="24" placeholder="BYE!" />
             </Field>
+          </div>
+          <div class="space-y-2">
+            <p id="show-picture" class="text-sm font-semibold">Your logo in the show</p>
+            <p class="text-xs text-muted-foreground">It comes up right after hello, and again at the end.</p>
+            <PicturePicker v-model="edits.picture" labelled-by="show-picture" />
           </div>
           <p class="text-sm text-pretty text-muted-foreground"><span class="font-semibold text-foreground">Three ways to start it.</span> The button here. Saying "do your show". Or, during a demo, on the robot itself: <template v-if="robot?.parts.sound">when it can't reach your server, </template>press its talk button{{ robot?.parts.touch ? ' or hold its head' : '' }}. The same button{{ robot?.parts.touch ? ', or a tap on its head,' : '' }} stops it.</p>
         </Card>

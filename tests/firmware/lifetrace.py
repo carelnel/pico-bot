@@ -55,8 +55,10 @@ if script.get('life'):
             L.look_around = bool(op[1])
         elif what == 'steady':
             L.steady = bool(op[1])
+        elif what == 'tune':
+            L.size, L.eye_dx = op[1], lifemod.EYE_DX + op[2]
         elif what == 'sizes':
-            out.append([lifemod.squeezed(op[1], op[2], op[3]), lifemod.shrunk(op[1], op[2])])
+            out.append([lifemod.squeezed(op[1], op[2], op[3]), lifemod.shrunk(op[1], op[2]), lifemod.sized(op[1], op[2])])
 
 if script.get('bits'):
     import season_data

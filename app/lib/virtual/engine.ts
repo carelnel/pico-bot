@@ -10,11 +10,13 @@
 import type { ScreenCard } from '~~/shared/card'
 import type { ChestAnimation } from '~~/shared/chest'
 import { chestAnimations } from '~~/shared/chest'
-import type { ClockPalette } from '~~/shared/clock'
+import type { ClockDesign, ClockPalette } from '~~/shared/clock'
 import type { ShowAct, ShowScore, ShowStep } from '~~/shared/demo'
 import { describeCommand, type Command } from '~~/shared/protocol'
 import { buttonKeys, buttonLabels, pressLabels } from '~~/shared/buttons'
 import type { ButtonKey, PressKey, RobotButtons } from '~~/shared/buttons'
+import type { PlayingCard } from '~~/shared/playing'
+import { PICTURE_BYTES } from '~~/shared/picture'
 import { reaction } from '~~/shared/reactions'
 import type { RobotWeather } from '~~/shared/weather'
 
@@ -41,7 +43,11 @@ export interface VirtualView {
   /** How the connection to the server is: fine, not answering, taken over by another window, or the robot was removed. */
   link: 'ok' | 'lost' | 'elsewhere' | 'removed'
   mode: 'idle' | 'listening' | 'thinking' | 'speaking' | 'sleeping' | 'clock' | 'show'
-  screen: 'eyes' | 'neural' | 'clock' | 'text' | 'speed'
+  screen: 'eyes' | 'neural' | 'clock' | 'text' | 'speed' | 'picture' | 'playing'
+  /** A picture on its face (the screen's own dots), while the screen shows one. */
+  picture: Uint8Array | null
+  /** The song on its face: what it says, and when it began. */
+  song: { card: PlayingCard; began: number } | null
   /** A reaction to play (shared/reactions.ts): change `n` to play it; an empty name stops the one playing. */
   scene: { name: string; n: number }
   /** A move of the eyes (a nod, a shake): change `n` to make it. */
@@ -54,7 +60,7 @@ export interface VirtualView {
   text: string[] | null
   /** A card on the screen (shared/card.ts), while `screen` is 'text'. */
   card: ScreenCard | null
-  clock: { face: string; colors: ClockPalette | null; hour24: boolean; showSeconds: boolean; showDate: boolean } | null
+  clock: { face: string; colors: ClockPalette | null; hour24: boolean; showSeconds: boolean; showDate: boolean; own: ClockDesign | null } | null
   /** The volume ring over the face, while the knob is being turned. */
   volumeRing: { level: number; muted: boolean } | null
   /** 0-100: the screen's backlight. */
@@ -110,7 +116,7 @@ export interface SpeedView {
 
 export function blankView(): VirtualView {
   return {
-    power: 'off', link: 'ok', mode: 'idle', screen: 'eyes', scene: { name: '', n: 0 }, eyes: { name: '', n: 0 }, season: '', speed: null, expression: 'neutral', text: null, card: null, clock: null, volumeRing: null, brightness: 80,
+    power: 'off', link: 'ok', mode: 'idle', screen: 'eyes', scene: { name: '', n: 0 }, eyes: { name: '', n: 0 }, season: '', picture: null, song: null, speed: null, expression: 'neutral', text: null, card: null, clock: null, volumeRing: null, brightness: 80,
     chest: 'heartbeat', chestColor: null, chestFrames: null, chestBrightness: 40, gesture: { name: '', n: 0 }, arms: { left: null, right: null, n: 0 }, boot: 0,
     look: null, weather: null, volume: 70, muted: false, present: true, busy: false, saying: '', sayingAt: 1, heard: '', music: null, recording: false, micLevel: 0, talking: false, typeNow: 0,
     wake: 'off', wakeNote: '', robotName: '', recordSeconds: 5, log: [],
@@ -156,7 +162,7 @@ interface Config {
   name?: string
   pollMs?: number
   face: Record<string, unknown> & { brightness?: number; idleExpression?: string; sleepAfterMinutes?: number; thinkingStyle?: string; season?: string }
-  clock?: { enabled?: boolean; face?: string; afterMinutes?: number; hour24?: boolean; showSeconds?: boolean; showDate?: boolean; whileAsleep?: string; wakeOn?: Record<string, boolean>; colors?: ClockPalette }
+  clock?: { enabled?: boolean; face?: string; afterMinutes?: number; hour24?: boolean; showSeconds?: boolean; showDate?: boolean; whileAsleep?: string; wakeOn?: Record<string, boolean>; colors?: ClockPalette; own?: ClockDesign }
   chest: { brightness?: number; idleAnimation?: string; colors?: Record<string, string>; custom?: Record<string, unknown> }
   voice: { volume?: number; level?: number; muted?: boolean; recordSeconds?: number; listenSeconds?: number }
   presence?: { enabled?: boolean; awayMinutes?: number; wake?: boolean }
@@ -177,6 +183,9 @@ type Asked = 'tap' | 'talk' | 'more' | 'answer'
 
 const builtInChest = new Set(chestAnimations.map((a) => a.key))
 const defaults: Config = { version: 0, face: { brightness: 80, idleExpression: 'neutral', sleepAfterMinutes: 30 }, chest: { brightness: 40, idleAnimation: 'heartbeat' }, voice: { volume: 70, recordSeconds: 5 }, motion: { armRest: 20, armUp: 110 } }
+
+/** `seconds` of 0: until it is taken away. It counts from when it was first seen (`since`). */
+interface Panel { seconds: number; since: number | null }
 
 export class VirtualRobot {
   parts: VirtualParts = { ...defaultParts }
@@ -226,6 +235,10 @@ export class VirtualRobot {
   private showing = false
   private showStop = false
   private speedOn = false
+  /** What stands in for the eyes when it has nothing better to do (firmware: Robot.use_panels). */
+  private picture: (Panel & { id: string; bytes: Uint8Array }) | null = null
+  private song: (Panel & { card: PlayingCard; began: number; own: boolean }) | null = null
+  private kept = new Map<string, Uint8Array>()
 
   constructor(private io: VirtualIo, public view: VirtualView) {}
 
@@ -408,7 +421,7 @@ export class VirtualRobot {
     const c = this.cfg.clock ?? {}
     this.view.mode = 'clock'
     this.view.screen = 'clock'
-    this.view.clock = { face: face || c.face || 'classic', colors: c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true }
+    this.view.clock = { face: face || c.face || 'classic', colors: c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true, own: c.own ?? null }
     this.clockUntil = seconds ? this.now() + seconds * 1000 : null
     return true
   }
@@ -452,7 +465,8 @@ export class VirtualRobot {
       this.view.muted = Boolean(cfg.voice.muted)
       this.audioVolume = cfg.voice.volume ?? 70
     }
-    if (this.view.mode === 'idle') this.idle()
+    if (this.view.mode === 'idle' && (this.view.screen === 'picture' || this.view.screen === 'playing')) this.chestPlay(cfg.chest.idleAnimation ?? 'heartbeat')
+    else if (this.view.mode === 'idle') this.idle()
     else if (this.view.screen === 'clock') {
       if (cfg.clock?.enabled) this.showClockAgain()
       else if (this.view.mode === 'clock') this.idle()
@@ -484,7 +498,7 @@ export class VirtualRobot {
   /** What a real robot tells the server about how it was built. */
   private capabilities() {
     const p = this.parts
-    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true, talk: 1 }
+    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true, talk: 1, panels: 1 }
   }
 
   private async announce() {
@@ -522,6 +536,7 @@ export class VirtualRobot {
     this.done = []
     this.events = []
     this.todo = []
+    this.picture = this.song = null
     this.chain = Promise.resolve()
     this.configVersion = null
     this.failures = 0
@@ -568,7 +583,7 @@ export class VirtualRobot {
     this.todo = []
     this.wakeOn = this.asking = false
     if (this.view.power !== 'off') this.log('note', 'Switched off.')
-    Object.assign(this.view, { power: 'off', busy: false, recording: false, talking: false, saying: '', sayingAt: 1, music: null, typeNow: 0, wake: 'off', volumeRing: null, speed: null, screen: 'eyes' })
+    Object.assign(this.view, { power: 'off', busy: false, recording: false, talking: false, saying: '', sayingAt: 1, music: null, typeNow: 0, wake: 'off', volumeRing: null, speed: null, picture: null, song: null, screen: 'eyes' })
   }
 
   // --- the loops -------------------------------------------------------------------------------
@@ -609,6 +624,7 @@ export class VirtualRobot {
     const body = {
       state: {
         expression: v.screen === 'eyes' ? v.expression : v.screen,
+        picture: this.picture?.id ?? '',
         chest: v.chest,
         mode: v.mode,
         uptime: Math.round((this.now() - this.startedAt) / 1000),
@@ -637,7 +653,10 @@ export class VirtualRobot {
     this.done = this.done.slice(sent.done.length)
     this.events = this.events.filter((e) => !sent.events.includes(e))
     if (news && this.knobNews === news) this.knobNews = null
-    if (answer.config) this.useConfig(answer.config)
+    if (answer.config) {
+      this.useConfig(answer.config)
+      void this.keepPictures(answer.config.demo?.score)
+    }
     if ('weather' in answer) this.view.weather = answer.weather ?? null
     if (!this.todo.length) this.interrupted = false
     this.todo.push(...(answer.commands ?? []))
@@ -690,7 +709,10 @@ export class VirtualRobot {
         v.saying = ''
         v.heard = ''
       }
+      this.usePanels(now)
       if ((v.mode === 'idle' || v.mode === 'clock') && !this.holdUntil && !v.busy) {
+        // (A picture or a song on its face stays up: it neither dozes off nor turns into a clock.)
+        const shows = Boolean(this.picture || this.song)
         const quiet = now - this.lastActive
         const sleepAfter = this.cfg.face.sleepAfterMinutes ?? 30
         const c = this.cfg.clock ?? {}
@@ -701,10 +723,10 @@ export class VirtualRobot {
           // Nobody has been there for a while: it nods off, and wakes when someone comes back.
           this.goToSleep()
           this.awaySleep = true
-        } else if (sleepAfter && quiet > sleepAfter * this.unit() && !(watching && v.present)) {
+        } else if (sleepAfter && !shows && quiet > sleepAfter * this.unit() && !(watching && v.present)) {
           this.goToSleep()
           this.awaySleep = Boolean(watching)
-        } else if (v.mode === 'idle' && c.enabled && quiet > (c.afterMinutes ?? 5) * this.unit()) this.showClock()
+        } else if (v.mode === 'idle' && c.enabled && !shows && quiet > (c.afterMinutes ?? 5) * this.unit()) this.showClock()
       }
     }
   }
@@ -717,6 +739,7 @@ export class VirtualRobot {
     if (this.cutIn()) return
     this.event('touch')
     this.log('out', 'A pat on the head.')
+    this.dropPanels() // a picture or a song goes away
     if (this.musicPlaying) this.musicPlaying.stop()
     if (this.showing) return void (this.showStop = true) // and the show
     if (this.view.busy) return
@@ -973,6 +996,7 @@ export class VirtualRobot {
       else this.goToSleep()
     } else if (act === 'stop') {
       this.musicPlaying?.stop()
+      this.dropPanels()
       this.poke()
       if (v.mode === 'idle') this.idle()
     } else if (act === 'ask') {
@@ -1309,6 +1333,7 @@ export class VirtualRobot {
       this.view.music = null
       if (run === this.run) {
         this.event('music_end')
+        if (this.song?.own) this.dropPanels(false, true)
         if (this.view.mode === 'idle') this.idle()
       }
     }
@@ -1336,6 +1361,7 @@ export class VirtualRobot {
     const run = this.run
     const v = this.view
     try {
+      await this.keepPictures(acts)
       await this.stopMusic()
       this.poke()
       this.revertAt = null
@@ -1397,7 +1423,16 @@ export class VirtualRobot {
         const c = this.cfg.clock ?? {}
         this.stopScene()
         v.screen = 'clock'
-        v.clock = { face: String(step[1] || c.face || 'classic'), colors: step[1] ? null : c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true }
+        v.clock = { face: String(step[1] || c.face || 'classic'), colors: step[1] ? null : c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true, own: c.own ?? null }
+        break
+      }
+      case 'p': {
+        const bytes = this.kept.get(String(step[1]))
+        if (!bytes) break
+        this.stopScene()
+        v.text = null
+        v.picture = bytes
+        v.screen = 'picture'
         break
       }
       case 'b': {
@@ -1409,6 +1444,51 @@ export class VirtualRobot {
       // (`l`, a look to one side, and any step a newer portal adds: skipped.)
     }
     return 0
+  }
+
+  // --- a picture, or what is playing, instead of its eyes (firmware/picture.py, playing.py) ------
+
+  private async fetchPicture(id: string): Promise<Uint8Array> {
+    const had = this.kept.get(id)
+    if (had) return had
+    const res = await this.io.fetch(`${this.io.base}/api/device/picture?id=${id}`, { headers: this.headers() })
+    if (!res.ok) throw new Error(`the picture could not be fetched: HTTP ${res.status}`)
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (bytes.length !== PICTURE_BYTES) throw new Error('the picture stopped halfway')
+    this.kept.set(id, bytes)
+    return bytes
+  }
+
+  /** The show's picture is fetched along with its settings. */
+  private async keepPictures(score: ShowScore | null | undefined) {
+    for (const act of score ?? []) for (const s of act.s) if (s[0] === 'p') await this.fetchPicture(s[1]).catch(() => {})
+  }
+
+  /** Takes the picture or the song off its face for good. */
+  private dropPanels(picture = true, song = true) {
+    const v = this.view
+    if (picture) this.picture = null
+    if (song) this.song = null
+    if (((picture && v.screen === 'picture') || (song && v.screen === 'playing')) && v.mode === 'idle') this.faceSet(this.cfg.face.idleExpression ?? 'neutral')
+    if (picture && v.screen !== 'picture') v.picture = null
+    if (song && v.screen !== 'playing') v.song = null
+  }
+
+  /** They have the face whenever it has nothing better to do. The picture goes before the song. */
+  private usePanels(now: number) {
+    const v = this.view
+    const spent = (p: Panel | null) => Boolean(p && p.seconds && p.since !== null && now - p.since > p.seconds * 1000)
+    if (spent(this.picture)) this.dropPanels(true, false)
+    const s = this.song
+    if (s && (spent(s) || (s.own && !this.musicPlaying) || (s.card.duration && (now - s.began) / 1000 > s.card.duration + 12))) this.dropPanels(false, true)
+    const p = this.picture ?? this.song
+    const name = this.picture ? 'picture' : 'playing'
+    if (!p || v.mode !== 'idle' || v.screen === name || !['eyes', 'picture', 'playing'].includes(v.screen) || v.busy || this.showing || this.speedOn || this.sceneUntil || this.revertAt) return
+    this.stopScene()
+    p.since ??= now
+    if (this.picture) v.picture = this.picture.bytes
+    else if (this.song) v.song = { card: this.song.card, began: this.song.began }
+    v.screen = name
   }
 
   // --- the speed test's dial (firmware/speed.py) ------------------------------------------------
@@ -1503,13 +1583,16 @@ export class VirtualRobot {
     // "Ambient" commands are the robot's own little fidgets. They don't count as company: a resting
     // robot keeps resting, and a sleeping one isn't bothered at all.
     const ambient = 'ambient' in cmd && cmd.ambient
-    if (ambient && (v.mode === 'sleeping' || v.busy || this.speedOn || (v.mode !== 'idle' && v.mode !== 'clock'))) {
+    // (A song for its face waits its turn there, so only sleep turns that away.)
+    if (ambient && (v.mode === 'sleeping' || (cmd.type !== 'playing' && (v.busy || this.speedOn || this.picture || this.song || (v.mode !== 'idle' && v.mode !== 'clock'))))) {
       this.done.push({ id: cmd.id, ok: true })
       return
     }
     if (!ambient && !['thinking', 'sleep', 'clock'].includes(cmd.type)) this.poke('command')
     if (!ambient) this.log('in', describeCommand(cmd))
-    if (this.showing && ['say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify'].includes(cmd.type)) await this.endShow() // one thing at a time
+    // Something else was picked for its face, and not just for a moment.
+    if (!ambient && ((cmd.type === 'expression' && !cmd.seconds) || cmd.type === 'sleep' || (cmd.type === 'clock' && cmd.on && !cmd.seconds))) this.dropPanels()
+    if (this.showing && ['picture', 'say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify'].includes(cmd.type)) await this.endShow() // one thing at a time
     try {
       switch (cmd.type) {
         case 'show':
@@ -1531,6 +1614,23 @@ export class VirtualRobot {
         case 'eyes':
           this.neural(false)
           this.eyesMove(cmd.name)
+          break
+        case 'picture':
+          if (!cmd.on) this.dropPanels(true, false)
+          else {
+            const bytes = await this.fetchPicture(cmd.picture!)
+            this.picture = { id: cmd.picture!, bytes, seconds: cmd.seconds ?? 0, since: null }
+            this.revertAt = null
+            if (v.screen === 'picture') v.picture = bytes
+            if (v.mode === 'idle') this.idle()
+          }
+          break
+        case 'playing':
+          this.dropPanels(false, true)
+          if (cmd.on) {
+            if (v.mode === 'clock') this.idle() // (the clock is back by itself once the song is off its face)
+            this.song = { card: { title: cmd.title ?? [], artist: cmd.artist ?? [], duration: cmd.duration ?? 0 }, began: this.now() - (cmd.at ?? 0) * 1000, seconds: cmd.seconds ?? 0, since: null, own: Boolean(cmd.own) }
+          }
           break
         case 'speedtest':
           // The server measures the internet line; the dial on the face follows along.

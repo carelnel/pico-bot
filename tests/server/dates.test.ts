@@ -11,6 +11,7 @@ import { firstToday } from '../../server/utils/day'
 import { startDemo } from '../../server/utils/demo'
 import { kvSet, useDb } from '../../server/utils/db'
 import { allMemories, clearMemories, editMemory, keepMemory, memoriesFor, memoryReplaced } from '../../server/utils/memory'
+import { setNtfy } from '../../server/utils/phone'
 import { greet } from '../../server/utils/quirks'
 import { addReminder } from '../../server/utils/reminders'
 import { respond } from '../../server/utils/respond'
@@ -235,6 +236,36 @@ describe('bringing it up', () => {
     at('2027-08-12T10:10:00')
     await tickDates()
     expect(said().join()).toContain('Today: the plumber comes.')
+  })
+  it('goes to the phone when no robot is on or nobody is near one, and is said once you are back', async () => {
+    const sent: { title: string; message: string; actions: { label: string }[] }[] = []
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url) !== 'https://ntfy.sh') throw new Error('offline')
+      sent.push(JSON.parse(String(init!.body)))
+      return new Response('')
+    })
+    setNtfy({ on: true, address: 'http://192.168.1.50:8095' })
+    vi.setSystemTime(new Date('2027-08-13T07:00:00Z')) // (both robots are off)
+    await tickDates()
+    expect(sent).toEqual([]) // too early for a phone
+    vi.setSystemTime(new Date('2027-08-13T10:00:00Z'))
+    await tickDates()
+    await tickDates()
+    vi.setSystemTime(new Date('2027-08-13T10:30:00Z'))
+    await tickDates()
+    expect(sent.map((m) => [m.title, m.message, m.actions.map((a) => a.label)])).toEqual([['Your aunt\'s birthday', 'Tomorrow is your aunt\'s birthday.', ['Got it']]])
+    // Not ticked off on the phone: the robot brings it up when somebody comes in.
+    at('2027-08-13T17:00:00')
+    markActive(desk)
+    at('2027-08-13T17:01:00')
+    await tickDates()
+    expect(said()).toHaveLength(1)
+    expect(sent).toHaveLength(1)
+    // Said by a robot the first time: one message on the phone as well, whichever robot it was.
+    at('2027-08-14T10:00:00')
+    await tickDates()
+    expect(said()).toHaveLength(2)
+    expect(sent).toHaveLength(2)
   })
   it('never cheerfully about somebody who died', async () => {
     const m = keepMemory('Grandad died on the 9th of June 2019')!

@@ -243,6 +243,8 @@ function dismissSetup() {
               :chest="flash.get(r.id)?.chest ?? view(r).chest"
               :gesture="flash.get(r.id)?.gesture"
               :clock="flash.has(r.id) ? null : view(r).clock"
+              :picture="flash.has(r.id) ? null : view(r).picture"
+              :song="flash.has(r.id) ? null : view(r).song"
             />
           </div>
           <div class="flex justify-center gap-1.5 px-5">

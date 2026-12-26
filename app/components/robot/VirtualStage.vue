@@ -15,7 +15,7 @@ const look = computed(() => view.look as Partial<FaceLook> | null)
 const clock = computed(() => {
   const c = view.clock
   if (view.screen !== 'clock' || !c) return null
-  return { face: c.face, colors: c.colors ?? clockFace(c.face).colors, options: { hour24: c.hour24, showSeconds: c.showSeconds, showDate: c.showDate }, timeZone: settings.value?.clock.timeZone, weather: view.weather }
+  return { face: c.face, colors: (c.face === 'own' ? c.own?.colors : c.colors) ?? clockFace(c.face).colors, options: { hour24: c.hour24, showSeconds: c.showSeconds, showDate: c.showDate, own: c.own }, timeZone: settings.value?.clock.timeZone, weather: view.weather }
 })
 const off = computed(() => view.power === 'off')
 // The same gesture twice in a row is still two gestures.
@@ -85,6 +85,8 @@ onBeforeUnmount(() => clearTimeout(pressTimer))
       :volume="view.volumeRing"
       :dark="off"
       :speed="speed"
+      :picture="view.screen === 'picture' ? view.picture : null"
+      :song="view.screen === 'playing' ? view.song : null"
       chest-own
       :speaking="view.mode === 'speaking' && !off"
       :hearing="view.mode === 'listening' && view.recording"

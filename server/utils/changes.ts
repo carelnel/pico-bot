@@ -123,6 +123,17 @@ export function remember<T>(run: () => T, note: Note = {}): T {
   }
 }
 
+/** Runs something that changes settings by itself, day in day out: not worth a line in the list. */
+export function unlisted<T>(run: () => T): T {
+  if (inside) return run()
+  inside = true
+  try {
+    return run()
+  } finally {
+    inside = false
+  }
+}
+
 /** The value as it is saved now; undefined when a robot has none of its own. */
 function saved(e: ChangeEntry, at: Snapshot): unknown {
   return e.robotId ? (at.own.get(e.robotId) as Bag | undefined)?.[e.section]?.[e.key] : (at.base as Bag)[e.section]?.[e.key]

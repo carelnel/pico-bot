@@ -22,7 +22,8 @@ Everything is on the **Demo mode** page of the portal (under Connections).
 3. Teach it your phone's hotspot while it is still at home: **Add your phone's hotspot** on the same
    page. A robot that only knows your home Wi-Fi has nothing to join at the office.
 4. Press **Preview the show** to watch it in the browser, then **Play on** your robot to see it for
-   real. Switch off the acts you don't want, and change the words on its face and chest.
+   real. Switch off the acts you don't want, and change the words on its face and chest. Add your
+   logo under **Your logo in the show**: it comes up after hello and again at the end.
 5. Pack the power supply and the cable it runs on at home.
 
 ## Starting a demo
@@ -46,7 +47,7 @@ A tap on its head, the talk button, or **Stop** on the page ends it.
 
 | Act | What happens |
 | --- | --- |
-| Waking up | It wakes, spots the audience, waves, and shows your greeting on its face |
+| Waking up | It wakes, spots the audience, waves, and shows your greeting on its face, then your logo if you picked one |
 | Feelings | A run through its faces: in love, thrilled, cross, sad, dizzy, cheeky |
 | Thinking | The little neural network lights up, then: an idea |
 | Chest light show | Fireworks, a rocket, rain and sunshine, then your message scrolls across its chest |

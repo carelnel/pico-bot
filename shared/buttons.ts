@@ -80,6 +80,8 @@ export const buttonActions: ButtonAction[] = [
   { key: 'dance', label: 'Dance', group: 'Fun', phrase: 'dance', does: 'Shows its moves.' },
   { key: 'show_off', label: 'Do your show', group: 'Fun', phrase: 'do your show', does: 'About a minute of everything it can do.' },
 
+  { key: 'look_wear', label: 'Next look', group: 'The robot', phrase: 'change your look', does: 'Puts on the next look you saved: face, chest and clock at once.', needs: 'Looks saved on Face & chest' },
+  { key: 'picture_show', label: 'Show the picture', group: 'The robot', phrase: 'show the logo', does: 'Your logo or photo on its face for half a minute.', needs: 'A picture added on Face & chest' },
   { key: 'speedtest', label: 'Internet speed test', group: 'The robot', phrase: 'run a speed test', does: 'A dial on its face follows the measurement.', needs: 'Speed tests switched on, on the home page' },
   { key: 'guard', label: 'Guard my desk on/off', group: 'The robot', phrase: 'guard my desk', off: 'stand down', does: 'Speaks up when somebody comes near.', needs: 'A presence sensor' },
   { key: 'health', label: 'How are you doing?', group: 'The robot', phrase: 'run a check-up', does: 'Its Wi-Fi, memory and any trouble lately.' },

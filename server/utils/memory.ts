@@ -37,6 +37,7 @@ export interface Told {
   on: string
   stage: Stage
   at: string
+  /** '' when no robot could say it, and it went to a phone. */
   robotId: string
   /** Said again when nobody seemed to be there the first time. */
   tries: number

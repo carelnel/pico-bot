@@ -22,7 +22,7 @@ describe('the internet speed over time', () => {
     closeDb()
     const db = new DatabaseSync(join(dir, 'pico-bot.db'))
     // Back to how the database was before these tables, with two results in the old list.
-    db.exec(`DROP TABLE speed_log; DROP TABLE setting_changes; PRAGMA user_version = ${migrations.length - 1}`)
+    db.exec(`DROP TABLE speed_log; DROP TABLE setting_changes; PRAGMA user_version = ${migrations.findIndex((m) => typeof m === 'string' && m.includes('CREATE TABLE speed_log'))}`)
     db.prepare('INSERT INTO kv (key, value) VALUES (?, ?)').run('speedtest:history', JSON.stringify([result(2, 90), result(30, 80)]))
     db.close()
     useDb()

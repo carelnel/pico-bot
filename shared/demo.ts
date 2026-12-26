@@ -10,6 +10,7 @@ import { chestAnimations } from './chest'
 import { clockFaceKeys } from './clock'
 import { expressionKeys, gestureKeys } from './face'
 import { framesToHex, marqueeFrames } from './marquee'
+import { pictureIdPattern } from './picture'
 import type { AlertKind } from './settings'
 
 // --- The show -----------------------------------------------------------------------------------
@@ -18,6 +19,7 @@ import type { AlertKind } from './settings'
  * One step of the show. The first item says what it is:
  *  f face (an expression)         c chest animation          m chest frames (hex, ms a frame)
  *  g gesture (arms)               t words on the face        n the "thinking" network, 1 or 0
+ *  p a picture on its face (its id)
  *  k a clock face ('' = its own)  b beeps (Hz, ms, Hz, ms…)  l look (x, y)
  *  w wait (ms)
  * Steps run one after the other without a pause; only `w` takes time.
@@ -30,6 +32,7 @@ export type ShowStep =
   | ['t', ...string[]]
   | ['n', 0 | 1]
   | ['k', string]
+  | ['p', string]
   | ['b', ...number[]]
   | ['l', number, number]
   | ['w', number]
@@ -67,6 +70,8 @@ export interface ShowOptions {
   farewell?: string
   /** The clock face for the "clock" act ('' = the one it rests with). */
   clockFace?: string
+  /** A picture (a logo) it wears after it says hello, and once more at the end. */
+  picture?: string
 }
 
 /** Words for the face: capitals, at most twelve characters a line, at most two lines. */
@@ -90,6 +95,7 @@ export function buildShow(options: ShowOptions = {}): ShowScore {
   const message = (options.message ?? '').trim() || 'HELLO!'
   const scroll = marqueeFrames(message.slice(0, 28))
   const clockFace = options.clockFace && (clockFaceKeys as readonly string[]).includes(options.clockFace) ? options.clockFace : ''
+  const logo = (ms: number): ShowStep[] => (options.picture && pictureIdPattern.test(options.picture) ? [['p', options.picture], ['c', 'sparkle'], ['w', ms]] : [])
   const all: Record<ShowActKey, ShowAct> = {
     hello: {
       k: 'hello',
@@ -98,6 +104,7 @@ export function buildShow(options: ShowOptions = {}): ShowScore {
         ['f', 'surprised'], ['c', 'notification'], tune([660, 90], [990, 140]), ['w', 1000],
         ['f', 'happy'], ['c', 'happy'], ['g', 'wave'], ['w', 1900],
         ['t', ...faceWords(options.greeting, 'HI!')], ['w', 1700],
+        ...logo(3200),
         ['f', 'happy'], ['c', 'heartbeat'], ['w', 900],
       ],
     },
@@ -156,6 +163,7 @@ export function buildShow(options: ShowOptions = {}): ShowScore {
       s: [
         ['f', 'wink'], ['c', 'love'], ['g', 'wave'], ['w', 2100],
         ['t', ...faceWords(options.farewell, 'BYE!')], ['w', 1700],
+        ...logo(2600),
         ['f', 'happy'], ['c', 'heartbeat'], ['g', 'center'], ['w', 600],
       ],
     },
@@ -177,6 +185,7 @@ export function showProblem(score: ShowScore): string | null {
       if (op === 'c' && !chests.has(a)) return `${act.k}: no chest animation called ${a}`
       if (op === 'g' && !(gestureKeys as readonly string[]).includes(a)) return `${act.k}: no gesture called ${a}`
       if (op === 'k' && a !== '' && !(clockFaceKeys as readonly string[]).includes(a)) return `${act.k}: no clock face called ${a}`
+      if (op === 'p' && !pictureIdPattern.test(a)) return `${act.k}: that is not a picture`
       if (op === 'm' && !/^([0-9a-f]{16})+$/.test(a)) return `${act.k}: chest frames are not rows of hex`
       if (op === 't' && step.slice(1).some((line) => String(line).length > 12)) return `${act.k}: a line of words is too long for the face`
       if (op === 'b' && (step.length % 2 !== 1 || step.slice(1).some((n) => typeof n !== 'number' || n <= 0))) return `${act.k}: beeps are pairs of Hz and ms`

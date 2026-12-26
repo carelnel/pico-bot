@@ -1,22 +1,12 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { plain, score, searchEntries, sectionId } from '../app/lib/search'
 import { navItems, tabBar } from '../app/lib/nav'
 
 const pageFile = (to: string) => `app/pages${to === '/' ? '/index' : to}.vue`
-const cards = new Map(['robot', 'portal', 'app', ''].flatMap((dir) => {
-  const at = `app/components/${dir}`
-  try {
-    return readdirSync(at).filter((f) => f.endsWith('.vue')).map((f) => [f.slice(0, -4), `${at}/${f}`] as const)
-  } catch {
-    return []
-  }
-}))
-/** A page with the cards of its own that were put in separate files. */
-const source = (to: string) => {
-  const page = readFileSync(pageFile(to), 'utf8')
-  return [page, ...[...new Set([...page.matchAll(/<([A-Z]\w+)/g)].map((m) => m[1]!))].flatMap((name) => (cards.has(name) ? [readFileSync(cards.get(name)!, 'utf8')] : []))].join('\n')
-}
+const components = new Map(globSync('app/components/**/*.vue').map((f) => [f.split('/').pop()!.replace('.vue', ''), f]))
+/** The page, with the cards it takes from app/components in their place. */
+const source = (to: string) => readFileSync(pageFile(to), 'utf8').replace(/<([A-Z]\w+)[^>]*>/g, (tag, name) => (components.has(name) ? `${tag}${readFileSync(components.get(name)!, 'utf8')}` : tag))
 /** The words of every card heading on a page, as the browser would show them. */
 function headings(to: string): string[] {
   return [...source(to).matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) =>

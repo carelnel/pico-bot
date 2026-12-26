@@ -23,7 +23,7 @@ import { isVirtual } from './virtual'
 import { acceptWake } from './wake'
 
 /** The robot routes, spelled out: nothing with dots, encoded characters or doubled slashes gets a look-in. */
-const robotRoute = /^\/api\/device\/(announce|heartbeat|report|converse|speedtest|audio\/[A-Za-z0-9_-]{1,80}|firmware\/[a-z0-9_]{1,40}\.py|music\/(file|radio))$/
+const robotRoute = /^\/api\/device\/(announce|heartbeat|report|converse|speedtest|audio\/[A-Za-z0-9_-]{1,80}|firmware\/[a-z0-9_]{1,40}\.py|music\/(file|radio|noise)|picture)$/
 export const WAKE_PATH = '/api/device/wake'
 export const WAKE_UPGRADE = 'picobot-wake'
 

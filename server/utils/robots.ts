@@ -8,6 +8,7 @@ import type { Announce, Command, CommandRecord, ConversationRecord, RobotState, 
 import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import { kvGet, kvSet, now, parseJson, useDb } from './db'
 import { noteGuestTalk } from './guests'
+import { songOn } from './songs'
 import { forgetVirtualList, isVirtual } from './virtual'
 import { tidyRoom } from '../../shared/rooms'
 
@@ -51,6 +52,8 @@ function heardFrom(row: RobotRow): number {
 const roomKey = (id: string) => `room:${id}`
 
 function summary(row: RobotRow): RobotSummary {
+  const state = parseJson<RobotState>(row.state, {})
+  const song = state.expression === 'playing' ? songOn(row.id) : undefined
   return {
     id: row.id,
     name: row.name,
@@ -62,7 +65,8 @@ function summary(row: RobotRow): RobotSummary {
     firstSeen: row.first_seen,
     lastSeen: row.last_seen,
     lastActive: row.last_active,
-    state: parseJson<RobotState>(row.state, {}),
+    state,
+    ...(song ? { song } : {}),
     capabilities: parseJson(row.capabilities, {}),
     room: kvGet<string | null>(roomKey(row.id), null),
     ...(isVirtual(row.id) ? { virtual: true } : {}),

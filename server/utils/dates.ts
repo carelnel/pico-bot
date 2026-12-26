@@ -16,6 +16,8 @@ import { teller } from './follow'
 import type { Remembered, Stage, Told } from './memory'
 import { allMemories, getMemory, saveTold, wallNow } from './memory'
 import { alert } from './notify'
+import type { PhoneNote } from './phone'
+import { tellPhone } from './phone'
 import { fromWallClock, pendingReminders, toWallClock } from './reminders'
 import { robotsToTell } from './robots'
 import { getSettings, settingsFor } from './settings'
@@ -131,12 +133,39 @@ export function gotIt(id: number): boolean {
   return true
 }
 
+/** What your phone gets about these dates: one message, with a button to tick them off. */
+function phoneNote(dates: Waiting[]): Omit<PhoneNote, 'kind'> {
+  const to = listener(null)
+  const label = (d: Waiting) => dateLabel(d.fact.text, to, keptOn(d.fact)).label.replace(/^./, (c) => c.toUpperCase())
+  return {
+    key: `dates-${dates.map((d) => `${d.fact.id}-${dayKey(d.next)}-${d.stage}`).join('|')}`,
+    title: dates.length === 1 ? label(dates[0]!) : `${dates.length} dates to remember`,
+    body: sentencesFor(dates, null).join(' '),
+    actions: dates.slice(0, 3).map((d) => ({ title: dates.length === 1 ? 'Got it' : `Got it: ${label(d)}`.slice(0, 40), url: `/api/memories/${d.fact.id}/seen` })),
+  }
+}
+
+/** Its sensor says nobody is there, and then it keeps this sort of thing to itself. */
+const emptyRoom = (r: RobotSummary): boolean => {
+  const { presence } = settingsFor(r.id)
+  return presence.enabled && presence.quietWhenAway && r.state.present === false
+}
+
+/** No robot is on, or nobody is near one: your phone gets it. A robot says it once more when you are back. */
+function datesToPhone(): void {
+  const dates = datesWaiting('new').slice(0, 5)
+  if (dates.length && tellPhone({ kind: 'reminder', ...phoneNote(dates) })) noteTold(dates, '', false)
+}
+
 /** Called every few seconds. */
 export async function tickDates(): Promise<void> {
   const robots = robotsToTell().filter((r) => r.online)
-  if (!robots.length) return
   noteAnswers(robots)
   const hour = wallNow().getHours()
+  if (robots.every(emptyRoom)) {
+    if (hour >= 9 && hour < 21) datesToPhone()
+    return
+  }
   if (hour < 5 || hour >= 21) return
   const robot = teller(robots, 'memory')
   if (!robot) return
@@ -158,6 +187,8 @@ export async function tickDates(): Promise<void> {
     expression: sad ? 'neutral' : today ? 'excited' : 'happy',
     chest: sad ? 'heartbeat' : today ? 'cake' : 'calendar',
     gesture: sad ? 'none' : today ? 'cheer' : 'wave',
+    // (Said a second time because nobody was there: the phone had it the first time.)
+    phone: dates.some((d) => !d.told) ? phoneNote(dates.filter((d) => !d.told)) : false,
   })
 }
 

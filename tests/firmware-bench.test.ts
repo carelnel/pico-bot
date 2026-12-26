@@ -662,6 +662,27 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
     })
   })
 
+  describe('a picture or a song on its face', () => {
+    it('shows the picture dot for dot, fetches it once, and lets words, time and the portal end it', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'panels:picture'))
+      expect(r.state).toMatchObject({ expression: 'picture', picture: 'abc123abc123', mode: 'idle' })
+      expect(r).toMatchObject({ fetched: 1, left: ['pic-def456def456.raw'], refused: true, mode: 'eyes', screen_errors: [] })
+      expect((r.after as string[]).some((n) => n.endsWith('.part'))).toBe(false)
+    })
+
+    it('shows the song with its place in it, for a moment or until the music stops', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'panels:playing'))
+      expect(r.lit).toBeGreaterThan(1000)
+      expect((r.later as number) - (r.first as number)).toBeGreaterThanOrEqual(2)
+      expect(r).toMatchObject({ gone: true, mode: 'eyes', screen_errors: [], notes: [] })
+    })
+
+    it('refuses a picture that stops halfway, and leaves nothing of it behind', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'panels:cut'))
+      expect(r).toMatchObject({ refused: true, left: [], mode: 'eyes' })
+    })
+  })
+
   describe('demo mode', () => {
     /** The settings a robot gets while a demo is on: the show travels with them. */
     const inDemo = (server: FakeServer) => {

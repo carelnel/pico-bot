@@ -45,6 +45,12 @@ function reset() {
 }
 watch(settings, (s) => s && !face.value && reset(), { immediate: true })
 
+/** A whole look was put on: this page starts again from what the robot has now, and the preview shows it. */
+function worn() {
+  reset()
+  if (face.value && chest.value) Object.assign(show, { expression: face.value.idleExpression, chest: chest.value.idleAnimation, thinking: false, clock: false })
+}
+
 const show = reactive({ expression: 'neutral', chest: 'heartbeat', thinking: false, gesture: null as string | null, clock: false })
 watch(face, (f) => f && (show.expression = f.idleExpression), { once: true })
 watch(chest, (c) => c && (show.chest = c.idleAnimation), { once: true })
@@ -157,7 +163,7 @@ function try_(key: string) {
 // --- The clock while resting ---
 const clockPreview = computed(() => {
   if (!clock.value) return null
-  return { face: clock.value.face, colors: clockPalette(clock.value.face, clock.value.matchFace, look.value), options: clock.value, timeZone: clock.value.timeZone }
+  return { face: clock.value.face, colors: clockPalette(clock.value.face, clock.value.matchFace, look.value, clock.value.own), options: clock.value, timeZone: clock.value.timeZone }
 })
 const clockColors = computed({
   get: () => (clock.value?.matchFace ? 'face' : 'own'),
@@ -365,6 +371,7 @@ const tab = usePageTabs(tabs)
 
       <!-- Settings -->
       <div class="min-w-0 space-y-6">
+        <LooksCard v-show="tab === 'face'" data-tab="face" :robot-id="robotId" :changed="Boolean(changed)" :save-all="saveAll" @worn="worn" />
         <!-- Themes -->
         <Card v-show="tab === 'face'" data-tab="face" class="gap-5 px-6">
           <div class="flex items-center gap-3">
@@ -422,6 +429,8 @@ const tab = usePageTabs(tabs)
             <ColorField v-model="face.accentColor" :swatches="['#ff6b9a', '#ff7eb6', '#ff7a8a', '#ffb03c', '#ffd447', '#7cf2c1']" />
           </Field>
         </Card>
+
+        <EyeTuning v-show="tab === 'face'" v-model="face" data-tab="face" @touch="try_('neutral')" />
 
         <!-- Expressions -->
         <Card v-show="tab === 'face'" data-tab="face" class="gap-5 px-6">
@@ -615,13 +624,14 @@ const tab = usePageTabs(tabs)
               >
                 <span v-if="clock.face === c.key" class="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check class="size-3" /></span>
                 <div class="size-24 overflow-hidden rounded-full shadow-inner ring-4 ring-black/10 transition-transform group-hover:scale-105">
-                  <ClockFace :face="c.key" :colors="clockPalette(c.key, clock.matchFace, look)" :options="clock" :time-zone="clock.timeZone" />
+                  <ClockFace :face="c.key" :colors="clockPalette(c.key, clock.matchFace, look, clock.own)" :options="clock" :time-zone="clock.timeZone" />
                 </div>
                 <span class="text-sm font-extrabold">{{ c.label }}<span v-if="c.kind !== 'weather' && c.label.toLowerCase() !== c.kind" class="font-semibold text-muted-foreground"> · {{ c.kind === 'analog' ? 'Analog' : 'Digital' }}</span></span>
                 <span class="text-xs leading-snug text-muted-foreground">{{ c.blurb }}</span>
               </button>
             </div>
             </div>
+            <ClockDesigner v-if="clock.face === 'own'" v-model="clock" :look="look" @touch="showClock" />
             <div class="grid gap-6 sm:grid-cols-2">
               <Field :label="`Show it after ${clock.afterMinutes} min alone`" hint="Counting from the last touch, word or command.">
                 <input v-model.number="clock.afterMinutes" type="range" min="1" max="60" class="w-full" />
@@ -672,6 +682,9 @@ const tab = usePageTabs(tabs)
             </div>
           </div>
         </Card>
+
+        <PlayingCard v-show="tab === 'face'" v-model="face" data-tab="face" :look="look" />
+        <PictureCard v-show="tab === 'face'" data-tab="face" :robot-id="robotId" />
 
         <!-- Chest -->
         <Card v-show="tab === 'chest'" data-tab="chest" class="gap-6 px-6">

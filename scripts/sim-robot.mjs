@@ -85,7 +85,7 @@ async function pair() {
   let shown
   for (;;) {
     try {
-      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob, buttons: hasButtons ? { left: 43, center: 44, right: 0 } : false, buttonsHigh: ['right'], show: true } })
+      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob, buttons: hasButtons ? { left: 43, center: 44, right: 0 } : false, buttonsHigh: ['right'], show: true, panels: 1 } })
       if (a.status === 'paired') return log(`Paired as "${a.name}".`)
       if (a.code !== shown) {
         shown = a.code
@@ -141,6 +141,7 @@ function drawFrame(hex) {
 
 let rescued = false
 let showTimer
+let panelTimer
 async function run(cmd) {
   if (rescued && cmd.type !== 'update' && cmd.type !== 'reboot') {
     done.push({ id: cmd.id, ok: false, error: 'It is in rescue mode: update it or restart it first.' })
@@ -307,6 +308,13 @@ async function run(cmd) {
     case 'remove':
       delete simFiles[cmd.name]
       log(`Deleted ${cmd.name}.`)
+      break
+    case 'picture':
+    case 'playing':
+      // Its face shows the picture or the song until it is taken away, given another face, or its time is up.
+      clearTimeout(panelTimer)
+      Object.assign(state, cmd.on ? { mode: 'idle', expression: cmd.type, picture: cmd.type === 'picture' ? cmd.picture : '' } : { expression: idleExpression(), picture: '' })
+      if (cmd.on && cmd.seconds) panelTimer = setTimeout(() => state.expression === cmd.type && Object.assign(state, { expression: idleExpression(), picture: '' }), cmd.seconds * 1000)
       break
     case 'music':
       state.music = true

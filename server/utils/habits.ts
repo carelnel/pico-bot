@@ -110,7 +110,7 @@ export async function tickHabits(): Promise<void> {
   const p = await personalityFor(robot.id)
   const text = speechify(await line(p, 'habit_ask', { ...baseVars(p, robot.id), what: habit.text })).text
   asking.set(robot.id, { id: habit.id, on: today, until: Date.now() + ANSWER_MS })
-  const [how] = await alert({ kind: 'reminder', text, scroll: `Did you ${habit.text}?`, expression: 'happy', chest: 'check', gesture: 'wave', robotId: robot.id })
+  const [how] = await alert({ kind: 'reminder', text, scroll: `Did you ${habit.text}?`, expression: 'happy', chest: 'check', gesture: 'wave', robotId: robot.id, phone: { key: `habit-${habit.id}-${today}`, title: `Did you ${habit.text}?`, body: 'Tap Yes to keep count.', actions: [{ title: 'Yes', url: `/api/habits/${habit.id}/day` }] } })
   // The microphone opens for the answer, as after any question it asks.
   if ((how === 'speak' || how === 'soft') && settingsFor(robot.id).chat.listenAfterQuestion) queueCommand(robot.id, { type: 'listen' }, 'system')
 }

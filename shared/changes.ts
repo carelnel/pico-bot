@@ -32,17 +32,21 @@ export interface SettingChange {
 export const sectionPages: Record<SettingsSection, string> = {
   face: 'Face', chest: 'Chest', voice: 'Voice', ai: 'Brain', weather: 'Weather', calendar: 'Calendar', motion: 'Arms', wake: 'Wake word', clock: 'Clock',
   startup: 'Power-on show', sound: 'Sound & alerts', day: 'Your day', quirks: 'Quirks & habits', music: 'Music', own: 'Your own commands', presence: 'Presence sensor',
-  system: 'System', hooks: 'Other systems', play: 'Games & stories', away: 'Away from home', chat: 'Conversation', demo: 'Demo mode', buttons: 'Buttons', phone: 'Phone alerts', voices: 'Voice shortlist',
+  system: 'System', hooks: 'Other systems', play: 'Games & stories', away: 'Away from home', chat: 'Conversation', demo: 'Demo mode', buttons: 'Buttons', phone: 'Phone alerts', voices: 'Voice shortlist', looks: 'Whole looks',
 }
 
 /** Settings whose name in the code says too little. Everything else is read out of that name. */
 const words: Record<string, string> = {
   'face.shell': 'Body colour', 'face.sleepAfterMinutes': 'Dozes off after (minutes)', 'face.blinkEverySeconds': 'Blinks every (seconds)', 'face.lookAround': 'Glances around',
   'face.idleExpression': 'Resting face', 'face.lipSyncMs': 'Mouth timing (ms)', 'face.thinkingStyle': 'While it thinks', 'face.neuralColor': 'Thinking colour', 'face.seasonal': 'Seasonal looks',
+  'face.talkingMouth': 'Mouth moves when it talks', 'face.nowPlaying': 'The song on its face', 'face.nowPlayingAll': 'Also songs you started elsewhere', 'looks.plan': 'Looks by time of day', 'demo.picture': 'Picture in the show',
   'chest.driver': 'Kind of LED matrix', 'chest.idleAnimation': 'Resting animation', 'chest.weatherTemp': 'Temperature after the weather', 'chest.rotate': 'Turned (degrees)', 'chest.serpentine': 'Zig-zag wiring', 'chest.custom': 'Your own drawings',
   'voice.ttsVoice': 'Voice', 'voice.sttModel': 'Whisper model', 'voice.recordSeconds': 'Recording length (seconds)', 'voice.listenSeconds': 'Longest it listens (seconds)', 'voice.pauseSeconds': 'Pause before it answers (seconds)',
   'ai.provider': 'Which AI', 'ai.anthropicKey': 'Claude key', 'ai.openaiKey': 'OpenAI key', 'ai.anthropicModel': 'Claude model', 'ai.openaiModel': 'OpenAI model', 'ai.robotName': 'Name', 'ai.ownerName': 'What it calls you', 'ai.callByName': 'Calls you by your name', 'ai.persona': 'Notes for this robot', 'ai.rememberTurns': 'How much of the chat it remembers',
   'day.caldavPassword': 'Calendar password', 'clock.hour24': '24-hour time', 'clock.afterMinutes': 'Shows after (minutes)', 'clock.enabled': 'Clock while resting',
+  'clock.own': 'Your own clock face', 'clock.matchFace': 'Clock in the colours of its face', 'day.followMe': 'Reminders follow you', 'day.briefingWeekdays': 'Briefing on weekdays', 'day.briefingWeekends': 'Briefing at the weekend', 'day.briefingSameAllWeek': 'The same briefing all week',
+  'day.newsFeeds': 'News sites', 'day.newsCount': 'How many headlines', 'day.dateWeekBefore': 'Dates: a week before', 'day.dateDayBefore': 'Dates: the day before', 'day.dateOnDay': 'Dates: on the day', 'day.uvAlerts': 'UV warnings', 'day.uvFrom': 'UV warning from', 'day.caldavUrl': 'Calendar address', 'day.caldavUser': 'Calendar user name', 'day.newEvents': 'Where new events go',
+  'chat.answerSeconds': 'How long it waits for you to go on (seconds)', 'chat.onScreen': 'Answers as text on its face', 'chat.listenAfterQuestion': 'Listens after it asks something', 'phone.when': 'When your phone is told', 'phone.kinds': 'What your phone is told', 'voices.shortlist': 'Voices on the shortlist',
   'own.commands': 'Commands', 'calendar.feeds': 'Calendars', 'motion.armRest': 'Arms at rest', 'motion.armUp': 'Arms up', 'system.keepBackups': 'Backups to keep', 'system.updateHour': 'Hour to update',
 }
 

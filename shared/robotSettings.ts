@@ -13,7 +13,7 @@ import { settingsSchema } from './settings'
 
 /** The keys of each section that are a robot's own. A section that is not here is shared entirely. */
 export const robotKeys = {
-  face: ['theme', 'eyeColor', 'backgroundColor', 'idleExpression', 'blinkEverySeconds', 'lookAround', 'steadyEyes', 'thinkingStyle', 'neuralColor', 'accentColor', 'shell', 'brightness', 'sleepAfterMinutes', 'talkingMouth', 'lipSyncMs', 'seasonal'],
+  face: ['theme', 'eyeColor', 'backgroundColor', 'idleExpression', 'blinkEverySeconds', 'lookAround', 'steadyEyes', 'eyeSize', 'eyeSpacing', 'eyeRoundness', 'thinkingStyle', 'neuralColor', 'accentColor', 'shell', 'brightness', 'sleepAfterMinutes', 'talkingMouth', 'lipSyncMs', 'seasonal', 'nowPlaying', 'nowPlayingAll'],
   // (Drawings of your own are a library: draw one once, use it on any robot.)
   chest: ['driver', 'brightness', 'idleAnimation', 'weatherTemp', 'rotate', 'mirror', 'serpentine', 'colors'],
   // (One Whisper model listens for every robot: each one takes a good part of the server's memory. How a name is said is the same whoever says it.)
@@ -24,8 +24,10 @@ export const robotKeys = {
   motion: ['gestureWithMood', 'talkWithArms', 'armRest', 'armUp'],
   wake: ['enabled', 'engine', 'model', 'phrase', 'sensitivity', 'chime', 'followUp', 'maxCommandSeconds'],
   // (The time zone is where you live.)
-  clock: ['enabled', 'face', 'afterMinutes', 'hour24', 'showSeconds', 'showDate', 'matchFace', 'whileAsleep', 'wakeOnTouch', 'wakeOnVoice', 'wakeOnCommand'],
+  clock: ['enabled', 'face', 'own', 'afterMinutes', 'hour24', 'showSeconds', 'showDate', 'matchFace', 'whileAsleep', 'wakeOnTouch', 'wakeOnVoice', 'wakeOnCommand'],
   startup: ['enabled', 'chime'],
+  // (The looks themselves are a library; when to change into one is the robot's.)
+  looks: ['plan'],
   sound: ['mode', 'muted', 'modeUntil', 'softVolume', 'alertChime', 'alarmTune', 'scrollText', 'repeatUrgent', 'catchUp', 'kinds', 'quietEnabled', 'quietFrom', 'quietTo', 'quietMode', 'quietDim', 'quietBrightness'],
   // (What it shows for a timer or an alarm is the robot's; what you want to hear about is yours.)
   day: ['timerOnChest', 'wakeLight', 'wakeLightMinutes'],

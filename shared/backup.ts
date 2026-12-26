@@ -2,13 +2,13 @@
 
 export const backupParts = [
   { key: 'settings', label: 'Settings', about: 'Every page of settings, each robot\'s own included, and your keys' },
-  { key: 'robots', label: 'Robots', about: 'Which robots are paired, and their names. A robot that isn\'t in the backup has to be paired again' },
-  { key: 'reminders', label: 'Reminders and alarms', about: '' },
-  { key: 'lists', label: 'Shopping and to-do lists', about: '' },
+  { key: 'robots', label: 'Robots', about: 'Which robots are paired, and their names and rooms. A robot that isn\'t in the backup has to be paired again' },
+  { key: 'reminders', label: 'Reminders, alarms and habits', about: '' },
+  { key: 'lists', label: 'Your lists', about: '' },
   { key: 'memories', label: 'Things it remembers', about: '' },
   { key: 'calendar', label: 'The robot\'s own calendar', about: '' },
   { key: 'personalities', label: 'Personalities you wrote', about: 'Ones you made since stay as they are' },
-  { key: 'rest', label: 'Everything else', about: 'Quiz scores, stories you wrote, badges' },
+  { key: 'rest', label: 'Everything else', about: 'Saved looks, pictures for its face, quiz scores, stories you wrote, badges' },
 ] as const
 export type BackupPart = (typeof backupParts)[number]['key']
 export const backupPartKeys = backupParts.map((p) => p.key) as [BackupPart, ...BackupPart[]]

@@ -27,5 +27,5 @@ export const guestSpans = [
 /** Commands of the robot a guest can give: everything on the Remote page, and nothing that restarts, updates or rewires it. */
 export const guestCommands = ['expression', 'react', 'eyes', 'chest', 'matrix', 'say', 'gesture', 'text', 'sleep', 'clock'] as const
 
-/** Things to say to it that are never for a guest, whatever the link allows. ("Repeat that" would give away what the owner was just told.) */
-export const guestNever = ['repeat', 'guard_start', 'guard_stop', 'update_self', 'speedtest']
+/** Things to say to it that are never for a guest, whatever the link allows. ("Repeat that" would give away what the owner was just told; a look changes the robot's settings, and the pictures are the owner's own.) */
+export const guestNever = ['repeat', 'guard_start', 'guard_stop', 'update_self', 'speedtest', 'look_wear', 'picture_show']

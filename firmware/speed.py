@@ -54,6 +54,8 @@ def arrows(up):
 
 
 class Gauge:
+    name = 'speed'
+
     def __init__(self, face):
         self.f = face
         self.phase = 'wait'         # wait, find, ping, down, up, done, fail
@@ -235,7 +237,7 @@ async def run(robot):
             raise OSError('busy with something else')
         robot.scene = None
         robot.revert_at = None
-        face.show_speed(g)
+        face.show_panel(g)
         s = robot.server.open_stream('GET', '/api/device/speedtest', 0)
         s.setblocking(False)
         reader = asyncio.StreamReader(getattr(s, 'io', s))
@@ -261,7 +263,7 @@ async def run(robot):
                 # (A reaction that is still playing is dropped, or its next step would take the face again.)
                 robot.scene = None
                 robot.revert_at = None
-                face.show_speed(g)
+                face.show_panel(g)
     except Exception as e:
         print('speed test:', e)
     finally:
@@ -281,7 +283,7 @@ async def run(robot):
                 elif robot.mode == 'idle' and not robot.busy:
                     robot.scene = None
                     robot.revert_at = None
-                    face.show_speed(g)
+                    face.show_panel(g)
                 elif robot.mode not in ('idle', 'speaking'):
                     break       # asleep, listening, the clock: the card has had its turn
         elif face.mode == 'speed':
@@ -293,7 +295,7 @@ async def run(robot):
                 robot.idle()
             else:
                 face.set(face.expression)
-        face._speed = None
+        face.drop_panel(g)
         robot.speed = None
         # Only needed while a test runs: its memory goes back.
         import sys

@@ -456,7 +456,7 @@ describe('the virtual robot\'s engine against the real server', () => {
   }, 100_000)
 
   it('says it can do what the newest firmware can, so nothing is held back from it', async () => {
-    expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true })
+    expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true, panels: 1 })
   })
 
   it('plays a reaction when patted and when sent one, and a nod of the eyes', async () => {
@@ -525,6 +525,30 @@ describe('the virtual robot\'s engine against the real server', () => {
     await until(() => view.saying.length > 0 && view.mode === 'speaking', 'it to say the result', 20)
     await until(() => view.mode === 'idle' && !view.busy && view.screen === 'eyes' && !view.speed, 'the eyes to come back', 40)
   }, 120_000)
+
+  it('shows a picture on its face until it is taken away, and the song that is playing', async () => {
+    await until(() => view.mode === 'idle' && !view.busy && view.screen === 'eyes', 'it to be free', 40)
+    const dots = Buffer.alloc(240 * 240 * 2, 0x5a)
+    const up = await fetch(`${s.url}/api/pictures?name=Our%20logo`, { method: 'POST', body: dots, headers: { 'content-type': 'application/octet-stream', origin: s.url } })
+    expect(up.status).toBe(200)
+    const picture = await up.json() as { id: string; name: string }
+    expect(picture.name).toBe('Our logo')
+    await send({ type: 'picture', on: true, picture: picture.id })
+    await until(() => view.screen === 'picture' && view.picture, 'the picture')
+    expect(Buffer.from(view.picture!).equals(dots)).toBe(true)
+    await until(async () => (await s.api(`/api/robots/${me.id}`)).json.state.picture === picture.id, 'the portal to know')
+    await send({ type: 'picture', on: false })
+    await until(() => view.screen === 'eyes' && !view.picture, 'the eyes to come back')
+    await send({ type: 'playing', on: true, title: ['SULTANS OF SWING'], artist: ['DIRE STRAITS'], duration: 348, at: 60, sent: Date.now() })
+    await until(() => view.screen === 'playing' && view.song, 'the song')
+    expect(Math.abs(Date.now() - view.song!.began - 60_000)).toBeLessThan(6000)
+    const song = await until(async () => (await s.api(`/api/robots/${me.id}`)).json.song, 'the portal to know the song')
+    expect(song).toMatchObject({ title: ['SULTANS OF SWING'], duration: 348 })
+    // A pat takes it away.
+    bot.pat()
+    await until(() => view.screen === 'eyes' && !view.song, 'the eyes to come back', 20)
+    expect((await s.api(`/api/pictures/${picture.id}`, { method: 'DELETE' })).status).toBe(200)
+  }, 60_000)
 
   it('without arms or a chest, says so to the server and leaves them still', async () => {
     await bot.setParts({ ...bot.parts, arms: false, chest: 'none' })

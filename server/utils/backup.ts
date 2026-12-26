@@ -8,7 +8,7 @@ import type { BackupLook, BackupPart } from '../../shared/backup'
 import { backupParts } from '../../shared/backup'
 import { remember } from './changes'
 import { memoryReplaced } from './memory'
-import { adoptOverrides, dataDir, useDb } from './db'
+import { adoptOverrides, dataDir, parseJson, useDb } from './db'
 
 const tables = ['robots', 'settings', 'robot_settings', 'kv', 'reminders', 'list_items', 'memories', 'local_events'] as const
 // Sign-ins, passwords and your phones stay behind: a backup opened on another machine shouldn't be signed in to your Spotify.
@@ -36,6 +36,14 @@ export function makeBackup(version: string): Backup {
 
 const partOf: Record<(typeof tables)[number], BackupPart> = { robots: 'robots', settings: 'settings', robot_settings: 'settings', kv: 'rest', reminders: 'reminders', list_items: 'lists', memories: 'memories', local_events: 'calendar' }
 
+/** Some of a part is kept outside its own table: the names of your lists belong with what is on them. */
+function kvPart(key: string): BackupPart {
+  if (key === 'habits') return 'reminders'
+  if (key === 'lists') return 'lists'
+  if (key === 'birthdays') return 'memories'
+  return key.startsWith('room:') ? 'robots' : 'rest'
+}
+
 function checked(data: unknown): Partial<Backup> & Pick<Backup, 'tables'> {
   const backup = data as Partial<Backup>
   if (!backup || backup.app !== 'pico-bot' || typeof backup.tables !== 'object' || !backup.tables) throw createError({ statusCode: 400, statusMessage: 'That file is not a Pico-Bot backup.' })
@@ -47,10 +55,12 @@ function checked(data: unknown): Partial<Backup> & Pick<Backup, 'tables'> {
 export function lookInBackup(data: unknown): BackupLook {
   const backup = checked(data)
   const rows = (table: string) => (Array.isArray(backup.tables[table]) ? backup.tables[table]! : [])
+  const kept = parseJson<unknown>(rows('kv').find((r) => r?.key === 'habits')?.value as string | undefined, [])
+  const habits = Array.isArray(kept) ? kept.length : 0
   const counts: Record<BackupPart, number> = {
     settings: rows('settings').length, robots: rows('robots').filter((r) => r?.status === 'paired').length,
-    reminders: rows('reminders').filter((r) => r?.status === 'pending').length, lists: rows('list_items').length, memories: rows('memories').length, calendar: rows('local_events').length,
-    personalities: Object.keys(backup.personalities ?? {}).length, rest: rows('kv').length,
+    reminders: rows('reminders').filter((r) => r?.status === 'pending').length + habits, lists: rows('list_items').length, memories: rows('memories').length, calendar: rows('local_events').length,
+    personalities: Object.keys(backup.personalities ?? {}).length, rest: rows('kv').filter((r) => kvPart(String(r?.key)) === 'rest').length,
   }
   return { version: String(backup.version ?? ''), madeAt: String(backup.madeAt ?? ''), parts: backupParts.map((p) => ({ key: p.key, count: counts[p.key] })) }
 }
@@ -87,21 +97,23 @@ function putBack(backup: ReturnType<typeof checked>, wants: (part: BackupPart) =
       if (table !== 'robots' && !known.length) known = robotIds()
       const rows = backup.tables[table]
       if (!Array.isArray(rows)) continue
-      const all = wants(partOf[table])
+      const all = table === 'kv' || wants(partOf[table])
       // A robot that comes back brings its own settings along, also when nobody else's are touched.
       const returning = table === 'robot_settings' && !all && wants('robots')
       if (!all && !returning) continue
       // Only columns this version knows: a backup from an older (or newer) version still goes in.
       const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
-      if (table === 'kv') db.prepare("DELETE FROM kv WHERE key NOT LIKE 'portal-%' AND key NOT LIKE 'phone-%' AND key NOT IN ('spotify-tokens', 'spotify-pkce')").run()
-      else if (table === 'robots') {
+      const mine = (key: string) => !privateKv(key) && wants(kvPart(key))
+      if (table === 'kv') {
+        for (const { key } of db.prepare('SELECT key FROM kv').all() as { key: string }[]) if (mine(key)) db.prepare('DELETE FROM kv WHERE key = ?').run(key)
+      } else if (table === 'robots') {
         // Robots in the backup are updated in place, so their history stays; the others go.
         const keep = rows.map((r) => String((r as Record<string, unknown>).id))
         for (const id of before) if (!keep.includes(id)) db.prepare('DELETE FROM robots WHERE id = ?').run(id)
       } else if (all) db.exec(`DELETE FROM ${table}`)
       for (const row of rows) {
         if (!row || typeof row !== 'object') continue
-        if (table === 'kv' && privateKv(String((row as Record<string, unknown>).key))) continue
+        if (table === 'kv' && !mine(String((row as Record<string, unknown>).key))) continue
         let use = row as Record<string, unknown>
         if (returning && before.includes(String(use.robot_id))) continue
         // Something of a robot that isn't here (the robots themselves were not put back).

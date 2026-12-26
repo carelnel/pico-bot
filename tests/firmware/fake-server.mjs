@@ -114,6 +114,14 @@ export function startFakeServer() {
       return sock.write(s.audio.subarray(0, s.audioStall))
     }
     if (path.startsWith('/api/device/audio/') || path.startsWith('/api/device/music/')) return send(sock, 200, s.audio)
+    if (path.startsWith('/api/device/picture')) {
+      // A picture for the round screen: every id has its own, but the one of only noughts isn't there.
+      const id = path.split('id=')[1]
+      s.fetched.push(id)
+      if (/^0*$/.test(id)) return send(sock, 404, { statusMessage: 'no such picture' })
+      const dots = Buffer.from(Array.from({ length: 240 * 240 * 2 }, (_, i) => (i * 31 + id.charCodeAt(i % id.length)) & 255))
+      return s.pictureCut ? send(sock, 200, dots.subarray(0, s.pictureCut), { 'content-length': dots.length }) : send(sock, 200, dots)
+    }
     if (path === '/api/device/speedtest') {
       // The speed test as the real server tells it: one line at a time down a connection that stays open.
       const lines = s.speedLines ?? ['wait', 'find', 'ping -1', 'ping 12', 'down 12.5 20', 'down 180.2 60', 'down 245.3 100', 'up 20.1 30', 'up 38.1 100', 'done 245.3 38.1 12']
