@@ -1,11 +1,17 @@
 // Plays a startup chime in the browser: the same samples the robot's speaker plays (shared/startup.ts).
-import { CHIME_RATE, renderChime } from '~~/shared/startup'
+import type { ChimeNote } from '~~/shared/startup'
+import { CHIME_RATE, chime, renderNotes } from '~~/shared/startup'
 
 let ctx: AudioContext | null = null
 
 /** Plays the chime `delayMs` from now. Returns a function that stops it. */
 export function playChime(key: string, volume = 70, delayMs = 0): () => void {
-  const samples = renderChime(key, volume)
+  return playNotes(chime(key)?.notes ?? [], volume, delayMs)
+}
+
+/** The same for any notes, such as a listening tone (shared/tones.ts). */
+export function playNotes(notes: ChimeNote[], volume = 70, delayMs = 0): () => void {
+  const samples = renderNotes(notes, volume)
   if (!samples || typeof window === 'undefined') return () => {}
   ctx ??= new AudioContext()
   if (ctx.state === 'suspended') void ctx.resume()

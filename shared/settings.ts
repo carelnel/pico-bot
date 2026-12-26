@@ -7,6 +7,7 @@ import { seasonalChoices } from './seasons'
 import { shellKeys } from './shell'
 import { clockDials, clockFaceKeys, clockHands, clockNumbers, clockSeconds, clockSlots, clockWords, defaultDesign, keysOf, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
+import { defaultTones, toneSetKeys } from './tones'
 import { nowPlayingKeys } from './playing'
 import { looksSettings } from './looks'
 import { buttonSettings, defaultButtons } from './buttons'
@@ -92,6 +93,8 @@ export const voiceSettings = z.object({
   pauseSeconds: z.number().min(0.6).max(3),
   /** How loud the robot takes its microphone (shared/miclevel.ts; lower is louder). Null: as its own config.py says. */
   micShift: z.number().int().min(9).max(18).nullable(),
+  /** The little sounds for "I'm listening", "I heard you" and "I heard nothing" (shared/tones.ts). */
+  tones: z.object({ set: z.enum(toneSetKeys), start: z.boolean(), heard: z.boolean(), nothing: z.boolean(), volume: z.number().min(10).max(100) }),
   /** Robot effects on top of the Piper voice: pitch, metallic ring, chirps (shared/effects.ts). */
   effects: effectsSchema,
   /** A personality can bring a voice of its own (Grumble sounds like Grumble). Off: always the voice chosen here. */
@@ -147,7 +150,7 @@ export const wakeSettings = z.object({
   phrase: z.string().min(2).max(40),
   /** 0.1 (hard to wake, few false alarms) to 0.9 (wakes easily, more false alarms). */
   sensitivity: z.number().min(0.1).max(0.9),
-  /** A little beep when it hears the wake word. */
+  /** The listening tone (voice.tones) also when it hears the wake word. Older firmware plays a beep of its own. */
   chime: z.boolean(),
   /** After answering, keep listening a few seconds for a follow-up without the wake word. */
   followUp: z.boolean(),
@@ -678,7 +681,7 @@ export const defaultSettings: Settings = {
     nowPlayingAll: false,
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
-  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, micShift: null, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },
+  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, micShift: null, tones: defaultTones, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },
   ai: {
     provider: 'anthropic',
     anthropicModel: 'claude-opus-5-6',

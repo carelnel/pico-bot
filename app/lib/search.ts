@@ -159,6 +159,7 @@ export const searchEntries: SearchEntry[] = [
     ['Hearing: Whisper model and language', 'Hearing', 'speech to text stt accent understand listen'],
     ['The longest it listens', 'Hearing', 'record seconds maximum length cut off limit'],
     ['How long a pause before it answers', 'Hearing', 'silence wait cuts in interrupts too quick finished thinking patience delay'],
+    ['Sounds when it starts and stops listening', 'Listening tones', 'tone beep signal listening heard nothing walkie talkie radio cancel ready earcon'],
     ['Speaking: voice, speed and volume', 'Speaking', 'piper tts text to speech'],
     ['Robot voice effects', 'Make it sound like a robot', 'pitch warble metallic droid cute tin can retro glitch preset'],
     ['Chirps and beeps', 'Make it sound like a robot', 'r2d2 sounds'],
@@ -192,7 +193,7 @@ export const searchEntries: SearchEntry[] = [
     ['It woke up for nothing', 'When it woke up', 'false wake that wasn\'t me trigger log history suggest sensitivity'],
     ['Wake word sensitivity', 'How it listens', 'false triggers misses'],
     ['Start a conversation', 'How it listens', 'keep listening conversation follow-up questions chat mode'],
-    ['Beep when it hears the wake word', 'How it listens', 'sound'],
+    ['Tone when it hears the wake word', 'How it listens', 'sound beep'],
     ['Robots listening now', 'Robots listening now', 'microphone stream'],
   ]),
   ...on('Away from home', '/away', [

@@ -206,6 +206,7 @@ async function addWord(word = '') {
 }
 const hearWord = (w: SpokenWord, i: number) => preview(voiceNow.value.key, voiceNow.value.speaker, fx.value, `word-${i}`, `Hello ${w.word}. Is that how you say ${w.word}?`)
 const sayHint = (w: SpokenWord) => (w.read === 'voice' ? 'Write it the way it sounds' : w.read === 'ipa' ? 'e.g. ʃɪˈvɔːn' : 'Leave empty to read the word itself')
+const closingBeep = computed(() => ['end', 'both'].includes((broughtEffects.value?.effects ?? voice.value?.effects)?.chirps ?? 'off'))
 async function saveVoice() {
   // Rows that were never filled in are dropped.
   voice.value!.words = tidyWords(voice.value!.words)
@@ -365,6 +366,8 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
         <Field label="Test sentence"><Input v-model="sample" /></Field>
       </Card>
     </div>
+
+    <ListeningTones v-model="voice.tones" class="mt-6" :closing-beep="closingBeep" />
 
     <!-- Robot effects -->
     <Card class="mt-6 gap-5 px-6">

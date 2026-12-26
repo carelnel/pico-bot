@@ -402,6 +402,19 @@ class Robot:
             self.face.set('listening')
         self.chest.play('listening')
 
+    def tone(self, moment):
+        """One of the little sounds around listening: 'start' (go ahead), 'heard' (got it) or 'nothing'
+        (nobody spoke, it stopped). The notes come with the settings: none when it is switched off."""
+        if not self.has_tone(moment):
+            return
+        try:
+            self.audio.notes(self.cfg['tones'][moment], self.tick)
+        except Exception as e:
+            print('tone:', e)       # (what it is about to hear or say matters more)
+
+    def has_tone(self, moment):
+        return bool(self.audio and self.audio.volume > 0 and (self.cfg.get('tones') or {}).get(moment))
+
     def express(self, expression, seconds=None):
         self.scene = None
         self.face.set(expression)
@@ -2087,7 +2100,7 @@ class Robot:
         # and the recording ends at the first sign of an answer. X-Early-Stop: 2 says so: the body
         # comes in pieces and ends when it ends, and the answer need not wait for all of it.
         seconds = self.cfg['voice'].get('listenSeconds') or self.cfg['voice'].get('recordSeconds', 5)
-        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 2\r\nX-Asked: %s\r\n' % how
+        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 2\r\nX-Tones: %d\r\nX-Asked: %s\r\n' % (self.has_tone('nothing'), how)
         # Cut short a moment ago to say this: the server hears of it with the recording, not from a
         # check-in that could arrive while it is already working on the new answer.
         cut = [e for e in self.events if e['type'] == 'interrupt']
@@ -2104,6 +2117,7 @@ class Robot:
             if self.server.tls:
                 self.look_listening(on)
             self.busy = True
+            self.tone('start')      # (before the microphone opens: it doesn't hear itself)
             begun = net.answering(s)
             self.audio.record_to(s, seconds, keep_going, self._listen_tick, begun, True)
             self.busy = False
@@ -2115,7 +2129,7 @@ class Robot:
                 reader = net.Ahead(reader, begun.got)
             got = {}
             # (In a demo it gives up sooner: a room full of people watching it think for a minute and a half is worse.)
-            status, length = await asyncio.wait_for(net.read_head(reader, got), 40 if self.in_demo() else 90)
+            status, length = await asyncio.wait_for(net.read_head(reader, got, lambda: self.tone('heard')), 40 if self.in_demo() else 90)
             raw = await asyncio.wait_for(net.read_body(reader, length), 30)
             if status != 200:
                 raise net.HttpError(status, raw.decode())
@@ -2145,10 +2159,11 @@ class Robot:
             self.talking = True     # ("let's talk")
         on = self.talking and answer.get('open')
         if not answer.get('heard') and not answer.get('say'):
-            # Nobody said anything: that was it, without a word or a sound.
+            # Nobody said anything: that was it, without a word.
             if kept:
                 kept.close()
             self.idle(not self.reading())
+            self.tone('nothing')
             return None
         cuts = self.cuts
         await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'), None, answer.get('card'))
