@@ -1,6 +1,8 @@
-// Music. Two ways to play:
-//   - Spotify, on your own speakers: the robot is the remote control. Spotify can't be played on
-//     the robot itself (its Web API only steers devices that are already Spotify players).
+// Music. Three ways to play:
+//   - Spotify, on your own speakers: the robot is the remote control (Spotify's Web API steers
+//     devices that are Spotify players already).
+//   - Spotify on the robot's little speaker, when that is switched on: this server is the Spotify
+//     player then, and the robot plays its sound (see soloist.ts).
 //   - Radio stations and your own files, on the robot's little speaker: this server turns them
 //     into the plain 16 kHz sound the robot plays, with ffmpeg, and the robot streams that.
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -14,9 +16,11 @@ import { marqueeFrames, framesToHex } from '../../shared/marquee'
 import type { NoiseKey } from '../../shared/sounds'
 import { MAX_STOP_SECONDS, noises } from '../../shared/sounds'
 import { dataDir, kvGet, kvSet } from './db'
+import { report } from './diagnostics'
 import { modernFirmware } from './notify'
 import { getRobot, hasQueued, listRobots, queueCommand } from './robots'
 import { getSettings, settingsFor } from './settings'
+import { speakerActive, speakerName, speakerPlaying, speakerPosition, speakerRobotId, speakerSong, tellSpeaker } from './soloist'
 import type { Song } from './songs'
 import { hasPanels, songCommand } from './songs'
 
@@ -236,7 +240,8 @@ export function tracks(): Track[] {
 }
 
 export interface Playing {
-  source: 'spotify' | 'radio' | 'folder' | 'noise'
+  /** 'speaker' is Spotify on the robot's own speaker; 'spotify' is Spotify anywhere else. */
+  source: 'spotify' | 'speaker' | 'radio' | 'folder' | 'noise'
   title: string
   where: string
   since: number
@@ -382,8 +387,86 @@ export function musicStopsIn(robotId: string): number | null {
   return at === undefined ? null : Math.max(0, Math.round((at - Date.now()) / 1000))
 }
 
+// --- Spotify on the robot's own speaker ---------------------------------------------------------------
+
+const SPEAKER_PATH = '/api/device/music/spotify'
+/** What was last put on its face: which song, and when that began (ms). */
+let shown: { uri: string; began: number } | null = null
+/** Since when it has been silent, or null. A song change or a skip isn't the end of the music. */
+let silentAt: number | null = null
+const SILENT_MS = 2500
+
+const speakerTitle = () => {
+  const s = speakerSong()
+  return s ? `${s.title}${s.artist ? ` by ${s.artist}` : ''}` : 'Spotify'
+}
+const speakerCard = (): Song => {
+  const s = speakerSong()
+  return s ? { title: s.title, artist: s.artist, duration: s.duration, at: speakerPosition() } : { title: 'Spotify', artist: null }
+}
+
+/** Spotify is about to play here, or does already: it is heard once the robot has finished what it is saying. */
+function waitForSpeaker(robotId: string, title: string): Played {
+  if (playing.get(robotId)?.source !== 'speaker') playing.set(robotId, { source: 'speaker', title, where: 'me', since: Date.now(), pausedAt: Date.now() })
+  return { title, where: 'me', source: 'speaker' }
+}
+
+/** Spotify started, stopped, skipped or moved to another device: mostly somebody with the Spotify app in their hand. */
+export function speakerChanged(): void {
+  const robotId = speakerRobotId()
+  const its = robotId ? playing.get(robotId) : undefined
+  const was = its?.source === 'speaker' ? its : null
+  if (!robotId || !speakerPlaying()) {
+    if (was && !was.pausedAt) silentAt ??= Date.now()
+    return
+  }
+  silentAt = null
+  const robot = getRobot(robotId)
+  if (!was) {
+    const no = !robot.online ? `${robot.name} isn't on.` : robotCanPlay(robotId, false)
+    if (no) {
+      tellSpeaker('pause')
+      return report('info', 'Spotify was started on the robot\'s speaker, but it can\'t play', no, robotId)
+    }
+    const now: Playing = { source: 'speaker', title: speakerTitle(), where: 'me', since: Date.now(), song: speakerCard() }
+    shown = { uri: speakerSong()?.uri ?? '', began: Date.now() - speakerPosition() * 1000 }
+    stopsAt.delete(robotId)
+    // In the middle of a conversation: when that is over (tickMusic).
+    if (['listening', 'thinking', 'speaking'].includes(robot.state.mode ?? '')) playing.set(robotId, { ...now, pausedAt: Date.now() })
+    else startOnRobot(robotId, SPEAKER_PATH, now)
+    return
+  }
+  const song = speakerSong()
+  was.title = speakerTitle()
+  was.song = speakerCard()
+  if (was.pausedAt || !song) return
+  const began = Date.now() - speakerPosition() * 1000
+  const mode = settingsFor(robotId).face.nowPlaying
+  // Another song, or somebody went ahead in this one and the ring is there to see.
+  if (shown?.uri === song.uri && !(mode === 'while' && Math.abs(shown.began - began) > 4000)) return
+  shown = { uri: song.uri, began }
+  announce(robotId, was.title, was.song)
+}
+
+/** The music ended on Spotify's side (or it is another robot's turn): the robot stops listening for more. */
+function endSpeaker(): void {
+  const over = silentAt !== null && Date.now() - silentAt >= SILENT_MS
+  if (over) silentAt = null
+  for (const [robotId, was] of playing) {
+    if (was.source !== 'speaker') continue
+    const its = speakerRobotId() === robotId
+    const robot = listRobots('paired').find((r) => r.id === robotId)
+    // Switched off or out of reach: Spotify shouldn't play on to nobody.
+    if (its && !robot?.online) tellSpeaker('pause')
+    else if (its && (was.pausedAt || !over)) continue
+    playing.delete(robotId)
+    stopsAt.delete(robotId)
+    if (robot) queueCommand(robotId, { type: 'music_stop' }, 'system')
+  }
+}
+
 /** A robot has one speaker: talking or listening ends what it was playing. These have no end of their own, so they can go on after it. */
-const goesOn = (p: Playing) => p.source === 'noise' || p.source === 'radio'
+const goesOn = (p: Playing) => p.source === 'noise' || p.source === 'radio' || p.source === 'speaker'
 const PAUSE_MS = 90_000
 /** ... and after a long conversation nobody expects it any more. */
 const TALK_MS = 15 * 60_000
@@ -406,14 +489,20 @@ function carryOn(robotId: string, was: Playing): void {
   if (was.source === 'radio' && !stopsAt.has(robotId)) return
   const at = was.source === 'radio' ? getSettings().music.stations.findIndex((s) => s.name === was.station) : 0
   if (at < 0) return void playing.delete(robotId)
+  if (was.source === 'speaker') {
+    tellSpeaker('play')
+    // (Nothing comes after all: it stops listening again, in endSpeaker.)
+    silentAt = speakerPlaying() ? null : Date.now() + 5000
+  }
   playing.set(robotId, { ...was, pausedAt: undefined, talkedAt: undefined, since: Date.now() })
-  queueCommand(robotId, { type: 'music', path: was.source === 'noise' ? `/api/device/music/noise?kind=${was.noise}` : `/api/device/music/radio?i=${at}`, title: was.title.slice(0, 80) }, 'system')
+  queueCommand(robotId, { type: 'music', path: was.source === 'speaker' ? SPEAKER_PATH : was.source === 'noise' ? `/api/device/music/noise?kind=${was.noise}` : `/api/device/music/radio?i=${at}`, title: was.title.slice(0, 80) }, 'system')
   // (Its name was on the face the whole time it played: that comes back with it.)
-  if (was.source === 'radio' && settingsFor(robotId).face.nowPlaying === 'while') announce(robotId, was.title, { title: was.title, artist: 'Radio' })
+  if (was.source !== 'noise' && settingsFor(robotId).face.nowPlaying === 'while') announce(robotId, was.title, was.source === 'speaker' ? speakerCard() : { title: was.title, artist: 'Radio' })
 }
 
 /** Every second: stops the music of each robot whose time is up, and picks up what a conversation cut off. */
 export function tickMusic(): void {
+  endSpeaker()
   for (const [robotId, was] of playing) {
     if (!was.pausedAt) continue
     try {
@@ -477,6 +566,10 @@ export async function playMusic(robotId: string, query = ''): Promise<Played> {
 
   if (spotifyConnected()) {
     const p = await spotifyPlay(generic ? '' : query)
+    if (speakerRobotId() && p.where === speakerName()) {
+      // Started here: it goes to the robot whose speaker it is (speakerChanged), whichever one was asked.
+      return speakerRobotId() === robotId ? waitForSpeaker(robotId, p.title) : { title: p.title, where: p.where, source: 'speaker' }
+    }
     const now: Playing = { source: 'spotify', title: p.title, where: p.where, since: Date.now() }
     playing.set(robotId, now)
     announce(robotId, p.title)
@@ -494,6 +587,7 @@ export async function stopMusic(robotId: string): Promise<boolean> {
   const robot = getRobot(robotId)
   if (onFace.delete(robotId)) queueCommand(robotId, { type: 'playing', on: false, ambient: true }, 'system')
   let stopped = false
+  if (was?.source === 'speaker') tellSpeaker('pause')
   if (was && was.source !== 'spotify') {
     queueCommand(robotId, { type: 'music_stop' }, 'system')
     stopped = true
@@ -512,6 +606,7 @@ export async function stopMusic(robotId: string): Promise<boolean> {
 }
 
 export async function resumeMusic(robotId: string): Promise<Played> {
+  if (speakerRobotId() === robotId && speakerActive() && speakerSong() && !playing.has(robotId) && tellSpeaker('play')) return waitForSpeaker(robotId, speakerTitle())
   if (!spotifyConnected()) return playMusic(robotId)
   const device = await spotifyTarget()
   await spotify('PUT', `/me/player/play?device_id=${device.id}`)
@@ -544,6 +639,11 @@ export async function skipMusic(robotId: string, back = false): Promise<Played |
     const at = stations.findIndex((s) => s.name === was.station)
     return playStation(robotId, (at + (back ? stations.length - 1 : 1)) % stations.length)
   }
+  if (was?.source === 'speaker') {
+    if (!tellSpeaker(back ? 'skip_prev' : 'skip_next')) throw new MusicError('Spotify\'s player isn\'t running right now.')
+    await new Promise((r) => setTimeout(r, 700))
+    return whatsPlaying(robotId)
+  }
   if (!spotifyConnected()) return null
   await spotify('POST', back ? '/me/player/previous' : '/me/player/next')
   await new Promise((r) => setTimeout(r, 700))
@@ -555,6 +655,7 @@ export function onMusicTouch(robotId: string): void {
   const was = playing.get(robotId)
   if (!was) return
   if (was.source !== 'spotify') {
+    if (was.source === 'speaker') tellSpeaker('pause')
     playing.delete(robotId)
     stopsAt.delete(robotId)
   } else if (was.alarm) void stopMusic(robotId).catch(() => null)
@@ -566,6 +667,8 @@ export function onMusicEnd(robotId: string): void {
   if (!was || was.source === 'spotify' || Date.now() - was.since < 3000) return
   if (was.source === 'folder' && was.queue?.length) void skipMusic(robotId).catch(() => null)
   else if (goesOn(was) && (musicStopsIn(robotId) ?? 1) > 0) {
+    // Spotify waits with it, so nothing of the song is missed.
+    if (was.source === 'speaker') tellSpeaker('pause')
     const falls = Date.now() - was.since < 15_000 ? (was.falls ?? 0) + 1 : 0
     if (falls < 3) playing.set(robotId, { ...was, pausedAt: Date.now(), falls })
     else {
@@ -580,6 +683,7 @@ export function onMusicEnd(robotId: string): void {
 
 export async function whatsPlaying(robotId: string): Promise<Played | null> {
   const was = playing.get(robotId)
+  if (was?.source === 'speaker') return { title: speakerSong() ? speakerTitle() : was.title, where: 'me', source: 'speaker', song: speakerCard() }
   if (was && was.source !== 'spotify') return { title: was.title, where: was.where, source: was.source, song: { ...(was.song ?? { title: was.title, artist: was.source === 'radio' ? 'Radio' : null }), at: Math.round((Date.now() - was.since) / 1000) } }
   if (!spotifyConnected()) return null
   const s = await spotifyState().catch(() => null)
@@ -642,8 +746,9 @@ export async function tickNowPlaying(): Promise<void> {
 }
 
 /** Louder or softer on Spotify. Returns the new volume, or null when Spotify isn't the one playing. */
-export async function spotifyVolume(step: number): Promise<number | null> {
-  if (!spotifyConnected()) return null
+export async function spotifyVolume(step: number, robotId?: string | null): Promise<number | null> {
+  // (On the robot's own speaker, louder is the robot's own volume, as with the radio.)
+  if (!spotifyConnected() || (robotId && playing.get(robotId)?.source === 'speaker')) return null
   const s = await spotify<{ is_playing?: boolean; device?: { volume_percent?: number; id: string } }>('GET', '/me/player').catch(() => null)
   if (!s?.is_playing || !s.device || s.device.volume_percent === undefined) return null
   const to = Math.max(0, Math.min(100, s.device.volume_percent + step))

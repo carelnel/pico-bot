@@ -17,6 +17,7 @@ Goes with a new firmware version: the drawings on its face need it, on older rob
 - When nobody spoke, that last tone takes the place of "I didn't catch that". It still says so when it heard a voice but no words, and when you switch the tone off.
 - With the wake word on, the robot shows that it is thinking as soon as you stop talking, not only once your words have been read.
 - Robots need the new firmware for these; the virtual robot has them at once.
+- **Spotify on the robot's own speaker.** Your robot can now be in the Spotify app's list of devices: pick it there and the music comes out of it. The server runs Spotify's own player for home-made devices (Spotify Soloist) for this. It needs Premium, a free personal key from Spotify and a server on Debian 13 or Ubuntu 24.04 (Debian 12 is too old for Spotify's player), and it is off until you set it up on the **Music** page. The song waits while you talk to the robot. Works with the firmware the robot has.
 
 ## 0.19.0 (2026-12-26)
 

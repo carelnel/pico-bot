@@ -1088,7 +1088,7 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
     }
     case 'music_volume': {
       const step = match.target === 'up' ? 15 : -15
-      const to = dry ? 60 : await spotifyVolume(step).catch(() => null)
+      const to = dry ? 60 : await spotifyVolume(step, robotId).catch(() => null)
       if (to !== null) return { ...look, say: await say('music_volume', { count: String(to) }) }
       if (robotId && nowPlaying(robotId)) {
         const volume = Math.max(10, Math.min(100, settings.voice.volume + step))
