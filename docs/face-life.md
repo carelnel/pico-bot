@@ -41,8 +41,9 @@ The sliders for the eyes' size, spacing and roundness are sums on top of a theme
 in `RobotFace.vue` and `firmware/face.py`. Clock faces, also one of your own, and the song that is
 playing are lists of plain shapes (`shared/clock.ts` and `firmware/clock.py`, `shared/playing.ts` and
 `firmware/playing.py`), and so are the stopwatch and timers (`shared/ticker.ts` and
-`firmware/ticker.py`); `tests/clock-parity.test.ts`, `tests/playing.test.ts` and
-`tests/ticker.test.ts` compare the lists.
+`firmware/ticker.py`) and the drawings with its answers (`shared/sketch.ts` and
+`firmware/sketch.py`); `tests/clock-parity.test.ts`, `tests/playing.test.ts`, `tests/ticker.test.ts`
+and `tests/sketch.test.ts` compare the lists.
 A picture needs no sums at all: the browser turns it into the screen's own 240 x 240 dots, and the
 server, the robot (`firmware/picture.py`) and the portal pass on those same bytes.
 

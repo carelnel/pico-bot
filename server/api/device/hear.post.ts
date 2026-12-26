@@ -4,7 +4,7 @@ import { talkIsOver } from '../../utils/respond'
 import { isVirtual } from '../../utils/virtual'
 
 // The virtual robot's recording, a piece at a time (X-First on the first). The answer says whether
-// the speaker has been heard to stop, so the page can stop recording too; what was said is then
+// the speaker has been heard to stop, so the page can stop recording too, and whether anybody spoke; what was said is then
 // asked for with /api/device/converse (X-Heard: fed). A real robot sends one request instead.
 export default defineEventHandler(async (event) => {
   const robot = authenticateRobot(event)
@@ -14,9 +14,9 @@ export default defineEventHandler(async (event) => {
   const asked = askedOf(getHeader(event, 'x-asked'))
   if (first) {
     // The conversation ended while it was still speaking: there is nothing to listen for.
-    if (talkIsOver(robot.id, asked)) return { end: true }
+    if (talkIsOver(robot.id, asked)) return { end: true, spoke: false }
     touchRobot(robot.id, { mode: 'listening' }, undefined, true)
     markActive(robot.id)
   }
-  return { end: await feedHearing(robot.id, piece, first, asked) }
+  return feedHearing(robot.id, piece, first, asked)
 })

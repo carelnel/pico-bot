@@ -104,6 +104,12 @@ export const CLOCK_WORDS_MAX = 10
 /** Words as the dial's font can show them. */
 export const clockWords = (s: string): string => s.normalize('NFD').toUpperCase().replace(/[^A-Z0-9 :-]/g, '').replace(/ +/g, ' ').trimStart().slice(0, CLOCK_WORDS_MAX)
 
+/** A time in figures, for on the screen: "17:05", or "5:05 PM". */
+export function clockFigures(d: Date, hour24: boolean): string {
+  const [h, m] = [d.getHours(), String(d.getMinutes()).padStart(2, '0')]
+  return hour24 ? `${h}:${m}` : `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`
+}
+
 /** Whether a face shows the weather, so new weather means drawing it again. */
 export const showsWeather = (key: string, design?: ClockDesign | null): boolean => clockFace(key).kind === 'weather' || (key === 'own' && (design?.above === 'weather' || design?.below === 'weather'))
 
@@ -212,6 +218,7 @@ export const FONT: Record<string, string[]> = {
   ')': ['.#...', '..#..', '...#.', '...#.', '...#.', '..#..', '.#...'],
   '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
   '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....'],
+  '%': ['##..#', '##.#.', '...#.', '..#..', '.#...', '.#.##', '#..##'],
   '°': ['.##..', '#..#.', '#..#.', '.##..', '.....', '.....', '.....'],
 }
 
@@ -371,7 +378,7 @@ function hand(out: ClockShape[], turn: number, length: number, tail: number, bas
 }
 
 /** A box with rounded corners. */
-function rbox(out: ClockShape[], x: number, y: number, w: number, h: number, rad: number, color: string) {
+export function rbox(out: ClockShape[], x: number, y: number, w: number, h: number, rad: number, color: string) {
   out.push(['r', x + rad, y, w - 2 * rad, h, color], ['r', x, y + rad, w, h - 2 * rad, color])
   for (const [cx, cy] of [[x + rad, y + rad], [x + w - rad - 1, y + rad], [x + rad, y + h - rad - 1], [x + w - rad - 1, y + h - rad - 1]] as const) out.push(['e', cx, cy, rad, rad, color])
 }
@@ -411,7 +418,7 @@ function cloud(out: ClockShape[], cx: number, cy: number, s: number, color: stri
   out.push(['r', r(cx - 0.5 * s), r(cy + 0.05 * s), r(s), r(0.4 * s) + 1, color])
 }
 
-function sun(out: ClockShape[], cx: number, cy: number, s: number, step: number) {
+export function sun(out: ClockShape[], cx: number, cy: number, s: number, step: number) {
   const twist = (step % 2) / 16
   const w = Math.max(2, r(0.1 * s))
   for (let k = 0; k < 8; k++) out.push(['l', [polar(cx, cy, 0.56 * s, k / 8 + twist), polar(cx, cy, 0.76 * s, k / 8 + twist)], w, SKY.sun])

@@ -16,14 +16,15 @@ import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
 import { takeDue, toWallClock } from './reminders'
 import { getRobot, robotsToTell } from './robots'
-import { zonedDate } from '../../shared/clock'
+import { clockFigures, zonedDate } from '../../shared/clock'
+import { sketches } from '../../shared/sketch'
 import { tickAutoBackup } from './backup'
 import { tickCopies } from './copies'
 import { tickSpeedTests } from './speedlog'
 import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './care'
 import { problem } from './diagnostics'
 import { performing } from './perform'
-import { timeZone } from './settings'
+import { settingsFor, timeZone } from './settings'
 import { tally } from './stats'
 import { tickRoutines } from './routines'
 import { tickTickers } from './ticker'
@@ -80,11 +81,12 @@ export async function fire(r: Reminder): Promise<void> {
     } else if (r.kind === 'alarm') {
       const wakeWithMusic = Boolean(getSettings().music.alarm)
       const text = speechify(await line(p, 'alarm_due', vars)).text
-      await alert({ kind: 'alarm', text: r.text ? `${text} ${r.text.replace(/^./, (c) => c.toUpperCase())}.` : text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: !wakeWithMusic, group, demoSafe, phone })
+      const card = sketches.alarm(clockFigures(toWallClock(new Date(r.dueAt)), settingsFor(robotId).clock.hour24).replace(/ .*/, ''), r.text)
+      await alert({ kind: 'alarm', text: r.text ? `${text} ${r.text.replace(/^./, (c) => c.toUpperCase())}.` : text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', card, gesture: 'flap', robotId, ring: !wakeWithMusic, group, demoSafe, phone })
       // Music instead of ringing: it starts once the robot has said its piece, and plays until someone stops it.
       if (wakeWithMusic) setTimeout(() => {
           // No music after all (no player on, the station is down): ring the ordinary way, so the alarm still wakes someone.
-          void alarmMusic(robotId).catch(() => alert({ kind: 'alarm', text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', gesture: 'flap', robotId, ring: true, group, phone: false }))
+          void alarmMusic(robotId).catch(() => alert({ kind: 'alarm', text, scroll: r.text || 'Alarm', expression: 'excited', chest: 'alarm', card, gesture: 'flap', robotId, ring: true, group, phone: false }))
         }, 9000)
     } else {
       const text = speechify(await line(p, 'reminder_due', vars)).text

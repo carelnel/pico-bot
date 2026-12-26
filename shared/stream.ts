@@ -29,7 +29,9 @@ export class SentenceCutter {
       // "3.5 degrees" and "e.g. this" are not ends; neither is a sentence that is too short to stand alone.
       const number = /\d\.$/.test(sentence) && /^\d/.test(this.pending.slice(sentenceEnd.lastIndex))
       const short = /\b(?:mr|mrs|ms|dr|st|vs|etc|e\.g|i\.e)\.$/i.test(sentence)
-      if (sentence.length < this.min || number || short) continue
+      // "Three to try:\n1. Dune": the number belongs to what comes after it.
+      const listed = /\n\s*\d{1,2}\.$/.test(sentence)
+      if (sentence.length < this.min || number || short || listed) continue
       out.push(sentence)
       from = sentenceEnd.lastIndex
     }

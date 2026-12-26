@@ -60,6 +60,14 @@ def _icon(out, kind, tick, colors, dim):
         # A target, with its middle beating.
         for r, c in ((18, fg), (14, bg), (9, fg), (6, bg), (4 if tick % 2 else 3, accent)):
             out.append(('e', 120, 51, r, r, c))
+    elif kind == 'music':
+        # Two notes on a beam, bobbing along.
+        y = 2 if tick % 2 else 0
+        out.append(('e', 110, 64 + y, 6, 5, accent))
+        out.append(('e', 130, 60 + y, 6, 5, accent))
+        out.append(('l', [[115, 63 + y], [115, 43 + y]], 3, accent))
+        out.append(('l', [[135, 59 + y], [135, 39 + y]], 3, accent))
+        out.append(('l', [[115, 43 + y], [135, 39 + y]], 5, accent))
     else:
         # A cup, steaming.
         out.append(('e', 134, 57, 7, 7, fg))

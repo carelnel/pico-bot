@@ -300,7 +300,8 @@ def test_it_says_when_the_speaker_has_stopped_and_then_what_was_said(client, hea
         assert ws.receive_json()["event"] == "ready"
         for chunk in [quiet] * 3 + [loud] * 10 + [quiet] * 6:
             ws.send_bytes(chunk)
-        assert ws.receive_json() == {"event": "end", "seconds": 1.52}
+        assert ws.receive_json() == {"event": "speech"}
+        assert ws.receive_json() == {"event": "end", "speech": True, "seconds": 1.52}
         ws.send_bytes(quiet)  # the robot is still sending: it does no harm
         answer = ws.receive_json()
         assert answer["event"] == "text" and answer["text"] == "Set a timer." and answer["heard"] == 1.52
@@ -316,7 +317,7 @@ def test_a_reading_begun_in_a_pause_is_dropped_when_the_speaker_goes_on(client, 
         ws.receive_json()
         for chunk in [loud] * 5 + [quiet] * 4 + [loud] * 5 + [quiet] * 6:
             ws.send_bytes(chunk)
-        assert ws.receive_json()["event"] == "end"
+        assert [ws.receive_json()["event"] for _ in range(2)] == ["speech", "end"]
         assert ws.receive_json()["text"] == "Set a timer."
     # Two readings were begun; the answer came from the one that had the whole sentence.
     assert [n for n, *_ in hearing] == [8 * 1280, 17 * 1280]
@@ -330,6 +331,7 @@ def test_a_recording_that_ends_first_is_transcribed_as_far_as_it_got(client, hea
             ws.send_bytes(loud)
         ws.send_bytes(loud[:1000])  # a last piece that isn't a whole 80 ms
         ws.send_text('{"type": "end"}')
+        assert ws.receive_json()["event"] == "speech"
         assert ws.receive_json()["text"] == "Set a timer."
     assert hearing == [(10 * 1280 + 500, "base", None, False)]
 

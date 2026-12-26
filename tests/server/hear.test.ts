@@ -10,7 +10,7 @@ import { hearLive } from '../../server/utils/speech'
 // the words; /stt (the old way: the whole recording at once) answers with what it was given.
 interface StandIn { url: string; asked: string; heardBytes: number; sttCalls: number; close: () => void }
 const open: StandIn[] = []
-async function speech(opts: { hear?: boolean; endAfter?: number; text?: string; dropAfterEnd?: boolean } = {}): Promise<StandIn> {
+async function speech(opts: { hear?: boolean; endAfter?: number; text?: string; dropAfterEnd?: boolean; voice?: boolean } = {}): Promise<StandIn> {
   const state: StandIn = { url: '', asked: '', heardBytes: 0, sttCalls: 0, close: () => {} }
   const server = createServer(async (req, res) => {
     let size = 0
@@ -27,7 +27,7 @@ async function speech(opts: { hear?: boolean; endAfter?: number; text?: string; 
     peer.send(JSON.stringify({ event: 'ready' }))
     const say = () => {
       if (opts.dropAfterEnd) return socket.destroy()
-      peer.send(JSON.stringify({ event: 'text', text: opts.text ?? 'what time is it' }))
+      peer.send(JSON.stringify({ event: 'text', text: opts.text ?? 'what time is it', speech: opts.voice }))
       peer.close()
     }
     peer.onMessage = (data: Buffer | string, binary: boolean) => {
@@ -35,10 +35,11 @@ async function speech(opts: { hear?: boolean; endAfter?: number; text?: string; 
         if (!ended && JSON.parse(String(data)).type === 'end') say()
         return
       }
+      if (!state.heardBytes && opts.voice) peer.send(JSON.stringify({ event: 'speech' }))
       state.heardBytes += (data as Buffer).length
       if (!ended && opts.endAfter && state.heardBytes >= opts.endAfter) {
         ended = true
-        peer.send(JSON.stringify({ event: 'end' }))
+        peer.send(JSON.stringify({ event: 'end', speech: opts.voice }))
         setTimeout(say, 30)
       }
     }
@@ -120,6 +121,23 @@ describe('hearing a recording while it arrives', () => {
     expect(await hearLive(recording(20), { sampleRate: 8000 }).text).toBe(`whole recording of ${20 * 2048} bytes`)
     expect(service.heardBytes).toBe(0)
     expect(await hearLive(recording(1, 1000), { sampleRate: 16000 }).text).toBe('')
+  })
+
+  it('knows whether anybody spoke at all, when the speech service says so', async () => {
+    for (const [voice, text] of [[true, 'hello'], [false, ''], [undefined, 'hello']] as const) {
+      await speech({ endAfter: 4 * 2048, voice, text })
+      let atEnd: boolean | undefined | null = null
+      const hearing = hearLive(recording(20), { sampleRate: 16000, onEnd: () => { atEnd = hearing.spoke() } })
+      expect(hearing.spoke()).toBeUndefined()
+      expect(await hearing.text).toBe(text)
+      expect(atEnd).toBe(voice)
+      expect(hearing.spoke()).toBe(voice)
+    }
+    // Ended by hand: a voice that was heard on the way is known at once.
+    await speech({ voice: true })
+    const hearing = hearLive(recording(20), { sampleRate: 16000 })
+    await hearing.done
+    expect(hearing.spoke()).toBe(true)
   })
 
   it('asks for the pause the owner chose for this robot', async () => {

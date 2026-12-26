@@ -43,6 +43,67 @@ def peak(buf: ptr16, n: int) -> int:
     return top
 
 
+@micropython.viper
+def _note(buf: ptr16, n: int, table: ptr16, inc: int, glide: int, amp: int, attack: int, hold: int, octave: int):
+    # One soft bell note, added onto what's already in buf: a sine plus a quieter one an octave up,
+    # a short fade-in, as loud as that until `hold`, then a fade-out that starts fast and tails off
+    # (the square of a straight line).
+    phase = 0
+    decay = n - hold
+    for i in range(n):
+        if i < attack:
+            env = (i * 32767) // attack
+        elif i < hold:
+            env = 32767
+        else:
+            r = ((n - i) * 32767) // decay
+            env = (r * r) >> 15
+        s = int(table[(phase >> 16) & 255])
+        if s & 0x8000:
+            s -= 0x10000
+        h = int(table[(phase >> 15) & 255])
+        if h & 0x8000:
+            h -= 0x10000
+        v = ((s * (4 - octave) + h * octave) >> 2)
+        v = (((v * env) >> 15) * amp) >> 15
+        old = int(buf[i])
+        if old & 0x8000:
+            old -= 0x10000
+        v += old
+        if v > 32767:
+            v = 32767
+        elif v < -32768:
+            v = -32768
+        buf[i] = v
+        phase += inc
+        inc += glide
+
+
+def render(notes, volume, attack_ms=5, octave=1):
+    """Notes as 16-bit samples, ready for the speaker: (start ms, Hz, glide to Hz, length ms, loudness
+    0..1) each, and for a beep rather than a bell a sixth number, how many ms it stays at its
+    loudest. None if there is nothing to hear. (shared/startup.ts does the same sum.)"""
+    if not notes or volume <= 0:
+        return None
+    import math
+    from array import array
+    total = max(n[0] + n[3] for n in notes) * RATE // 1000
+    pcm = bytearray(total * 2)
+    table = array('h', (int(math.floor(32767 * math.sin(2 * math.pi * i / 256) + 0.5)) for i in range(256)))
+    attack = attack_ms * RATE // 1000
+    for note in notes:
+        at, freq, to, ms, gain = note[:5]
+        start = at * RATE // 1000
+        n = min(ms * RATE // 1000, total - start)
+        hold = max(attack, min(n - 1, note[5] * RATE // 1000 if len(note) > 5 else 0))
+        # The phase counts 256 table steps in its top bits: 2^24 per full wave.
+        inc = int(freq * 16777216 / RATE)
+        glide = int((to - freq) * 16777216 / RATE / n)
+        amp = int(14000 * gain * volume / 100)
+        _note(memoryview(pcm)[start * 2:], n, table, inc, glide, amp, attack, hold, octave)
+    return pcm
+
+
 def finish(amp, ibuf_bytes=CHUNK * 8, each=None):
     """Lets the last of a sound come out before the speaker is switched off: write() comes back as
     soon as the samples are in the speaker's buffer, and deinit() throws away what is still in
@@ -218,3 +279,20 @@ class Audio:
             amp.deinit()
             raise
         finish(amp)
+
+    def notes(self, notes, tick=None):
+        """Plays a few notes (see render) to their end, a slice at a time so the face goes on."""
+        pcm = render(notes, self.volume)
+        if not pcm:
+            return
+        amp = self.amp(4)
+        try:
+            mv = memoryview(pcm)
+            for i in range(0, len(pcm), CHUNK):
+                amp.write(mv[i:i + CHUNK])
+                if tick:
+                    tick()
+        except Exception:
+            amp.deinit()
+            raise
+        finish(amp, CHUNK * 4)

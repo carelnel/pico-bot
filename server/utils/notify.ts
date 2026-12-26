@@ -3,6 +3,7 @@
 // the portal): said out loud, said softly, only shown on its face and chest, held until do not
 // disturb ends, or dropped.
 import { fireHook } from './hooks'
+import type { ScreenCard } from '../../shared/card'
 import { chestAnimation, chestAnimations, frameBytes, frameDuration } from '../../shared/chest'
 import { zonedDate } from '../../shared/clock'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
@@ -14,6 +15,7 @@ import { baseVars, line, personalityFor, voiceFor } from './character'
 import { kvGet, kvSet, now, useDb } from './db'
 import { getRobot, holdCommand, listRobots, queueCommand, robotsToTell } from './robots'
 import { getSettings, timeZone, updateSection, settingsFor, updateBase } from './settings'
+import { sketchFor } from './sketch'
 import { setCommandAudio, speechForRobot } from './speech'
 import { speechify } from '../../shared/personality'
 import { demoHolds, demoKeepsQuiet } from './demo'
@@ -30,6 +32,8 @@ export interface Alert {
   expression?: ExpressionKey
   chest?: string
   gesture?: GestureKey
+  /** A drawing on its face while it says it (shared/sketch.ts), for robots that can. */
+  card?: ScreenCard
   /** One robot, or every paired robot. */
   robotId?: string | null
   /** Goes off again until someone taps the robot, talks to it or presses Stop (timers and alarms). */
@@ -140,8 +144,10 @@ async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'v
   const { sound } = settingsFor(robot.id)
   const expression = a.expression ?? 'happy'
   const chest = a.chest ?? 'notification'
+  const card = sketchFor(robot.id, a.card)
   if (how === 'visual') {
-    queueCommand(robot.id, { type: 'expression', name: expression, seconds: 14 }, source)
+    if (card) queueCommand(robot.id, { type: 'text', text: card.lines.join(' '), seconds: 14, card }, source)
+    else queueCommand(robot.id, { type: 'expression', name: expression, seconds: 14 }, source)
     if (sound.scrollText && modernFirmware(robot)) {
       queueCommand(robot.id, { type: 'matrix', frames: alertFrames(chest, a.scroll ?? a.text), ms: 75, loops: 2, label: `"${(a.scroll ?? a.text).slice(0, 40)}"` }, source)
     } else {
@@ -150,7 +156,7 @@ async function deliver(robot: RobotSummary, a: Alert, how: 'speak' | 'soft' | 'v
     if (a.gesture && a.gesture !== 'none') queueCommand(robot.id, { type: 'gesture', name: a.gesture }, source)
     return
   }
-  const command = queueCommand(robot.id, { type: 'say', text: a.text.slice(0, 1000), expression, chest, gesture: a.gesture }, source)
+  const command = queueCommand(robot.id, { type: 'say', text: a.text.slice(0, 1000), expression, chest, gesture: a.gesture, ...(card ? { card } : {}) }, source)
   // The robot is not handed it before its voice is made (it checks in every two seconds).
   const release = holdCommand(command.id)
   try {

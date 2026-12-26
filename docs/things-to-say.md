@@ -16,8 +16,8 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "What's the weather tomorrow?"<br>"Will it rain tomorrow?" | Tomorrow's forecast, with its icon on the chest. | A place set on the Weather & calendar page |
 | "What's the forecast?"<br>"Weather this week" | The next three days in a sentence each. | A place set on the Weather & calendar page |
 | "How many cups in a litre?"<br>"What's 72 Fahrenheit in Celsius?"<br>"Convert 5 miles to kilometres" | Lengths, weights, kitchen measures, speeds, times and temperatures. |  |
-| "What time is it in Tokyo?"<br>"What's the time in New York?" | The time in about a hundred cities and countries. |  |
-| "What's the moon doing?"<br>"Is it a full moon tonight?"<br>"When is the next full moon?" | Tonight's phase, drawn on its chest, and how long until it is full. |  |
+| "What time is it in Tokyo?"<br>"What's the time in New York?" | The time in about a hundred cities and countries, with a clock for that place on its face. |  |
+| "What's the moon doing?"<br>"Is it a full moon tonight?"<br>"When is the next full moon?" | Tonight's phase, drawn on its face and chest, and how long until it is full. |  |
 | "Do I need an umbrella?"<br>"Should I take a jacket?"<br>"What should I wear today?" | Looks at today's forecast and says what to take. | weather |
 | "How do you spell necessary?"<br>"Spell rhythm" | Letter by letter, and the word scrolls across its chest. |  |
 | "What's 12 times 9?"<br>"What is 15 percent of 80?"<br>"What's 144 divided by 12?" | Plus, minus, times, divided by, percent and square roots, worked out on the spot. |  |
@@ -61,10 +61,10 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "How are my habits going?"<br>"What is my streak?" | Every habit with its streak, and what is still open today. |  |
 | "Stop the exercises habit"<br>"Delete the reading habit" | No longer asks about it. Its streak goes too; on the Today page you can also put it on hold. |  |
 | "What's in the news?"<br>"Read me the headlines" | The newest headlines from the sites you picked on Weather & calendar. They can be in your briefing too. |  |
-| "I drank a glass of water"<br>"How much water have I had?" | Counts today's glasses and shows the number on its chest. |  |
+| "I drank a glass of water"<br>"How much water have I had?" | Counts today's glasses: one on its face fills up, and the number is on its chest. |  |
 | "Count down to Christmas"<br>"Count down to the 3rd of March"<br>"Stop the countdown" | Keeps the number of days to go where you can see it: on its chest now and then, and in the morning briefing. |  |
-| "When is sunset?"<br>"What time does the sun come up?"<br>"How long is the day today?" | Works it out from the place you set for the weather; no internet needed. |  |
-| "How many days until Christmas?"<br>"How long until Friday?"<br>"How many days until the 3rd of March?" | Counts the days to a date, a weekday, a holiday or your birthday, and shows the number on its chest. |  |
+| "When is sunset?"<br>"What time does the sun come up?"<br>"How long is the day today?" | Works it out from the place you set for the weather, and shows the sun on its path. No internet needed. |  |
+| "How many days until Christmas?"<br>"How long until Friday?"<br>"How many days until the 3rd of March?" | Counts the days to a date, a weekday, a holiday or your birthday, and shows the number on its face and chest. |  |
 | "How was my day?"<br>"What did we do today?" | A short look back: reminders, timers, list items ticked off and how much you talked. |  |
 
 ## Lists & notes
@@ -164,23 +164,23 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | Say | What happens | Needs |
 | --- | --- | --- |
 | "Tell me a joke"<br>"Make me laugh" | A joke from its personality file (no AI needed). |  |
-| "Flip a coin"<br>"Heads or tails?" | Heads or tails, fair and square. |  |
-| "Roll a dice"<br>"Roll the die" | A number from one to six. |  |
+| "Flip a coin"<br>"Heads or tails?" | Heads or tails, fair and square. The coin spins on its face. |  |
+| "Roll a dice"<br>"Roll the die" | A number from one to six, with the die tumbling on its face. |  |
 | "Dance!"<br>"Show me your moves" | A dance with its arms, and a happy chest. |  |
 | "Do your show"<br>"Show off"<br>"Show them what you can do" | Its party piece: about a minute of faces, chest lights, arms and a little tune, played by the robot itself. A tap on its head or the talk button stops it. Set it up on the Demo page. |  |
 | "Tell me a fact"<br>"Teach me something" | A small fact from its personality file. |  |
 | "Compliment me"<br>"Say something nice" | A compliment, in character. |  |
 | "Motivate me"<br>"I need a pep talk" | A few words to get you going. |  |
-| "Magic eight ball, will it work?"<br>"Ask the eight ball" | Shakes itself dizzy and gives a yes, a no or a maybe. |  |
-| "Rock paper scissors"<br>"Rock!"<br>"Scissors" | Say yours; it picks its own at the same moment. Honest. |  |
-| "Pick a number between 1 and 10"<br>"Random number from 1 to 100" | A fair random number. |  |
+| "Magic eight ball, will it work?"<br>"Ask the eight ball" | Its face turns into the ball, and a yes, a no or a maybe floats up. |  |
+| "Rock paper scissors"<br>"Rock!"<br>"Scissors" | Say yours; it picks its own at the same moment and shows its hand. Honest. |  |
+| "Pick a number between 1 and 10"<br>"Random number from 1 to 100" | A fair random number: the digits roll on its face and stop one by one. |  |
 | "Sing a song"<br>"Sing for me" | It tries. Music on the chest and a little dance. |  |
 | "Make a face"<br>"Show me your angry face"<br>"Look surprised"<br>"Show me all your faces" | Pulls the face you name, a random one, or all sixteen in a row. |  |
 | "Show a heart on your chest"<br>"Draw the rain"<br>"Show me your chest animations" | Plays the chest animation you name (your own drawings too), or a tour of them. |  |
 | "Count to ten"<br>"Count down from five" | Counts on its face and chest, one number a second. Up to 99. |  |
 | "Choose between pizza and pasta"<br>"Pick tea, coffee or juice" | Picks one, fair and square. |  |
 | "Let's play a game"<br>"What games do you know?" | Says which games it knows and waits for you to pick one. |  |
-| "Let's play guess the number" | It thinks of a number from 1 to 100; you guess and it says higher or lower, with an arrow on its chest. |  |
+| "Let's play guess the number" | It thinks of a number from 1 to 100; you guess and it says higher or lower, with an arrow on its face and chest. |  |
 | "Quiz me"<br>"Quiz me on space"<br>"Ten questions about animals"<br>"Ask me a question" | A round of questions with a score at the end, on a topic if you name one (animals, science, space, geography, history, food, arts, sport, numbers, South Africa). With an AI set up, any subject works: "quiz me on Formula One". "Ask me a question" is just one. Say A, B or C, or the answer itself. "Stop" ends a round. |  |
 | "What can you quiz me on?" | Lists the quiz topics it knows by itself. |  |
 | "What's my quiz score?" | Today's score and your best round. |  |

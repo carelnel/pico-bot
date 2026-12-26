@@ -2,6 +2,8 @@
 // while it says the same thing out loud and a few seconds longer ("What's your IP address?"). The
 // lines are laid out here, so the robot, the virtual robot and the portal all show them alike.
 
+import type { Sketch } from './sketch'
+
 export interface ScreenCard {
   /** A small word above it ("VERSION"). Empty for none. */
   title: string
@@ -9,6 +11,8 @@ export interface ScreenCard {
   lines: string[]
   /** How long it stays once the words are said. */
   seconds: number
+  /** A drawing in place of the words (shared/sketch.ts), for robots that can draw it. */
+  sketch?: Sketch
 }
 
 export const CARD_LINE = 12

@@ -97,7 +97,14 @@ export const cityZones: Record<string, string> = {
 const SYNODIC = 29.530588853
 const NEW_MOON = Date.UTC(2000, 0, 6, 18, 14)
 
-export interface Moon { phase: string; lit: number; daysToFull: number; daysToNew: number }
+export interface Moon {
+  phase: string
+  /** How far round it is: 0 is new, 0.5 full, up to 1. */
+  turn: number
+  lit: number
+  daysToFull: number
+  daysToNew: number
+}
 
 /** The phase of the moon on a day (to within a few hours, which is plenty for a desk robot). */
 export function moonOn(day = new Date()): Moon {
@@ -105,11 +112,11 @@ export function moonOn(day = new Date()): Moon {
   const names = ['a new moon', 'a waxing crescent', 'at first quarter', 'waxing gibbous', 'full', 'waning gibbous', 'at last quarter', 'a waning crescent']
   const phase = names[Math.floor(((age + SYNODIC / 16) / SYNODIC) * 8) % 8]!
   const half = SYNODIC / 2
-  return { phase, lit: Math.round(((1 - Math.cos((2 * Math.PI * age) / SYNODIC)) / 2) * 100), daysToFull: Math.round((age <= half ? half - age : SYNODIC - age + half) * 10) / 10, daysToNew: Math.round((SYNODIC - age) * 10) / 10 }
+  return { phase, turn: age / SYNODIC, lit: Math.round(((1 - Math.cos((2 * Math.PI * age) / SYNODIC)) / 2) * 100), daysToFull: Math.round((age <= half ? half - age : SYNODIC - age + half) * 10) / 10, daysToNew: Math.round((SYNODIC - age) * 10) / 10 }
 }
 
-/** The moon as 8 rows for the chest: lit part on the right while waxing, on the left while waning. */
-export function moonFrame(day = new Date()): number[] {
+/** The moon as 8 rows for the chest: lit part on the right while waxing, on the left while waning. In the southern half of the world it is the other way round. */
+export function moonFrame(day = new Date(), south = false): number[] {
   const age = ((((day.getTime() - NEW_MOON) / 86_400_000) % SYNODIC) + SYNODIC) % SYNODIC
   const k = age / SYNODIC // 0 new, 0.5 full
   const rows: number[] = []
@@ -124,7 +131,7 @@ export function moonFrame(day = new Date()): number[] {
       const edge = Math.cos(2 * Math.PI * k) * half
       const lit = k < 0.5 ? dx >= edge : dx <= -edge
       const rim = Math.abs(dx) > half - 1 || y === 0 || y === 7
-      if (lit || rim) row |= 0x80 >> x
+      if (lit || rim) row |= south ? 1 << x : 0x80 >> x
     }
     rows.push(row)
   }

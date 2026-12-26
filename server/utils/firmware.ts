@@ -20,10 +20,10 @@ import { baseSettings, robotConfig } from './settings'
 import { assetText } from './assetText'
 import { rootsPy } from './roots'
 
-export const FIRMWARE_VERSION = '0.19.0'
+export const FIRMWARE_VERSION = '0.20.0'
 
 /** The order to copy them in does not matter; main.py starts the robot. */
-export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'speed.py', 'picture.py', 'playing.py', 'ticker.py']
+export const firmwareFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'speed.py', 'picture.py', 'playing.py', 'ticker.py', 'sketch.py']
 
 const py = (value: unknown): string => {
   if (value === null || value === undefined) return 'None'

@@ -68,16 +68,17 @@ export function startSpeech() {
     const one = { bytes: 0, told: false }
     speech.hears.push(one)
     const say = () => {
-      peer.send(JSON.stringify({ event: 'text', text: speech.heard }))
+      peer.send(JSON.stringify({ event: 'text', text: speech.heard, speech: Boolean(speech.heard) }))
       peer.close()
     }
     peer.send(JSON.stringify({ event: 'ready' }))
     peer.onMessage = (data, binary) => {
       if (!binary) return void (!one.told && JSON.parse(String(data)).type === 'end' && say())
+      if (!one.bytes && speech.heard) peer.send(JSON.stringify({ event: 'speech' }))
       one.bytes += data.length
       if (!one.told && one.bytes >= speech.endAfter * 32000) {
         one.told = true
-        peer.send(JSON.stringify({ event: 'end' }))
+        peer.send(JSON.stringify({ event: 'end', speech: Boolean(speech.heard) }))
         setTimeout(say, 200)
       }
     }

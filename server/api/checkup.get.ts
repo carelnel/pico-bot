@@ -1,5 +1,6 @@
 import { FIRMWARE_VERSION } from '../utils/firmware'
 import { hasFfmpeg, spotifyConnected } from '../utils/music'
+import { speakerStatus } from '../utils/soloist'
 import { copiesState } from '../utils/copies'
 import { passwordSet } from '../utils/auth'
 import { listRobots } from '../utils/robots'
@@ -90,7 +91,12 @@ export default defineEventHandler(async (): Promise<{ checks: Check[]; version: 
   const music = settings.music
   const connected = spotifyConnected()
   checks.push({ key: 'ffmpeg', label: 'Music on its own speaker', state: hasFfmpeg() ? 'good' : 'warn', detail: hasFfmpeg() ? `ffmpeg is installed; ${music.stations.length} radio station${music.stations.length === 1 ? '' : 's'}.` : 'Needs ffmpeg on the server: apt install ffmpeg (the installer adds it on the next update).', to: '/music' })
-  checks.push({ key: 'spotify', label: 'Spotify', state: connected ? 'good' : 'off', detail: connected ? 'Connected.' : 'Not connected.', to: '/music', setup: true })
+  checks.push({ key: 'spotify', label: 'Spotify by voice', state: connected ? 'good' : 'off', detail: connected ? 'Connected.' : 'Not connected.', to: '/music', setup: true })
+  const speaker = speakerStatus()
+  if (speaker.on) {
+    const wrong = ['problem', 'packages', 'key'].includes(speaker.state)
+    checks.push({ key: 'spotify-speaker', label: 'Spotify on the robot\'s speaker', state: wrong ? 'warn' : 'good', detail: speaker.problem ?? (wrong ? 'The set-up isn\'t finished.' : speaker.state === 'waiting' ? `Pick ${speaker.name} in the Spotify app once.` : speaker.state === 'ready' ? `${speaker.name} is in the Spotify app.` : 'Starting.'), to: '/music' })
+  }
   checks.push({ key: 'password', label: 'Portal password', state: passwordSet() ? 'good' : 'off', detail: passwordSet() ? 'Set.' : 'None: anyone on your network can open the portal. Fine at home.', to: '/about' })
   return { checks, version: useRuntimeConfig().public.version as string }
 })

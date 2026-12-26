@@ -43,6 +43,13 @@ Robot protocol (all JSON over HTTP, robot-initiated, so no ports open on the rob
   `shared/cable.ts` explains the lines the firmware prints: change a `print` in
   `firmware/picobot.py` or `main.py` that it reads, and change the rule there too.
   `tests/cable/` runs all of it against a real MicroPython in a terminal and a pretend chip.
+- Spotify on the robot's own speaker (`server/utils/soloist.ts`): runs Spotify Soloist and a private
+  PulseAudio whose only sound card is a pipe, both only while it is switched on.
+  `GET /api/device/music/spotify` reads that pipe at the speed it is played and turns it into 16 kHz
+  mono. While the robot isn't listening nobody empties the pipe and Soloist waits, so no song
+  loses its first notes. Who starts, pauses and resumes what is in `server/utils/music.ts`
+  (`speakerChanged`, `carryOn`, `endSpeaker`). `tests/api/spotify.test.ts` runs all of it with a real
+  PulseAudio and a stand-in for Soloist (`tests/spotify/`), served through `PICO_BOT_SOLOIST_URL`.
 - TCP port 8099, the portal's secure address (`server/utils/secure.ts`): the whole portal over
   https with the door's certificate, off until switched on from the Virtual robot page, because
   browsers only allow the microphone and the USB cable on a secure page.

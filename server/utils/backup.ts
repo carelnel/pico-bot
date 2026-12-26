@@ -12,7 +12,7 @@ import { adoptOverrides, dataDir, parseJson, useDb } from './db'
 
 const tables = ['robots', 'settings', 'robot_settings', 'kv', 'reminders', 'list_items', 'memories', 'local_events'] as const
 // Sign-ins, passwords and your phones stay behind: a backup opened on another machine shouldn't be signed in to your Spotify.
-const privateKv = (key: string) => key.startsWith('portal-') || key.startsWith('phone-') || key === 'spotify-tokens' || key === 'spotify-pkce'
+const privateKv = (key: string) => key.startsWith('portal-') || key.startsWith('phone-') || key === 'spotify-speaker' || key === 'spotify-tokens' || key === 'spotify-pkce'
 
 export interface Backup {
   app: 'pico-bot'

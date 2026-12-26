@@ -274,6 +274,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
             </div>
           </div>
           <PictureFace v-else-if="picture && !booting" :id="typeof picture === 'string' ? picture : undefined" :dots="typeof picture === 'string' ? null : picture" label="The picture on its face" />
+          <SketchFace v-else-if="card?.sketch && !booting" :sketch="card.sketch" :look="look" />
           <TickerFace v-else-if="ticker && !booting" :card="ticker.card" :began="ticker.began" :look="look" />
           <PlayingFace v-else-if="song && !booting" :card="song.card" :began="song.began" :look="look" />
           <ClockFace v-else-if="clock && !booting" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" :weather="clock.weather" />

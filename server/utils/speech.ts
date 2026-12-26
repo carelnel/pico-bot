@@ -118,7 +118,7 @@ const START_WITHIN = 8
  * Anything that goes wrong on the way (an older speech service, a dropped connection) falls back
  * to the old way: the whole recording, once it is all here.
  */
-export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; robotId?: string; startWithin?: number; onEnd?: () => void }): { text: Promise<string>; done: Promise<number> } {
+export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; robotId?: string; startWithin?: number; onEnd?: () => void }): { text: Promise<string>; done: Promise<number>; spoke: () => boolean | undefined } {
   const { voice } = settingsFor(opts.robotId)
   const most = ((opts.maxSeconds ?? voice.listenSeconds) + 10) * opts.sampleRate * 2
   const chunks: Buffer[] = []
@@ -129,6 +129,7 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
   let finished = false // the recording has all arrived
   let settled = false
   let sent = 0
+  let spoke: boolean | undefined // whether there was a voice at all; undefined while (or when) nobody can say
   let settle: (text: string) => void = () => {}
   const text = new Promise<string>((resolve) => { settle = resolve })
   const answer = (value: string) => {
@@ -171,12 +172,14 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
       })
       socket.addEventListener('message', (m) => {
         if (socket !== ws || typeof m.data !== 'string') return
-        let message: { event?: string; text?: string }
+        let message: { event?: string; text?: string; speech?: boolean }
         try {
-          message = JSON.parse(m.data) as { event?: string; text?: string }
+          message = JSON.parse(m.data) as { event?: string; text?: string; speech?: boolean }
         } catch {
           return
         }
+        if (message.event === 'speech') spoke = true
+        else if (typeof message.speech === 'boolean') spoke = message.speech
         if (message.event === 'end' && !ended) {
           ended = true
           if (!finished) opts.onEnd?.()
@@ -220,7 +223,7 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
     } else void whole()
     return bytes
   })()
-  return { text, done }
+  return { text, done, spoke: () => spoke }
 }
 
 export async function synthesize(text: string, options: { voice?: string; speaker?: number; speed?: number; sampleRate?: number; effects?: VoiceEffects | null; words?: SpokenWord[] } = {}): Promise<Buffer> {

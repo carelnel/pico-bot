@@ -159,7 +159,11 @@ class WakeSession {
           const { wake } = settingsFor(this.robotId)
           this.woke = noteWake({ robotId: this.robotId, engine: wake.engine, word: wake.engine === 'whisper' ? wake.phrase : wake.model, score: typeof m.score === 'number' ? m.score : null, heardWord: m.heard ? String(m.heard) : null })
         }
-        this.send({ event: 'wake', talk: this.asked === 'talk' })
+        this.send({ event: 'wake', talk: this.asked === 'talk', word: true })
+        break
+      case 'end':
+        // It has stopped listening, and Whisper is reading: a robot with tones says "got it" now.
+        if (m.speech) this.send({ event: 'got' })
         break
       case 'peak':
         if (this.woke !== null && typeof m.score === 'number') wakePeak(this.woke, m.score)

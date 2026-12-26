@@ -81,6 +81,8 @@ export interface ChimeNote {
   ms: number
   /** 0..1, how loud next to the other notes. */
   gain: number
+  /** Stays at full loudness for this long (ms) before it fades: a beep rather than a bell. */
+  hold?: number
 }
 
 export interface Chime {
@@ -134,8 +136,8 @@ export function chime(key: string | null | undefined): Chime | undefined {
 }
 
 /** The chime's length in milliseconds. */
-export function chimeMs(c: Chime): number {
-  return Math.max(...c.notes.map((n) => n.at + n.ms))
+export function chimeMs(c: Pick<Chime, 'notes'>): number {
+  return Math.max(0, ...c.notes.map((n) => n.at + n.ms))
 }
 
 /** The fade-in, in milliseconds. */
@@ -143,10 +145,11 @@ export const CHIME_ATTACK_MS = 5
 /** How loud the octave above each note is, next to the note itself (out of 4). */
 export const CHIME_OCTAVE = 1
 
-/** A note's loudness (0..1) at `i` samples of `n`, with `attack` samples of fade-in. */
-export function chimeEnvelope(i: number, n: number, attack: number): number {
+/** A note's loudness (0..1) at `i` samples of `n`: `attack` samples of fade-in, full until `hold`, then the fade-out. */
+export function chimeEnvelope(i: number, n: number, attack: number, hold = attack): number {
   if (i < attack) return i / attack
-  const r = (n - i) / (n - attack)
+  if (i < hold) return 1
+  const r = (n - i) / (n - hold)
   return r * r
 }
 
@@ -158,21 +161,27 @@ export const CHIME_RATE = 16000
  */
 export function renderChime(key: string, volume = 70): Float32Array | null {
   const c = chime(key)
-  if (!c || volume <= 0) return null
-  const total = Math.floor((chimeMs(c) * CHIME_RATE) / 1000)
+  return c ? renderNotes(c.notes, volume) : null
+}
+
+/** Any notes as samples, the way the robot makes them (firmware/audio.py: render). */
+export function renderNotes(notes: ChimeNote[], volume = 70): Float32Array | null {
+  if (!notes.length || volume <= 0) return null
+  const total = Math.floor((chimeMs({ notes }) * CHIME_RATE) / 1000)
   const out = new Float32Array(total)
   const attack = Math.floor((CHIME_ATTACK_MS * CHIME_RATE) / 1000)
-  for (const n of c.notes) {
+  for (const n of notes) {
     const start = Math.floor((n.at * CHIME_RATE) / 1000)
     const len = Math.min(Math.floor((n.ms * CHIME_RATE) / 1000), total - start)
     const to = n.to ?? n.freq
     const amp = (14000 * n.gain * volume) / 100 / 32768
+    const hold = Math.max(attack, Math.min(len - 1, Math.floor(((n.hold ?? 0) * CHIME_RATE) / 1000)))
     let phase = 0
     for (let i = 0; i < len; i++) {
       const f = n.freq + ((to - n.freq) * i) / len
       const s = Math.sin(2 * Math.PI * phase)
       const h = Math.sin(4 * Math.PI * phase)
-      const v = ((s * (4 - CHIME_OCTAVE) + h * CHIME_OCTAVE) / 4) * chimeEnvelope(i, len, attack) * amp
+      const v = ((s * (4 - CHIME_OCTAVE) + h * CHIME_OCTAVE) / 4) * chimeEnvelope(i, len, attack, hold) * amp
       out[start + i] = Math.max(-1, Math.min(1, out[start + i]! + v))
       phase += f / CHIME_RATE
     }

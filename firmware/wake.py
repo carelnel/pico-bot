@@ -73,6 +73,16 @@ class WakeStream:
         except asyncio.TimeoutError:
             raise OSError('the connection takes no more sound')
 
+    def _tone(self, moment, mic):
+        """A tone with the microphone let go of, so it isn't sent along as something somebody said.
+        Returns the microphone, or None when it has to be opened again."""
+        if self.robot.has_tone(moment):
+            if mic:
+                mic.deinit()
+                mic = None
+            self.robot.tone(moment)
+        return mic
+
     async def _receive(self, reader):
         while True:
             line = await reader.readline()
@@ -104,7 +114,6 @@ class WakeStream:
             writer.close()
             await asyncio.sleep_ms(25000)
             return
-        chime = hello.get('chime', True)
         self.connected = True
         print('wake word listening')
         receiver = asyncio.create_task(self._receive(reader))
@@ -132,20 +141,30 @@ class WakeStream:
                         robot.face.neural(False)
                         robot.face.set('listening')
                         robot.chest.play('listening')
-                        if chime:
-                            if mic:
-                                mic.deinit()
-                                mic = None
-                            audio.beep(1175, 70)
+                        if not msg.get('word') or robot.cfg['wake'].get('chime', True):
+                            mic = self._tone('start', mic)
                     elif kind == 'again':
                         # It has answered, and listens for what you say to that.
                         if not robot.busy:
                             robot.poke('voice')
                             robot.look_listening(True)
+                            mic = self._tone('start', mic)
+                    elif kind == 'got':
+                        # It heard you, and works out the words.
+                        robot.thinking(True)
+                        mic = self._tone('heard', mic)
                     elif kind == 'thinking':
                         robot.thinking(True)
                     elif kind == 'idle':
+                        listened = robot.mode == 'listening'
                         robot.idle(not robot.reading())
+                        if listened:        # nobody spoke, or it was told never mind
+                            mic = self._tone('nothing', mic)
+                    elif kind == 'reply' and not msg.get('say') and not msg.get('audio'):
+                        # A voice, but no words in it, and nobody waiting for an answer.
+                        robot.idle(not robot.reading())
+                        mic = self._tone('nothing', mic)
+                        await self._send_json({'type': 'ready'})
                     elif kind == 'reply':
                         if mic:
                             mic.deinit()
