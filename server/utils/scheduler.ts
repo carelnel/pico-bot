@@ -26,6 +26,7 @@ import { performing } from './perform'
 import { timeZone } from './settings'
 import { tally } from './stats'
 import { tickRoutines } from './routines'
+import { tickTickers } from './ticker'
 import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate, tickWantedUpdates } from './updates'
 import { anyDemo, madeInDemo, tickDemo } from './demo'
 
@@ -100,6 +101,7 @@ async function tick(): Promise<void> {
     for (const r of takeDue()) await fire(r).catch((error) => problem('reminder', error))
     await tickRinging()
     tickMusic()
+    tickTickers()
     // (Not waited for: Spotify can take its time, and a timer can't.)
     void tickNowPlaying().catch((error) => problem('now playing', error))
     if (ticks % 5 === 0) {

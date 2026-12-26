@@ -164,7 +164,7 @@ class Face:
         self.expression = 'neutral'
         self.mode = 'eyes'                  # eyes, neural, text, clock, or the name of a panel
         self._panel = None                  # what fills the screen instead of the eyes: the speed test's
-        #                                     dial (speed.py), a picture (picture.py), what is playing (playing.py)
+        #                                     dial (speed.py), a picture (picture.py), what is playing (playing.py), a timer (ticker.py)
         self._clock = None
         self.weather = None                 # the server's latest weather, for the weather faces
         self.clock_cfg = None

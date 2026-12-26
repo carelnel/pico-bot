@@ -4,15 +4,16 @@ import { seasonFor } from '~~/shared/seasons'
 import { faceLook } from '~~/shared/settings'
 
 /** What it says in `expression` when the screen holds something else than a face. */
-const noFace = ['neural', 'text', 'clock', 'picture', 'playing']
+const noFace = ['neural', 'text', 'clock', 'picture', 'playing', 'ticker']
 
 /** The face a robot says it has, '' when its screen shows something else. */
 export const faceShown = (s: RobotSummary['state']) => (s.expression && !noFace.includes(s.expression) ? s.expression : '')
 
-/** The picture or the song that is on its face, as props for its picture (RobotPreview). */
+/** The picture, the timer or the song that is on its face, as props for its picture (RobotPreview). */
 export const panelShown = (r: RobotSummary) => ({
   picture: r.online && r.state.expression === 'picture' ? r.state.picture || null : null,
   song: r.online && r.state.expression === 'playing' && r.song ? { card: r.song, began: r.song.began } : null,
+  ticker: r.online && r.state.expression === 'ticker' && r.ticker ? r.ticker : null,
 })
 
 /**

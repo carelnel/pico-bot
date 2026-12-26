@@ -78,3 +78,61 @@ async def cut(b):
     b.ctl(pictureCut=50000)
     d = await b.done(b.command(type='picture', on=True, picture='abc123abc123'), 40)
     b.finish(refused=not d['ok'], why=d.get('error'), left=pictures(), mode=r.face.mode)
+
+
+async def ticker(b):
+    """A timer ticks on its face by itself, gives way to words and comes back, counting covers it for
+    a moment, a tap takes it off, and one that is told to go goes. Its eyes never pop up in between two."""
+    r = await up(b)
+    d = await b.done(b.command(type='ticker', on=True, ambient=True, kind='timer', label='PASTA', total=600, at=133000))
+    b.check(d['ok'], 'the timer was refused: %s' % d.get('error'))
+    await b.wait(lambda: r.face.mode == 'ticker', 10, 'the timer on its face')
+    lit = machine.screen.lit()
+    first = r.ticker.at(time.ticks_ms())
+    before = bytes(machine.screen.px)
+    await b.asyncio.sleep(2.2)
+    ticked = bytes(machine.screen.px) != before
+    ran = r.ticker.at(time.ticks_ms()) - first
+    await b.wait(lambda: b.ctl()['last'].get('expression') == 'ticker', 10, 'the portal to hear about it')
+    # A fidget doesn't take its face, words do, and then it is back.
+    await b.done(b.command(type='expression', name='wink', seconds=3, ambient=True))
+    stayed = r.face.mode == 'ticker'
+    await b.done(b.command(type='say', text='hello', audio={'id': 'a1'}), 20)
+    await b.wait(lambda: r.face.mode == 'ticker', 20, 'the timer to come back')
+    # Counting to two covers it, and gives it back without the eyes in between.
+    await b.done(b.command(type='ticker', on=True, kind='count', label='', total=2, **{'from': 1}))
+    await b.wait(lambda: r.ticker.passing, 10, 'the counting')
+    faces = set()
+
+    def back():
+        faces.add(r.face.mode)
+        return not r.ticker.passing
+    await b.wait(back, 10, 'the timer after the counting')
+    label = r.ticker.card['label']
+    # Being spoken to ends breathing along; the timer stays.
+    await b.done(b.command(type='ticker', on=True, kind='breathe', label='', total=56))
+    r.mode = 'listening'
+    await b.wait(lambda: not r.ticker.passing, 10, 'the breathing to stop')
+    r.idle()
+    await b.wait(lambda: r.face.mode == 'ticker', 10, 'the timer again')
+    # Covered and stopped by the server meanwhile: it isn't back afterwards.
+    await b.done(b.command(type='ticker', on=True, kind='count', label='', total=2, **{'from': 1}))
+    await b.done(b.command(type='ticker', on=False, ambient=True))
+    await b.wait(lambda: r.face.mode == 'eyes' and r.ticker is None, 10, 'the eyes')
+    # A picture for a moment goes over a stopwatch.
+    await b.done(b.command(type='ticker', on=True, ambient=True, kind='stopwatch', label='', total=0, at=0))
+    await b.done(b.command(type='picture', on=True, picture='abc123abc123', seconds=1))
+    await b.wait(lambda: r.face.mode == 'picture', 10, 'the picture')
+    await b.wait(lambda: r.face.mode == 'ticker', 10, 'the stopwatch after the picture')
+    # Asleep it runs on, and is there when it wakes.
+    await b.done(b.command(type='sleep'))
+    slept = r.face.mode
+    r.poke()
+    await b.wait(lambda: r.face.mode == 'ticker', 10, 'the stopwatch after the nap')
+    # On hold the digits stand still.
+    await b.done(b.command(type='ticker', on=True, ambient=True, kind='focus', label='FOCUS', total=1500, at=480000, paused=True))
+    await b.asyncio.sleep(1.3)
+    held = r.ticker.at(time.ticks_ms())
+    r.drop_panels()
+    await b.wait(lambda: r.face.mode == 'eyes', 10, 'the eyes at the end')
+    b.finish(lit=lit, ticked=ticked, ran=ran, stayed=stayed, faces=sorted(faces), label=label, slept=slept, held=held, screen_errors=machine.screen.errors, notes=[e['detail'] for e in b.ctl()['events'] if e['type'] == 'log'])

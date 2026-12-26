@@ -8,6 +8,7 @@ import { shellKeys } from './shell'
 import { clockDials, clockFaceKeys, clockHands, clockNumbers, clockSeconds, clockSlots, clockWords, defaultDesign, keysOf, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
 import { nowPlayingKeys } from './playing'
+import { tickerModeKeys } from './ticker'
 import { looksSettings } from './looks'
 import { buttonSettings, defaultButtons } from './buttons'
 import { effectsSchema, defaultEffects } from './effects'
@@ -48,6 +49,8 @@ export const faceSettings = z.object({
   nowPlaying: z.enum(nowPlayingKeys),
   /** Also for what Spotify plays that nobody asked this robot for. */
   nowPlayingAll: z.boolean(),
+  /** The stopwatch, timers, focus sessions, counting and breathing, on its face (shared/ticker.ts). */
+  ticker: z.enum(tickerModeKeys),
 })
 
 const chestKey = z.string().regex(chestKeyPattern, 'Not an animation name')
@@ -676,6 +679,7 @@ export const defaultSettings: Settings = {
     seasonal: 'auto',
     nowPlaying: 'moment',
     nowPlayingAll: false,
+    ticker: 'while',
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
   voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, micShift: null, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },

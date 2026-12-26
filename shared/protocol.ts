@@ -10,6 +10,8 @@ import { eyeMoveKeys } from './life'
 import { buttonKeys } from './buttons'
 import { pictureIdPattern } from './picture'
 import { reaction, reactionKeys } from './reactions'
+import type { TickerCard } from './ticker'
+import { tickerKinds } from './ticker'
 
 export const PROTOCOL_VERSION = 1
 /** UDP port robots broadcast their hello on, and the server answers from. */
@@ -113,6 +115,26 @@ export const commandSchema = z.discriminatedUnion('type', [
    * `at` was true (ms), for the server to add the time the command waited.
    */
   z.object({ type: z.literal('playing'), on: z.boolean(), title: z.array(z.string().max(20)).max(3).optional(), artist: z.array(z.string().max(20)).max(2).optional(), duration: z.number().int().min(0).optional(), at: z.number().int().min(0).optional(), sent: z.number().optional(), seconds: z.number().min(1).max(600).optional(), own: z.boolean().optional(), ambient }),
+  /**
+   * Something that runs for a while, on its face (shared/ticker.ts): the stopwatch, a timer, counting.
+   * `at`: how long it has been running (ms), worked out from `began` (a moment, ms) when the robot is
+   * handed it. Off: what is running stops; `all`, counting and breathing too.
+   */
+  z.object({
+    type: z.literal('ticker'),
+    on: z.boolean(),
+    all: z.boolean().optional(),
+    kind: z.enum(tickerKinds).optional(),
+    label: z.string().max(12).optional(),
+    total: z.number().int().min(0).optional(),
+    from: z.number().int().min(0).max(999).optional(),
+    down: z.boolean().optional(),
+    paused: z.boolean().optional(),
+    began: z.number().optional(),
+    at: z.number().int().min(0).optional(),
+    seconds: z.number().min(1).max(600).optional(),
+    ambient,
+  }).refine((c) => !c.on || (c.kind && (c.kind === 'stopwatch' || c.total)), 'What is running, and for how long?'),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -152,6 +174,7 @@ export const commandLabels: Record<CommandType, string> = {
   speedtest: 'Speed test',
   picture: 'Picture',
   playing: 'Music',
+  ticker: 'Timer',
 }
 
 export function describeCommand(c: Command): string {
@@ -222,6 +245,8 @@ export function describeCommand(c: Command): string {
       return 'Show the speed test'
     case 'picture':
       return c.on ? `Show ${c.name ? `the picture "${c.name}"` : 'a picture'}${c.seconds ? ` for ${c.seconds} s` : ''}` : 'Take the picture away'
+    case 'ticker':
+      return !c.on ? 'Take the timer off its face' : `On its face: ${c.kind === 'count' ? 'counting' : c.kind === 'breathe' ? 'breathing' : c.kind === 'focus' ? 'the focus session' : c.kind === 'break' ? 'the break' : `the ${c.kind}`}${c.kind === 'timer' && c.label ? ` (${c.label.toLowerCase()})` : ''}`
     case 'playing':
       return c.on ? `On its face: ${[(c.title ?? []).join(' '), (c.artist ?? []).join(' ')].filter(Boolean).join(', ')}` : 'Take the song off its face'
   }
@@ -326,6 +351,8 @@ export interface RobotSummary {
   again?: boolean
   /** The song on its face, while its state says 'playing': what it says and when it began (ms). */
   song?: { title: string[]; artist: string[]; duration: number; began: number }
+  /** What is running on its face, while its state says 'ticker', and when it began (ms). */
+  ticker?: { card: TickerCard; began: number }
   /** A robot that lives in a browser tab (the Virtual robot page), for trying things without the parts. */
   virtual?: boolean
 }
