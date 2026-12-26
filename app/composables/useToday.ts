@@ -1,4 +1,5 @@
 import type { Settings } from '~~/shared/settings'
+import type { Fact } from '~/lib/facts'
 
 export interface TodayReminder { id: number; robotId: string | null; kind: 'reminder' | 'alarm' | 'timer'; text: string; dueAt: string; repeat: string; seconds: number | null; status: string; source: string; createdAt: string; firedAt: string | null }
 export interface TodayItem { id: number; list: string; text: string; done: boolean; createdAt: string }
@@ -31,6 +32,8 @@ export interface Today {
   past: TodayReminder[]
   lists: { shopping: TodayItem[]; todo: TodayItem[] }
   memories: { id: number; text: string; createdAt: string }[]
+  /** What is coming up from its memory, nearest first. */
+  dates: Fact[]
   events: TodayEvent[]
   ownEvents: number
   notifications: TodayNote[]

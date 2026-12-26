@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 124 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 130 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -51,7 +51,13 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Brief me"<br>"What's the plan today?"<br>"Give me the rundown" | The weather, today's calendar and today's reminders in one go. It can also say this by itself each morning. |  |
 | "Add lunch with Sam to my calendar tomorrow at one"<br>"Schedule a dentist appointment on Friday at 10"<br>"Put the school play in the calendar on Thursday at six" | Saves it in the robot's own calendar (which your phone can subscribe to), or straight into a CalDAV calendar. |  |
 | "What did I miss?"<br>"Catch me up" | Reads out what it held back while do not disturb was on or it was muted. |  |
-| "Sam's birthday is on the 3rd of March"<br>"When is Sam's birthday?" | Remembers birthdays and tells you on the morning of the day. |  |
+| "Sam's birthday is on the 3rd of March"<br>"When is Sam's birthday?" | Keeps it in its memory, and tells you a week before, the day before and on the day. Which of those, and for which dates, is up to you on the Memory page. |  |
+| "What happens in August?"<br>"Any birthdays coming up?"<br>"What's happening on the 14th of August?"<br>"Which birthdays do you know?" | Goes through its memory for that day, week or month: birthdays, anniversaries, plans. Your calendar and reminders for those days come with it. |  |
+| "Ask me every day at six if I did my exercises"<br>"New habit: read for 20 minutes every weekday at nine pm" | Asks you about it on those days, and keeps count of how many in a row were a yes. The Today page shows them all. |  |
+| "Yes, I did"<br>"I did my exercises"<br>"I didn't take my pills" | A yes or a no when it asks, or tell it yourself, at any time of the day. It cheers when you get to three, seven, fourteen or thirty in a row. |  |
+| "How are my habits going?"<br>"What is my streak?" | Every habit with its streak, and what is still open today. |  |
+| "Stop the exercises habit"<br>"Delete the reading habit" | No longer asks about it. Its streak goes too; on the Today page you can also put it on hold. |  |
+| "What's in the news?"<br>"Read me the headlines" | The newest headlines from the sites you picked on Weather & calendar. They can be in your briefing too. |  |
 | "I drank a glass of water"<br>"How much water have I had?" | Counts today's glasses and shows the number on its chest. |  |
 | "Count down to Christmas"<br>"Count down to the 3rd of March"<br>"Stop the countdown" | Keeps the number of days to go where you can see it: on its chest now and then, and in the morning briefing. |  |
 | "When is sunset?"<br>"What time does the sun come up?"<br>"How long is the day today?" | Works it out from the place you set for the weather; no internet needed. |  |
@@ -67,7 +73,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Take milk off the shopping list"<br>"Cross off renew passport" | Removes it from the list. |  |
 | "Clear the shopping list" | Empties the list. |  |
 | "Remember that the spare key is under the blue pot"<br>"Make a note: the plumber comes on Tuesday" | Keeps it, and the AI knows it from then on ("where's the spare key?"). |  |
-| "What do you remember?"<br>"What are my notes?" | Reads back everything you asked it to remember. |  |
+| "What do you remember?"<br>"What do you know about my work?"<br>"What do you know about my family?" | Reads back what is in its memory: the latest things, or one category (people, work, home, plans, what you like). |  |
 | "Forget that"<br>"Forget about the plumber"<br>"Forget everything I told you" | Drops the last thing, the ones that match, or all of it. |  |
 
 ## Sound & light

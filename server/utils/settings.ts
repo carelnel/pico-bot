@@ -34,6 +34,12 @@ export function baseSettings(): Settings {
     const t = faceTheme('classic')
     Object.assign(savedFace, { theme: t.key, eyeColor: t.eyeColor, backgroundColor: t.backgroundColor, accentColor: t.accentColor })
   }
+  // Until 0.18 the briefing was three switches in a fixed order: what was off then stays off.
+  const savedDay = saved.day
+  if (savedDay && !savedDay.briefingWeekdays && ['Weather', 'Calendar', 'Reminders'].some((k) => savedDay[`briefing${k}`] === false)) {
+    savedDay.briefingWeekdays = defaultSettings.day.briefingWeekdays.map((p) => ({ ...p, on: p.on && savedDay[`briefing${p.key.replace(/^./, (c) => c.toUpperCase())}`] !== false }))
+    savedDay.briefingWeekends = savedDay.briefingWeekdays
+  }
   for (const section of settingsSections) {
     const merged = { ...defaultSettings[section], ...(saved[section] ?? {}) }
     const parsed = settingsSchema.shape[section].safeParse(merged)

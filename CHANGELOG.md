@@ -5,6 +5,18 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
+- **A memory that sorts itself.** Every fact gets a category by itself: people and pets, special dates, plans and events, likes and dislikes, work, home, and other things. The **Memory** page groups them, the AI sees them sorted, and "What do you know about my work?" reads one category back. Facts from before are sorted too, and the birthdays the robot kept apart are now facts like any other.
+- **It knows the dates in what you told it.** "What happens in August?", "Anything on the 14th?" and "Any birthdays coming up?" are answered from your own life: every birthday, anniversary and plan in its memory for those days, then your calendar and reminders. Before, the AI could take it for a question about history. The Memory page marks the date in each fact and says when it comes round next.
+- **It brings dates up by itself:** a week before, the day before and on the day. Birthdays, anniversaries and coming events are switched on automatically, history isn't, and every fact has a switch. With several robots one of them says it. It waits for do not disturb and for somebody to be there, keeps quiet in a demo, and says it once more if nobody answered. The Memory page ticks off what it told you and whether you were there for it.
+- **The first hello of the day has it all.** The morning briefing includes the dates from its memory. When your first hello comes later in the day, it tells you those dates and what is left in your calendar and reminders.
+- **Reminders from your memories** are listed under your own reminders on the **Today** page, with the same switch as on the Memory page.
+- **Tap a reminder or an alarm to change it:** its words, day, time and how often it comes back.
+- **Build your own briefing.** On **Weather & calendar**, choose what is in it and in which order, with another list for weekends if you like: weather, dates, your countdown, calendar, reminders, habits, the to-do list and headlines. What you had switched off stays off.
+- **Headlines from sites you pick.** Type a site's address and the server finds its news feed. "What's in the news?" reads the newest.
+- **Habits with streaks.** "Ask me every day at six if I did my exercises." It asks, takes a yes or a no, counts the days in a row and celebrates the big ones. The new **Habits** card on the Today page shows the last two weeks, and a tap puts a day right.
+- **Reminders follow you.** With presence sensors, reminders and meetings go off on the robot that sees you and not in empty rooms. A timer also rings where it was set, and alarms stay where they are. One switch on **Weather & calendar** turns it off.
+- **"7:15 every weekday", typed on the Today page, is 7:15.** The time was missed when it had a colon, and the alarm was set for nine.
+
 ## 0.18.0 (2026-12-26)
 
 Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.

@@ -293,7 +293,7 @@ const fmt = (e: Event) =>
             <p class="text-sm text-muted-foreground">So you don't have to ask. How loudly each of these arrives is set on Sound &amp; alerts.</p>
           </div>
         </div>
-        <Field label="Morning briefing" hint="The weather, what is in your calendar and your reminders for today. You can also just say “good morning”." for="briefing">
+        <Field label="Morning briefing" hint="Your day in a few sentences, made of the parts below. You can also just say “good morning”." for="briefing">
           <Select id="briefing" v-model="plans.briefing">
             <option value="off">Only when I ask</option>
             <option value="hello">With my first hello of the morning</option>
@@ -301,11 +301,8 @@ const fmt = (e: Event) =>
           </Select>
         </Field>
         <Field v-if="plans.briefing === 'time'" label="At" for="briefing-time"><Input id="briefing-time" v-model="plans.briefingTime" type="time" class="w-32" /></Field>
-        <div class="flex flex-wrap gap-x-6 gap-y-2">
-          <label class="flex items-center gap-2 text-sm font-medium"><Switch v-model="plans.briefingWeather" aria-label="Weather in the briefing" /> Weather</label>
-          <label class="flex items-center gap-2 text-sm font-medium"><Switch v-model="plans.briefingCalendar" aria-label="Calendar in the briefing" /> Calendar</label>
-          <label class="flex items-center gap-2 text-sm font-medium"><Switch v-model="plans.briefingReminders" aria-label="Reminders in the briefing" /> Reminders</label>
-        </div>
+        <BriefingEditor v-model="plans" />
+        <Field label="Reminders follow you" hint="With a presence sensor: reminders and meetings go off on the robot that sees you. A timer also rings where you set it. Alarms stay where they are." inline><Switch v-model="plans.followMe" aria-label="Reminders follow you" /></Field>
         <Field label="Tell me when a meeting is about to start" inline><Switch v-model="plans.meetingAlerts" aria-label="Meeting alerts" /></Field>
         <Field v-if="plans.meetingAlerts" :label="plans.meetingLeadMinutes ? `${plans.meetingLeadMinutes} minutes before` : 'As it starts'">
           <input v-model.number="plans.meetingLeadMinutes" type="range" min="0" max="30" step="1" class="w-full" aria-label="Minutes before a meeting" />

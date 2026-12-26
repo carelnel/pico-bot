@@ -122,7 +122,8 @@ interface LocalRow { id: number; uid: string; title: string; start_at: string; e
 
 export const OWN_CALENDAR = 'Pico-Bot'
 
-function localEvents(from: Date, to: Date): CalendarEvent[] {
+/** What is in the robot's own calendar between two moments. */
+export function localEvents(from: Date, to: Date): CalendarEvent[] {
   const rows = useDb().prepare('SELECT * FROM local_events WHERE end_at >= ? AND start_at <= ? ORDER BY start_at').all(from.toISOString(), to.toISOString()) as unknown as LocalRow[]
   return rows.map((r) => ({ calendar: OWN_CALENDAR, title: r.title, ...ownSpan(r), allDay: Boolean(r.all_day), location: r.location ?? undefined, localId: r.id }))
 }
