@@ -8,16 +8,14 @@ import type { Hidden } from '../../shared/demo'
 import type { Personality } from '../../shared/personality'
 import { speechify } from '../../shared/personality'
 import type { RobotSummary } from '../../shared/protocol'
-import type { AlertKind } from '../../shared/settings'
-import { deliveryFor } from '../../shared/settings'
 import type { CalendarEvent } from './calendar'
 import { knownEvents, localEvents, upcomingEvents } from './calendar'
 import { baseVars, knowsWho, line, listWords, personalityFor } from './character'
 import { now } from './db'
-import { demoForId, demoHolds } from './demo'
+import { teller } from './follow'
 import type { Remembered, Stage, Told } from './memory'
 import { allMemories, getMemory, saveTold, wallNow } from './memory'
-import { alert, isNight, isRinging, soundNow } from './notify'
+import { alert } from './notify'
 import { fromWallClock, pendingReminders, toWallClock } from './reminders'
 import { robotsToTell } from './robots'
 import { getSettings, settingsFor } from './settings'
@@ -112,22 +110,6 @@ export function noteTold(dates: Upcoming[], robotId: string, heard: boolean): vo
 
 // --- by itself --------------------------------------------------------------------------------------
 
-/** Whether something this robot is told to say now would really be said or shown. */
-export function willTell(robot: RobotSummary, kind: AlertKind): boolean {
-  const settings = settingsFor(robot.id)
-  return robot.online && ['speak', 'soft', 'visual'].includes(deliveryFor(settings.sound, kind, isNight(settings))) && !demoHolds(robot, kind, false, settings)
-}
-
-/** The one robot to say it: where somebody is, or else the one that was used last. */
-function teller(robots: RobotSummary[]): RobotSummary | undefined {
-  return robots.filter((r) => {
-    const s = settingsFor(r.id)
-    // Not to an empty chair, not in front of an audience, not in the middle of something.
-    if (s.presence.enabled && s.presence.quietWhenAway && r.state.present === false) return false
-    return willTell(r, 'reminder') && soundNow(s).mode !== 'dnd' && !demoForId(r.id).hide.memory && !isRinging(r.id) && ['idle', 'clock', undefined, null].includes(r.state.mode)
-  }).sort((a, b) => Number(Boolean(b.state.present)) - Number(Boolean(a.state.present)) || (b.lastActive ?? '').localeCompare(a.lastActive ?? ''))[0]
-}
-
 /** Ticks off what somebody has answered: they spoke to that robot, or touched it, soon after it was said. */
 function noteAnswers(robots: RobotSummary[]): void {
   for (const fact of allMemories()) {
@@ -156,7 +138,7 @@ export async function tickDates(): Promise<void> {
   noteAnswers(robots)
   const hour = wallNow().getHours()
   if (hour < 5 || hour >= 21) return
-  const robot = teller(robots)
+  const robot = teller(robots, 'memory')
   if (!robot) return
   const quiet = robot.lastActive ? Date.now() - Date.parse(robot.lastActive) : Infinity
   // Not in the middle of a chat. Before nine only when somebody is up: they just used it, or it sees them.

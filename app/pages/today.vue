@@ -310,6 +310,8 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         </div>
       </Card>
 
+      <HabitsCard id="habits" />
+
       <!-- Calendar -->
       <Card class="gap-4 px-6">
         <div class="flex items-center gap-3">

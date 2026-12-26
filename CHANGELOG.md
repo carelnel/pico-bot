@@ -11,6 +11,10 @@ What each release brought, newest first. The portal shows the highlights of the 
 - **The first hello of the day has it all.** The morning briefing includes the dates from its memory. When your first hello comes later in the day, it tells you those dates and what is left in your calendar and reminders.
 - **Reminders from your memories** are listed under your own reminders on the **Today** page, with the same switch as on the Memory page.
 - **Tap a reminder or an alarm to change it:** its words, day, time and how often it comes back.
+- **Build your own briefing.** On **Weather & calendar**, choose what is in it and in which order, with another list for weekends if you like: weather, dates, your countdown, calendar, reminders, habits, the to-do list and headlines. What you had switched off stays off.
+- **Headlines from sites you pick.** Type a site's address and the server finds its news feed. "What's in the news?" reads the newest.
+- **Habits with streaks.** "Ask me every day at six if I did my exercises." It asks, takes a yes or a no, counts the days in a row and celebrates the big ones. The new **Habits** card on the Today page shows the last two weeks, and a tap puts a day right.
+- **Reminders follow you.** With presence sensors, reminders and meetings go off on the robot that sees you and not in empty rooms. A timer also rings where it was set, and alarms stay where they are. One switch on **Weather & calendar** turns it off.
 - **"7:15 every weekday", typed on the Today page, is 7:15.** The time was missed when it had a colon, and the alarm was set for nine.
 
 ## 0.18.0 (2026-12-26)

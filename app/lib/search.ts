@@ -26,6 +26,7 @@ export const searchEntries: SearchEntry[] = [
     ['Calendar: coming up', 'Coming up', 'events meetings agenda'],
     ['Shopping and to-do lists', 'Lists', 'groceries tasks todo'],
     ['Things it remembers', 'Things it remembers', 'notes memory facts'],
+    ['Habits and streaks', 'Habits', 'exercise pills daily yes no streak'],
     ['What it told you', 'What it told you', 'notifications missed alerts history'],
   ]),
   ...on('Sound & alerts', '/sound', [
@@ -187,7 +188,9 @@ export const searchEntries: SearchEntry[] = [
   ...on('Weather & calendar', '/integrations', [
     ['Weather: your place and units', 'Weather', 'location city town celsius fahrenheit forecast'],
     ['Calendar feeds', 'Calendar', 'ical ics google outlook apple link'],
-    ['Morning briefing', 'What it does with them', 'good morning day ahead'],
+    ['Morning briefing', 'What it does with them', 'good morning day ahead order weekend parts'],
+    ['Headlines from news sites', 'What it does with them', 'news rss feed briefing'],
+    ['Reminders follow you', 'What it does with them', 'presence sensor robot sees room'],
     ['Meeting nudges', 'What it does with them', 'before meeting starts'],
     ['Rain and temperature warnings', 'What it does with them', 'umbrella hot freezing'],
     ['Focus and break length', 'What it does with them', 'pomodoro minutes'],

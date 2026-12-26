@@ -6,6 +6,8 @@ import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor } from './character'
 import { tickDates } from './dates'
 import { tickBriefing, tickWakeLight, tickCountdown, tickFocus, tickMeetings, tickWeather } from './day'
+import { whoSeesYou } from './follow'
+import { tickHabits } from './habits'
 import { alert, noteMissed, tickRinging, tickSound } from './notify'
 import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
@@ -31,7 +33,11 @@ export async function fire(r: Reminder): Promise<void> {
   try {
     own = r.robotId ? getRobot(r.robotId) : null
   } catch { /* removed */ }
-  const robots = r.robotId && !(own?.virtual && !own.online) ? [r.robotId] : robotsToTell().map((x) => x.id)
+  let robots = r.robotId && !(own?.virtual && !own.online) ? [r.robotId] : robotsToTell().map((x) => x.id)
+  // A reminder follows you: it goes off on the robot that sees you, and on no other. A timer also rings
+  // where it was set (the oven is there). An alarm stays where it is: it is for waking you.
+  const seeing = r.kind === 'alarm' || (own && madeInDemo(own, r.createdAt)) ? null : whoSeesYou(r.kind, r.robotId)
+  if (seeing) robots = r.kind === 'timer' ? [...new Set([...robots, ...seeing])] : seeing
   // A reminder the server slept through (it was off) still gets said, as long as it isn't ancient.
   const late = Date.now() - Date.parse(r.dueAt)
   if (late > 12 * 3600_000) {
@@ -83,6 +89,7 @@ async function tick(): Promise<void> {
       await tickSound()
       tickWakeLight()
       await tickDates()
+      await tickHabits()
       await tickFocus()
       tickCountdown()
     }

@@ -76,7 +76,14 @@ To keep those to yourself in front of others, use demo mode.
 - **Tells you things.** Reminders, alarms and timers you set, meetings from your calendar, rain
   on the way, a morning briefing. **Sound & alerts** has a table of everything it can tell you
   about, each with a Try button and a choice of how loudly it does so.
-- **Has habits.** Hourly chimes, stretch and water reminders, a yawn at bedtime, moods. All on
+- **Keeps your habits with you.** Say "ask me every day at six if I did my exercises". It asks,
+  you say yes or no, and it counts the days in a row. The **Habits** card on **Today** shows the
+  last two weeks; tap a day to put it right.
+- **Tells you your way.** On **Weather & calendar** you choose what the briefing holds and in
+  which order, with another one for weekends if you like, and headlines from news sites you add.
+- **Finds you.** With a presence sensor, reminders and meetings go off on the robot that sees
+  you. A timer also rings where you set it, and an alarm stays where it is.
+- **Has habits of its own.** Hourly chimes, stretch and water reminders, a yawn at bedtime, moods. All on
   **Quirks & habits**, each with its own switch, and two sliders for how lively and how chatty
   it is overall.
 - **Notices you**, with a presence sensor: it dozes when you leave, wakes and says hello when

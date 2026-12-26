@@ -12,7 +12,7 @@ describe('the portal\'s everyday API', () => {
   afterAll(() => s.stop())
 
   it('answers every page\'s first request on an empty server', async () => {
-    for (const path of ['/api/health', '/api/settings', '/api/robots', '/api/discovery', '/api/today', '/api/stats', '/api/stats/charts?days=30', '/api/stats/export', '/api/diagnostics', '/api/diagnostics/unseen', '/api/diagnostics/bundle', '/api/updates', '/api/checkup', '/api/personalities', '/api/calendar', '/api/calendar/events', '/api/calendar/feed.ics', '/api/presence', '/api/backup', '/api/backup/list', '/api/firmware/meta', '/api/ai/models', '/api/auth', '/api/wake', '/api/system/update']) {
+    for (const path of ['/api/health', '/api/settings', '/api/robots', '/api/discovery', '/api/today', '/api/habits', '/api/stats', '/api/stats/charts?days=30', '/api/stats/export', '/api/diagnostics', '/api/diagnostics/unseen', '/api/diagnostics/bundle', '/api/updates', '/api/checkup', '/api/personalities', '/api/calendar', '/api/calendar/events', '/api/calendar/feed.ics', '/api/presence', '/api/backup', '/api/backup/list', '/api/firmware/meta', '/api/ai/models', '/api/auth', '/api/wake', '/api/system/update']) {
       expect([path, (await s.api(path)).status]).toEqual([path, 200])
     }
     expect(s.log()).not.toMatch(/uncaughtException|unhandledRejection/)
@@ -43,6 +43,23 @@ describe('the portal\'s everyday API', () => {
     // Nothing said about it yet, so nothing to tick off.
     expect((await s.api(`/api/memories/${kept.id}/seen`, { method: 'POST' })).json.ok).toBe(false)
     expect((await s.api(`/api/memories/${kept.id}`, { method: 'DELETE' })).status).toBe(200)
+  })
+
+  it('keeps habits, and an answer per day', async () => {
+    const made = await s.api('/api/habits', { body: { text: 'I did my exercises', days: [0, 1, 2, 3, 4, 5, 6], at: '18:00' } })
+    expect(made.json).toMatchObject({ text: 'do your exercises', streak: 0 })
+    const url = `/api/habits/${made.json.id}`
+    expect((await s.api(`${url}/day`, { body: { done: true } })).json).toMatchObject({ streak: 1, best: 1 })
+    expect((await s.api(`${url}/day`, { body: { done: null } })).json.streak).toBe(0)
+    expect((await s.api(url, { method: 'PUT', body: { paused: true, days: [1] } })).json).toMatchObject({ paused: true, days: [1] })
+    for (const body of [{ text: 'x', days: [1], at: '18:00' }, { text: 'floss', days: [], at: '18:00' }, { text: 'floss', days: [7], at: '18:00' }, { text: 'floss', days: [1], at: '25:00' }]) expect((await s.api('/api/habits', { body })).status).toBe(400)
+    expect((await s.api(`${url}/day`, { body: { on: '1999-01-01' } })).status).toBe(400)
+    expect((await s.api(url, { method: 'DELETE' })).json.ok).toBe(true)
+    expect((await s.api(`${url}/day`, { body: {} })).status).toBe(404)
+  })
+
+  it('looks for news only at a real address', async () => {
+    for (const address of ['', 'nonsense', 'file:///etc/passwd']) expect((await s.api('/api/news/find', { body: { address } })).status, address).toBe(400)
   })
 
   it('takes reminders the way they are said, on the robots\' clock', async () => {

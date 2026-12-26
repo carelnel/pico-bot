@@ -275,6 +275,31 @@ export const musicSettings = z.object({
 })
 
 /** Reminders, timers and the day ahead. */
+/** What a briefing can be made of. */
+export const briefingKinds = [
+  { key: 'weather', label: 'Weather', blurb: 'Now, and what today will be' },
+  { key: 'dates', label: 'Dates from its memory', blurb: 'Birthdays, anniversaries and plans' },
+  { key: 'countdown', label: 'Your countdown', blurb: 'The day you pinned' },
+  { key: 'calendar', label: 'Calendar', blurb: 'What is on today' },
+  { key: 'reminders', label: 'Reminders', blurb: 'What goes off today' },
+  { key: 'habits', label: 'Habits', blurb: 'The ones for today' },
+  { key: 'todo', label: 'To-do list', blurb: 'What is still open' },
+  { key: 'news', label: 'Headlines', blurb: 'From the sites you picked' },
+] as const
+export type BriefingKey = (typeof briefingKinds)[number]['key']
+export interface BriefingPart { key: BriefingKey; on: boolean }
+const briefingKeys = briefingKinds.map((k) => k.key) as [BriefingKey, ...BriefingKey[]]
+/** Every part once: one a later version adds goes at the end, switched off. */
+export function fullBriefing(parts: BriefingPart[]): BriefingPart[] {
+  const once = parts.filter((p, i) => parts.findIndex((q) => q.key === p.key) === i)
+  return [...once, ...briefingKeys.filter((key) => !once.some((p) => p.key === key)).map((key) => ({ key, on: false }))]
+}
+const briefingParts = z.array(z.object({ key: z.enum(briefingKeys), on: z.boolean() })).max(20).transform(fullBriefing)
+/** What is in the briefing on a day of the week (0 is Sunday), in order. */
+export const briefingFor = (day: Pick<Settings['day'], 'briefingWeekdays' | 'briefingWeekends' | 'briefingSameAllWeek'>, weekday: number): BriefingKey[] =>
+  (day.briefingSameAllWeek || (weekday > 0 && weekday < 6) ? day.briefingWeekdays : day.briefingWeekends).filter((p) => p.on).map((p) => p.key)
+const usualBriefing: BriefingPart[] = briefingKeys.map((key) => ({ key, on: key !== 'news' && key !== 'todo' }))
+
 export const daySettings = z.object({
   /** Say when a calendar event is about to start, this many minutes ahead. */
   meetingAlerts: z.boolean(),
@@ -282,9 +307,15 @@ export const daySettings = z.object({
   /** The day ahead, once a day: with the first hello of the morning, or at a set time. */
   briefing: z.enum(['off', 'hello', 'time']),
   briefingTime: hhmm,
-  briefingWeather: z.boolean(),
-  briefingCalendar: z.boolean(),
-  briefingReminders: z.boolean(),
+  /** What is in it and in which order; on weekends too, unless those have their own. */
+  briefingWeekdays: briefingParts,
+  briefingWeekends: briefingParts,
+  briefingSameAllWeek: z.boolean(),
+  /** The sites headlines come from: the addresses of their news feeds. */
+  newsFeeds: z.array(z.object({ name: z.string().trim().min(1).max(60), url: z.string().url().max(500).regex(/^https?:\/\//i, 'A news address starts with https:// or http://') })).max(8),
+  newsCount: z.number().int().min(1).max(8),
+  /** Reminders and meetings go off on the robot that sees you, when one does. */
+  followMe: z.boolean(),
   /** When it brings up a date from its memory: a week before, the day before, on the day. */
   dateWeekBefore: z.boolean(),
   dateDayBefore: z.boolean(),
@@ -646,9 +677,12 @@ export const defaultSettings: Settings = {
     meetingLeadMinutes: 10,
     briefing: 'hello',
     briefingTime: '07:30',
-    briefingWeather: true,
-    briefingCalendar: true,
-    briefingReminders: true,
+    briefingWeekdays: usualBriefing,
+    briefingWeekends: usualBriefing,
+    briefingSameAllWeek: true,
+    newsFeeds: [],
+    newsCount: 3,
+    followMe: true,
     dateWeekBefore: true,
     dateDayBefore: true,
     dateOnDay: true,

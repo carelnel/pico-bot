@@ -53,6 +53,7 @@ talks back (Piper), and gives you a web portal to play with and configure every 
   birthdays, a water count, and a countdown to a day you pin.
 - **Dates.** Mention a birthday, an anniversary or a plan and it keeps it, tells you a week before,
   the day before and on the day, and knows the answer to "what happens in August?".
+- **Habits.** It asks whether you did your exercises, counts the days in a row, and cheers.
 - **Your own commands.** Teach it a phrase: what it answers, the face and drawing that go with
   it, and a web address to call (a smart-home hook, a script).
 - **Goes where you go.** It remembers its settings and every Wi-Fi network you give it. Somewhere

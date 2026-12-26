@@ -204,6 +204,7 @@ export type Hidden = Record<PrivateGroup, boolean>
 export const privateCommands: Record<string, PrivateGroup> = {
   agenda_today: 'calendar', agenda_tomorrow: 'calendar', next_event: 'calendar', briefing: 'calendar', event_add: 'calendar', day_summary: 'calendar',
   remind_list: 'reminders', alarm_list: 'reminders', alarm_set: 'reminders', alarm_cancel: 'reminders', remind_cancel: 'reminders', remind_back: 'reminders', missed: 'reminders',
+  habit_new: 'reminders', habit_done: 'reminders', habit_list: 'reminders', habit_stop: 'reminders',
   list_add: 'lists', list_read: 'lists', list_remove: 'lists', list_clear: 'lists',
   remember: 'memory', recall: 'memory', forget: 'memory', birthday_add: 'memory', dates_in: 'memory',
 }

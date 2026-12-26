@@ -16,7 +16,9 @@ import { voiceCommands } from '../../shared/commands'
 import type { Usage } from '../../shared/cost'
 import { cheapest, costCents, noUsage } from '../../shared/cost'
 import { ReplyReader, SentenceCutter } from '../../shared/stream'
+import { dayOf, daysLabel, streakOf } from '../../shared/habits'
 import { knowsWho } from './character'
+import { allHabits } from './habits'
 import { agendaForPrompt, upcomingEvents } from './calendar'
 import { zonedDate } from '../../shared/clock'
 import { spokenWhen } from '../../shared/when'
@@ -212,6 +214,8 @@ function ownNotes(robotId: string | null, heard: string, settings: Settings, gue
     if (diary.length) parts.push(`# Your diary of earlier conversations (oldest first)\n${diary.map((d) => `- ${d.day}: ${d.text}`).join('\n')}`)
   }
   // In a demo it only knows of what was set during the demo itself (a timer for the people watching).
+  const habits = hide.reminders ? [] : allHabits().filter((h) => !h.paused)
+  if (habits.length) parts.push(`# Habits they keep (you ask about each, and count the days in a row)\n${habits.map((h) => `- "Did you ${h.text}?" ${daysLabel(h.days)} at ${h.at}, ${streakOf(h, now)} in a row, ${h.log[dayOf(now)] === undefined ? 'not answered today' : h.log[dayOf(now)] ? 'done today' : 'not done today'}`).join('\n')}`)
   const pending = pendingReminders().filter((r) => !r.robotId || r.robotId === robotId).filter((r) => !hide.reminders || r.kind === 'timer' || (guests.since && r.createdAt >= guests.since)).slice(0, 12)
   if (pending.length) {
     parts.push(`# Reminders, alarms and timers you are keeping\n${pending.map((r) => `- ${r.kind}${r.text ? ` "${r.text}"` : ''}: ${spokenWhen(toWallClock(new Date(r.dueAt)), now)}${r.repeat ? ` (${r.repeat})` : ''}`).join('\n')}`)
