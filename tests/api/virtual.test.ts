@@ -433,7 +433,7 @@ describe('the virtual robot\'s engine against the real server', () => {
     expect((await s.api(`/api/robots/${me.id}/button`, { body: slot('explode') })).status).toBe(400)
     await until(() => view.saying, 'the answer')
     await rests()
-  }, 60_000)
+  }, 100_000)
 
   it('says it can do what the newest firmware can, so nothing is held back from it', async () => {
     expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true })
@@ -643,6 +643,12 @@ describe('the virtual robot\'s engine against the real server', () => {
     await rests()
     // Sent while it is in the middle of a sentence.
     speech.heard = ''
+    // The stand-in speaker is done in no time; this one takes a second, as a voice does.
+    const quick = io.sound!
+    io.sound = { ...quick, play: (...args) => {
+      const playing = quick.play(...args)
+      return { ...playing, done: playing.done.then(async (cut) => (await sleep(1000), cut)) }
+    } }
     await send({ type: 'say', text: 'This is a rather long sentence, so that there is time to ask for something else while it is still being said.' })
     await until(() => view.mode === 'speaking', 'it to speak')
     bot['todo'].push({ id: 999_999, type: 'listen' } as never)

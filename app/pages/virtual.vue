@@ -49,7 +49,7 @@ function talkRelease() {
   downAt = 0
 }
 const talkLabel = computed(() => {
-  if (view.recording) return view.talking ? 'Your turn… click when done' : 'Listening… click when done'
+  if (view.recording) return view.talking ? 'Your turn…' : 'Listening… click when done'
   if (view.typeNow) return 'Waiting for you to type'
   if (view.mode === 'speaking') return 'Interrupt'
   return mic.value === 'ok' ? 'Talk' : 'Talk (by typing)'
@@ -193,7 +193,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
             <div class="flex gap-2">
               <Button
                 size="lg"
-                class="h-12 flex-1 rounded-2xl text-base select-none"
+                class="h-12 min-w-0 flex-1 shrink rounded-2xl px-3 text-base select-none"
                 :variant="view.recording || view.mode === 'speaking' ? 'destructive' : 'default'"
                 :disabled="view.power !== 'on' || !parts.audio"
                 :aria-pressed="view.recording"
@@ -203,7 +203,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
                 @keydown.enter.prevent="v.talkClick"
                 @keydown.space.prevent="v.talkClick"
               >
-                <component :is="view.recording || view.mode === 'speaking' ? Square : mic === 'ok' ? Mic : Keyboard" class="size-5" /> {{ talkLabel }}
+                <component :is="view.recording || view.mode === 'speaking' ? Square : mic === 'ok' ? Mic : Keyboard" class="size-5" /> <span class="truncate">{{ talkLabel }}</span>
               </Button>
               <Button
                 size="lg"
