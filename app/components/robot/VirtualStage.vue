@@ -69,6 +69,7 @@ onBeforeUnmount(() => clearTimeout(pressTimer))
       :expression="view.expression"
       :thinking="view.screen === 'neural'"
       :text="view.screen === 'text' ? view.text : null"
+      :card="view.screen === 'text' ? view.card : null"
       :clock="clock"
       :look="look"
       :shell="settings?.face.shell"

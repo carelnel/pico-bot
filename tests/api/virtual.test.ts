@@ -357,6 +357,22 @@ describe('the virtual robot\'s engine against the real server', () => {
     expect(view.sayingAt).toBe(1)
   })
 
+  it('shows its version in big letters when asked, then its eyes again; ordinary talk has no text', async () => {
+    const seen = new Set<string>()
+    const watch = setInterval(() => seen.add(view.screen), 20)
+    bot.type('what version of the firmware are you running right now?')
+    await until(() => view.screen === 'text' && view.card, 'the version on its face')
+    expect(view.card).toMatchObject({ title: 'VERSION', lines: [expect.stringMatching(/^\d+\.\d+\.\d+$/)] })
+    await until(() => view.mode === 'idle', 'it to have spoken')
+    expect(view.screen).toBe('text')
+    await until(() => view.screen === 'eyes', 'its eyes to come back')
+    seen.clear()
+    bot.type('what is the meaning of life?')
+    await until(() => view.saying.includes('forty-two') && view.mode === 'idle', 'the answer')
+    clearInterval(watch)
+    expect([...seen]).not.toContain('text')
+  }, 40_000)
+
   it('does what the portal sends, and reports it done', async () => {
     const sent = (await send({ type: 'expression', name: 'love', seconds: 30 })).json
     await until(() => view.expression === 'love', 'the face to change')

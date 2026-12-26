@@ -139,7 +139,7 @@ class WakeStream:
                         if mic:
                             mic.deinit()
                             mic = None
-                        await robot.say(msg.get('say', ''), msg.get('audio'), msg.get('expression'), msg.get('chest'), msg.get('gesture'), None, msg.get('eyes'))
+                        await robot.say(msg.get('say', ''), msg.get('audio'), msg.get('expression'), msg.get('chest'), msg.get('gesture'), None, msg.get('eyes'), None, msg.get('card'))
                         robot.after(msg.get('after'))
                         await self._send_json({'type': 'ready'})
                 if robot.busy:

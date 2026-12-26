@@ -2,6 +2,7 @@
 // The whole robot as in the design mockups: round face in a soft square head, neck, body with the
 // 8x8 chest matrix, stubby arms and feet. The arms move for gestures, like the two servos would;
 // the head stays still (there is no head servo).
+import type { ScreenCard } from '~~/shared/card'
 import type { ChestAnimation, CustomChestAnimation } from '~~/shared/chest'
 import type { ClockOptions, ClockPalette } from '~~/shared/clock'
 import type { FaceLook } from '~~/shared/face'
@@ -19,6 +20,8 @@ const props = withDefaults(
     chest?: string
     thinking?: boolean
     text?: string[] | null
+    /** Something it was asked for, in big letters in place of its eyes (shared/card.ts). */
+    card?: ScreenCard | null
     look?: Partial<FaceLook> | null
     /** The colour of the printed body: a key from shared/shell.ts. */
     shell?: string | null
@@ -64,7 +67,7 @@ const props = withDefaults(
     /** The virtual robot: the speed test's dial on its face. */
     speed?: { mbps: number; caption: string; uploading: boolean; figure?: string; result: { down: string; up: string; ping: string } | null } | null
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false, chestOwn: false, speed: null },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, card: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false, chestOwn: false, speed: null },
 )
 const emit = defineEmits<{ startupDone: [] }>()
 
@@ -275,6 +278,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
             :season="season"
             :thinking="thinking && !booting"
             :text="booting ? null : text"
+            :card="booting ? null : card"
             :look="look"
             :look-around="lookAround"
             :blink-every="blinkEvery"

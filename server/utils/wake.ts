@@ -159,7 +159,7 @@ class WakeSession {
           const reply = await replyToRobot(this.robotId, heard, undefined, undefined, { noListen: true })
           const { wake } = settingsFor(this.robotId)
           this.followUp = wake.followUp && !!heard && !['stop', 'sleep', 'switch'].includes(reply.command ?? '')
-          this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, eyes: eyesFor(reply.say), audio: reply.audio, after: reply.after ?? null })
+          this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, eyes: eyesFor(reply.say), audio: reply.audio, after: reply.after ?? null, card: reply.card ?? null })
         } catch (error) {
           console.error('[wake] reply failed', error)
           this.send({ event: 'idle' })

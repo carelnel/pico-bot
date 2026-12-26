@@ -418,3 +418,33 @@ async def buttons_test(b):
     stuck = await note((3500, 'left'))
     b.finish(every=every, some=some, stuck=stuck)
 LIMITS['buttons_test'] = 90
+
+
+async def card(b):
+    """Asked for its address: big letters in place of the eyes while it speaks and a while after, and
+    then the eyes again. Without one, the eyes stay."""
+    r = await up(b)
+    seen = []
+    speak = r.face.speak
+
+    def spy(level):
+        seen.append(r.face.mode)
+        speak(level)
+    r.face.speak = spy
+    c = {'title': 'ADDRESS', 'lines': ['192.168.', '100.123'], 'seconds': 1}
+    await r.say('My address is on my face.', None, 'happy', None, None, None, None, None, c)
+    b.check(seen and all(m == 'text' for m in seen), 'the card was not up while it spoke')
+    b.check(r.mode == 'idle' and r.face.mode == 'text', 'the card went away with the last word')
+    # Turning the volume knob shows its ring over the card; the card comes back after it.
+    r.face.show_volume(40, False, 100)
+    await b.wait(lambda: not r.face.overlay_until, 5, 'the volume ring to go')
+    b.check(r.face.mode == 'text' and r.face.card is c, 'the card was lost under the volume ring')
+    await b.wait(lambda: r.face.mode == 'eyes', 10, 'the eyes to come back')
+    # And by itself, as a command.
+    await r.run({'id': 1, 'type': 'text', 'text': '0.17.0', 'seconds': 1, 'card': {'title': 'VERSION', 'lines': ['0.17.0'], 'seconds': 1}})
+    b.check(r.face.card and r.face.card['title'] == 'VERSION', 'a card sent by itself was not shown')
+    await b.wait(lambda: r.face.mode == 'eyes', 10, 'the eyes to come back again')
+    del seen[:]
+    await r.say('Just talking.', None, 'happy')
+    b.check(seen and all(m == 'eyes' for m in seen), 'text on the face in ordinary talk')
+    b.finish()
