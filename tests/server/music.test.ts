@@ -3,11 +3,12 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { holdingCommands, MusicError, nowPlaying, pcmStream, playMusic, stopMusic, tickNowPlaying } from '../../server/utils/music'
+import { holdingCommands, MusicError, musicStopsIn, nowPlaying, pcmStream, playMusic, stopMusic, stopMusicIn, tickMusic, tickNowPlaying } from '../../server/utils/music'
 import { kvSet } from '../../server/utils/db'
 import { announce, pair, takeCommands, touchRobot } from '../../server/utils/robots'
 import { updateSection } from '../../server/utils/settings'
 import { buildDate, speakerName } from '../../server/utils/soloist'
+import { tickTickers } from '../../server/utils/ticker'
 
 // A stand-in for ffmpeg, so these run where it isn't installed: it prints its arguments.
 const bin = mkdtempSync(join(tmpdir(), 'pico-bot-bin-'))
@@ -130,7 +131,10 @@ describe('what is playing, on its face', () => {
 })
 
 describe('Spotify on the robot\'s own speaker', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('asked by voice for something, only the robot that is the speaker plays it, once it has answered', async () => {
     kvSet('spotify-tokens', { access: 'a', refresh: 'r', expiresAt: Date.now() + 3600_000, name: 'someone' })
@@ -155,6 +159,30 @@ describe('Spotify on the robot\'s own speaker', () => {
     expect(nowPlaying('pb-two')).toBeNull()
     await stopMusic('pb-one')
     expect(nowPlaying('pb-one')).toBeNull()
+  })
+
+  it('stops when its time is up, with what is left of it on the face for a moment', async () => {
+    kvSet('spotify-tokens', { access: 'a', refresh: 'r', expiresAt: Date.now() + 3600_000, name: 'someone' })
+    kvSet('spotify-speaker', { on: true, robotId: 'pb-one' })
+    updateSection('music', { spotifyDevice: speakerName()! })
+    announce({ id: 'pb-one', secret: secretOf(1), firmware: 'sim', capabilities: { audio: 'i2s', ticker: 1, sketches: 1 } }, undefined)
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url.endsWith('/devices') ? JSON.stringify({ devices: [{ id: 'robot', name: speakerName(), type: 'Speaker', is_active: true }] }) : url.includes('/me/tracks') ? JSON.stringify({ items: [{ track: { uri: 'spotify:track:1', name: 'One' } }] }) : null, { status: url.endsWith('/devices') || url.includes('/me/tracks') ? 200 : 204 })))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const told = () => {
+      touchRobot('pb-one', { mode: 'speaking' }, undefined)
+      tickTickers()
+      return takeCommands('pb-one').map((c) => c.payload)
+    }
+    await playMusic('pb-one', 'my liked songs')
+    stopMusicIn('pb-one', 60)
+    expect(told()).toMatchObject([{ type: 'ticker', on: true, kind: 'music', total: 60, seconds: 15 }])
+    vi.setSystemTime(Date.now() + 61_000)
+    touchRobot('pb-one', { mode: 'speaking' }, undefined)
+    tickMusic()
+    await sleep(20)
+    expect(nowPlaying('pb-one')).toBeNull()
+    expect(musicStopsIn('pb-one')).toBeNull()
+    expect(told()).toMatchObject([{ type: 'music_stop' }, { type: 'ticker', on: false }])
   })
 
   it('knows when a build was made, and does not guess', () => {
