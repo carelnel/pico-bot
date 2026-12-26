@@ -161,7 +161,7 @@ export const searchEntries: SearchEntry[] = [
   ...on('Wake word', '/wake', [
     ['Choose the wake word', 'Which word?', 'hey jarvis alexa name call hotword'],
     ['Wake word sensitivity', 'How it listens', 'false triggers misses'],
-    ['Follow-up questions', 'How it listens', 'keep listening conversation'],
+    ['Start a conversation', 'How it listens', 'keep listening conversation follow-up questions chat mode'],
     ['Beep when it hears the wake word', 'How it listens', 'sound'],
     ['Robots listening now', 'Robots listening now', 'microphone stream'],
   ]),

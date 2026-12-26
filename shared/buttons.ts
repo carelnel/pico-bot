@@ -34,6 +34,7 @@ export interface ButtonAction {
 
 export const buttonActions: ButtonAction[] = [
   { key: 'talk', label: 'Talk to it', group: 'Talking', robot: true, does: 'It listens straight away, no wake word needed. Put it on "Press and hold" and it listens for as long as you hold.', needs: 'A microphone' },
+  { key: 'converse', label: 'Have a conversation', group: 'Talking', robot: true, does: 'It listens, answers and listens again by itself, until you say nothing or "that\'s all". As the double tap of a button that talks, the single tap still listens at once.', needs: 'A microphone' },
   { key: 'stop', label: 'Stop everything', group: 'Talking', robot: true, does: 'Stops the music, a story, a game or its show.' },
   { key: 'repeat', label: 'Say that again', group: 'Talking', phrase: 'say that again', does: 'Repeats its last answer.' },
 
@@ -107,13 +108,14 @@ export type ButtonSettings = z.infer<typeof buttonSettings>
 
 const d = (key: string): ButtonSlot => ({ do: key, text: '' })
 /**
- * The right button talks. It has no double or triple tap on purpose: with nothing to tell a single
- * tap apart from, it listens the moment the finger lifts instead of waiting for a second tap.
+ * The right button talks: a tap for one question, a double tap for a conversation. It has no triple
+ * tap on purpose. The first tap already listens, and a second one right after it only tells the
+ * robot to keep listening after its answer, so a single tap never waits (see `tapWaits`).
  */
 export const defaultButtons: ButtonSettings = {
   left: { tap: d('weather'), double: d('time'), triple: d('speedtest'), hold: d('briefing') },
   center: { tap: d('next_event'), double: d('agenda_today'), triple: d('joke'), hold: d('focus') },
-  right: { tap: d('talk'), double: d('none'), triple: d('none'), hold: d('mute') },
+  right: { tap: d('talk'), double: d('converse'), triple: d('none'), hold: d('mute') },
   gapMs: 350,
   holdMs: 700,
 }
@@ -121,13 +123,17 @@ export const defaultButtons: ButtonSettings = {
 /** Whether a slot does anything ("say" with no words doesn't). */
 export const slotUsed = (s: ButtonSlot): boolean => s.do !== 'none' && (s.do !== 'say' || Boolean(s.text))
 
-/** Whether a tap on this button has to wait to see if another one follows. */
-export const tapWaits = (b: Record<PressKey, ButtonSlot>): boolean => slotUsed(b.double) || slotUsed(b.triple)
+/**
+ * Whether a tap on this button has to wait to see if another one follows. Talking is the exception:
+ * the robot listens at the first tap, and a second one turns that same question into a conversation.
+ */
+export const tapWaits = (b: Record<PressKey, ButtonSlot>): boolean => slotUsed(b.triple) || (slotUsed(b.double) && !(b.tap.do === 'talk' && b.double.do === 'converse'))
 
 /** What a robot is told: per button, the presses in use, each with what to do itself or 'ask' (the server). */
 export type RobotButtons = Record<ButtonKey, Partial<Record<PressKey, string>>> & { gap: number; hold: number }
-export function robotButtons(b: ButtonSettings): RobotButtons {
-  const one = (key: ButtonKey) => Object.fromEntries(pressKeys.filter((p) => slotUsed(b[key][p])).map((p) => [p, buttonAction(b[key][p].do)?.robot ? b[key][p].do : 'ask']))
+export function robotButtons(b: ButtonSettings, converses = true): RobotButtons {
+  // (A robot from before conversations would only make its single tap wait for a second one.)
+  const one = (key: ButtonKey) => Object.fromEntries(pressKeys.filter((p) => slotUsed(b[key][p]) && (converses || b[key][p].do !== 'converse')).map((p) => [p, buttonAction(b[key][p].do)?.robot ? b[key][p].do : 'ask']))
   return { left: one('left'), center: one('center'), right: one('right'), gap: b.gapMs, hold: b.holdMs }
 }
 

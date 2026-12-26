@@ -105,6 +105,10 @@ ooh, neat, nice one, right then, hmm, tiny, brilliant, oh! that's good
 - Okay. Night night, {owner}.
 - Sleepy time. Wake me if anything exciting happens.
 
+### talk_start
+- Ooh, yes! What shall we talk about?
+- I'm all ears. Well, no ears. What's on your mind?
+
 ### stop
 - Okay!
 - Righto, never mind.

@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 124 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 125 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -171,6 +171,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Hello"<br>"Good morning" | A greeting in character. |  |
 | "How are you?"<br>"How's it going?" | How it's feeling today. |  |
 | "Who are you?"<br>"What's your name?" | Introduces itself. |  |
+| "Let's talk"<br>"Let's have a conversation"<br>"Conversation mode" | Keeps listening after every answer, without a button or its wake word, until you say nothing or "that's all". | A microphone |
 | "Thanks"<br>"Thank you" | A short "you're welcome", in character. |  |
 | "Good robot"<br>"Well done"<br>"You're the best" | It takes the compliment. |  |
 | "I love you" | Heart eyes, heart chest. |  |

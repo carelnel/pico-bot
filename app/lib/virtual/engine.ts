@@ -82,6 +82,8 @@ export interface VirtualView {
   /** The microphone is open for a question. */
   recording: boolean
   micLevel: number
+  /** In a conversation: after each answer it listens again by itself. */
+  talking: boolean
   /** It is listening but the page has no microphone: type the answer. Counts down in seconds. */
   typeNow: number
   /** The wake word: listening for it, off, or why not. */
@@ -107,7 +109,7 @@ export function blankView(): VirtualView {
   return {
     power: 'off', link: 'ok', mode: 'idle', screen: 'eyes', scene: { name: '', n: 0 }, eyes: { name: '', n: 0 }, season: '', speed: null, expression: 'neutral', text: null, clock: null, volumeRing: null, brightness: 80,
     chest: 'heartbeat', chestColor: null, chestFrames: null, chestBrightness: 40, gesture: { name: '', n: 0 }, arms: { left: null, right: null, n: 0 }, boot: 0,
-    look: null, weather: null, volume: 70, muted: false, present: true, busy: false, saying: '', sayingAt: 1, heard: '', music: null, recording: false, micLevel: 0, typeNow: 0,
+    look: null, weather: null, volume: 70, muted: false, present: true, busy: false, saying: '', sayingAt: 1, heard: '', music: null, recording: false, micLevel: 0, talking: false, typeNow: 0,
     wake: 'off', wakeNote: '', robotName: '', recordSeconds: 5, log: [],
   }
 }
@@ -166,7 +168,9 @@ interface Config {
 
 type Cmd = Command & { id: number; audio?: AudioRef | null }
 interface AudioRef { id: string; bytes?: number; sampleRate?: number; live?: boolean }
-interface Reply { say?: string; audio?: AudioRef | null; expression?: string; chest?: string; gesture?: string; after?: string | null; heard?: string; eyes?: string | null }
+interface Reply { say?: string; audio?: AudioRef | null; expression?: string; chest?: string; gesture?: string; after?: string | null; heard?: string; eyes?: string | null; again?: 'talk' | 'answer' | null; open?: boolean }
+/** How it came to be listening: a tap for one question, a conversation begun or going on, an answer to what it asked. */
+type Asked = 'tap' | 'talk' | 'more' | 'answer'
 
 const builtInChest = new Set(chestAnimations.map((a) => a.key))
 const defaults: Config = { version: 0, face: { brightness: 80, idleExpression: 'neutral', sleepAfterMinutes: 30 }, chest: { brightness: 40, idleAnimation: 'heartbeat' }, voice: { volume: 70, recordSeconds: 5 }, motion: { armRest: 20, armUp: 110 } }
@@ -200,6 +204,11 @@ export class VirtualRobot {
   private musicPlaying: Playback | null = null
   private talkHeld = false
   private fingers = Object.fromEntries(buttonKeys.map((k) => [k, { downAt: null, upAt: 0, taps: 0, skip: false }])) as Record<ButtonKey, { downAt: number | null; upAt: number; taps: number; skip: boolean }>
+  private asking = false // a question is being recorded or answered
+  private closing = false // told to end the conversation
+  private cuts = 0 // times somebody cut in while it spoke
+  private talkCut = 0 // when that last happened in a conversation
+  private tappedAt = 0 // when a button that talks was last pressed
   private hurry = false // something was just asked with a button: check in now, not in two seconds
   private recordStop = false
   private audioVolume = 70
@@ -446,7 +455,7 @@ export class VirtualRobot {
   /** What a real robot tells the server about how it was built. */
   private capabilities() {
     const p = this.parts
-    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true }
+    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true, talk: 1 }
   }
 
   private async announce() {
@@ -528,9 +537,9 @@ export class VirtualRobot {
     this.typed?.('')
     this.typed = null
     this.todo = []
-    this.wakeOn = false
+    this.wakeOn = this.asking = false
     if (this.view.power !== 'off') this.log('note', 'Switched off.')
-    Object.assign(this.view, { power: 'off', busy: false, recording: false, saying: '', sayingAt: 1, music: null, typeNow: 0, wake: 'off', volumeRing: null, speed: null, screen: 'eyes' })
+    Object.assign(this.view, { power: 'off', busy: false, recording: false, talking: false, saying: '', sayingAt: 1, music: null, typeNow: 0, wake: 'off', volumeRing: null, speed: null, screen: 'eyes' })
   }
 
   // --- the loops -------------------------------------------------------------------------------
@@ -699,6 +708,7 @@ export class VirtualRobot {
   talkDown() {
     if (!this.on) return
     if (this.showing) return void (this.showStop = true)
+    if (this.secondTap()) return
     if (this.view.recording || this.typed) return this.endListening()
     if (this.talkHeld) return
     this.talkHeld = true
@@ -707,7 +717,8 @@ export class VirtualRobot {
     if (this.view.busy && !cut) return
     this.event('button')
     this.log('out', 'The talk button.')
-    this.listen(() => this.talkHeld)
+    this.tappedAt = this.now()
+    this.listen(() => this.talkHeld || this.view.talking)
   }
 
   talkUp() {
@@ -718,13 +729,62 @@ export class VirtualRobot {
   talkClick() {
     if (!this.on) return
     if (this.showing) return void (this.showStop = true)
+    if (this.secondTap()) return
     if (this.view.recording || this.typed) return this.endListening()
     const cut = this.cutIn()
     if (!this.parts.audio) return this.log('note', 'The talk button does nothing without a microphone and speaker.')
     if (this.view.busy && !cut) return
     this.event('button')
     this.log('out', 'The talk button.')
+    this.tappedAt = this.now()
     this.listen()
+  }
+
+  /** The Conversation button on the page: starts one, or ends the one going on. */
+  conversation() {
+    if (!this.on) return
+    if (this.view.talking) return this.endConversation()
+    if (this.showing) return void (this.showStop = true)
+    if (!this.parts.audio) return this.log('note', 'It can\'t talk with you without a microphone and speaker.')
+    if (this.view.recording || this.typed || (this.wakeOn && this.view.mode === 'listening')) return this.makeConversation()
+    const cut = this.cutIn()
+    if ((this.view.busy || this.asking) && !cut) return
+    this.event('button')
+    this.log('out', 'A conversation.')
+    this.listen(undefined, true)
+  }
+
+  private endConversation() {
+    this.log('out', 'The conversation is over.')
+    this.closing = true
+    this.view.talking = false
+    this.talkCut = 0
+    if (this.wakeOn) this.wakeSend({ type: 'enough' })
+    if (this.cutIn()) this.talkCut = 0
+    this.endListening()
+  }
+
+  /** What it is listening to now begins a conversation. */
+  private makeConversation() {
+    this.tappedAt = 0
+    this.view.talking = true
+    this.log('out', 'A second tap: a conversation.')
+    if (this.wakeOn) this.wakeSend({ type: 'talk' })
+  }
+
+  /** The talk button, pressed again right after the first time: this is a conversation. Pressed later, through the wake word's connection: never mind. */
+  private secondTap(): boolean {
+    const v = this.view
+    const listening = v.recording || Boolean(this.typed) || (this.wakeOn && v.mode === 'listening')
+    if (this.now() - this.tappedAt < 600 && !v.talking && (listening || this.asking || this.wakeOn)) {
+      this.makeConversation()
+      return true
+    }
+    if (this.wakeOn && v.mode === 'listening') {
+      this.wakeSend({ type: 'enough' })
+      return true
+    }
+    return false
   }
 
   /** Enough said: a recording (or the wait for something typed) ends now. */
@@ -795,12 +855,18 @@ export class VirtualRobot {
     this.watchButtons()
     f.downAt = this.now()
     f.skip = false
+    if ((this.view.recording || this.typed) && this.talksOn(name) && !this.view.talking && f.downAt - f.upAt <= (this.cfg.buttons?.gap ?? 350)) {
+      // Tapped again straight away: it is listening already, and will go on after its answer.
+      f.skip = true
+      this.event('press', `${name},double,converse`)
+      return this.makeConversation()
+    }
     if (this.view.recording || this.typed) {
       f.skip = true // "that's all", not another question
       return this.endListening()
     }
     // While it speaks any button hushes it; the one that talks then goes on to listen.
-    if (this.cutIn() && this.cfg.buttons?.[name]?.tap !== 'talk') f.skip = true
+    if (this.cutIn() && !['talk', 'converse'].includes(this.cfg.buttons?.[name]?.tap ?? '')) f.skip = true
   }
 
   buttonUp(name: ButtonKey) {
@@ -816,7 +882,13 @@ export class VirtualRobot {
     }
     f.taps += 1
     f.upAt = this.now()
-    if (f.taps >= (used.triple ? 3 : used.double ? 2 : 1)) this.settleTaps(name)
+    if (f.taps >= (this.talksOn(name) ? 1 : used.triple ? 3 : used.double ? 2 : 1)) this.settleTaps(name)
+  }
+
+  /** Tap to talk, double tap for a conversation: it listens at the first tap, without waiting for a second. */
+  private talksOn(name: ButtonKey): boolean {
+    const used = this.cfg.buttons?.[name] ?? {}
+    return used.tap === 'talk' && used.double === 'converse' && !used.triple
   }
 
   private watchButtons() {
@@ -847,12 +919,23 @@ export class VirtualRobot {
       this.showStop = true // any button ends the show, and does nothing else
       return this.event('press', `${name},${what},show`)
     }
-    if (v.busy || v.mode === 'listening' || v.mode === 'thinking') return
+    if (this.wakeOn && !v.busy && (act === 'talk' || act === 'converse')) {
+      // Through the wake word's connection the taps after the first arrive here.
+      if (act === 'talk' && this.talksOn(name) && !v.talking && this.now() - this.tappedAt < (this.cfg.buttons?.gap ?? 350) + 300) {
+        this.event('press', `${name},double,converse`)
+        return this.makeConversation()
+      }
+      if (v.mode === 'listening') return this.wakeSend({ type: 'enough' })
+    }
+    if (v.busy || this.asking || v.mode === 'listening' || v.mode === 'thinking') return
     if (act === 'ask' && this.failures >= 2) return this.cannotAsk()
-    if (act === 'talk' && !this.parts.audio) return this.express('confused', 3)
+    if ((act === 'talk' || act === 'converse') && !this.parts.audio) return this.express('confused', 3)
     this.event('press', `${name},${what},${act}`)
     this.hurry = true
-    if (act === 'talk') this.listen(what === 'hold' ? () => this.fingers[name].downAt !== null : undefined)
+    if (act === 'talk' || act === 'converse') {
+      this.tappedAt = this.now()
+      this.listen(act === 'talk' && what === 'hold' ? () => this.fingers[name].downAt !== null : undefined, act === 'converse')
+    }
     else if (act === 'mute') this.setVolume(0, true)
     else if (act === 'louder' || act === 'quieter') this.setVolume(act === 'louder' ? 10 : -10)
     else if (act === 'sleep') {
@@ -880,10 +963,12 @@ export class VirtualRobot {
     text = text.trim()
     if (!this.on || !text) return
     if (this.typed) return this.typed(text)
+    const talk = this.view.talking && !this.closing
     this.cutIn()
+    this.talkCut = 0
     const run = this.run
     void this.exclusive(async () => {
-      if (run === this.run) await this.converse(undefined, text)
+      if (run === this.run) await this.converse(talk ? 'talk' : 'tap', undefined, text)
     })
   }
 
@@ -891,6 +976,8 @@ export class VirtualRobot {
   private cutIn(): boolean {
     if (!this.speaking) return false
     this.interrupted = true
+    this.cuts += 1
+    if (this.view.talking) this.talkCut = this.now()
     this.event('interrupt', String(this.speaking.played()))
     this.log('out', 'Cut short.')
     this.speaking.stop()
@@ -902,15 +989,19 @@ export class VirtualRobot {
 
   // --- talking ---------------------------------------------------------------------------------
 
-  private listen(keepGoing?: () => boolean) {
+  private listen(keepGoing?: () => boolean, talk = false) {
+    // "Wait, I meant...": cutting in on an answer in a conversation goes on with that conversation.
+    if (this.now() - this.talkCut < 3000) talk = true
+    this.talkCut = 0
     if (this.wakeOn) {
       // Through the wake word connection, which decides by itself when the question is over.
       this.talkHeld = false
-      return this.wakeSend({ type: 'listen' })
+      return this.wakeSend({ type: 'listen', talk })
     }
     const run = this.run
+    const cuts = this.cuts
     void this.exclusive(async () => {
-      if (run === this.run) await this.converse(keepGoing)
+      if (run === this.run && cuts === this.cuts) await this.converse(talk ? 'talk' : 'tap', keepGoing)
     })
   }
 
@@ -976,9 +1067,38 @@ export class VirtualRobot {
     if (expression && expression !== (this.cfg.face.idleExpression ?? 'neutral')) this.express(expression, 4)
   }
 
-  /** Listens (or takes what was typed), sends it to the server, and says the answer. */
-  private async converse(keepGoing?: () => boolean, typed?: string) {
-    if (this.view.busy) return
+  /**
+   * One question and its answer, by voice or typed. In a conversation (firmware: Robot.converse) the
+   * next turn is lined up behind it, so that something it was told to say meanwhile comes in between.
+   */
+  private async converse(asked: Asked, keepGoing?: () => boolean, typed?: string) {
+    if (this.view.busy || this.asking) return
+    const run = this.run
+    const v = this.view
+    if (asked === 'tap' || asked === 'talk') v.talking = asked === 'talk'
+    this.closing = false
+    let next: Asked | null = null
+    try {
+      next = await this.exchange(asked, keepGoing, typed)
+    } finally {
+      if (run === this.run) {
+        this.asking = false
+        if (next !== 'more') v.talking = false
+        this.hurry = true // whatever the server lined up to come after this needn't wait
+      }
+    }
+    if (next && run === this.run) {
+      const cuts = this.cuts
+      void this.exclusive(async () => {
+        if (run === this.run && cuts === this.cuts && !this.closing) await this.converse(next!)
+        else if (run === this.run) v.talking = false
+      })
+    }
+  }
+
+  /** Listens (or takes what was typed), sends it to the server, and says the answer. Returns how to listen on, if at all. */
+  private async exchange(asked: Asked, keepGoing?: () => boolean, typed?: string): Promise<Asked | null> {
+    this.asking = true
     const run = this.run
     const v = this.view
     await this.stopMusic()
@@ -987,7 +1107,7 @@ export class VirtualRobot {
     // The longest it listens. The server hears the recording while it is made and says when the
     // speaker has stopped, which is what normally ends it.
     const seconds = this.cfg.voice.listenSeconds ?? this.cfg.voice.recordSeconds ?? 5
-    const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'x-sample-rate': '16000', 'x-play-rate': '16000' }
+    const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'x-sample-rate': '16000', 'x-play-rate': '16000', 'x-asked': asked }
     let pcm: Int16Array = new Int16Array(0)
     if (typed === undefined) {
       v.mode = 'listening'
@@ -998,7 +1118,7 @@ export class VirtualRobot {
       try {
         if (sound && sound.mic() === 'ok') {
           v.recording = true
-          this.recordStop = false
+          this.recordStop = this.closing
           // A real robot sends its recording as one request while it is made; a page can't, so
           // it goes up a piece at a time, and each answer says whether the end has been heard.
           let fed = true
@@ -1015,7 +1135,7 @@ export class VirtualRobot {
               at += p.length
             }
             const extra: Record<string, string> = { 'content-type': 'application/octet-stream' }
-            if (first) extra['x-first'] = '1'
+            if (first) Object.assign(extra, { 'x-first': '1', 'x-asked': asked })
             first = false
             return this.io.fetch(`${this.io.base}/api/device/hear`, { method: 'POST', headers: this.headers(extra), body: body.buffer as ArrayBuffer })
               .then(async (res) => {
@@ -1035,7 +1155,7 @@ export class VirtualRobot {
           if (fed && !first) headers['x-heard'] = 'fed'
         } else {
           // No microphone on this page: it listens for something typed instead, a little longer.
-          typed = await this.waitForTyping(seconds + 12, run)
+          typed = await this.waitForTyping(asked === 'tap' ? seconds + 12 : 30, run)
         }
       } catch (error) {
         this.note('The microphone could not be used', String((error as Error).message ?? error))
@@ -1046,7 +1166,12 @@ export class VirtualRobot {
         v.busy = false
         this.talkHeld = false
       }
-      if (run !== this.run) return
+      if (run !== this.run) return null
+      if (this.closing) {
+        // "End the conversation": what was recorded isn't a question.
+        this.idle()
+        return null
+      }
     }
     if (typed !== undefined) {
       headers['x-typed'] = encodeURIComponent(typed)
@@ -1069,20 +1194,32 @@ export class VirtualRobot {
       if (!res.ok) throw new HttpError(res.status, await res.text().catch(() => ''))
       answer = (await res.json()) as Reply
     } catch (error) {
-      if (run !== this.run) return
+      if (run !== this.run) return null
       this.note('A conversation failed', String((error as Error).message ?? error).slice(0, 150))
       this.idle()
       this.express('sad', 3)
       this.chestPlay('warning', 3)
-      return
+      return null
     }
-    if (run !== this.run) return
+    if (run !== this.run) return null
+    if (answer.again === 'talk') v.talking = true // ("let's talk")
     if (answer.heard && typed === undefined) {
       v.heard = answer.heard
       this.log('heard', answer.heard)
     }
+    if (!answer.heard && !answer.say) {
+      // Nobody said anything: that was it, without a word or a sound.
+      this.idle()
+      return null
+    }
+    const cuts = this.cuts
+    this.asking = false
     await this.say(answer.say ?? '', answer.audio, answer.expression, answer.chest, answer.gesture, answer.eyes)
-    if (run === this.run) this.after(answer.after)
+    if (run !== this.run || cuts !== this.cuts || this.closing) return null
+    if (v.talking && answer.open) return 'more'
+    if (answer.again === 'answer') return 'answer'
+    this.after(answer.after)
+    return null
   }
 
   private waitForTyping(seconds: number, run: number): Promise<string> {
@@ -1417,7 +1554,8 @@ export class VirtualRobot {
           else this.showClock(cmd.seconds, cmd.face)
           break
         case 'listen':
-          if (this.parts.audio && !v.busy) this.listen()
+          // While it speaks (a page checks in meanwhile, a board doesn't) this is what comes after.
+          if (this.parts.audio && !v.recording && !this.asking && !v.talking) this.listen(undefined, Boolean(cmd.talk))
           else fail(!this.parts.audio ? 'no microphone fitted' : 'busy')
           break
         case 'thinking':
@@ -1628,6 +1766,7 @@ export class VirtualRobot {
               this.neural(false)
               this.faceSet('listening')
               this.chestPlay('listening')
+              v.talking = Boolean(msg.talk)
               this.log('out', 'It heard its wake word.')
               if (chime) sound.beeps([[1175, 70]], this.loudness())
             } else if (msg.event === 'thinking') {
@@ -1636,14 +1775,26 @@ export class VirtualRobot {
                 this.log('heard', v.heard)
               }
               this.thinking(true)
-            } else if (msg.event === 'idle') this.idle()
-            else if (msg.event === 'reply') {
+            } else if (msg.event === 'again') {
+              if (v.busy) continue
+              // It has answered, and listens for what you say to that.
+              v.talking = Boolean(msg.talk)
+              this.poke('voice')
+              v.mode = 'listening'
+              this.faceSet('listening')
+              this.chestPlay('listening')
+            } else if (msg.event === 'idle') {
+              v.talking = false
+              this.idle()
+            }
+            if (msg.event === 'reply') {
               // Said while this loop keeps in touch, so the session is still there for a follow-up.
               void this.exclusive(async () => {
                 if (run !== this.run) return
                 await this.say(String(msg.say ?? ''), msg.audio as AudioRef | null, msg.expression as string, msg.chest as string, msg.gesture as string, msg.eyes as string | null)
                 if (run !== this.run) return
                 this.after(msg.after as string | null)
+                v.talking = false // (until the server says it goes on)
                 this.wakeSend({ type: 'ready' })
               })
             }

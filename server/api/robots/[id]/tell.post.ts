@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { asGuest, guestOf } from '../../../utils/guests'
-import { tellRobot } from '../../../utils/respond'
+import { listenAgain, tellRobot } from '../../../utils/respond'
 import { getRobot } from '../../../utils/robots'
 
 // Type to a robot as if you said it out loud: "set a pasta timer for ten minutes", "what's on today".
@@ -15,5 +15,8 @@ export default defineEventHandler(async (event) => {
     const { say, expression, chest, gesture, ms, silent } = await asGuest(guest, () => tellRobot(robot.id, parsed.data.text))
     return { say, expression, chest, gesture, ms, silent }
   }
-  return tellRobot(robot.id, parsed.data.text)
+  const reply = await tellRobot(robot.id, parsed.data.text)
+  // "Let's talk", typed: from here on it is spoken.
+  if (reply.command === 'talk_start' && robot.capabilities.audio) listenAgain(robot.id, reply, parsed.data.text)
+  return reply
 })

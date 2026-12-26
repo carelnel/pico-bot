@@ -5,6 +5,12 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
+- **Conversations: it listens again after every answer.** Tap the right button (or the virtual robot's **Talk**) twice, call the robot by its wake word, or say "let's talk", and you can go back and forth without touching it. It is over when you say nothing for 8 seconds, say "that's all", or press a button while it listens. A single tap still asks one thing, and still at once.
+- How long it waits for you is a new setting on the **Brain** page (4 to 20 seconds). Whether the wake word starts a conversation or asks one question is on the **Wake word** page.
+- **Games go on by themselves on the virtual robot.** It asked the next question, then did not listen, so twenty questions needed a click on **Talk** every time.
+- A right button left the way it came gets the double tap. One you set up yourself stays as it is.
+- The robot needs new firmware for this. Not tried on a real board yet.
+
 ## 0.18.0 (2026-12-26)
 
 Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.
