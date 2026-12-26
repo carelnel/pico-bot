@@ -219,7 +219,8 @@ async function main() {
     // Two networks in the air; it was built with the first.
     const air = { BENCH_AIR: JSON.stringify({ home: ['secret', -55], attic: ['loft1234', -40] }) }
     robot = powerOn(micropython, await boardFrom(portal, 'Pico'), { quiet: !process.env.DEBUG, env: air })
-    const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+    // The robot's own version, which stays behind the server's when a release changes only the server.
+    const version = /FIRMWARE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'server/utils/firmware.ts'), 'utf8'))[1]
 
     console.log('\nPairing')
     const id = await pair(portal, robot, 'Pico')
