@@ -32,7 +32,7 @@ export interface SettingChange {
 export const sectionPages: Record<SettingsSection, string> = {
   face: 'Face', chest: 'Chest', voice: 'Voice', ai: 'Brain', weather: 'Weather', calendar: 'Calendar', motion: 'Arms', wake: 'Wake word', clock: 'Clock',
   startup: 'Power-on show', sound: 'Sound & alerts', day: 'Your day', quirks: 'Quirks & habits', music: 'Music', own: 'Your own commands', presence: 'Presence sensor',
-  system: 'System', hooks: 'Other systems', play: 'Games & stories', away: 'Away from home', chat: 'Conversation', demo: 'Demo mode', buttons: 'Buttons', phone: 'Phone alerts', voices: 'Voice shortlist', looks: 'Whole looks',
+  system: 'System', hooks: 'Other systems', home: 'Smart home', play: 'Games & stories', away: 'Away from home', chat: 'Conversation', demo: 'Demo mode', buttons: 'Buttons', phone: 'Phone alerts', voices: 'Voice shortlist', looks: 'Whole looks',
 }
 
 /** Settings whose name in the code says too little. Everything else is read out of that name. */
@@ -48,7 +48,7 @@ const words: Record<string, string> = {
   'clock.own': 'Your own clock face', 'clock.matchFace': 'Clock in the colours of its face', 'day.followMe': 'Reminders follow you', 'day.briefingWeekdays': 'Briefing on weekdays', 'day.briefingWeekends': 'Briefing at the weekend', 'day.briefingSameAllWeek': 'The same briefing all week',
   'day.newsFeeds': 'News sites', 'day.newsCount': 'How many headlines', 'day.dateWeekBefore': 'Dates: a week before', 'day.dateDayBefore': 'Dates: the day before', 'day.dateOnDay': 'Dates: on the day', 'day.uvAlerts': 'UV warnings', 'day.uvFrom': 'UV warning from', 'day.caldavUrl': 'Calendar address', 'day.caldavUser': 'Calendar user name', 'day.newEvents': 'Where new events go',
   'chat.answerSeconds': 'How long it waits for you to go on (seconds)', 'chat.onScreen': 'Answers as text on its face', 'chat.listenAfterQuestion': 'Listens after it asks something', 'phone.when': 'When your phone is told', 'phone.kinds': 'What your phone is told', 'voices.shortlist': 'Voices on the shortlist',
-  'own.commands': 'Commands', 'calendar.feeds': 'Calendars', 'motion.armRest': 'Arms at rest', 'motion.armUp': 'Arms up', 'system.keepBackups': 'Backups to keep', 'system.updateHour': 'Hour to update',
+  'home.devices': 'What it may use', 'home.ai': 'The AI knows your devices', 'own.commands': 'Commands', 'calendar.feeds': 'Calendars', 'motion.armRest': 'Arms at rest', 'motion.armUp': 'Arms up', 'system.keepBackups': 'Backups to keep', 'system.updateHour': 'Hour to update',
 }
 
 const readable = (key: string) => key.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase().replace(/\bcolor/g, 'colour').replace(/^./, (c) => c.toUpperCase())

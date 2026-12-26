@@ -54,7 +54,7 @@ describe('the portal search', () => {
     expect(best('upside down')?.title).toMatch(/turned/)
     expect(best('backup')?.to).toBe('/about')
     expect(best('password')?.title).toBe('Portal password')
-    expect(best('home assistant')?.to).toBe('/integrations')
+    expect(best('home assistant')?.to).toBe('/smart-home')
     expect(best('time zone')?.to).toBe('/studio')
     expect(best('spotify')?.to).toBe('/music')
     expect(best('pins')?.to).toBe('/firmware')

@@ -18,6 +18,7 @@ import { cheapest, costCents, noUsage } from '../../shared/cost'
 import { ReplyReader, SentenceCutter } from '../../shared/stream'
 import { dayOf, daysLabel, streakOf } from '../../shared/habits'
 import { knowsWho } from './character'
+import { homeForPrompt } from './home'
 import { allHabits } from './habits'
 import { agendaForPrompt, upcomingEvents } from './calendar'
 import { zonedDate } from '../../shared/clock'
@@ -266,7 +267,7 @@ function guestRules(owner: string, guests: DemoState): string {
 }
 
 /** One line per built-in skill, so the AI knows what a "do" action can ask for. */
-const skills = () => voiceCommands.filter((c) => !['hello', 'thanks', 'praise', 'sorry', 'insult', 'how_are_you', 'who_are_you', 'goodbye', 'repeat', 'help'].includes(c.key)).map((c) => `- ${c.examples[0]}`).join('\n')
+const skills = (house: boolean) => voiceCommands.filter((c) => (house || !c.key.startsWith('home_')) && !['hello', 'thanks', 'praise', 'sorry', 'insult', 'how_are_you', 'who_are_you', 'goodbye', 'repeat', 'help'].includes(c.key)).map((c) => `- ${c.examples[0]}`).join('\n')
 
 const lengthRule = {
   short: 'Keep it very short: one sentence, two at the most.',
@@ -285,6 +286,8 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
   const { ai, chat } = settings
   const guests = demoForId(robotId, settings)
   const known = knowsWho(as, settings)
+  // The lights are not for an audience.
+  const house = guests.on ? '' : homeForPrompt()
   const extra = notes.map((n) => n.trim()).filter((n) => n && n !== defaultPersona)
   const stable = [
     `You are a character, not an assistant: ${ai.robotName}, a small desk robot with a round screen face, an LED heart on its chest and little arms. Here is who you are and how you talk. Stay in character in every reply.`,
@@ -319,7 +322,8 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
       'If someone says something you remembered is wrong or should be forgotten, add a "forget" action with a word or two that pick it out.',
     ].join('\n'),
     screenRules(settings),
-    `# Your built-in skills (for "do")\n${skills()}`,
+    `# Your built-in skills (for "do")\n${skills(Boolean(house))}`,
+    ...(house ? [house] : []),
     ...(known ? [] : [anyoneRules(ai.ownerName || 'your owner', personality.owner)]),
     ...(guests.on ? [guestRules(ai.ownerName || personality.owner, guests)] : []),
   ].join('\n\n')

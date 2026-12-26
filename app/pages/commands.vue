@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlarmClock, Bot, ChevronDown, Music, Search, CalendarDays, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
+import { AlarmClock, Bot, ChevronDown, Music, Search, CalendarDays, Lightbulb, ListChecks, LoaderCircle, MessageCircle, PartyPopper, Printer, Send, Sparkles, Sunrise, Target, Volume2 } from '@lucide/vue'
 import type { VoiceCommand } from '~~/shared/commands'
 import { commandGroups, voiceCommands } from '~~/shared/commands'
 import { wakePresets } from '~~/shared/wake'
@@ -42,7 +42,7 @@ const groups = computed(() => {
 // One kind of thing to say at a time: all of them together are some thirty screens on a phone.
 const tabs = computed(() => [...commandGroups.map((g) => ({ key: g as string, label: g as string, count: voiceCommands.filter((c) => c.group === g).length })), { key: 'own', label: 'Your own', count: settings.value?.own.commands.length ?? 0 }])
 const tab = usePageTabs(tabs)
-const icons: Record<string, unknown> = { Everyday: CalendarDays, 'Reminders & timers': AlarmClock, 'Your day': Sunrise, 'Lists & notes': ListChecks, 'Sound & light': Volume2, Music: Music, Focus: Target, 'The robot': Bot, Fun: PartyPopper, Chat: MessageCircle }
+const icons: Record<string, unknown> = { Everyday: CalendarDays, 'Reminders & timers': AlarmClock, 'Your day': Sunrise, 'Lists & notes': ListChecks, 'Your home': Lightbulb, 'Sound & light': Volume2, Music: Music, Focus: Target, 'The robot': Bot, Fun: PartyPopper, Chat: MessageCircle }
 const sampleFor = (c: VoiceCommand) => samples.value?.replies[c.replies[0]!]?.lines[0]
 
 const wakeWord = computed(() => {

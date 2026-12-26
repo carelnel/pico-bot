@@ -44,11 +44,12 @@ import { defaultReplies } from '../../shared/replies'
 import type { Repeat } from '../../shared/when'
 import { repeatWords, spokenWhen } from '../../shared/when'
 import type { AiAction, AiAnswer } from './ai'
-import { AiDown, askAi, canSearch, diaryLater, downMessage, lookUp, writeDiary } from './ai'
+import { AiDown, aiReady, askAi, canSearch, diaryLater, downMessage, lookUp, writeDiary } from './ai'
 import { allMemories, birthdayFact, findDated, keepMemory } from './memory'
 import { isTopic, spokenDay } from '../../shared/facts'
 import { daysLabel, habitIn, parseHabit, yesOrNo } from '../../shared/habits'
 import { briefingFor } from '../../shared/settings'
+import { doHome, homeFor, lookAgain } from './home'
 import { addHabit, afterYes, allHabits, answerHabit, askedHabit, doneAsking, habitSaid, habitsLeft, removeHabit, streakWords } from './habits'
 import { headlineWords } from './news'
 import type { CalendarEvent } from './calendar'
@@ -186,6 +187,8 @@ interface Ctx {
   last?: Last | null
   /** The words that were heard, for the commands that read more out of them. */
   heard?: string
+  /** The AI asked for this, not somebody in so many words. */
+  ai?: boolean
 }
 
 /** The last command of each robot (and of the portal's own chat box), for follow-ups. */
@@ -202,7 +205,7 @@ const safeRobot = (id: string) => {
   }
 }
 /** The owner's own lists and what is in their calendar, by name, so that a sentence can name them. */
-export const known = (robotId: string | null) => ({ lists: ownLists(), events: eventTitles(), places: placesFor(robotId) })
+export const known = (robotId: string | null) => ({ lists: ownLists(), events: eventTitles(), places: placesFor(robotId), home: homeFor(robotId, robotId ? safeRobot(robotId)?.room : null) })
 const countOf = (n: number, one: string, many = `${one}s`) => (n === 1 ? `one ${one}` : `${numberWords(n)} ${many}`)
 const percentWords = (n: number) => numberWords(Math.round(n))
 
@@ -250,7 +253,9 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
   const guests = dry ? null : demoForId(robotId, settings)
   if (guests?.on) {
     const minutes = match.key === 'remind_set' && match.when ? (whenToDate(match.when).getTime() - Date.now()) / 60_000 : null
-    if (guestMayNot(match.key) || privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
+    // (A guest whose link allows it may use the lights.)
+    const theirs = Boolean(match.home && guestAsking()?.own)
+    if (guestMayNot(match.key) || !theirs && privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
   }
 
   /** An answer that is a number, for its screen when the settings say it may show those. */
@@ -321,6 +326,16 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       const partner = banterPartner(robotId, match.places)
       if (!partner.robot) return { ...look, expression: 'sad', chest: 'off', gesture: 'none', say: await sayPlace(`banter_${partner.why}`, { place: partner.name ?? 'the other one' }) }
       return { ...look, say: await say('banter_start'), show: { banterWith: partner.robot.id, topic: match.text ?? '' } }
+    }
+
+    // --- the house ---
+    case 'home_do':
+    case 'home_scene':
+    case 'home_ask': {
+      const r = await doHome(match.home!, { dry, ai: ctx.ai, say: sayNumber })
+      const said = (await say(r.key, r.vars)).replace(/^\p{Ll}/u, (c) => c.toUpperCase())
+      if (r.bad) return { ...look, expression: 'confused', chest: 'off', gesture: 'none', say: said }
+      return { ...look, ...(r.key === 'home_which' || r.key === 'home_where' ? { expression: 'thinking' as ExpressionKey, chest: 'thinking' } : {}), say: said, card: r.figure === undefined ? undefined : figure(r.figure) }
     }
 
     // --- everyday ---
@@ -1356,7 +1371,7 @@ async function runActions(robotId: string | null, actions: AiAction[], heard: st
         for (const match of (u?.matches ?? []).slice(0, 2)) {
           // The AI is the one answering; a skill that would hand back to it has nothing to add.
           if ((match.key === 'remind_set' || match.key === 'event_add') && !match.when) continue
-          const r = await runCommand(match, a.text, { robotId, as, p, dry: false, heard: a.text })
+          const r = await runCommand(match, a.text, { robotId, as, p, dry: false, heard: a.text, ai: true })
           outcomes.push(r)
           matches.push(match)
           if (r.created) created = r.created
@@ -1419,9 +1434,11 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   const last = lasts.get(lastKey(robotId)) ?? null
   const game = activeGame(robotId)
   // In a game the answers are short and odd ("B", "fifty", "a piano"), so only exact commands count there.
-  const understood = game
-    ? null
-    : understand(heard, { robotName: settings.ai.robotName, personalityNames: names, now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, last, musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false, known: known(robotId) })
+  const work = () => understand(heard, { robotName: settings.ai.robotName, personalityNames: names, now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, last, musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false, known: known(robotId) })
+  let understood = game ? null : work()
+  // A name that isn't in the house: it may be a lamp from five minutes ago.
+  const nowhere = () => understood?.matches.length === 1 && understood.matches[0]!.home?.trouble === 'unknown'
+  if (nowhere() && await lookAgain()) understood = work()
   // What the AI gets if it comes to that: the sentence with the owner's corrections and the name put right.
   const text = understood?.text ?? fixName(applyCorrections(heard.trim(), settings.chat.corrections), settings.ai.robotName)
   let matches: CommandMatch[] = understood?.matches ?? []
@@ -1451,6 +1468,8 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   }
   // "Remind me to call mum when I'm back from lunch": no time the fixed rules understand, so the AI gets a go.
   if (settings.ai.provider !== 'none' && matches.some((m) => (m.key === 'remind_set' || m.key === 'event_add') && !m.when)) matches = []
+  // "Turn on the charm" may be about no device at all.
+  if (aiReady(settings) && nowhere()) matches = []
   // "What happened on the 3rd of August?" with nothing of its own on that day: the AI may know something.
   if (settings.ai.provider !== 'none' && matches.length === 1 && matches[0]!.dates && !matches[0]!.dates.only) {
     const { hide } = demoForId(robotId, settings)
@@ -1632,6 +1651,8 @@ export async function didntCatch(robotId: string | null): Promise<RobotReply> {
 
 /** Example values for every placeholder, for the cheat sheet. */
 const sampleVars: Vars = {
+  devices: 'the kitchen lights',
+  done: 'The kitchen lights are on.',
   a: 'Venus',
   b: 'Mercury',
   c: 'Mars',

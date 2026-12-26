@@ -217,6 +217,12 @@ export const searchEntries: SearchEntry[] = [
     ['When the hotspot is slow or drops', 'If the connection lets you down', 'offline no wifi connection lost slow hotspot plan b button'],
     ['What to do on the day', 'On the day', 'steps guide power bank tailscale phone'],
   ]),
+  ...on('Smart home', '/smart-home', [
+    ['Connect Home Assistant', undefined, 'hass token address lights smart home devices homeassistant link'],
+    ['Switch lights and plugs by voice', undefined, 'lamp dim colour scene fan blinds heating turn on off hue zigbee'],
+    ['Which devices your robots may use', undefined, 'lock garage door gate alarm allow safety permission'],
+    ['The AI knows your devices', 'With the AI', 'privacy names sent smart home'],
+  ]),
   ...on('Weather & calendar', '/integrations', [
     ['Weather for where you are now', 'Weather', 'location gps use where i am'],
     ['Weather: your place and units', 'Weather', 'location city town celsius fahrenheit forecast'],

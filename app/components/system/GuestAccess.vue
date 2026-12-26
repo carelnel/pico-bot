@@ -97,7 +97,7 @@ const extras = (g: GuestLink) => [g.day && 'may ask about your day', g.own && 'm
           <p class="text-xs text-muted-foreground">Tick none for all of them.</p>
         </fieldset>
         <label class="flex items-start gap-3"><Switch v-model="form.day" aria-label="May ask about your day" /><span><span class="block text-sm font-bold">May ask about your day</span><span class="block text-xs text-muted-foreground">Your calendar, reminders, lists and what it remembers, by asking the robot. For somebody you share those with.</span></span></label>
-        <label class="flex items-start gap-3"><Switch v-model="form.own" aria-label="May use your own commands" /><span><span class="block text-sm font-bold">May use your own commands</span><span class="block text-xs text-muted-foreground">The ones you taught it, which may switch other things in the house.</span></span></label>
+        <label class="flex items-start gap-3"><Switch v-model="form.own" aria-label="May use your own commands" /><span><span class="block text-sm font-bold">May use your own commands</span><span class="block text-xs text-muted-foreground">The ones you taught it, and the lights and devices on the Smart home page. Locks, garage doors and alarms never.</span></span></label>
         <div class="flex flex-wrap gap-2">
           <Button type="submit" class="rounded-xl" :disabled="busy || !form.name.trim()"><LoaderCircle v-if="busy" class="animate-spin" /> Make the link</Button>
           <Button type="button" variant="ghost" class="rounded-xl" @click="adding = false">Cancel</Button>
