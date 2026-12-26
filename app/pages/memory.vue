@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { BookOpen, Brain, Check, Ear, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
+import { BookOpen, Brain, CalendarHeart, Ear, Plus, Search, Trash2 } from '@lucide/vue'
+import type { Topic } from '~~/shared/facts'
+import { topics } from '~~/shared/facts'
 import type { Settings } from '~~/shared/settings'
+import type { Fact } from '~/lib/facts'
 
-interface Remembered { id: number; text: string; kind: 'told' | 'learned'; createdAt: string }
 interface DiaryLine { id: number; day: string; text: string; createdAt: string }
-interface MemoryData { memories: Remembered[]; diary: DiaryLine[]; limit: number }
+interface MemoryData { memories: Fact[]; diary: DiaryLine[]; limit: number }
 
 const { settings, save } = useSettings()
 const data = ref<MemoryData | null>(null)
@@ -20,29 +22,40 @@ async function set(patch: Partial<Settings['chat']>) {
   load()
 }
 
-// Things it knows.
+// The dates it brings up by itself.
+const day = computed(() => settings.value?.day)
+const stages = computed(() => ({ week: day.value?.dateWeekBefore ?? true, before: day.value?.dateDayBefore ?? true, day: day.value?.dateOnDay ?? true }))
+const setDay = (patch: Partial<Settings['day']>) => save('day', patch, true)
+
+// Things it knows, by category. "Coming up" is every date still to come, nearest first.
+const route = useRoute()
+const lit = computed(() => Number(route.query.fact) || null)
 const find = ref('')
-const shown = computed(() => {
+const show = ref<'all' | 'soon' | Topic>(route.query.show === 'soon' ? 'soon' : 'all')
+const found = computed(() => {
   const q = find.value.trim().toLowerCase()
   return (data.value?.memories ?? []).filter((m) => !q || m.text.toLowerCase().includes(q))
+})
+const chips = computed(() => {
+  const all = data.value?.memories ?? []
+  return [
+    { value: 'all' as const, label: 'All', n: all.length },
+    { value: 'soon' as const, label: 'Coming up', n: all.filter((m) => m.next).length },
+    ...topics.map((t) => ({ value: t.key, label: t.label, n: all.filter((m) => m.topic === t.key).length })),
+  ].filter((c) => c.n || c.value === 'all' || c.value === show.value)
+})
+const nearest = (a: Fact, b: Fact) => (a.next?.days ?? 9999) - (b.next?.days ?? 9999)
+const groups = computed(() => {
+  if (show.value === 'soon') return [{ key: 'soon', label: 'Coming up', facts: found.value.filter((m) => m.next).sort(nearest) }].filter((g) => g.facts.length)
+  return topics.filter((t) => show.value === 'all' || show.value === t.key)
+    .map((t) => ({ key: t.key as string, label: t.label as string, facts: found.value.filter((m) => m.topic === t.key).sort(nearest) }))
+    .filter((g) => g.facts.length)
 })
 const fresh = ref('')
 async function add() {
   if (fresh.value.trim().length < 2) return
   const r = await api('/api/memories', { method: 'POST', body: { text: fresh.value } })
   if (r) fresh.value = ''
-  load()
-}
-const editing = ref<number | null>(null)
-const draft = ref('')
-function edit(m: Remembered) {
-  editing.value = m.id
-  draft.value = m.text
-}
-async function saveEdit() {
-  if (editing.value === null) return
-  await api(`/api/memories/${editing.value}`, { method: 'PUT', body: { text: draft.value } })
-  editing.value = null
   load()
 }
 async function remove(id: number) {
@@ -92,30 +105,30 @@ const diaryDays = computed(() => {
             </div>
           </div>
           <form class="flex gap-2" @submit.prevent="add">
-            <Input v-model="fresh" maxlength="300" placeholder="Tell it something: My sister Anna lives in Cape Town" />
+            <Input v-model="fresh" maxlength="300" placeholder="Tell it something: Anna's birthday is on the 3rd of March" />
             <Button type="submit" :disabled="fresh.trim().length < 2"><Plus /> Add</Button>
           </form>
           <p v-if="!data.memories.length" class="rounded-2xl bg-background/40 px-4 py-8 text-center text-sm text-muted-foreground">
             Nothing yet. Say "remember that I take my coffee black", or just mention things while you chat.
           </p>
-          <p v-else-if="!shown.length" class="py-4 text-center text-sm text-muted-foreground">Nothing in its memory matches "{{ find }}".</p>
-          <ul v-else class="max-h-[32rem] space-y-1.5 overflow-y-auto">
-            <li v-for="m in shown" :key="m.id" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2">
-              <template v-if="editing === m.id">
-                <Input v-model="draft" maxlength="300" class="flex-1" @keydown.enter.prevent="saveEdit" @keydown.esc="editing = null" />
-                <Button size="icon" aria-label="Save" @click="saveEdit"><Check /></Button>
-                <Button size="icon" variant="ghost" aria-label="Cancel" @click="editing = null"><X /></Button>
-              </template>
-              <template v-else>
-                <div class="min-w-0 flex-1">
-                  <p class="break-words text-sm">{{ m.text }}</p>
-                  <p class="text-[11px] text-muted-foreground">{{ m.kind === 'learned' ? 'Picked up in conversation' : 'You told it' }} · {{ new Date(m.createdAt).toLocaleDateString() }}</p>
-                </div>
-                <Button size="icon" variant="ghost" aria-label="Change this" @click="edit(m)"><Pencil /></Button>
-                <Button size="icon" variant="ghost" aria-label="Forget this" @click="remove(m.id)"><Trash2 /></Button>
-              </template>
-            </li>
-          </ul>
+          <template v-else>
+            <div class="flex flex-wrap gap-1.5" role="group" aria-label="Category">
+              <button
+                v-for="c in chips" :key="c.value" type="button" :aria-pressed="show === c.value"
+                class="rounded-full border px-3 py-2 text-xs font-medium transition-colors sm:py-1"
+                :class="show === c.value ? 'border-primary bg-primary/15 text-primary' : 'bg-background/40 text-muted-foreground hover:border-primary/50 hover:text-foreground'"
+                @click="show = c.value">{{ c.label }} <span class="tabular-nums opacity-70">{{ c.n }}</span></button>
+            </div>
+            <p v-if="!groups.length" class="py-4 text-center text-sm text-muted-foreground">{{ find ? `Nothing here matches "${find}".` : 'Nothing here.' }}</p>
+            <div v-else class="max-h-[40rem] space-y-4 overflow-y-auto p-0.5">
+              <section v-for="g in groups" :key="g.key">
+                <h3 class="mb-1.5 text-xs font-bold tracking-wide text-muted-foreground uppercase">{{ g.label }}</h3>
+                <ul class="space-y-1.5">
+                  <FactRow v-for="m in g.facts" :key="m.id" :fact="m" :stages="stages" :lit="m.id === lit" @changed="load" @remove="remove(m.id)" />
+                </ul>
+              </section>
+            </div>
+          </template>
         </Card>
 
         <Card class="gap-4 px-6">
@@ -150,6 +163,16 @@ const diaryDays = computed(() => {
             <input :value="chat.diaryDays" type="range" min="7" max="365" step="1" class="w-full" @change="(e) => set({ diaryDays: Number((e.target as HTMLInputElement).value) })" />
           </Field>
           <p class="text-xs text-muted-foreground">All of this lives in the database on your own server. The AI is shown the facts that fit what you just said, and the last few diary entries.</p>
+        </Card>
+
+        <Card v-if="day" class="gap-5 px-6">
+          <div class="space-y-1">
+            <h2 class="flex items-center gap-2 text-lg font-extrabold"><CalendarHeart class="size-5 text-primary" /> Dates it brings up</h2>
+            <p class="text-sm text-muted-foreground">Birthdays, anniversaries and coming events are switched on by themselves; the switch beside a fact turns one off. One robot says it, once, and ticks it off when you answer. If nobody was there, it tries once more.</p>
+          </div>
+          <Field label="A week before" inline><Switch :model-value="day.dateWeekBefore" @update:model-value="(v: boolean) => setDay({ dateWeekBefore: v })" /></Field>
+          <Field label="The day before" inline><Switch :model-value="day.dateDayBefore" @update:model-value="(v: boolean) => setDay({ dateDayBefore: v })" /></Field>
+          <Field label="On the day" inline><Switch :model-value="day.dateOnDay" @update:model-value="(v: boolean) => setDay({ dateOnDay: v })" /></Field>
         </Card>
 
         <Card class="gap-3 px-6">

@@ -2,13 +2,17 @@ import { z } from 'zod'
 import { spokenWordsSchema } from './pronounce'
 import { chestKeyPattern } from './chest'
 import type { FaceLook } from './face'
-import { expressionKeys, faceTheme, faceThemeKeys } from './face'
+import { expressionKeys, eyeTuning, faceTheme, faceThemeKeys } from './face'
 import { seasonalChoices } from './seasons'
 import { shellKeys } from './shell'
-import { clockFaceKeys, validTimeZone } from './clock'
+import { clockDials, clockFaceKeys, clockHands, clockNumbers, clockSeconds, clockSlots, clockWords, defaultDesign, keysOf, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
+import { nowPlayingKeys } from './playing'
+import { tickerModeKeys } from './ticker'
+import { looksSettings } from './looks'
 import { buttonSettings, defaultButtons } from './buttons'
 import { effectsSchema, defaultEffects } from './effects'
+import { MAX_STEPS, stepSchema, webAddress } from './steps'
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #93e3fb')
 
@@ -22,6 +26,10 @@ export const faceSettings = z.object({
   lookAround: z.boolean(),
   /** Steady eyes: they keep their exact shape, for a plainer, more robotic look (no leaning, no breathing). */
   steadyEyes: z.boolean(),
+  /** Fine-tuning on top of any theme (shared/face.ts: eyeTuning). Null roundness: as the theme draws them. */
+  eyeSize: z.number().int().min(eyeTuning.size.min).max(eyeTuning.size.max),
+  eyeSpacing: z.number().int().min(eyeTuning.spacing.min).max(eyeTuning.spacing.max),
+  eyeRoundness: z.number().int().min(0).max(100).nullable(),
   /** "neural": a little neural network lights up on the face while the AI works; "face": the thinking face. */
   thinkingStyle: z.enum(['neural', 'face']),
   neuralColor: color,
@@ -37,6 +45,12 @@ export const faceSettings = z.object({
   lipSyncMs: z.number().int().min(0).max(800),
   /** Seasonal looks (shared/seasons.ts): 'auto' follows the calendar, 'off' never, or one look all the time. */
   seasonal: z.enum(seasonalChoices),
+  /** What is playing, on its face (shared/playing.ts): never, when a song starts, or all the time. */
+  nowPlaying: z.enum(nowPlayingKeys),
+  /** Also for what Spotify plays that nobody asked this robot for. */
+  nowPlayingAll: z.boolean(),
+  /** The stopwatch, timers, focus sessions, counting and breathing, on its face (shared/ticker.ts). */
+  ticker: z.enum(tickerModeKeys),
 })
 
 const chestKey = z.string().regex(chestKeyPattern, 'Not an animation name')
@@ -79,6 +93,8 @@ export const voiceSettings = z.object({
   listenSeconds: z.number().min(10).max(120),
   /** How long a silence must last before the robot takes it that the speaker has finished. */
   pauseSeconds: z.number().min(0.6).max(3),
+  /** How loud the robot takes its microphone (shared/miclevel.ts; lower is louder). Null: as its own config.py says. */
+  micShift: z.number().int().min(9).max(18).nullable(),
   /** Robot effects on top of the Piper voice: pitch, metallic ring, chirps (shared/effects.ts). */
   effects: effectsSchema,
   /** A personality can bring a voice of its own (Grumble sounds like Grumble). Off: always the voice chosen here. */
@@ -142,10 +158,24 @@ export const wakeSettings = z.object({
   maxCommandSeconds: z.number().min(3).max(15),
 })
 
+/** A clock face of your own (shared/clock.ts: ClockDesign). */
+export const clockDesignSchema = z.object({
+  dial: z.enum(keysOf(clockDials)),
+  hands: z.enum(keysOf(clockHands)),
+  numbers: z.enum(keysOf(clockNumbers)),
+  seconds: z.enum(keysOf(clockSeconds)),
+  above: z.enum(keysOf(clockSlots)),
+  below: z.enum(keysOf(clockSlots)),
+  words: z.string().max(40).transform(clockWords),
+  colors: z.object({ bg: color, fg: color, accent: color }),
+})
+
 export const clockSettings = z.object({
   /** Show a clock face instead of the eyes when nobody has been around for a while. */
   enabled: z.boolean(),
   face: z.enum(clockFaceKeys),
+  /** What the face "Your own" is made of. */
+  own: clockDesignSchema,
   /** Minutes without anyone touching or talking to it before the clock comes up. */
   afterMinutes: z.number().int().min(1).max(120),
   hour24: z.boolean(),
@@ -213,8 +243,9 @@ export const alertKinds = [
   { key: 'reminder', label: 'Reminders', priority: 'normal', blurb: '"Remind me to…" comes due.' },
   { key: 'calendar', label: 'Calendar', priority: 'normal', blurb: 'A meeting is about to start.' },
   { key: 'briefing', label: 'Morning briefing', priority: 'normal', blurb: 'The day ahead: weather, calendar, reminders.' },
+  { key: 'routine', label: 'Your own commands', priority: 'normal', blurb: 'One you gave a time ("good night" at half past ten) has its say.' },
   { key: 'message', label: 'Other systems', priority: 'normal', blurb: 'Home Assistant, a script or anything else that sends it a message.' },
-  { key: 'weather', label: 'Weather', priority: 'low', blurb: 'Rain on the way, a hot or a freezing day.' },
+  { key: 'weather', label: 'Weather', priority: 'low', blurb: 'Rain on the way, strong wind, a high UV index, a hot or a freezing day.' },
   { key: 'wellbeing', label: 'Breaks and water', priority: 'low', blurb: 'Time to stretch or have a drink.' },
   { key: 'chime', label: 'Hourly chime', priority: 'low', blurb: 'A little something on the hour.' },
   { key: 'chatter', label: 'Chatter', priority: 'low', blurb: 'Greetings, musings and other things it says unasked.' },
@@ -275,6 +306,38 @@ export const musicSettings = z.object({
 })
 
 /** Reminders, timers and the day ahead. */
+/** What a briefing can be made of. */
+export const briefingKinds = [
+  { key: 'weather', label: 'Weather', blurb: 'Now, and what today will be' },
+  { key: 'dates', label: 'Dates from its memory', blurb: 'Birthdays, anniversaries and plans' },
+  { key: 'countdown', label: 'Your countdown', blurb: 'The day you pinned' },
+  { key: 'calendar', label: 'Calendar', blurb: 'What is on today' },
+  { key: 'reminders', label: 'Reminders', blurb: 'What goes off today' },
+  { key: 'habits', label: 'Habits', blurb: 'The ones for today' },
+  { key: 'todo', label: 'To-do list', blurb: 'What is still open' },
+  { key: 'news', label: 'Headlines', blurb: 'From the sites you picked' },
+] as const
+export type BriefingKey = (typeof briefingKinds)[number]['key']
+export interface BriefingPart { key: BriefingKey; on: boolean }
+const briefingKeys = briefingKinds.map((k) => k.key) as [BriefingKey, ...BriefingKey[]]
+/** Every part once: one a later version adds goes at the end, switched off. */
+export function fullBriefing(parts: BriefingPart[]): BriefingPart[] {
+  const once = parts.filter((p, i) => parts.findIndex((q) => q.key === p.key) === i)
+  return [...once, ...briefingKeys.filter((key) => !once.some((p) => p.key === key)).map((key) => ({ key, on: false }))]
+}
+const briefingParts = z.array(z.object({ key: z.enum(briefingKeys), on: z.boolean() })).max(20).transform(fullBriefing)
+/** What is in the briefing on a day of the week (0 is Sunday), in order. */
+export const briefingFor = (day: Pick<Settings['day'], 'briefingWeekdays' | 'briefingWeekends' | 'briefingSameAllWeek'>, weekday: number): BriefingKey[] =>
+  (day.briefingSameAllWeek || (weekday > 0 && weekday < 6) ? day.briefingWeekdays : day.briefingWeekends).filter((p) => p.on).map((p) => p.key)
+const usualBriefing: BriefingPart[] = briefingKeys.map((key) => ({ key, on: key !== 'news' && key !== 'todo' }))
+
+/** What also goes to your phone. The phones themselves are not settings: see server/utils/phone.ts. */
+export const phoneSettings = z.object({
+  /** Only while no presence sensor sees anyone at home, or always. */
+  when: z.enum(['out', 'always']),
+  kinds: z.array(z.enum(alertKindKeys)).max(alertKinds.length),
+})
+
 export const daySettings = z.object({
   /** Say when a calendar event is about to start, this many minutes ahead. */
   meetingAlerts: z.boolean(),
@@ -282,12 +345,26 @@ export const daySettings = z.object({
   /** The day ahead, once a day: with the first hello of the morning, or at a set time. */
   briefing: z.enum(['off', 'hello', 'time']),
   briefingTime: hhmm,
-  briefingWeather: z.boolean(),
-  briefingCalendar: z.boolean(),
-  briefingReminders: z.boolean(),
+  /** What is in it and in which order; on weekends too, unless those have their own. */
+  briefingWeekdays: briefingParts,
+  briefingWeekends: briefingParts,
+  briefingSameAllWeek: z.boolean(),
+  /** The sites headlines come from: the addresses of their news feeds. */
+  newsFeeds: z.array(z.object({ name: z.string().trim().min(1).max(60), url: z.string().url().max(500).regex(/^https?:\/\//i, 'A news address starts with https:// or http://') })).max(8),
+  newsCount: z.number().int().min(1).max(8),
+  /** Reminders and meetings go off on the robot that sees you, when one does. */
+  followMe: z.boolean(),
+  /** When it brings up a date from its memory: a week before, the day before, on the day. */
+  dateWeekBefore: z.boolean(),
+  dateDayBefore: z.boolean(),
+  dateOnDay: z.boolean(),
   /** A heads-up when rain is on the way or the day will be very hot or cold. */
   rainAlerts: z.boolean(),
   temperatureAlerts: z.boolean(),
+  /** Gusts strong enough to move things about, and a high UV index (from the one chosen). */
+  windAlerts: z.boolean(),
+  uvAlerts: z.boolean(),
+  uvFrom: z.number().int().min(3).max(11),
   /** The minutes left on a running timer, on the chest. */
   timerOnChest: z.boolean(),
   snoozeMinutes: z.number().int().min(1).max(60),
@@ -350,7 +427,7 @@ export const quirkSettings = z.object({
   bedtimeAt: hhmm,
 })
 
-/** A command of your own: what you say, what it answers, how it looks, and a web address it can call. */
+/** A command of your own: what you say, what it answers, how it looks, and the steps it takes (shared/steps.ts). */
 export const ownCommandSchema = z.object({
   id: z.string().regex(/^[a-z0-9]{1,16}$/),
   phrases: z.array(z.string().trim().min(3).max(80)).min(1).max(6),
@@ -358,15 +435,35 @@ export const ownCommandSchema = z.object({
   expression: z.string().max(20),
   chest: z.string().regex(chestKeyPattern),
   gesture: z.string().max(20),
-  /** Called when you say it: a smart-home hook, a script. Empty for none. */
-  url: z.string().trim().max(500).refine((u) => !u || /^https?:\/\/\S+$/.test(u), 'An address starts with http:// or https://'),
+  /** From before there were steps: the one address it called. The portal turns it into a step when it is saved. */
+  url: webAddress,
   method: z.enum(['GET', 'POST']),
   body: z.string().max(2000),
-  /** Said when the address can't be reached. */
+  /** Said when a web address can't be reached. */
   failed: z.string().trim().max(200),
+  steps: z.array(stepSchema).max(MAX_STEPS).default([]),
+  /** Also by itself, at this time on these days (0 is Sunday), on this robot ('': the first one). Empty: only when it is said. */
+  at: z.union([z.literal(''), hhmm]).default(''),
+  days: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+  robot: z.string().max(64).default(''),
 })
 export type OwnCommand = z.infer<typeof ownCommandSchema>
 export const ownSettings = z.object({ commands: z.array(ownCommandSchema).max(40) })
+
+/**
+ * The voice shortlist: voices you starred to compare, and ones kept with their effects under a name.
+ * With `effects` null it is just the voice, and leaves a robot's effects and speed alone.
+ */
+export const shortlistVoiceSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]{1,16}$/),
+  name: z.string().trim().min(1).max(60),
+  voice: z.string().min(1).max(200),
+  speaker: z.number().int().min(0),
+  effects: effectsSchema.nullable(),
+  speed: z.number().min(0.5).max(2).nullable(),
+})
+export type ShortlistVoice = z.infer<typeof shortlistVoiceSchema>
+export const voicesSettings = z.object({ shortlist: z.array(shortlistVoiceSchema).max(40) })
 
 /** What a presence sensor changes: it dozes off when nobody is there and perks up when someone walks in. */
 export const presenceSettings = z.object({
@@ -467,6 +564,8 @@ export const demoSettings = z.object({
   greeting: z.string().trim().max(24),
   message: z.string().trim().max(28),
   farewell: z.string().trim().max(24),
+  /** A picture (a logo) it wears in the show, by its id; '' for none. */
+  picture: z.string().regex(/^([0-9a-f]{12})?$/),
 })
 
 /** How it talks and listens: what it does with the words, apart from which AI answers. */
@@ -479,6 +578,8 @@ export const chatSettings = z.object({
   sentenceBySentence: z.boolean(),
   /** After it asks you something, it listens again without the wake word. */
   listenAfterQuestion: z.boolean(),
+  /** In a conversation: how many seconds it waits for you to say something before it lets the matter rest. */
+  answerSeconds: z.number().int().min(4).max(20),
   /** Lets it ask a question back now and then. Off: it answers and stops. */
   askBack: z.boolean(),
   /** What it keeps about you: only what you ask it to ("asked"), or also what it picks up ("auto"). */
@@ -499,6 +600,8 @@ export const chatSettings = z.object({
   openaiBaseUrl: z.string().max(300),
   /** Lets the AI look things up on the web when a question needs today's facts (a score, the news, a price). */
   webSearch: z.boolean(),
+  /** What it may show in big letters on its face instead of its eyes: nothing, facts about itself that were asked for (its version, its address), or also the figure a question was about. */
+  onScreen: z.enum(['off', 'facts', 'answers']),
 })
 
 /** Games and stories. */
@@ -524,14 +627,17 @@ export const settingsSchema = z.object({
   wake: wakeSettings,
   clock: clockSettings,
   startup: startupSettings,
+  looks: looksSettings,
   sound: soundSettings,
   day: daySettings,
   quirks: quirkSettings,
   music: musicSettings,
   own: ownSettings,
+  voices: voicesSettings,
   presence: presenceSettings,
   system: systemSettings,
   hooks: hookSettings,
+  phone: phoneSettings,
   play: playSettings,
   away: awaySettings,
   chat: chatSettings,
@@ -550,7 +656,7 @@ export const defaultPersona =
 
 export const defaultSettings: Settings = {
   buttons: defaultButtons,
-  demo: { on: false, until: '', whenAway: true, hide: { calendar: true, reminders: true, lists: true, memory: true, messages: true }, keepAwake: true, bright: true, acts: [], greeting: 'HI!', message: 'HELLO!', farewell: 'BYE!' },
+  demo: { on: false, until: '', whenAway: true, hide: { calendar: true, reminders: true, lists: true, memory: true, messages: true }, keepAwake: true, bright: true, acts: [], greeting: 'HI!', message: 'HELLO!', farewell: 'BYE!', picture: '' },
   face: {
     theme: 'classic',
     eyeColor: '#93e3fb',
@@ -559,6 +665,9 @@ export const defaultSettings: Settings = {
     blinkEverySeconds: 4,
     lookAround: true,
     steadyEyes: false,
+    eyeSize: 100,
+    eyeSpacing: 0,
+    eyeRoundness: null,
     thinkingStyle: 'neural',
     neuralColor: '#ab77ff',
     accentColor: '#ff6b9a',
@@ -568,9 +677,12 @@ export const defaultSettings: Settings = {
     talkingMouth: true,
     lipSyncMs: 250,
     seasonal: 'auto',
+    nowPlaying: 'moment',
+    nowPlayingAll: false,
+    ticker: 'while',
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
-  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },
+  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, micShift: null, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },
   ai: {
     provider: 'anthropic',
     anthropicModel: 'claude-opus-5-6',
@@ -590,6 +702,7 @@ export const defaultSettings: Settings = {
   calendar: { enabled: false, feeds: [], lookAheadDays: 7 },
   motion: { gestureWithMood: true, talkWithArms: true, armRest: 20, armUp: 110 },
   clock: {
+    own: defaultDesign,
     enabled: true,
     face: 'peekaboo',
     afterMinutes: 5,
@@ -604,6 +717,7 @@ export const defaultSettings: Settings = {
     timeZone: '',
   },
   startup: { enabled: true, chime: 'twinkle' },
+  looks: { plan: [] },
   sound: {
     mode: 'normal',
     muted: false,
@@ -642,11 +756,20 @@ export const defaultSettings: Settings = {
     meetingLeadMinutes: 10,
     briefing: 'hello',
     briefingTime: '07:30',
-    briefingWeather: true,
-    briefingCalendar: true,
-    briefingReminders: true,
+    briefingWeekdays: usualBriefing,
+    briefingWeekends: usualBriefing,
+    briefingSameAllWeek: true,
+    newsFeeds: [],
+    newsCount: 3,
+    followMe: true,
+    dateWeekBefore: true,
+    dateDayBefore: true,
+    dateOnDay: true,
     rainAlerts: true,
     temperatureAlerts: false,
+    windAlerts: true,
+    uvAlerts: false,
+    uvFrom: 8,
     timerOnChest: true,
     snoozeMinutes: 10,
     wakeLight: false,
@@ -661,12 +784,14 @@ export const defaultSettings: Settings = {
     caldavPassword: '',
   },
   own: { commands: [] },
+  voices: { shortlist: [] },
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
+  phone: { when: 'out', kinds: ['alarm', 'reminder', 'calendar', 'message', 'weather'] },
   play: { useAi: true, quizRound: 5, bedtimeSleep: false, learnThings: true },
   away: { enabled: false, url: '', homeTls: false, wake: true },
-  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true },
+  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, answerSeconds: 8, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true, onScreen: 'facts' },
   quirks: {
     enabled: true,
     liveliness: 50,
@@ -704,6 +829,9 @@ export function faceLook(face: Settings['face'] | null | undefined, wearing?: st
     accentColor: other?.accentColor ?? f.accentColor,
     neuralColor: f.neuralColor,
     steady: f.steadyEyes,
+    eyeSize: f.eyeSize,
+    eyeSpacing: f.eyeSpacing,
+    eyeRoundness: f.eyeRoundness,
   }
 }
 

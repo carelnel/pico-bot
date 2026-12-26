@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { describe, expect, it as base } from 'vitest'
 import { boot, causeAfter, fakeServer, findMicropython, has, makeRobot, programFiles, read } from './firmware/bench'
 import type { FakeServer, Run } from './firmware/bench'
+import { CableReader } from '../shared/cable'
 import { buildShow, showMs } from '../shared/demo'
 
 const mp = findMicropython()
@@ -55,7 +56,22 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
 
     it('shows its pairing code until someone pairs it', async ({ server }) => {
       server.state.paired = false
-      passed(await run(server, await makeRobot(server.url), 'nets:pairing'))
+      const r = await run(server, await makeRobot(server.url), 'nets:pairing')
+      passed(r)
+      // And the portal's USB cable page can follow every step of it by what it prints.
+      const cable = new CableReader()
+      cable.feed(r.out)
+      expect([...cable.reached]).toEqual(['start', 'wifi', 'server', 'pair'])
+      expect(cable.robotId).toBe(server.state.announces[0].id)
+      expect(cable.stuck).toBeNull()
+    })
+
+    it('lets the portal listen in on its microphone, at the loudness set there', async ({ server }) => {
+      const { mics } = passed(await run(server, await makeRobot(server.url), 'basics:mic_check'))
+      expect(mics.map((m: { bytes: number }) => m.bytes)).toEqual([64_000, 64_000])
+      expect(mics.map((m: { shift: string }) => m.shift)).toEqual(['14', '13'])
+      // One step is twice as loud.
+      expect(mics[1].peak / mics[0].peak).toBeCloseTo(2, 1)
     })
 
     it('takes new settings that arrive in pieces, as long answers do over Wi-Fi', async ({ server }) => {
@@ -108,6 +124,10 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.whole_ms).toBeGreaterThan(3900)
     })
 
+    it('puts what it was asked for on its face in big letters, and brings the eyes back', async ({ server }) => {
+      passed(await run(server, await makeRobot(server.url), 'basics:card'))
+    })
+
     it('turns the knob into volume and the sensor into comings and goings', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'basics:knob_and_sensor'))
       expect(r.turned).toBeGreaterThan(0)
@@ -121,6 +141,25 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.talk, 'tap to talk does not wait for a second tap').toBeLessThan(400)
       expect(r).toMatchObject({ talks: 1, again: 1, screen_errors: [] })
       expect(r.short, 'a second tap ends the recording').toBeLessThan(3 * 32000)
+    })
+
+    it('has a conversation: a double tap, and it listens again after every answer', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:conversation'))
+      expect(r.first, 'it listens at the first of the two taps').toBeLessThan(400)
+      // (The first recording was under way before it could know that a second tap would follow.)
+      expect(r.double).toEqual(['tap', 'more', 'more', 'more'])
+      expect(r.pressed).toEqual(['right,tap,talk', 'right,double,converse'])
+      expect(r.single).toEqual(['tap'])
+      expect(r.asked).toEqual(['tap', 'answer'])
+      expect(r.lets_talk).toEqual(['tap', 'more', 'more'])
+      expect(r.any).toEqual(['talk', 'more'])
+      expect(r.cut).toEqual(['talk', 'talk'])
+      expect(r.screen_errors).toEqual([])
+    })
+
+    it('has it through the wake word connection too', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:wake_taps'))
+      expect(r.told).toEqual(['listen', 'talk', 'enough'])
     })
 
     it('is hushed by any button, and forgets a question it could not ask', async ({ server }) => {
@@ -636,6 +675,36 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.trouble).toEqual([])
       expect(r.grew).toBeLessThan(40_000)
       expect(r.modules).toEqual([])
+    })
+  })
+
+  describe('a picture or a song on its face', () => {
+    it('shows the picture dot for dot, fetches it once, and lets words, time and the portal end it', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'panels:picture'))
+      expect(r.state).toMatchObject({ expression: 'picture', picture: 'abc123abc123', mode: 'idle' })
+      expect(r).toMatchObject({ fetched: 1, left: ['pic-def456def456.raw'], refused: true, mode: 'eyes', screen_errors: [] })
+      expect((r.after as string[]).some((n) => n.endsWith('.part'))).toBe(false)
+    })
+
+    it('shows the song with its place in it, for a moment or until the music stops', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'panels:playing'))
+      expect(r.lit).toBeGreaterThan(1000)
+      expect((r.later as number) - (r.first as number)).toBeGreaterThanOrEqual(2)
+      expect(r).toMatchObject({ gone: true, mode: 'eyes', screen_errors: [], notes: [] })
+    })
+
+    it('lets a timer tick by itself, gives it back after anything that covers it, and takes it off when told', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'panels:ticker'))
+      expect(r.lit).toBeGreaterThan(1000)
+      expect(r.ran).toBeGreaterThanOrEqual(2000)
+      expect(r.ran).toBeLessThan(4000)
+      expect(r).toMatchObject({ ticked: true, stayed: true, faces: ['ticker'], label: 'PASTA', held: 480000, screen_errors: [], notes: [] })
+      expect(r.slept).not.toBe('ticker')
+    })
+
+    it('refuses a picture that stops halfway, and leaves nothing of it behind', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'panels:cut'))
+      expect(r).toMatchObject({ refused: true, left: [], mode: 'eyes' })
     })
   })
 

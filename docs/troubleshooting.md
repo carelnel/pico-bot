@@ -33,12 +33,13 @@ A finished robot also has a guided check-up of its own: in Thonny's Shell, press
 
 **Most likely:** A USB cable that only charges, or a board that needs to be put in download mode once.
 
-1. Try another USB cable. Many cables that come with lamps and headphones carry power only. A cable that moved files to a phone is a data cable.
-2. Plug it straight into the computer, not through a hub or a screen.
-3. FireBeetle or other ESP32-S3: hold **BOOT**, tap **RST**, let go of BOOT. The board now shows up as a port for installing MicroPython. After installing, press **RST** once: it comes back as a *different* port, so pick the new one in Thonny's bottom-right corner.
-4. Pico W: hold **BOOTSEL** while plugging in. It appears as a drive called RPI-RP2. That is right: install MicroPython from Thonny now (Build & flash, step 2).
-5. In Thonny, **Tools → Options → Interpreter**: the interpreter must be *MicroPython (ESP32)* for a FireBeetle or ESP32-S3, *MicroPython (Raspberry Pi Pico)* for a Pico. Leave the port on *Try to detect port automatically*.
-6. Windows, older ESP32-S3 boards with two USB sockets: use the one marked USB (not UART/COM) after MicroPython is on; the COM one needs a CH340 or CP210x driver.
+1. Not tied to Thonny? In Chrome or Edge, **Set up the board** on **Build & flash** does all of this without it.
+2. Try another USB cable. Many cables that come with lamps and headphones carry power only. A cable that moved files to a phone is a data cable.
+3. Plug it straight into the computer, not through a hub or a screen.
+4. FireBeetle or other ESP32-S3: hold **BOOT**, tap **RST**, let go of BOOT. The board now shows up as a port for installing MicroPython. After installing, press **RST** once: it comes back as a *different* port, so pick the new one in Thonny's bottom-right corner.
+5. Pico W: hold **BOOTSEL** while plugging in. It appears as a drive called RPI-RP2. That is right: install MicroPython from Thonny now (Build & flash, step 2).
+6. In Thonny, **Tools → Options → Interpreter**: the interpreter must be *MicroPython (ESP32)* for a FireBeetle or ESP32-S3, *MicroPython (Raspberry Pi Pico)* for a Pico. Leave the port on *Try to detect port automatically*.
+7. Windows, older ESP32-S3 boards with two USB sockets: use the one marked USB (not UART/COM) after MicroPython is on; the COM one needs a CH340 or CP210x driver.
 
 ### Thonny says "Device is busy", or the Shell shows no `>>>`
 
@@ -53,21 +54,23 @@ A finished robot also has a guided check-up of its own: in Thonny's Shell, press
 
 **Most likely:** The board is not in download mode, or the cable is poor.
 
-1. Put it in download mode again right before pressing Install: hold **BOOT**, tap **RST**, let go of BOOT.
-2. In the install window, pick the port by hand under *Target port* instead of leaving it to Thonny.
-3. Another cable, another USB socket (one on the back of a desktop computer).
-4. Unplug everything else from the board first: a part wired to the wrong pin can stop the chip from starting.
-5. In the ≡ menu of the install window, tick *Erase all flash before installing*; a board that ran something else before sometimes needs it.
+1. Try it from the portal instead: **Build & flash** → **Set up the board**, in Chrome or Edge. It fetches the right build, wipes the board and says what to press.
+2. Put it in download mode again right before pressing Install: hold **BOOT**, tap **RST**, let go of BOOT.
+3. In the install window, pick the port by hand under *Target port* instead of leaving it to Thonny.
+4. Another cable, another USB socket (one on the back of a desktop computer).
+5. Unplug everything else from the board first: a part wired to the wrong pin can stop the chip from starting.
+6. In the ≡ menu of the install window, tick *Erase all flash before installing*; a board that ran something else before sometimes needs it.
 
 ### The board keeps restarting, or disappears from USB every few seconds
 
 **Most likely:** The power dips when a part switches on, or the program crashes at start.
 
-1. Hold **BOOT** during the first three seconds after it starts. It stays put, and Thonny can connect.
-2. Run board test 1: it prints the end of `error.log`, the robot's own note of its last crash.
-3. Run board test 10: it starts the parts one at a time and names the one that knocks the board over.
-4. Restarts when the arms move or the speaker is loud: the power supply is too weak. Use a 5 V 2 A supply rather than a computer's USB socket, and put a 470 to 1000 µF capacitor across 5 V and GND near the servos.
-5. After three crashes in a row the robot stops trying and waits. Fix the cause, then type `import main` in Thonny's Shell.
+1. Portal → **USB cable**, in Chrome or Edge: it shows what the board prints and explains the usual causes.
+2. Hold **BOOT** during the first three seconds after it starts. It stays put, and Thonny can connect.
+3. Run board test 1: it prints the end of `error.log`, the robot's own note of its last crash.
+4. Run board test 10: it starts the parts one at a time and names the one that knocks the board over.
+5. Restarts when the arms move or the speaker is loud: the power supply is too weak. Use a 5 V 2 A supply rather than a computer's USB socket, and put a 470 to 1000 µF capacitor across 5 V and GND near the servos.
+6. After three crashes in a row the robot stops trying and waits. Fix the cause, then type `import main` in Thonny's Shell.
 
 Board test 1 settles it: [`01_board.py`](../boardtests/01_board.py).
 
@@ -84,10 +87,11 @@ Board test 1 settles it: [`01_board.py`](../boardtests/01_board.py).
 
 **Most likely:** Not every file arrived on the board.
 
-1. In Thonny turn on **View → Files**. The bottom half is the board: it must list every .py file from the unzipped folder, loose in the top level, not inside a folder.
-2. Upload the *files*, not the folder: open the unzipped folder in the top half, select everything in it, right-click, **Upload to /**.
-3. Press Stop first. Thonny can't write while the robot's program runs.
-4. Board test 1 lists exactly which files are missing.
+1. Quickest: portal → **USB cable** → **Update it over the cable**, in Chrome or Edge. It puts every program file on and checks each one; `config.py` stays.
+2. In Thonny turn on **View → Files**. The bottom half is the board: it must list every .py file from the unzipped folder, loose in the top level, not inside a folder.
+3. Upload the *files*, not the folder: open the unzipped folder in the top half, select everything in it, right-click, **Upload to /**.
+4. Press Stop first. Thonny can't write while the robot's program runs.
+5. Board test 1 lists exactly which files are missing.
 
 Board test 1 settles it: [`01_board.py`](../boardtests/01_board.py).
 
@@ -228,7 +232,7 @@ Board test 5 settles it: [`05_speaker.py`](../boardtests/05_speaker.py).
 2. Nothing arrives: run board test 6. It shows a loudness bar and says whether the microphone sends anything at all.
 3. INMP441: **VDD to 3V3** (5 V destroys it), **L/R to GND**.
 4. It hears but gets it wrong: speak from about half a metre after the listening face appears, and set your language on the **Voice** page instead of "auto". The Whisper model *small* is much better than *base* and needs about 2 GB of memory on the server.
-5. Too quiet or distorted: `MIC_SHIFT` in `config.py` (13 is louder, 15 quieter). Board test 6 suggests a value.
+5. Too quiet or distorted: portal → **Mic & speaker** records a sentence and sets the right loudness. (Without the portal: `MIC_SHIFT` in `config.py`, where 13 is louder and 15 quieter; board test 6 suggests a value.)
 6. Keep the microphone away from the speaker and point its small hole outwards.
 
 Board test 6 settles it: [`06_mic.py`](../boardtests/06_mic.py).
@@ -274,7 +278,7 @@ Board test 7 settles it: [`07_servos.py`](../boardtests/07_servos.py).
 2. One that seems pressed all the time rests the other way. Change **Rests high** for it on the robot's page, under *Wi-Fi & update*. A TTP223 as it is sold rests low; with its AHLB pad (usually marked A) bridged it rests high.
 3. It works every second touch: the TOG pad (usually marked B) is bridged. Open it again.
 4. A double tap counts as two single ones, or a tap as holding: change the times on the portal's **Buttons** page, under *Your fingers*.
-5. A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. Set those to *Nothing* for the button you talk with.
+5. A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. For the button you talk with, set triple tap to *Nothing* and double tap to *Have a conversation* or *Nothing*: then it listens at once.
 6. The robot won't start with the buttons fitted: the one on IO0 must rest high. If it rests low, the board waits for new firmware instead. Unplug that button to check.
 
 Board test 8 settles it: [`08_inputs.py`](../boardtests/08_inputs.py).
@@ -372,6 +376,16 @@ Board test 2 settles it: [`02_wifi.py`](../boardtests/02_wifi.py).
 1. `pico-bot doctor` shows the free space.
 2. Old backups from updates are in `/var/backups/pico-bot`; the newest five are kept. Delete older ones, or give the container a bigger disk (Proxmox: Resources → Root Disk → Volume Action → Resize).
 3. Voices you no longer use can be removed in the **Voice library**, which also shows how much room they take.
+
+### Reminders don't arrive on my phone
+
+**Most likely:** It is set to send only when you are out, and a presence sensor sees someone.
+
+1. **Phone alerts → What and when** says whether it would send right now, and which kinds go to your phone. Timers and the morning briefing are off until you switch them on.
+2. Press **Send a test** next to the phone, or in the ntfy card. When it doesn't go through, the reason is shown there.
+3. The test arrives but reminders come late: the phone is saving battery. Allow the browser or the ntfy app to run in the background.
+4. "This needs a secure (https) address": browsers only show a website's notifications over https. Use the ntfy app, or give the portal an address through Tailscale; the page has the command.
+5. The notification arrives, but its button says the server could not be reached: the phone can't reach the portal from where it is. Use an address that works there (Tailscale), and put it under **More settings** in the ntfy card.
 
 ## Updates
 

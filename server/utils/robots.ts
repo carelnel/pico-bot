@@ -1,3 +1,6 @@
+import type { TalkTrace } from '../../shared/why'
+import { keepTrace, tracesOf } from './why'
+import { demoForId } from './demo'
 import { countTalk } from './stats'
 import { fireHook } from './hooks'
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
@@ -5,7 +8,11 @@ import type { H3Event } from 'h3'
 import type { Announce, Command, CommandRecord, ConversationRecord, RobotState, RobotSummary } from '../../shared/protocol'
 import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import { kvGet, kvSet, now, parseJson, useDb } from './db'
+import { noteGuestTalk } from './guests'
+import { songOn } from './songs'
+import { tickerOn } from './ticker'
 import { forgetVirtualList, isVirtual } from './virtual'
+import { tidyRoom } from '../../shared/rooms'
 
 interface RobotRow {
   id: string
@@ -43,7 +50,13 @@ function heardFrom(row: RobotRow): number {
   return seen ? Math.max(seen, Math.min(Date.now(), speakingUntil.get(row.id) ?? 0, seen + 180_000)) : 0
 }
 
+/** Where the room a robot stands in is kept: beside the robots, so it goes when the robot is removed. */
+const roomKey = (id: string) => `room:${id}`
+
 function summary(row: RobotRow): RobotSummary {
+  const state = parseJson<RobotState>(row.state, {})
+  const song = state.expression === 'playing' ? songOn(row.id) : undefined
+  const ticker = state.expression === 'ticker' ? tickerOn(row.id) : undefined
   return {
     id: row.id,
     name: row.name,
@@ -55,8 +68,11 @@ function summary(row: RobotRow): RobotSummary {
     firstSeen: row.first_seen,
     lastSeen: row.last_seen,
     lastActive: row.last_active,
-    state: parseJson<RobotState>(row.state, {}),
+    state,
+    ...(song ? { song } : {}),
+    ...(ticker ? { ticker } : {}),
     capabilities: parseJson(row.capabilities, {}),
+    room: kvGet<string | null>(roomKey(row.id), null),
     ...(isVirtual(row.id) ? { virtual: true } : {}),
   }
 }
@@ -257,9 +273,15 @@ export function authenticateRobot(event: H3Event): RobotSummary {
   return summary(r)
 }
 
-export function updateRobot(id: string, patch: { name?: string }): RobotSummary {
+export function updateRobot(id: string, patch: { name?: string; room?: string | null }): RobotSummary {
   getRobot(id)
   if (patch.name !== undefined) useDb().prepare('UPDATE robots SET name = ? WHERE id = ?').run(patch.name.trim(), id)
+  if (patch.room !== undefined) {
+    const said = tidyRoom(patch.room ?? '')
+    // "kitchen" and "Kitchen" are one room: a room there already keeps its spelling.
+    const there = listRobots('paired').find((r) => r.id !== id && r.room?.toLowerCase() === said.toLowerCase())?.room
+    kvSet(roomKey(id), said ? there ?? said : null)
+  }
   return getRobot(id)
 }
 
@@ -328,6 +350,9 @@ export function queueCommand(robotId: string, command: Command, source: CommandR
   }
   return commandRecord(useDb().prepare('SELECT * FROM commands WHERE id = ?').get(result.lastInsertRowid) as unknown as CommandRow)
 }
+
+/** Whether anything is waiting for this robot to fetch it. */
+export const hasQueued = (robotId: string): boolean => Boolean(useDb().prepare("SELECT 1 FROM commands WHERE robot_id = ? AND status = 'queued' LIMIT 1").get(robotId))
 
 // A "say" is put on the list first and gets its voice a moment later (the speech service takes from
 // a fraction of a second to several). A robot that checked in during that moment used to be handed
@@ -423,11 +448,14 @@ export function commandHistory(robotId: string, limit = 50, before?: number, fid
 
 // --- Conversations and events ----------------------------------------------------------------
 
-export function saveConversation(robotId: string, heard: string, reply: string, expression: string | null, ms: number, kind = 'ai'): void {
-  useDb()
+export function saveConversation(robotId: string, heard: string, reply: string, expression: string | null, ms: number, kind = 'ai', trace?: TalkTrace): void {
+  const { lastInsertRowid } = useDb()
     .prepare('INSERT INTO conversations (robot_id, heard, reply, expression, ms, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(robotId, heard, reply, expression, ms, kind, now())
-  countTalk(robotId, kind, reply, ms)
+  noteGuestTalk(robotId, Number(lastInsertRowid))
+  if (trace) keepTrace(Number(lastInsertRowid), trace)
+  // (What an audience says during a demo is not your own use of it.)
+  if (!demoForId(robotId).on) countTalk(robotId, kind, reply, ms)
   void fireHook('talk', { id: robotId, name: row(robotId)?.name ?? '' }, { heard, reply, kind })
   useDb().prepare('DELETE FROM conversations WHERE robot_id = ? AND id NOT IN (SELECT id FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT 500)').run(robotId, robotId)
 }
@@ -453,7 +481,8 @@ export function conversations(robotId: string, limit = 30, find = ''): Conversat
     ms: number
     created_at: string
   }[]
-  return rows.map((r) => ({ id: r.id, robotId: r.robot_id, heard: r.heard, reply: r.reply, expression: r.expression, ms: r.ms, createdAt: r.created_at }))
+  const why = tracesOf(rows.map((r) => r.id))
+  return rows.map((r) => ({ id: r.id, robotId: r.robot_id, heard: r.heard, reply: r.reply, expression: r.expression, ms: r.ms, createdAt: r.created_at, why: why.get(r.id) }))
 }
 
 export function logEvent(robotId: string, type: string, detail?: string): void {

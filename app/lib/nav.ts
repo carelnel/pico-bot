@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, Bot, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, LibraryBig, LifeBuoy, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, Bot, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, History, House, Info, LibraryBig, LifeBuoy, MessageSquareQuote, Mic, MicVocal, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smartphone, Smile, Sparkles, Stethoscope, Usb } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { RobotSection } from '~~/shared/robotSettings'
 
@@ -43,6 +43,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/studio', label: 'Face & chest', short: 'Look', icon: Palette, about: 'Eyes, colours, clock faces and chest drawings', perRobot: true, copies: { sections: ['face', 'chest', 'clock', 'startup', 'motion'] } },
       { to: '/voice', label: 'Voice', icon: Mic, about: 'How it hears, speaks and how robotic it sounds', perRobot: true, copies: { sections: ['voice'] } },
+      { to: '/mic', label: 'Mic & speaker', short: 'Mic', icon: MicVocal, about: 'How loud it hears you: a live level, a recording, the right setting', perRobot: true },
       { to: '/wake', label: 'Wake word', icon: AudioLines, about: 'Call it by name instead of pressing a button', perRobot: true, copies: { sections: ['wake'] } },
       { to: '/personality', label: 'Personality', icon: Smile, about: 'Who it is and how it talks', perRobot: true, copies: { sections: ['ai'], keys: ['personality'] } },
       { to: '/ai', label: 'Brain (AI)', icon: Sparkles, about: 'Claude or OpenAI, for real conversation', perRobot: true, copies: { sections: ['ai', 'chat'] } },
@@ -57,6 +58,7 @@ export const navGroups: NavGroup[] = [
     label: 'Shared by all robots',
     items: [
       { to: '/integrations', label: 'Weather & calendar', icon: CloudSun, about: 'Your place, your calendars and other systems' },
+      { to: '/phone', label: 'Phone alerts', short: 'Phone', icon: Smartphone, about: 'Reminders on your phone when you are out' },
       { to: '/music', label: 'Music', icon: Music, about: 'Spotify, radio stations and your own files' },
       { to: '/memory', label: 'Memory', icon: BookHeart, about: 'What they know about you, and the diary' },
       { to: '/commands', label: 'Things to say', icon: MessageSquareQuote, about: 'Everything they answer, and your own commands' },
@@ -71,7 +73,9 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/robots/add', label: 'Add a robot', icon: Plus, about: 'Pair a robot that has just been switched on' },
       { to: '/firmware', label: 'Build & flash', icon: Cpu, about: 'Wiring, and the files to copy onto the board' },
+      { to: '/cable', label: 'USB cable', short: 'Cable', icon: Usb, about: 'What a robot says over the cable, and what it means' },
       { to: '/help', label: 'Help', icon: LifeBuoy, about: 'What to check when something doesn\'t work' },
+      { to: '/changes', label: 'Earlier settings', short: 'Changes', icon: History, about: 'What you changed and when, with a way back' },
       { to: '/about', label: 'System', icon: Info, about: 'Updates, check-up, backup and password' },
     ],
   },

@@ -45,6 +45,12 @@ function reset() {
 }
 watch(settings, (s) => s && !face.value && reset(), { immediate: true })
 
+/** A whole look was put on: this page starts again from what the robot has now, and the preview shows it. */
+function worn() {
+  reset()
+  if (face.value && chest.value) Object.assign(show, { expression: face.value.idleExpression, chest: chest.value.idleAnimation, thinking: false, clock: false })
+}
+
 const show = reactive({ expression: 'neutral', chest: 'heartbeat', thinking: false, gesture: null as string | null, clock: false })
 watch(face, (f) => f && (show.expression = f.idleExpression), { once: true })
 watch(chest, (c) => c && (show.chest = c.idleAnimation), { once: true })
@@ -157,7 +163,7 @@ function try_(key: string) {
 // --- The clock while resting ---
 const clockPreview = computed(() => {
   if (!clock.value) return null
-  return { face: clock.value.face, colors: clockPalette(clock.value.face, clock.value.matchFace, look.value), options: clock.value, timeZone: clock.value.timeZone }
+  return { face: clock.value.face, colors: clockPalette(clock.value.face, clock.value.matchFace, look.value, clock.value.own), options: clock.value, timeZone: clock.value.timeZone }
 })
 const clockColors = computed({
   get: () => (clock.value?.matchFace ? 'face' : 'own'),
@@ -271,11 +277,22 @@ const groups = [
   { key: 'weather', label: 'Weather' },
   { key: 'custom', label: 'Yours' },
 ] as const
+
+// A long page, so in tabs. The robot itself stays in view on all of them.
+const tabs = [
+  { key: 'face', label: 'Face' },
+  { key: 'looks', label: 'Looks & pictures' },
+  { key: 'alive', label: 'Coming alive' },
+  { key: 'clock', label: 'Clock & weather' },
+  { key: 'chest', label: 'Chest' },
+]
+const tab = usePageTabs(tabs)
 </script>
 
 <template>
   <div v-if="face && chest && clock && startup && motion" class="pb-16">
-    <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Pick a face theme, tune the colours and try every mood. The robot here moves exactly like the real one will." />
+    <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Pick a face theme, tune the colours and try every mood. The robot here moves exactly like the real one will." plain />
+    <PageTabs v-model="tab" :tabs="tabs" />
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,400px)_1fr]">
       <!-- Preview -->
@@ -334,7 +351,7 @@ const groups = [
             <Button variant="outline" size="sm" class="rounded-full" @click="playStartup"><Power /> Power on</Button>
           </div>
         </Card>
-        <Card class="gap-3 px-5 py-4">
+        <Card v-show="tab === 'face'" data-tab="face" class="gap-3 px-5 py-4">
           <p class="text-xs font-bold tracking-wider text-muted-foreground uppercase">Body colour</p>
           <div class="flex flex-wrap gap-2">
             <button
@@ -355,8 +372,9 @@ const groups = [
 
       <!-- Settings -->
       <div class="min-w-0 space-y-6">
+        <LooksCard v-show="tab === 'looks'" data-tab="looks" :robot-id="robotId" :changed="Boolean(changed)" :save-all="saveAll" @worn="worn" />
         <!-- Themes -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'face'" data-tab="face" class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Sparkles class="size-5" /></span>
             <div>
@@ -393,7 +411,7 @@ const groups = [
         </Card>
 
         <!-- Colours -->
-        <Card class="gap-6 px-6">
+        <Card v-show="tab === 'face'" data-tab="face" class="gap-6 px-6">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Palette class="size-5" /></span>
@@ -413,8 +431,10 @@ const groups = [
           </Field>
         </Card>
 
+        <EyeTuning v-show="tab === 'face'" v-model="face" data-tab="face" @touch="try_('neutral')" />
+
         <!-- Expressions -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'face'" data-tab="face" class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Smile class="size-5" /></span>
             <div>
@@ -476,7 +496,7 @@ const groups = [
         </Card>
 
         <!-- Coming alive -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'alive'" data-tab="alive" class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><HeartPulse class="size-5" /></span>
             <div>
@@ -535,7 +555,7 @@ const groups = [
         </Card>
 
         <!-- Power-on show -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'alive'" data-tab="alive" class="gap-5 px-6">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Power class="size-5" /></span>
@@ -574,7 +594,7 @@ const groups = [
         </Card>
 
         <!-- Clock or weather while resting -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'clock'" data-tab="clock" class="gap-5 px-6">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><AlarmClock class="size-5" /></span>
@@ -605,13 +625,14 @@ const groups = [
               >
                 <span v-if="clock.face === c.key" class="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check class="size-3" /></span>
                 <div class="size-24 overflow-hidden rounded-full shadow-inner ring-4 ring-black/10 transition-transform group-hover:scale-105">
-                  <ClockFace :face="c.key" :colors="clockPalette(c.key, clock.matchFace, look)" :options="clock" :time-zone="clock.timeZone" />
+                  <ClockFace :face="c.key" :colors="clockPalette(c.key, clock.matchFace, look, clock.own)" :options="clock" :time-zone="clock.timeZone" />
                 </div>
                 <span class="text-sm font-extrabold">{{ c.label }}<span v-if="c.kind !== 'weather' && c.label.toLowerCase() !== c.kind" class="font-semibold text-muted-foreground"> · {{ c.kind === 'analog' ? 'Analog' : 'Digital' }}</span></span>
                 <span class="text-xs leading-snug text-muted-foreground">{{ c.blurb }}</span>
               </button>
             </div>
             </div>
+            <ClockDesigner v-if="clock.face === 'own'" v-model="clock" :look="look" @touch="showClock" />
             <div class="grid gap-6 sm:grid-cols-2">
               <Field :label="`Show it after ${clock.afterMinutes} min alone`" hint="Counting from the last touch, word or command.">
                 <input v-model.number="clock.afterMinutes" type="range" min="1" max="60" class="w-full" />
@@ -663,8 +684,12 @@ const groups = [
           </div>
         </Card>
 
+        <TickerCard v-show="tab === 'looks'" v-model="face" data-tab="looks" :look="look" />
+        <PlayingCard v-show="tab === 'looks'" v-model="face" data-tab="looks" :look="look" />
+        <PictureCard v-show="tab === 'looks'" data-tab="looks" :robot-id="robotId" />
+
         <!-- Chest -->
-        <Card class="gap-6 px-6">
+        <Card v-show="tab === 'chest'" data-tab="chest" class="gap-6 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary">
               <span class="grid grid-cols-3 gap-0.5"><span v-for="i in 9" :key="i" class="size-1 rounded-full bg-current" /></span>
@@ -754,7 +779,7 @@ const groups = [
         </Card>
 
         <!-- Draw your own -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'chest'" data-tab="chest" class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Brush class="size-5" /></span>
             <div>

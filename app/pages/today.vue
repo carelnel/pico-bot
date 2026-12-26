@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { AlarmClock, Bell, BellOff, Brain, CalendarDays, Check, ListChecks, LoaderCircle, MessageCircle, Plus, Repeat, Send, ShoppingBasket, Target, Timer, Trash2, X } from '@lucide/vue'
+import { AlarmClock, Bell, BellOff, Brain, CalendarDays, CalendarHeart, LoaderCircle, MessageCircle, Pencil, Plus, Repeat, Send, Target, Timer, Trash2, X } from '@lucide/vue'
 import type { TodayEvent, TodayReminder, TodayRobot } from '~/composables/useToday'
+import { nextWords } from '~/lib/facts'
 import { ago } from '~/lib/time'
 
 const { today, refresh } = useToday()
@@ -86,6 +87,13 @@ async function snooze(id: number) {
   await api(`/api/reminders/${id}`, { method: 'PATCH', body: { snoozeMinutes: settings.value?.day.snoozeMinutes ?? 10 } })
   refresh()
 }
+const changing = ref<TodayReminder | null>(null)
+// What it brings up from its memory: the same facts, with the same switch, as on the Memory page.
+const dates = computed(() => (today.value?.dates ?? []).slice(0, 5))
+async function remindOf(id: number, remind: boolean) {
+  await api(`/api/memories/${id}`, { method: 'PUT', body: { remind } })
+  refresh()
+}
 async function focus(action: 'start' | 'stop' | 'pause' | 'resume' | 'skip', rounds?: 'set') {
   if (!robotId.value) return
   await api(`/api/robots/${robotId.value}/focus`, { method: 'POST', body: { action, rounds } })
@@ -121,29 +129,22 @@ async function addEvent() {
   }
   refresh()
 }
+const notCopied = (r: { result: string } | undefined) => r?.result === 'half' && useToast().bad('Changed in the robot\'s own calendar, but your CalDAV calendar didn\'t take it.')
 async function removeEvent(id: number) {
-  await api(`/api/calendar/events/${id}`, { method: 'DELETE' })
+  notCopied(await api<{ result: string }>(`/api/calendar/events/${id}`, { method: 'DELETE' }))
+  refresh()
+}
+/** The event that is being changed, by its number in the robot's own calendar. */
+const editing = ref<number | null>(null)
+async function changeEvent(change: { title: string; date: string; time: string }) {
+  const r = await api<{ result: string }>(`/api/calendar/events/${editing.value}`, { method: 'PATCH', body: change })
+  if (!r) return
+  notCopied(r)
+  editing.value = null
   refresh()
 }
 
 // --- lists and notes ----------------------------------------------------------------------------------------
-const list = ref<'shopping' | 'todo'>('shopping')
-const items = computed(() => today.value?.lists[list.value] ?? [])
-const newItem = ref('')
-async function addItem() {
-  if (!newItem.value.trim()) return
-  const r = await api(`/api/lists/${list.value}`, { method: 'POST', body: { text: newItem.value } })
-  if (r) newItem.value = ''
-  refresh()
-}
-async function tick(id: number, done: boolean) {
-  await api(`/api/lists/items/${id}`, { method: 'PATCH', body: { done } })
-  refresh()
-}
-async function clearDone() {
-  await api(`/api/lists/${list.value}?done=1`, { method: 'DELETE' })
-  refresh()
-}
 const newNote = ref('')
 async function addNote() {
   if (!newNote.value.trim()) return
@@ -172,9 +173,9 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
 
     <!-- Say it -->
     <Card class="mb-6 gap-4 px-6">
-      <div class="flex items-center gap-3">
-        <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><MessageCircle class="size-5" /></span>
-        <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><MessageCircle class="size-5" /></span>
+        <div class="min-w-40 flex-1">
           <h2 class="text-lg font-extrabold">Tell it something</h2>
           <p class="text-sm text-muted-foreground">Type it the way you would say it. {{ robots.length ? 'Your robot answers out loud and does it for real.' : 'With no robot paired yet, the answer just shows here.' }}</p>
         </div>
@@ -263,14 +264,14 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         <ul v-if="reminders.length || alarms.length" class="space-y-2">
           <li v-for="r in [...alarms, ...reminders]" :key="r.id" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2.5">
             <component :is="r.kind === 'alarm' ? AlarmClock : Bell" class="size-5 shrink-0 text-primary" />
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-bold">{{ r.text || (r.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</p>
-              <p class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <button type="button" class="group min-w-0 flex-1 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" :aria-label="`Change ${r.text || r.kind}, ${whenText(r)}`" @click="changing = r">
+              <span class="block truncate text-sm font-bold group-hover:text-primary">{{ r.text || (r.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</span>
+              <span class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                 <span>{{ whenText(r) }}</span>
                 <span v-if="r.repeat" class="inline-flex items-center gap-1"><Repeat class="size-3" />{{ repeatText[r.repeat] }}</span>
                 <span v-if="r.source === 'ai'">set by the AI</span>
-              </p>
-            </div>
+              </span>
+            </button>
             <Button variant="ghost" size="sm" class="rounded-full text-xs" @click="snooze(r.id)">+{{ settings?.day.snoozeMinutes ?? 10 }} min</Button>
             <Button variant="ghost" size="icon-sm" :aria-label="`Delete ${r.text || r.kind}`" @click="cancel(r.id)"><Trash2 /></Button>
           </li>
@@ -284,7 +285,25 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
           <Input v-model="newAlarm" placeholder="7:15 every weekday" aria-label="New alarm" class="flex-1" />
           <Button type="submit" variant="outline" :disabled="!newAlarm.trim()"><Plus /> Alarm</Button>
         </form>
+        <div v-if="dates.length" class="space-y-2 border-t pt-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-sm font-bold">From your memories</h3>
+            <Button variant="ghost" size="sm" as-child><NuxtLink to="/memory?show=soon">All dates</NuxtLink></Button>
+          </div>
+          <ul class="space-y-2">
+            <li v-for="d in dates" :key="d.id" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2.5">
+              <CalendarHeart class="size-5 shrink-0" :class="d.remind ? 'text-primary' : 'text-muted-foreground'" />
+              <NuxtLink :to="`/memory?fact=${d.id}`" class="group min-w-0 flex-1">
+                <span class="block truncate text-sm font-bold group-hover:text-primary">{{ d.text }}</span>
+                <span class="block text-xs text-muted-foreground">{{ nextWords(d).replace(/^./, (c) => c.toUpperCase()) }}</span>
+              </NuxtLink>
+              <Switch :model-value="d.remind" :aria-label="`Remind me: ${d.text}`" @update:model-value="(v: boolean) => remindOf(d.id, v)" />
+            </li>
+          </ul>
+        </div>
       </Card>
+
+      <HabitsCard id="habits" />
 
       <!-- Calendar -->
       <Card class="gap-4 px-6">
@@ -300,13 +319,17 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
           <div v-for="d in days" :key="d.name">
             <p class="mb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{{ d.name }}</p>
             <ul class="space-y-1.5">
-              <li v-for="e in d.events" :key="e.start + e.title" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2">
+              <li v-for="e in d.events" :key="e.start + e.title" class="flex flex-wrap items-center gap-x-3 rounded-xl border bg-background/40 px-3 py-2">
                 <span class="w-[4.5rem] shrink-0 text-sm font-bold tabular-nums">{{ e.allDay ? 'all day' : time(e.start) }}</span>
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm font-semibold">{{ e.title }}</p>
                   <p class="truncate text-xs text-muted-foreground">{{ e.calendar }}{{ e.location ? ` · ${e.location}` : '' }}</p>
                 </div>
-                <Button v-if="e.localId" variant="ghost" size="icon-sm" :aria-label="`Delete ${e.title}`" @click="removeEvent(e.localId)"><Trash2 /></Button>
+                <div v-if="e.localId" class="flex">
+                  <Button variant="ghost" size="icon-sm" :aria-label="`Change ${e.title}`" :aria-expanded="editing === e.localId" @click="editing = editing === e.localId ? null : e.localId"><Pencil /></Button>
+                  <Button variant="ghost" size="icon-sm" :aria-label="`Delete ${e.title}`" @click="removeEvent(e.localId)"><Trash2 /></Button>
+                </div>
+                <EventEditor v-if="e.localId && editing === e.localId" class="mt-2 w-full border-t pt-3 pb-1" :event="e" :zone="zone" @save="changeEvent" @close="editing = null" />
               </li>
             </ul>
           </div>
@@ -318,39 +341,7 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         </form>
       </Card>
 
-      <!-- Lists -->
-      <Card class="gap-4 px-6">
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><component :is="list === 'shopping' ? ShoppingBasket : ListChecks" class="size-5" /></span>
-          <div class="min-w-48 flex-1">
-            <h2 class="text-lg font-extrabold">Lists</h2>
-            <p class="text-sm text-muted-foreground">“Add milk to the shopping list.” “What's on my to-do list?”</p>
-          </div>
-          <Segmented v-model="list" size="sm" :options="[{ value: 'shopping', label: `Shopping (${today?.lists.shopping.filter((i) => !i.done).length ?? 0})` }, { value: 'todo', label: `To do (${today?.lists.todo.filter((i) => !i.done).length ?? 0})` }]" />
-        </div>
-        <ul v-if="items.length" class="max-h-72 space-y-1.5 overflow-y-auto">
-          <li v-for="i in items" :key="i.id" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2">
-            <button
-              type="button"
-              class="relative flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors after:absolute after:-inset-2.5"
-              :class="i.done ? 'border-primary bg-primary text-primary-foreground' : 'border-input hover:border-primary'"
-              role="checkbox"
-              :aria-checked="i.done"
-              :aria-label="i.text"
-              @click="tick(i.id, !i.done)"
-            >
-              <Check v-if="i.done" class="size-3.5" />
-            </button>
-            <span class="min-w-0 flex-1 truncate text-sm font-medium" :class="i.done && 'text-muted-foreground line-through'">{{ i.text }}</span>
-          </li>
-        </ul>
-        <p v-else class="rounded-xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">This list is empty.</p>
-        <form class="flex gap-2" @submit.prevent="addItem">
-          <Input v-model="newItem" :placeholder="list === 'shopping' ? 'Milk, eggs and bread' : 'Renew the car licence'" aria-label="New list item" class="flex-1" />
-          <Button type="submit" variant="outline" :disabled="!newItem.trim()"><Plus /> Add</Button>
-          <Button v-if="items.some((i) => i.done)" type="button" variant="ghost" @click="clearDone">Clear ticked</Button>
-        </form>
-      </Card>
+      <ListsCard />
 
       <!-- Notes -->
       <Card class="gap-4 px-6">
@@ -397,5 +388,7 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         <p v-else class="rounded-xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">It hasn't had anything to tell you yet.</p>
       </Card>
     </div>
+
+    <ReminderDialog :reminder="changing" :time-zone="zone" @close="changing = null" @changed="refresh" @remove="cancel" />
   </div>
 </template>

@@ -17,7 +17,10 @@ export const wakePhraseIdeas = ['Hey Pico', 'Okay Pico', 'Hey Robot', 'Hey Buddy
  *  little-endian length, and the bytes. Server to robot: one JSON object per line. */
 export type WakeEvent =
   | { event: 'hello'; ok: boolean; message?: string; chime?: boolean }
-  | { event: 'wake' }
+  /** (`talk`: this begins or goes on with a conversation, not just one question.) */
+  | { event: 'wake'; talk?: boolean }
   | { event: 'thinking'; heard?: string }
   | { event: 'reply'; say: string; expression: string; chest: string; gesture: string; audio: unknown; after?: string; followUp?: boolean }
   | { event: 'idle' }
+  /** It is listening again by itself: the conversation goes on, or it asked something. */
+  | { event: 'again'; talk?: boolean }

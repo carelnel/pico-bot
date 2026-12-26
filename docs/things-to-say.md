@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 124 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 153 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -26,8 +26,8 @@ Hold the talk button while you speak, or say the wake word first if you switched
 
 | Say | What happens | Needs |
 | --- | --- | --- |
-| "Set a timer for 5 minutes"<br>"Set a pasta timer for ten minutes"<br>"Timer for an hour and a half" | Counts down on the server and calls out when it ends, with the minutes left on its chest. Name it ("a pasta timer for ten minutes") to run several at once. |  |
-| "How long is left?"<br>"How much time is left on the timer?" | Says how long the timer has to go. |  |
+| "Set a timer for 5 minutes"<br>"Set a pasta timer for ten minutes"<br>"Timer for an hour and a half" | Counts down on its face and calls out when it ends, with the minutes left on its chest. Name it ("a pasta timer for ten minutes") to run several at once. |  |
+| "How long is left?"<br>"How much time is left on the timer?" | Says how long the timer has to go, and puts it back on its face. |  |
 | "Cancel the timer"<br>"Cancel the pasta timer"<br>"Cancel all timers" | Stops the countdown. |  |
 | "What timers are running?"<br>"List my timers" | Names every running timer and how long each has left. |  |
 | "Remind me to call mum at three"<br>"Remind me in 20 minutes to check the oven"<br>"Remind me every weekday at 8 to take my pills" | Keeps it on the server and tells you when the time comes: out loud, softly or only on its face, depending on the sound mode. |  |
@@ -38,8 +38,8 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Cancel my alarm"<br>"Turn off the alarm" | Cancels the next alarm ("all my alarms" for every one). |  |
 | "Snooze"<br>"Remind me later"<br>"Five more minutes" | Brings back the reminder or alarm that just went off, a little later. |  |
 | "Remind me to call the bank when I'm back"<br>"When I get back, remind me to water the plants" | With a presence sensor: it keeps the reminder until it sees you again. | presence sensor |
-| "Start the stopwatch"<br>"Time me" | Starts counting up. Ask "how long has it been?" or stop it to hear the time. |  |
-| "Stop the stopwatch"<br>"How long has it been?" | Says how long it ran. |  |
+| "Start the stopwatch"<br>"Time me" | Starts counting up, ticking away on its face. A tap brings its eyes back and the stopwatch runs on; ask "how long has it been?" to see and hear it, or stop it for the time. |  |
+| "Stop the stopwatch"<br>"How long has it been?" | Says how long it ran and leaves the time on its face for a moment. "How long has it been?" lets it run on. |  |
 
 ## Your day
 
@@ -50,8 +50,17 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "What's next?"<br>"When is my next meeting?" | The next thing in your calendar and when it starts. | A calendar link, or events in the robot's own calendar |
 | "Brief me"<br>"What's the plan today?"<br>"Give me the rundown" | The weather, today's calendar and today's reminders in one go. It can also say this by itself each morning. |  |
 | "Add lunch with Sam to my calendar tomorrow at one"<br>"Schedule a dentist appointment on Friday at 10"<br>"Put the school play in the calendar on Thursday at six" | Saves it in the robot's own calendar (which your phone can subscribe to), or straight into a CalDAV calendar. |  |
+| "Cancel lunch with Sam"<br>"Cancel my meeting on Friday"<br>"Take the dentist off my calendar" | Takes it out of the robot's own calendar, or out of your CalDAV calendar if that is set up. If several fit, it asks which one. "Undo that" puts it back. |  |
+| "Move lunch with Sam to three"<br>"Move the dentist to Friday at ten"<br>"Push my next meeting back half an hour" | Changes the day, the time or both. Straight after adding or hearing about one, "make it four" or "move it to Friday" will do. Calendars added as a link are for reading only, and it says so. |  |
+| "Undo the calendar change"<br>"Put the meeting back" | Puts back the last event you cancelled or moved. Straight after the change, "undo that" is enough. |  |
 | "What did I miss?"<br>"Catch me up" | Reads out what it held back while do not disturb was on or it was muted. |  |
-| "Sam's birthday is on the 3rd of March"<br>"When is Sam's birthday?" | Remembers birthdays and tells you on the morning of the day. |  |
+| "Sam's birthday is on the 3rd of March"<br>"When is Sam's birthday?" | Keeps it in its memory, and tells you a week before, the day before and on the day. Which of those, and for which dates, is up to you on the Memory page. |  |
+| "What happens in August?"<br>"Any birthdays coming up?"<br>"What's happening on the 14th of August?"<br>"Which birthdays do you know?" | Goes through its memory for that day, week or month: birthdays, anniversaries, plans. Your calendar and reminders for those days come with it. |  |
+| "Ask me every day at six if I did my exercises"<br>"New habit: read for 20 minutes every weekday at nine pm" | Asks you about it on those days, and keeps count of how many in a row were a yes. The Today page shows them all. |  |
+| "Yes, I did"<br>"I did my exercises"<br>"I didn't take my pills" | A yes or a no when it asks, or tell it yourself, at any time of the day. It cheers when you get to three, seven, fourteen or thirty in a row. |  |
+| "How are my habits going?"<br>"What is my streak?" | Every habit with its streak, and what is still open today. |  |
+| "Stop the exercises habit"<br>"Delete the reading habit" | No longer asks about it. Its streak goes too; on the Today page you can also put it on hold. |  |
+| "What's in the news?"<br>"Read me the headlines" | The newest headlines from the sites you picked on Weather & calendar. They can be in your briefing too. |  |
 | "I drank a glass of water"<br>"How much water have I had?" | Counts today's glasses and shows the number on its chest. |  |
 | "Count down to Christmas"<br>"Count down to the 3rd of March"<br>"Stop the countdown" | Keeps the number of days to go where you can see it: on its chest now and then, and in the morning briefing. |  |
 | "When is sunset?"<br>"What time does the sun come up?"<br>"How long is the day today?" | Works it out from the place you set for the weather; no internet needed. |  |
@@ -62,12 +71,16 @@ Hold the talk button while you speak, or say the wake word first if you switched
 
 | Say | What happens | Needs |
 | --- | --- | --- |
-| "Add milk to the shopping list"<br>"Put "renew passport" on my to-do list"<br>"I need to buy batteries" | Two lists: shopping and to-do. Both are on the Today page of the portal. |  |
+| "Add milk to the shopping list"<br>"Put "renew passport" on my to-do list"<br>"I need to buy batteries" | The shopping and to-do lists are always there, and you can have others with names of your own. They are all on the Today page of the portal. |  |
 | "What's on the shopping list?"<br>"Read my to-do list" | Reads out what is on it. |  |
 | "Take milk off the shopping list"<br>"Cross off renew passport" | Removes it from the list. |  |
 | "Clear the shopping list" | Empties the list. |  |
+| "Make a packing list"<br>"Make a list called gifts"<br>"Add sunscreen to the packing list" | Starts a list with a name you choose. After that everything works as for the shopping list: add, read out, take off, clear. Adding to a list that isn't there yet starts it too. |  |
+| "What lists do I have?"<br>"Read me my lists" | Names your lists and says how much is on each. |  |
+| "Rename the packing list to camping" | Gives one of your own lists another name. What is on it stays. |  |
+| "Delete the packing list" | Removes one of your own lists with everything on it. The shopping and to-do lists can only be emptied. "Undo that" brings it back. |  |
 | "Remember that the spare key is under the blue pot"<br>"Make a note: the plumber comes on Tuesday" | Keeps it, and the AI knows it from then on ("where's the spare key?"). |  |
-| "What do you remember?"<br>"What are my notes?" | Reads back everything you asked it to remember. |  |
+| "What do you remember?"<br>"What do you know about my work?"<br>"What do you know about my family?" | Reads back what is in its memory: the latest things, or one category (people, work, home, plans, what you like). |  |
 | "Forget that"<br>"Forget about the plumber"<br>"Forget everything I told you" | Drops the last thing, the ones that match, or all of it. |  |
 
 ## Sound & light
@@ -98,19 +111,21 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Next song"<br>"Skip this one"<br>"Previous song" | The next song (or the one before), or the next radio station. |  |
 | "What's playing?"<br>"What song is this?" | Says the song and who it is by, and scrolls it across its chest. |  |
 | "Turn the music up"<br>"Turn the music down" | Changes Spotify's volume, or the robot's own when it is the one playing. |  |
+| "Play rain sounds"<br>"Play the sea for half an hour"<br>"Fan noise"<br>"White noise" | Rain, the sea, a fan or white noise on the robot's own speaker, until you stop it or for as long as you say. It goes on by itself after you ask something, and gets softer over the last half minute. |  |
+| "Stop in 30 minutes"<br>"Play some jazz for an hour"<br>"Turn the music off at eleven"<br>"When does the music stop?"<br>"Cancel the sleep timer" | Stops whatever is playing (sounds, radio, your files or Spotify) after the time you say. |  |
 
 ## Focus
 
 | Say | What happens | Needs |
 | --- | --- | --- |
-| "Start a focus session"<br>"Focus for 45 minutes"<br>"Pomodoro"<br>"Three rounds of focus" | Do not disturb for the session, a target on its chest, then it tells you to take a break and when the break is over. "Pomodoro" is a set of rounds with breaks between (four, unless you change it); each next round starts by itself. |  |
+| "Start a focus session"<br>"Focus for 45 minutes"<br>"Pomodoro"<br>"Three rounds of focus" | Do not disturb for the session, with the time left on its face, then it tells you to take a break and when the break is over. "Pomodoro" is a set of rounds with breaks between (four, unless you change it); each next round starts by itself. |  |
 | "Pause the focus session"<br>"Back to work" | Holds the countdown (and lifts do not disturb) when something interrupts you; "back to work" carries on where it stopped. |  |
 | "Back to work"<br>"Resume the focus session" | Carries on a paused session. |  |
 | "Skip the break"<br>"Next round" | Ends a break early; the next round starts if there is one. |  |
 | "How long is left in my focus session?"<br>"Which round am I on?" | Says the round, whether it is a session or a break, and how long is left. |  |
 | "Let's stretch"<br>"Lead me through a stretch" | About a minute of stretching at your desk. It shows each move with its own arms and waits while you hold it. Stop it with the talk button; "carry on" picks it up again. | Arms make it better |
 | "Stop the focus session"<br>"End focus" | Ends the session early. |  |
-| "Breathe with me"<br>"Help me calm down" | A minute of slow breathing: in while the square on its chest grows, out while it shrinks. |  |
+| "Breathe with me"<br>"Help me calm down" | A minute of slow breathing: in while the circle on its face (and the square on its chest) grows, out while it shrinks. |  |
 
 ## The robot
 
@@ -122,15 +137,27 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Never mind"<br>"Stop"<br>"Be quiet" | A short "okay" and back to idle. |  |
 | "Say that again"<br>"What did you say?" | Repeats its last answer. |  |
 | "Switch to Grumble"<br>"Change personality to Reginald"<br>"Next personality" | Swaps this robot to another personality. The new one says hello. |  |
+| "That wasn't me"<br>"I wasn't talking to you"<br>"Nobody called you" | It woke up by mistake: it goes quiet, and marks that wake-up as a false one on the Wake word page. | The wake word |
 | "What can you do?"<br>"Help" | Lists a few of these commands out loud. |  |
 | "Can you see me?"<br>"Is anyone there?" | With a presence sensor fitted: whether it notices somebody nearby. | presence sensor |
 | "Guard my desk"<br>"Keep watch" | With a presence sensor: it speaks up when somebody comes near while you are away, and counts the visits. | presence sensor |
 | "Stand down"<br>"Stop guarding" | Ends the watch and says whether anyone came by. "I'm back" does the same. |  |
 | "How much have we talked today?"<br>"Give me your stats" | Today's numbers: conversations, time at your desk, and your streak. |  |
 | "Run a check-up"<br>"How is your Wi-Fi?" | How it is doing: Wi-Fi signal, memory, how long it has been running, and anything that went wrong lately. |  |
-| "Are you up to date?"<br>"What version are you?" | Which version it runs and whether a newer one is waiting. |  |
+| "Are you up to date?"<br>"What version are you?" | Which version it runs and whether a newer one is waiting. The number is on its screen while it says it. |  |
 | "Run a speed test"<br>"How fast is the internet?"<br>"Test the Wi-Fi speed" | Measures the internet line at home (download, upload and ping) with a dial on its face, then says the result. The server does the measuring, so it is always the home line, wherever the robot is. | Speed tests switched on, on the robot's page |
+| "What's your IP address?" | Says its address on your network and shows it on its screen for a while, so you can type it over. |  |
+| "What Wi-Fi are you on?" | The name of the Wi-Fi network it is on, also on its screen, and how strong the signal is. |  |
+| "What's the address of your portal?" | The address to open in a browser for its settings, also on its screen. |  |
 | "Update yourself"<br>"Install the update" | Fetches the newest version over Wi-Fi and restarts with it. |  |
+| "Switch to your evening look"<br>"Put on the work look"<br>"Change your look" | Puts on a whole look you saved on the Face & chest page: face, chest and clock at once. Without a name it takes the next one. | A look saved on the Face & chest page |
+| "Show the logo"<br>"Show us the picture of the beach"<br>"Keep the logo on your face" | Puts a picture you uploaded on its round screen for half a minute, or until you touch it if you ask to keep it there. | A picture added on the Face & chest page |
+| "Take the logo away"<br>"Hide the picture" | Its eyes come back. |  |
+| "Tell the kitchen that dinner is ready"<br>"Announce that we are leaving in ten minutes"<br>"Ask the study if they want tea" | The robots there say it out loud, each in the way its own sound settings allow. Name a room, a robot, or everyone. Good for one robot in each room; with a single robot there is nobody to tell. | A second robot |
+| "Mute the kitchen"<br>"Dim the bedroom"<br>"Play some jazz in the lounge"<br>"Mute all the robots" | Mute, unmute, louder, quieter, dim, brighten, music on or off, sleep and wake up, for every robot in a room at once. Also with a number: "set the volume in the kitchen to forty". | A room for each robot (My robots) |
+| "Which room are you in?" | Says the room it was given. |  |
+| "You are in the kitchen now"<br>"This is the bedroom" | Remembers the room it stands in, for "tell the kitchen" and "mute the bedroom". The same as picking one on its page. |  |
+| "Update all the robots" | Every robot that is behind fetches the newest version over Wi-Fi. One that is switched off does it when it is back. |  |
 
 ## Fun
 
@@ -150,7 +177,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Sing a song"<br>"Sing for me" | It tries. Music on the chest and a little dance. |  |
 | "Make a face"<br>"Show me your angry face"<br>"Look surprised"<br>"Show me all your faces" | Pulls the face you name, a random one, or all sixteen in a row. |  |
 | "Show a heart on your chest"<br>"Draw the rain"<br>"Show me your chest animations" | Plays the chest animation you name (your own drawings too), or a tour of them. |  |
-| "Count to ten"<br>"Count down from five" | Counts on its chest, one number a second. Up to 99. |  |
+| "Count to ten"<br>"Count down from five" | Counts on its face and chest, one number a second. Up to 99. |  |
 | "Choose between pizza and pasta"<br>"Pick tea, coffee or juice" | Picks one, fair and square. |  |
 | "Let's play a game"<br>"What games do you know?" | Says which games it knows and waits for you to pick one. |  |
 | "Let's play guess the number" | It thinks of a number from 1 to 100; you guess and it says higher or lower, with an arrow on its chest. |  |
@@ -163,6 +190,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Tell me a story"<br>"Tell me a bedtime story"<br>"Tell me a story about a dragon" | Tells a short story and acts it out: its face changes with every scene, its arms join in and its chest shows the rain, the stars or the rocket. Ask for a funny one, an adventure or a bedtime story, or for one about something. With an AI set up it makes up a new story about anything you name. Stop it with the talk button. |  |
 | "Carry on"<br>"Finish the story" | Picks up a story (or a stretch) that was stopped, from the scene it had reached. |  |
 | "What stories do you know?" | Names a few of its stories; ask for one by what it is about. |  |
+| "Talk to each other"<br>"Have a chat with the other robot"<br>"Talk to each other about the weather" | Two robots have a short, silly conversation, each in its own voice and character. With an AI set up it is a new one every time, about anything you name. A tap on either one ends it. | A second robot |
 
 ## Chat
 
@@ -171,6 +199,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Hello"<br>"Good morning" | A greeting in character. |  |
 | "How are you?"<br>"How's it going?" | How it's feeling today. |  |
 | "Who are you?"<br>"What's your name?" | Introduces itself. |  |
+| "Let's talk"<br>"Let's have a conversation"<br>"Conversation mode" | Keeps listening after every answer, without a button or its wake word, until you say nothing or "that's all". | A microphone |
 | "Thanks"<br>"Thank you" | A short "you're welcome", in character. |  |
 | "Good robot"<br>"Well done"<br>"You're the best" | It takes the compliment. |  |
 | "I love you" | Heart eyes, heart chest. |  |

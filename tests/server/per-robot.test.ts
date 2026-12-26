@@ -9,7 +9,7 @@ import { defaultSettings } from '../../shared/settings'
 import { makeBackup, restoreBackup } from '../../server/utils/backup'
 import { phraseFor } from '../../server/utils/buttons'
 import { personalityFor, voiceFor } from '../../server/utils/character'
-import { closeDb, useDb } from '../../server/utils/db'
+import { closeDb, migrations, useDb } from '../../server/utils/db'
 import { alert, heldFor, setSoundMode, tickSound } from '../../server/utils/notify'
 import { announce, commandHistory, getRobot, pair, removeRobot, touchRobot } from '../../server/utils/robots'
 import { respond } from '../../server/utils/respond'
@@ -234,10 +234,11 @@ describe('coming from an older version', () => {
   it('does so when the database is updated, once', () => {
     useDb().prepare('UPDATE robots SET overrides = ? WHERE id = ?').run(JSON.stringify(old), desk)
     closeDb()
-    // As 0.15 left it: without the new table, one step behind.
+    // As 0.15 left it: without the new table, nor any that came after it.
     const db = new DatabaseSync(join(dir, 'pico-bot.db'))
-    const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    db.exec(`DROP TABLE robot_settings; PRAGMA user_version = ${version - 1}`)
+    const step = migrations.findIndex((m) => typeof m === 'function')
+    const later = migrations.slice(step + 1).flatMap((m) => (typeof m === 'string' ? [...m.matchAll(/CREATE TABLE (\w+)/g)].map((x) => x[1]) : []))
+    db.exec(`${['robot_settings', ...later].map((t) => `DROP TABLE ${t};`).join(' ')} PRAGMA user_version = ${step}`)
     db.close()
     expect(settingsFor(desk)).toMatchObject({ face: { theme: 'pixel' }, clock: { face: 'orbit' }, ai: { personality: 'reginald', robotName: 'Pico' } })
     expect(settingsFor(shelf).face.theme).toBe(defaultSettings.face.theme)

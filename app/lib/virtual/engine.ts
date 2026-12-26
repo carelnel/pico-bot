@@ -7,13 +7,17 @@
 // The behaviour follows picobot.py function by function (the names are kept: poke, idle, express,
 // go_to_sleep, say, converse, run), so that a change there has an obvious place here. It knows
 // nothing about Vue or the DOM: the tests run it in Node against the built server.
+import type { ScreenCard } from '~~/shared/card'
 import type { ChestAnimation } from '~~/shared/chest'
 import { chestAnimations } from '~~/shared/chest'
-import type { ClockPalette } from '~~/shared/clock'
+import type { ClockDesign, ClockPalette } from '~~/shared/clock'
 import type { ShowAct, ShowScore, ShowStep } from '~~/shared/demo'
 import { describeCommand, type Command } from '~~/shared/protocol'
 import { buttonKeys, buttonLabels, pressLabels } from '~~/shared/buttons'
 import type { ButtonKey, PressKey, RobotButtons } from '~~/shared/buttons'
+import type { PlayingCard } from '~~/shared/playing'
+import type { TickerCard } from '~~/shared/ticker'
+import { PICTURE_BYTES } from '~~/shared/picture'
 import { reaction } from '~~/shared/reactions'
 import type { RobotWeather } from '~~/shared/weather'
 
@@ -40,7 +44,13 @@ export interface VirtualView {
   /** How the connection to the server is: fine, not answering, taken over by another window, or the robot was removed. */
   link: 'ok' | 'lost' | 'elsewhere' | 'removed'
   mode: 'idle' | 'listening' | 'thinking' | 'speaking' | 'sleeping' | 'clock' | 'show'
-  screen: 'eyes' | 'neural' | 'clock' | 'text' | 'speed'
+  screen: 'eyes' | 'neural' | 'clock' | 'text' | 'speed' | 'picture' | 'playing' | 'ticker'
+  /** A picture on its face (the screen's own dots), while the screen shows one. */
+  picture: Uint8Array | null
+  /** The song on its face: what it says, and when it began. */
+  song: { card: PlayingCard; began: number } | null
+  /** The stopwatch, a timer or the like on its face, and when it began. */
+  ticker: { card: TickerCard; began: number } | null
   /** A reaction to play (shared/reactions.ts): change `n` to play it; an empty name stops the one playing. */
   scene: { name: string; n: number }
   /** A move of the eyes (a nod, a shake): change `n` to make it. */
@@ -51,7 +61,9 @@ export interface VirtualView {
   speed: SpeedView | null
   expression: string
   text: string[] | null
-  clock: { face: string; colors: ClockPalette | null; hour24: boolean; showSeconds: boolean; showDate: boolean } | null
+  /** A card on the screen (shared/card.ts), while `screen` is 'text'. */
+  card: ScreenCard | null
+  clock: { face: string; colors: ClockPalette | null; hour24: boolean; showSeconds: boolean; showDate: boolean; own: ClockDesign | null } | null
   /** The volume ring over the face, while the knob is being turned. */
   volumeRing: { level: number; muted: boolean } | null
   /** 0-100: the screen's backlight. */
@@ -82,6 +94,8 @@ export interface VirtualView {
   /** The microphone is open for a question. */
   recording: boolean
   micLevel: number
+  /** In a conversation: after each answer it listens again by itself. */
+  talking: boolean
   /** It is listening but the page has no microphone: type the answer. Counts down in seconds. */
   typeNow: number
   /** The wake word: listening for it, off, or why not. */
@@ -105,9 +119,9 @@ export interface SpeedView {
 
 export function blankView(): VirtualView {
   return {
-    power: 'off', link: 'ok', mode: 'idle', screen: 'eyes', scene: { name: '', n: 0 }, eyes: { name: '', n: 0 }, season: '', speed: null, expression: 'neutral', text: null, clock: null, volumeRing: null, brightness: 80,
+    power: 'off', link: 'ok', mode: 'idle', screen: 'eyes', scene: { name: '', n: 0 }, eyes: { name: '', n: 0 }, season: '', picture: null, song: null, ticker: null, speed: null, expression: 'neutral', text: null, card: null, clock: null, volumeRing: null, brightness: 80,
     chest: 'heartbeat', chestColor: null, chestFrames: null, chestBrightness: 40, gesture: { name: '', n: 0 }, arms: { left: null, right: null, n: 0 }, boot: 0,
-    look: null, weather: null, volume: 70, muted: false, present: true, busy: false, saying: '', sayingAt: 1, heard: '', music: null, recording: false, micLevel: 0, typeNow: 0,
+    look: null, weather: null, volume: 70, muted: false, present: true, busy: false, saying: '', sayingAt: 1, heard: '', music: null, recording: false, micLevel: 0, talking: false, typeNow: 0,
     wake: 'off', wakeNote: '', robotName: '', recordSeconds: 5, log: [],
   }
 }
@@ -151,7 +165,7 @@ interface Config {
   name?: string
   pollMs?: number
   face: Record<string, unknown> & { brightness?: number; idleExpression?: string; sleepAfterMinutes?: number; thinkingStyle?: string; season?: string }
-  clock?: { enabled?: boolean; face?: string; afterMinutes?: number; hour24?: boolean; showSeconds?: boolean; showDate?: boolean; whileAsleep?: string; wakeOn?: Record<string, boolean>; colors?: ClockPalette }
+  clock?: { enabled?: boolean; face?: string; afterMinutes?: number; hour24?: boolean; showSeconds?: boolean; showDate?: boolean; whileAsleep?: string; wakeOn?: Record<string, boolean>; colors?: ClockPalette; own?: ClockDesign }
   chest: { brightness?: number; idleAnimation?: string; colors?: Record<string, string>; custom?: Record<string, unknown> }
   voice: { volume?: number; level?: number; muted?: boolean; recordSeconds?: number; listenSeconds?: number }
   presence?: { enabled?: boolean; awayMinutes?: number; wake?: boolean }
@@ -166,10 +180,18 @@ interface Config {
 
 type Cmd = Command & { id: number; audio?: AudioRef | null }
 interface AudioRef { id: string; bytes?: number; sampleRate?: number; live?: boolean }
-interface Reply { say?: string; audio?: AudioRef | null; expression?: string; chest?: string; gesture?: string; after?: string | null; heard?: string; eyes?: string | null }
+interface Reply { say?: string; audio?: AudioRef | null; expression?: string; chest?: string; gesture?: string; after?: string | null; heard?: string; eyes?: string | null; again?: 'talk' | 'answer' | null; open?: boolean; card?: ScreenCard | null }
+/** How it came to be listening: a tap for one question, a conversation begun or going on, an answer to what it asked. */
+type Asked = 'tap' | 'talk' | 'more' | 'answer'
 
 const builtInChest = new Set(chestAnimations.map((a) => a.key))
 const defaults: Config = { version: 0, face: { brightness: 80, idleExpression: 'neutral', sleepAfterMinutes: 30 }, chest: { brightness: 40, idleAnimation: 'heartbeat' }, voice: { volume: 70, recordSeconds: 5 }, motion: { armRest: 20, armUp: 110 } }
+
+/** `seconds` of 0: until it is taken away. It counts from when it was first seen (`since`). */
+interface Panel { seconds: number; since: number | null }
+/** Something that runs for a while (firmware/ticker.py). `under`: the timer that counting or breathing covers meanwhile. */
+interface Running extends Panel { card: TickerCard; began: number; under: Running | null }
+const passing = (t: Running) => t.card.kind === 'count' || t.card.kind === 'breathe'
 
 export class VirtualRobot {
   parts: VirtualParts = { ...defaultParts }
@@ -200,6 +222,11 @@ export class VirtualRobot {
   private musicPlaying: Playback | null = null
   private talkHeld = false
   private fingers = Object.fromEntries(buttonKeys.map((k) => [k, { downAt: null, upAt: 0, taps: 0, skip: false }])) as Record<ButtonKey, { downAt: number | null; upAt: number; taps: number; skip: boolean }>
+  private asking = false // a question is being recorded or answered
+  private closing = false // told to end the conversation
+  private cuts = 0 // times somebody cut in while it spoke
+  private talkCut = 0 // when that last happened in a conversation
+  private tappedAt = 0 // when a button that talks was last pressed
   private hurry = false // something was just asked with a button: check in now, not in two seconds
   private recordStop = false
   private audioVolume = 70
@@ -214,6 +241,11 @@ export class VirtualRobot {
   private showing = false
   private showStop = false
   private speedOn = false
+  /** What stands in for the eyes when it has nothing better to do (firmware: Robot.use_panels). */
+  private picture: (Panel & { id: string; bytes: Uint8Array }) | null = null
+  private song: (Panel & { card: PlayingCard; began: number; own: boolean }) | null = null
+  private ticker: Running | null = null
+  private kept = new Map<string, Uint8Array>()
 
   constructor(private io: VirtualIo, public view: VirtualView) {}
 
@@ -272,7 +304,16 @@ export class VirtualRobot {
   private showText(...lines: string[]) {
     this.stopScene()
     this.view.screen = 'text'
+    this.view.card = null
     this.view.text = lines.map((l) => String(l).slice(0, 12))
+  }
+
+  /** Something it was asked for in big letters: until the face is set again. */
+  private showCard(card: ScreenCard) {
+    this.stopScene()
+    this.view.screen = 'text'
+    this.view.text = null
+    this.view.card = card
   }
 
   private chestPlay(key: string, seconds?: number | null, then?: string) {
@@ -298,11 +339,28 @@ export class VirtualRobot {
     else this.chestUntil = this.now() + (seconds ?? 10) * 1000
   }
 
-  private idle() {
+  private idle(face = true) {
     this.view.mode = 'idle'
-    this.neural(false)
-    this.faceSet(this.cfg.face.idleExpression ?? 'neutral')
+    if (face) {
+      this.neural(false)
+      this.faceSet(this.cfg.face.idleExpression ?? 'neutral')
+    }
     this.chestPlay(this.cfg.chest.idleAnimation ?? 'heartbeat')
+  }
+
+  /** There is a card on the face that hasn't had its seconds yet. */
+  private reading(): boolean {
+    return Boolean(this.view.screen === 'text' && this.view.card && this.revertAt && this.revertAt > this.now())
+  }
+
+  /**
+   * Listening, for all to see. When it listens on after an answer (`on`), a card that came with that
+   * answer stays up for its time: an address is there to be typed over (firmware: look_listening).
+   */
+  private lookListening(on = false) {
+    this.view.mode = 'listening'
+    if (!(on && this.reading())) this.faceSet('listening')
+    this.chestPlay('listening')
   }
 
   private express(expression: string, seconds?: number | null) {
@@ -370,7 +428,7 @@ export class VirtualRobot {
     const c = this.cfg.clock ?? {}
     this.view.mode = 'clock'
     this.view.screen = 'clock'
-    this.view.clock = { face: face || c.face || 'classic', colors: c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true }
+    this.view.clock = { face: face || c.face || 'classic', colors: c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true, own: c.own ?? null }
     this.clockUntil = seconds ? this.now() + seconds * 1000 : null
     return true
   }
@@ -414,7 +472,8 @@ export class VirtualRobot {
       this.view.muted = Boolean(cfg.voice.muted)
       this.audioVolume = cfg.voice.volume ?? 70
     }
-    if (this.view.mode === 'idle') this.idle()
+    if (this.view.mode === 'idle' && ['picture', 'playing', 'ticker'].includes(this.view.screen)) this.chestPlay(cfg.chest.idleAnimation ?? 'heartbeat')
+    else if (this.view.mode === 'idle') this.idle()
     else if (this.view.screen === 'clock') {
       if (cfg.clock?.enabled) this.showClockAgain()
       else if (this.view.mode === 'clock') this.idle()
@@ -446,7 +505,7 @@ export class VirtualRobot {
   /** What a real robot tells the server about how it was built. */
   private capabilities() {
     const p = this.parts
-    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true }
+    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true, talk: 1, panels: 1, ticker: 1 }
   }
 
   private async announce() {
@@ -484,6 +543,7 @@ export class VirtualRobot {
     this.done = []
     this.events = []
     this.todo = []
+    this.picture = this.song = this.ticker = null
     this.chain = Promise.resolve()
     this.configVersion = null
     this.failures = 0
@@ -528,9 +588,9 @@ export class VirtualRobot {
     this.typed?.('')
     this.typed = null
     this.todo = []
-    this.wakeOn = false
+    this.wakeOn = this.asking = false
     if (this.view.power !== 'off') this.log('note', 'Switched off.')
-    Object.assign(this.view, { power: 'off', busy: false, recording: false, saying: '', sayingAt: 1, music: null, typeNow: 0, wake: 'off', volumeRing: null, speed: null, screen: 'eyes' })
+    Object.assign(this.view, { power: 'off', busy: false, recording: false, talking: false, saying: '', sayingAt: 1, music: null, typeNow: 0, wake: 'off', volumeRing: null, speed: null, picture: null, song: null, screen: 'eyes' })
   }
 
   // --- the loops -------------------------------------------------------------------------------
@@ -571,6 +631,7 @@ export class VirtualRobot {
     const body = {
       state: {
         expression: v.screen === 'eyes' ? v.expression : v.screen,
+        picture: this.picture?.id ?? '',
         chest: v.chest,
         mode: v.mode,
         uptime: Math.round((this.now() - this.startedAt) / 1000),
@@ -599,7 +660,10 @@ export class VirtualRobot {
     this.done = this.done.slice(sent.done.length)
     this.events = this.events.filter((e) => !sent.events.includes(e))
     if (news && this.knobNews === news) this.knobNews = null
-    if (answer.config) this.useConfig(answer.config)
+    if (answer.config) {
+      this.useConfig(answer.config)
+      void this.keepPictures(answer.config.demo?.score)
+    }
     if ('weather' in answer) this.view.weather = answer.weather ?? null
     if (!this.todo.length) this.interrupted = false
     this.todo.push(...(answer.commands ?? []))
@@ -635,6 +699,7 @@ export class VirtualRobot {
       if (this.revertAt && now > this.revertAt) {
         this.revertAt = null
         if (v.mode === 'idle' && v.screen !== 'speed') this.faceSet(this.cfg.face.idleExpression ?? 'neutral')
+        else if (v.mode === 'listening' && v.screen === 'text') this.faceSet('listening') // the card has been up long enough
       }
       if (this.clockUntil && now > this.clockUntil) {
         this.clockUntil = null
@@ -651,7 +716,10 @@ export class VirtualRobot {
         v.saying = ''
         v.heard = ''
       }
+      this.usePanels(now)
       if ((v.mode === 'idle' || v.mode === 'clock') && !this.holdUntil && !v.busy) {
+        // (A picture or a song on its face stays up: it neither dozes off nor turns into a clock.)
+        const shows = Boolean(this.picture || this.song || (this.ticker && !this.ticker.card.paused && (this.ticker.since === null || this.now() - this.ticker.since < 14_400_000)))
         const quiet = now - this.lastActive
         const sleepAfter = this.cfg.face.sleepAfterMinutes ?? 30
         const c = this.cfg.clock ?? {}
@@ -662,10 +730,10 @@ export class VirtualRobot {
           // Nobody has been there for a while: it nods off, and wakes when someone comes back.
           this.goToSleep()
           this.awaySleep = true
-        } else if (sleepAfter && quiet > sleepAfter * this.unit() && !(watching && v.present)) {
+        } else if (sleepAfter && !shows && quiet > sleepAfter * this.unit() && !(watching && v.present)) {
           this.goToSleep()
           this.awaySleep = Boolean(watching)
-        } else if (v.mode === 'idle' && c.enabled && quiet > (c.afterMinutes ?? 5) * this.unit()) this.showClock()
+        } else if (v.mode === 'idle' && c.enabled && !shows && quiet > (c.afterMinutes ?? 5) * this.unit()) this.showClock()
       }
     }
   }
@@ -678,6 +746,7 @@ export class VirtualRobot {
     if (this.cutIn()) return
     this.event('touch')
     this.log('out', 'A pat on the head.')
+    this.dropPanels() // a picture, a timer or a song goes away
     if (this.musicPlaying) this.musicPlaying.stop()
     if (this.showing) return void (this.showStop = true) // and the show
     if (this.view.busy) return
@@ -699,6 +768,7 @@ export class VirtualRobot {
   talkDown() {
     if (!this.on) return
     if (this.showing) return void (this.showStop = true)
+    if (this.secondTap()) return
     if (this.view.recording || this.typed) return this.endListening()
     if (this.talkHeld) return
     this.talkHeld = true
@@ -707,7 +777,8 @@ export class VirtualRobot {
     if (this.view.busy && !cut) return
     this.event('button')
     this.log('out', 'The talk button.')
-    this.listen(() => this.talkHeld)
+    this.tappedAt = this.now()
+    this.listen(() => this.talkHeld || this.view.talking)
   }
 
   talkUp() {
@@ -718,13 +789,62 @@ export class VirtualRobot {
   talkClick() {
     if (!this.on) return
     if (this.showing) return void (this.showStop = true)
+    if (this.secondTap()) return
     if (this.view.recording || this.typed) return this.endListening()
     const cut = this.cutIn()
     if (!this.parts.audio) return this.log('note', 'The talk button does nothing without a microphone and speaker.')
     if (this.view.busy && !cut) return
     this.event('button')
     this.log('out', 'The talk button.')
+    this.tappedAt = this.now()
     this.listen()
+  }
+
+  /** The Conversation button on the page: starts one, or ends the one going on. */
+  conversation() {
+    if (!this.on) return
+    if (this.view.talking) return this.endConversation()
+    if (this.showing) return void (this.showStop = true)
+    if (!this.parts.audio) return this.log('note', 'It can\'t talk with you without a microphone and speaker.')
+    if (this.view.recording || this.typed || (this.wakeOn && this.view.mode === 'listening')) return this.makeConversation()
+    const cut = this.cutIn()
+    if ((this.view.busy || this.asking) && !cut) return
+    this.event('button')
+    this.log('out', 'A conversation.')
+    this.listen(undefined, true)
+  }
+
+  private endConversation() {
+    this.log('out', 'The conversation is over.')
+    this.closing = true
+    this.view.talking = false
+    this.talkCut = 0
+    if (this.wakeOn) this.wakeSend({ type: 'enough' })
+    if (this.cutIn()) this.talkCut = 0
+    this.endListening()
+  }
+
+  /** What it is listening to now begins a conversation. */
+  private makeConversation() {
+    this.tappedAt = 0
+    this.view.talking = true
+    this.log('out', 'A second tap: a conversation.')
+    if (this.wakeOn) this.wakeSend({ type: 'talk' })
+  }
+
+  /** The talk button, pressed again right after the first time: this is a conversation. Pressed later, through the wake word's connection: never mind. */
+  private secondTap(): boolean {
+    const v = this.view
+    const listening = v.recording || Boolean(this.typed) || (this.wakeOn && v.mode === 'listening')
+    if (this.now() - this.tappedAt < 600 && !v.talking && (listening || this.asking || this.wakeOn)) {
+      this.makeConversation()
+      return true
+    }
+    if (this.wakeOn && v.mode === 'listening') {
+      this.wakeSend({ type: 'enough' })
+      return true
+    }
+    return false
   }
 
   /** Enough said: a recording (or the wait for something typed) ends now. */
@@ -795,12 +915,18 @@ export class VirtualRobot {
     this.watchButtons()
     f.downAt = this.now()
     f.skip = false
+    if ((this.view.recording || this.typed) && this.talksOn(name) && !this.view.talking && f.downAt - f.upAt <= (this.cfg.buttons?.gap ?? 350)) {
+      // Tapped again straight away: it is listening already, and will go on after its answer.
+      f.skip = true
+      this.event('press', `${name},double,converse`)
+      return this.makeConversation()
+    }
     if (this.view.recording || this.typed) {
       f.skip = true // "that's all", not another question
       return this.endListening()
     }
     // While it speaks any button hushes it; the one that talks then goes on to listen.
-    if (this.cutIn() && this.cfg.buttons?.[name]?.tap !== 'talk') f.skip = true
+    if (this.cutIn() && !['talk', 'converse'].includes(this.cfg.buttons?.[name]?.tap ?? '')) f.skip = true
   }
 
   buttonUp(name: ButtonKey) {
@@ -816,7 +942,13 @@ export class VirtualRobot {
     }
     f.taps += 1
     f.upAt = this.now()
-    if (f.taps >= (used.triple ? 3 : used.double ? 2 : 1)) this.settleTaps(name)
+    if (f.taps >= (this.talksOn(name) ? 1 : used.triple ? 3 : used.double ? 2 : 1)) this.settleTaps(name)
+  }
+
+  /** Tap to talk, double tap for a conversation: it listens at the first tap, without waiting for a second. */
+  private talksOn(name: ButtonKey): boolean {
+    const used = this.cfg.buttons?.[name] ?? {}
+    return used.tap === 'talk' && used.double === 'converse' && !used.triple
   }
 
   private watchButtons() {
@@ -847,12 +979,23 @@ export class VirtualRobot {
       this.showStop = true // any button ends the show, and does nothing else
       return this.event('press', `${name},${what},show`)
     }
-    if (v.busy || v.mode === 'listening' || v.mode === 'thinking') return
+    if (this.wakeOn && !v.busy && (act === 'talk' || act === 'converse')) {
+      // Through the wake word's connection the taps after the first arrive here.
+      if (act === 'talk' && this.talksOn(name) && !v.talking && this.now() - this.tappedAt < (this.cfg.buttons?.gap ?? 350) + 300) {
+        this.event('press', `${name},double,converse`)
+        return this.makeConversation()
+      }
+      if (v.mode === 'listening') return this.wakeSend({ type: 'enough' })
+    }
+    if (v.busy || this.asking || v.mode === 'listening' || v.mode === 'thinking') return
     if (act === 'ask' && this.failures >= 2) return this.cannotAsk()
-    if (act === 'talk' && !this.parts.audio) return this.express('confused', 3)
+    if ((act === 'talk' || act === 'converse') && !this.parts.audio) return this.express('confused', 3)
     this.event('press', `${name},${what},${act}`)
     this.hurry = true
-    if (act === 'talk') this.listen(what === 'hold' ? () => this.fingers[name].downAt !== null : undefined)
+    if (act === 'talk' || act === 'converse') {
+      this.tappedAt = this.now()
+      this.listen(act === 'talk' && what === 'hold' ? () => this.fingers[name].downAt !== null : undefined, act === 'converse')
+    }
     else if (act === 'mute') this.setVolume(0, true)
     else if (act === 'louder' || act === 'quieter') this.setVolume(act === 'louder' ? 10 : -10)
     else if (act === 'sleep') {
@@ -860,6 +1003,7 @@ export class VirtualRobot {
       else this.goToSleep()
     } else if (act === 'stop') {
       this.musicPlaying?.stop()
+      this.dropPanels()
       this.poke()
       if (v.mode === 'idle') this.idle()
     } else if (act === 'ask') {
@@ -880,10 +1024,12 @@ export class VirtualRobot {
     text = text.trim()
     if (!this.on || !text) return
     if (this.typed) return this.typed(text)
+    const talk = this.view.talking && !this.closing
     this.cutIn()
+    this.talkCut = 0
     const run = this.run
     void this.exclusive(async () => {
-      if (run === this.run) await this.converse(undefined, text)
+      if (run === this.run) await this.converse(talk ? 'talk' : 'tap', undefined, text)
     })
   }
 
@@ -891,6 +1037,8 @@ export class VirtualRobot {
   private cutIn(): boolean {
     if (!this.speaking) return false
     this.interrupted = true
+    this.cuts += 1
+    if (this.view.talking) this.talkCut = this.now()
     this.event('interrupt', String(this.speaking.played()))
     this.log('out', 'Cut short.')
     this.speaking.stop()
@@ -902,15 +1050,19 @@ export class VirtualRobot {
 
   // --- talking ---------------------------------------------------------------------------------
 
-  private listen(keepGoing?: () => boolean) {
+  private listen(keepGoing?: () => boolean, talk = false) {
+    // "Wait, I meant...": cutting in on an answer in a conversation goes on with that conversation.
+    if (this.now() - this.talkCut < 3000) talk = true
+    this.talkCut = 0
     if (this.wakeOn) {
       // Through the wake word connection, which decides by itself when the question is over.
       this.talkHeld = false
-      return this.wakeSend({ type: 'listen' })
+      return this.wakeSend({ type: 'listen', talk })
     }
     const run = this.run
+    const cuts = this.cuts
     void this.exclusive(async () => {
-      if (run === this.run) await this.converse(keepGoing)
+      if (run === this.run && cuts === this.cuts) await this.converse(talk ? 'talk' : 'tap', keepGoing)
     })
   }
 
@@ -944,12 +1096,13 @@ export class VirtualRobot {
     }
   }
 
-  private async say(text: string, audio?: AudioRef | null, expression?: string | null, chestAfter?: string | null, gesture?: string | null, eyes?: string | null, show?: string | null) {
+  private async say(text: string, audio?: AudioRef | null, expression?: string | null, chestAfter?: string | null, gesture?: string | null, eyes?: string | null, show?: string | null, card?: ScreenCard | null) {
     const run = this.run
     await this.stopMusic() // one thing at a time on the speaker
     this.view.mode = 'speaking'
     this.neural(false)
     this.faceSet(expression || 'happy')
+    if (card) this.showCard(card)
     // `show` is a chest drawing to wear while it speaks (a scene of a story) in place of the talking lights.
     this.chestPlay(show || 'speaking')
     this.eyesMove(eyes) // a nod with "yes", a shake with "no"
@@ -971,14 +1124,46 @@ export class VirtualRobot {
     if (run !== this.run) return
     this.view.sayingAt = 1
     this.sayingUntil = this.now() + 6000
-    this.idle()
+    this.idle(!card)
     if (chestAfter && chestAfter !== 'speaking' && chestAfter !== 'off') this.chestPlay(chestAfter, 6)
-    if (expression && expression !== (this.cfg.face.idleExpression ?? 'neutral')) this.express(expression, 4)
+    if (card) {
+      this.revertAt = this.now() + card.seconds * 1000
+      if (this.holdUntil) this.holdUntil = this.revertAt
+    } else if (expression && expression !== (this.cfg.face.idleExpression ?? 'neutral')) this.express(expression, 4)
   }
 
-  /** Listens (or takes what was typed), sends it to the server, and says the answer. */
-  private async converse(keepGoing?: () => boolean, typed?: string) {
-    if (this.view.busy) return
+  /**
+   * One question and its answer, by voice or typed. In a conversation (firmware: Robot.converse) the
+   * next turn is lined up behind it, so that something it was told to say meanwhile comes in between.
+   */
+  private async converse(asked: Asked, keepGoing?: () => boolean, typed?: string) {
+    if (this.view.busy || this.asking) return
+    const run = this.run
+    const v = this.view
+    if (asked === 'tap' || asked === 'talk') v.talking = asked === 'talk'
+    this.closing = false
+    let next: Asked | null = null
+    try {
+      next = await this.exchange(asked, keepGoing, typed)
+    } finally {
+      if (run === this.run) {
+        this.asking = false
+        if (next !== 'more') v.talking = false
+        this.hurry = true // whatever the server lined up to come after this needn't wait
+      }
+    }
+    if (next && run === this.run) {
+      const cuts = this.cuts
+      void this.exclusive(async () => {
+        if (run === this.run && cuts === this.cuts && !this.closing) await this.converse(next!)
+        else if (run === this.run) v.talking = false
+      })
+    }
+  }
+
+  /** Listens (or takes what was typed), sends it to the server, and says the answer. Returns how to listen on, if at all. */
+  private async exchange(asked: Asked, keepGoing?: () => boolean, typed?: string): Promise<Asked | null> {
+    this.asking = true
     const run = this.run
     const v = this.view
     await this.stopMusic()
@@ -987,18 +1172,16 @@ export class VirtualRobot {
     // The longest it listens. The server hears the recording while it is made and says when the
     // speaker has stopped, which is what normally ends it.
     const seconds = this.cfg.voice.listenSeconds ?? this.cfg.voice.recordSeconds ?? 5
-    const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'x-sample-rate': '16000', 'x-play-rate': '16000' }
+    const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'x-sample-rate': '16000', 'x-play-rate': '16000', 'x-asked': asked }
     let pcm: Int16Array = new Int16Array(0)
     if (typed === undefined) {
-      v.mode = 'listening'
-      this.faceSet('listening')
-      this.chestPlay('listening')
+      this.lookListening(asked === 'more' || asked === 'answer')
       v.busy = true
       const sound = this.io.sound
       try {
         if (sound && sound.mic() === 'ok') {
           v.recording = true
-          this.recordStop = false
+          this.recordStop = this.closing
           // A real robot sends its recording as one request while it is made; a page can't, so
           // it goes up a piece at a time, and each answer says whether the end has been heard.
           let fed = true
@@ -1015,7 +1198,7 @@ export class VirtualRobot {
               at += p.length
             }
             const extra: Record<string, string> = { 'content-type': 'application/octet-stream' }
-            if (first) extra['x-first'] = '1'
+            if (first) Object.assign(extra, { 'x-first': '1', 'x-asked': asked })
             first = false
             return this.io.fetch(`${this.io.base}/api/device/hear`, { method: 'POST', headers: this.headers(extra), body: body.buffer as ArrayBuffer })
               .then(async (res) => {
@@ -1035,7 +1218,7 @@ export class VirtualRobot {
           if (fed && !first) headers['x-heard'] = 'fed'
         } else {
           // No microphone on this page: it listens for something typed instead, a little longer.
-          typed = await this.waitForTyping(seconds + 12, run)
+          typed = await this.waitForTyping(asked === 'tap' ? seconds + 12 : 30, run)
         }
       } catch (error) {
         this.note('The microphone could not be used', String((error as Error).message ?? error))
@@ -1046,7 +1229,12 @@ export class VirtualRobot {
         v.busy = false
         this.talkHeld = false
       }
-      if (run !== this.run) return
+      if (run !== this.run) return null
+      if (this.closing) {
+        // "End the conversation": what was recorded isn't a question.
+        this.idle()
+        return null
+      }
     }
     if (typed !== undefined) {
       headers['x-typed'] = encodeURIComponent(typed)
@@ -1069,20 +1257,32 @@ export class VirtualRobot {
       if (!res.ok) throw new HttpError(res.status, await res.text().catch(() => ''))
       answer = (await res.json()) as Reply
     } catch (error) {
-      if (run !== this.run) return
+      if (run !== this.run) return null
       this.note('A conversation failed', String((error as Error).message ?? error).slice(0, 150))
       this.idle()
       this.express('sad', 3)
       this.chestPlay('warning', 3)
-      return
+      return null
     }
-    if (run !== this.run) return
+    if (run !== this.run) return null
+    if (answer.again === 'talk') v.talking = true // ("let's talk")
     if (answer.heard && typed === undefined) {
       v.heard = answer.heard
       this.log('heard', answer.heard)
     }
-    await this.say(answer.say ?? '', answer.audio, answer.expression, answer.chest, answer.gesture, answer.eyes)
-    if (run === this.run) this.after(answer.after)
+    if (!answer.heard && !answer.say) {
+      // Nobody said anything: that was it, without a word or a sound.
+      this.idle(!this.reading())
+      return null
+    }
+    const cuts = this.cuts
+    this.asking = false
+    await this.say(answer.say ?? '', answer.audio, answer.expression, answer.chest, answer.gesture, answer.eyes, null, answer.card)
+    if (run !== this.run || cuts !== this.cuts || this.closing) return null
+    if (v.talking && answer.open) return 'more'
+    if (answer.again === 'answer') return 'answer'
+    this.after(answer.after)
+    return null
   }
 
   private waitForTyping(seconds: number, run: number): Promise<string> {
@@ -1140,6 +1340,7 @@ export class VirtualRobot {
       this.view.music = null
       if (run === this.run) {
         this.event('music_end')
+        if (this.song?.own) this.dropPanels(false, true)
         if (this.view.mode === 'idle') this.idle()
       }
     }
@@ -1167,6 +1368,7 @@ export class VirtualRobot {
     const run = this.run
     const v = this.view
     try {
+      await this.keepPictures(acts)
       await this.stopMusic()
       this.poke()
       this.revertAt = null
@@ -1228,7 +1430,16 @@ export class VirtualRobot {
         const c = this.cfg.clock ?? {}
         this.stopScene()
         v.screen = 'clock'
-        v.clock = { face: String(step[1] || c.face || 'classic'), colors: step[1] ? null : c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true }
+        v.clock = { face: String(step[1] || c.face || 'classic'), colors: step[1] ? null : c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true, own: c.own ?? null }
+        break
+      }
+      case 'p': {
+        const bytes = this.kept.get(String(step[1]))
+        if (!bytes) break
+        this.stopScene()
+        v.text = null
+        v.picture = bytes
+        v.screen = 'picture'
         break
       }
       case 'b': {
@@ -1240,6 +1451,74 @@ export class VirtualRobot {
       // (`l`, a look to one side, and any step a newer portal adds: skipped.)
     }
     return 0
+  }
+
+  // --- a picture, or what is playing, instead of its eyes (firmware/picture.py, playing.py) ------
+
+  private async fetchPicture(id: string): Promise<Uint8Array> {
+    const had = this.kept.get(id)
+    if (had) return had
+    const res = await this.io.fetch(`${this.io.base}/api/device/picture?id=${id}`, { headers: this.headers() })
+    if (!res.ok) throw new Error(`the picture could not be fetched: HTTP ${res.status}`)
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (bytes.length !== PICTURE_BYTES) throw new Error('the picture stopped halfway')
+    this.kept.set(id, bytes)
+    return bytes
+  }
+
+  /** The show's picture is fetched along with its settings. */
+  private async keepPictures(score: ShowScore | null | undefined) {
+    for (const act of score ?? []) for (const s of act.s) if (s[0] === 'p') await this.fetchPicture(s[1]).catch(() => {})
+  }
+
+  /** Takes the picture, the song or the timer off its face for good. */
+  private dropPanels(picture = true, song = true, ticker = picture && song) {
+    const v = this.view
+    if (ticker) this.ticker = null
+    if (picture) this.picture = null
+    if (song) this.song = null
+    if (((picture && v.screen === 'picture') || (song && v.screen === 'playing') || (ticker && v.screen === 'ticker')) && v.mode === 'idle') this.faceSet(this.cfg.face.idleExpression ?? 'neutral')
+    if (picture && v.screen !== 'picture') v.picture = null
+    if (song && v.screen !== 'playing') v.song = null
+    if (ticker && v.screen !== 'ticker') v.ticker = null
+  }
+
+  /** They have the face whenever it has nothing better to do. A picture for a
+   * moment goes first, then what is running (a timer), then a picture that stays, then the song. */
+  private usePanels(now: number) {
+    const v = this.view
+    const spent = (p: Panel | null) => Boolean(p && p.seconds && p.since !== null && now - p.since > p.seconds * 1000)
+    if (spent(this.picture)) this.dropPanels(true, false)
+    const s = this.song
+    if (s && (spent(s) || (s.own && !this.musicPlaying) || (s.card.duration && (now - s.began) / 1000 > s.card.duration + 12))) this.dropPanels(false, true)
+    const t = this.ticker
+    if (t) {
+      const ran = now - t.began
+      const done = !t.card.paused && t.card.total > 0 && ran >= t.card.total * 1000 + (passing(t) ? 0 : 8000)
+      if (done || spent(t) || (passing(t) && v.mode === 'listening')) {
+        // The counting is done: the timer it covered is back.
+        if (t.under) this.showTicker(t.under)
+        else this.dropPanels(false, false, true)
+      }
+    }
+    const picture = this.ticker && !this.picture?.seconds ? null : this.picture
+    const p = picture ?? this.ticker ?? this.song
+    const name = picture ? 'picture' : this.ticker ? 'ticker' : 'playing'
+    if (!p || v.mode !== 'idle' || v.screen === name || !['eyes', 'picture', 'playing', 'ticker'].includes(v.screen) || v.busy || this.showing || this.speedOn || this.sceneUntil || this.revertAt) return
+    this.stopScene()
+    p.since ??= now
+    if (picture) v.picture = picture.bytes
+    else if (this.ticker) v.ticker = { card: this.ticker.card, began: this.ticker.began }
+    else if (this.song) v.song = { card: this.song.card, began: this.song.began }
+    v.screen = name
+  }
+
+  /** Something starts running, or the one that runs changes: without its eyes popping up in between. */
+  private showTicker(t: Running) {
+    this.ticker = t
+    if (this.view.screen !== 'ticker') return
+    t.since ??= this.now()
+    this.view.ticker = { card: t.card, began: t.began }
   }
 
   // --- the speed test's dial (firmware/speed.py) ------------------------------------------------
@@ -1334,13 +1613,17 @@ export class VirtualRobot {
     // "Ambient" commands are the robot's own little fidgets. They don't count as company: a resting
     // robot keeps resting, and a sleeping one isn't bothered at all.
     const ambient = 'ambient' in cmd && cmd.ambient
-    if (ambient && (v.mode === 'sleeping' || v.busy || this.speedOn || (v.mode !== 'idle' && v.mode !== 'clock'))) {
+    // (A song for its face waits its turn there, so only sleep turns that away. A timer goes on while it
+    // sleeps. And while one is on its face its eyes stay off it, but its chest may do as it likes.)
+    if (ambient && cmd.type !== 'ticker' && (v.mode === 'sleeping' || (cmd.type !== 'playing' && (v.busy || this.speedOn || this.picture || this.song || (this.ticker && cmd.type !== 'matrix' && cmd.type !== 'chest') || (v.mode !== 'idle' && v.mode !== 'clock'))))) {
       this.done.push({ id: cmd.id, ok: true })
       return
     }
     if (!ambient && !['thinking', 'sleep', 'clock'].includes(cmd.type)) this.poke('command')
     if (!ambient) this.log('in', describeCommand(cmd))
-    if (this.showing && ['say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify'].includes(cmd.type)) await this.endShow() // one thing at a time
+    // Something else was picked for its face, and not just for a moment.
+    if (!ambient && ((cmd.type === 'expression' && !cmd.seconds) || cmd.type === 'sleep' || (cmd.type === 'clock' && cmd.on && !cmd.seconds))) this.dropPanels(true, true, cmd.type === 'expression')
+    if (this.showing && ['picture', 'say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify'].includes(cmd.type)) await this.endShow() // one thing at a time
     try {
       switch (cmd.type) {
         case 'show':
@@ -1363,6 +1646,41 @@ export class VirtualRobot {
           this.neural(false)
           this.eyesMove(cmd.name)
           break
+        case 'picture':
+          if (!cmd.on) this.dropPanels(true, false)
+          else {
+            const bytes = await this.fetchPicture(cmd.picture!)
+            this.picture = { id: cmd.picture!, bytes, seconds: cmd.seconds ?? 0, since: null }
+            this.revertAt = null
+            if (v.screen === 'picture') v.picture = bytes
+            if (v.mode === 'idle') this.idle()
+          }
+          break
+        case 'playing':
+          this.dropPanels(false, true)
+          if (cmd.on) {
+            if (v.mode === 'clock') this.idle() // (the clock is back by itself once the song is off its face)
+            this.song = { card: { title: cmd.title ?? [], artist: cmd.artist ?? [], duration: cmd.duration ?? 0 }, began: this.now() - (cmd.at ?? 0) * 1000, seconds: cmd.seconds ?? 0, since: null, own: Boolean(cmd.own) }
+          }
+          break
+        case 'ticker': {
+          const had = this.ticker
+          if (!cmd.on) {
+            // One that was covered for a moment is taken away underneath.
+            if (had?.under && !cmd.all) had.under = null
+            else if (had && (!passing(had) || cmd.all)) this.dropPanels(false, false, true)
+            break
+          }
+          const card: TickerCard = { kind: cmd.kind!, label: cmd.label ?? '', total: cmd.total ?? 0, from: cmd.from, down: cmd.down, paused: cmd.paused }
+          const next: Running = { card, began: this.now() - (cmd.at ?? 0), seconds: cmd.seconds ?? 0, since: null, under: null }
+          if (passing(next)) next.under = had && passing(had) ? had.under : had
+          if (had && passing(had) && !passing(next)) had.under = next // (after the counting)
+          else {
+            if (v.mode === 'clock') this.idle()
+            this.showTicker(next)
+          }
+          break
+        }
         case 'speedtest':
           // The server measures the internet line; the dial on the face follows along.
           if (!this.speedOn) void this.speedtest()
@@ -1403,7 +1721,7 @@ export class VirtualRobot {
             await this.exclusive(async () => {
               if (run !== this.run) return
               if (this.interrupted) return fail('interrupted')
-              await this.say(cmd.text, cmd.audio, cmd.expression, cmd.chest, cmd.gesture, (cmd as { eyes?: string | null }).eyes, cmd.show)
+              await this.say(cmd.text, cmd.audio, cmd.expression, cmd.chest, cmd.gesture, (cmd as { eyes?: string | null }).eyes, cmd.show, cmd.card)
             })
           }
           break
@@ -1417,14 +1735,16 @@ export class VirtualRobot {
           else this.showClock(cmd.seconds, cmd.face)
           break
         case 'listen':
-          if (this.parts.audio && !v.busy) this.listen()
+          // While it speaks (a page checks in meanwhile, a board doesn't) this is what comes after.
+          if (this.parts.audio && !v.recording && !this.asking && !v.talking) this.listen(undefined, Boolean(cmd.talk))
           else fail(!this.parts.audio ? 'no microphone fitted' : 'busy')
           break
         case 'thinking':
           this.thinking(cmd.on)
           break
         case 'text':
-          this.showText(cmd.text)
+          if (cmd.card) this.showCard(cmd.card)
+          else this.showText(cmd.text)
           this.revertAt = this.now() + (cmd.seconds ?? 5) * 1000
           break
         case 'identify':
@@ -1628,6 +1948,7 @@ export class VirtualRobot {
               this.neural(false)
               this.faceSet('listening')
               this.chestPlay('listening')
+              v.talking = Boolean(msg.talk)
               this.log('out', 'It heard its wake word.')
               if (chime) sound.beeps([[1175, 70]], this.loudness())
             } else if (msg.event === 'thinking') {
@@ -1636,14 +1957,24 @@ export class VirtualRobot {
                 this.log('heard', v.heard)
               }
               this.thinking(true)
-            } else if (msg.event === 'idle') this.idle()
-            else if (msg.event === 'reply') {
+            } else if (msg.event === 'again') {
+              if (v.busy) continue
+              // It has answered, and listens for what you say to that.
+              v.talking = Boolean(msg.talk)
+              this.poke('voice')
+              this.lookListening(true)
+            } else if (msg.event === 'idle') {
+              v.talking = false
+              this.idle(!this.reading())
+            }
+            if (msg.event === 'reply') {
               // Said while this loop keeps in touch, so the session is still there for a follow-up.
               void this.exclusive(async () => {
                 if (run !== this.run) return
-                await this.say(String(msg.say ?? ''), msg.audio as AudioRef | null, msg.expression as string, msg.chest as string, msg.gesture as string, msg.eyes as string | null)
+                await this.say(String(msg.say ?? ''), msg.audio as AudioRef | null, msg.expression as string, msg.chest as string, msg.gesture as string, msg.eyes as string | null, null, msg.card as ScreenCard | null)
                 if (run !== this.run) return
                 this.after(msg.after as string | null)
+                v.talking = false // (until the server says it goes on)
                 this.wakeSend({ type: 'ready' })
               })
             }

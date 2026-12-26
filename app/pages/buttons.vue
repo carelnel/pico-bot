@@ -23,7 +23,8 @@ function about(s: ButtonSlot): string {
 }
 const isDefault = (b: ButtonKey) => JSON.stringify(buttons.value?.[b]) === JSON.stringify(defaultButtons[b])
 const reset = (b: ButtonKey) => buttons.value && (buttons.value[b] = clone(defaultButtons[b]))
-const talks = (b: ButtonKey) => pressKeys.some((p) => buttons.value?.[b][p].do === 'talk')
+const talksOn = (b: ButtonKey) => buttons.value?.[b].tap.do === 'talk' && buttons.value[b].double.do === 'converse' && !tapWaits(buttons.value[b])
+const talks = (b: ButtonKey) => pressKeys.some((p) => buttons.value?.[b][p].do === 'talk' || buttons.value?.[b][p].do === 'converse')
 
 // "Try it" works on this robot whenever it is on, buttons or not.
 const { robots } = useRobots()
@@ -78,8 +79,11 @@ async function tryIt(b: ButtonKey, p: PressKey) {
           <p :id="`${b}-${p}-about`" class="text-xs text-pretty text-muted-foreground">{{ about(buttons[b][p]) }}</p>
         </div>
 
-        <p v-if="slotUsed(buttons[b].tap) && tapWaits(buttons[b])" class="mt-auto flex gap-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-pretty" :class="buttons[b].tap.do === 'talk' ? 'text-foreground' : 'text-muted-foreground'">
-          <Info class="size-4 shrink-0 text-primary" /> A single tap waits {{ (buttons.gapMs / 1000).toFixed(2) }} s to see if another follows.{{ buttons[b].tap.do === 'talk' ? ' Set double and triple tap to Nothing and it listens at once.' : '' }}
+        <p v-if="talksOn(b)" class="mt-auto flex gap-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-pretty text-muted-foreground">
+          <Info class="size-4 shrink-0 text-primary" /> A single tap doesn't wait: it listens at once, and a second tap right after it makes it a conversation.
+        </p>
+        <p v-else-if="slotUsed(buttons[b].tap) && tapWaits(buttons[b])" class="mt-auto flex gap-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-pretty" :class="buttons[b].tap.do === 'talk' ? 'text-foreground' : 'text-muted-foreground'">
+          <Info class="size-4 shrink-0 text-primary" /> A single tap waits {{ (buttons.gapMs / 1000).toFixed(2) }} s to see if another follows.{{ buttons[b].tap.do === 'talk' ? ' Give double tap a conversation or Nothing, and triple tap Nothing, and it listens at once.' : '' }}
         </p>
       </Card>
     </div>

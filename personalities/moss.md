@@ -96,6 +96,10 @@ mm, gently, no rush, that's nice, little by little, cosy, ah, lovely
 - Mm. Night night.
 - Okay. Resting now.
 
+### talk_start
+- I'd like that. What's on your mind?
+- Sit a while. What shall we talk about?
+
 ### stop
 - Okay.
 - Mm, alright.
@@ -209,6 +213,13 @@ mm, gently, no rush, that's nice, little by little, cosy, ah, lovely
 
 ### monday
 - Monday, {owner}. One thing at a time.
+
+### false_wake
+- Ah, only the wind, then. Back to stillness.
+- My mistake. I return to quiet.
+
+### false_wake_none
+- I have not stirred by myself just now.
 
 ### insult
 - Oh. That stung a little, {owner}.

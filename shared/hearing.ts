@@ -114,6 +114,32 @@ export interface Correction {
   meant: string
 }
 
+/**
+ * What went wrong between the sentence as it was heard and as it was said: the smallest run of words
+ * that differs. A very short word is taken with a neighbour, because "to" means "two" only sometimes.
+ * Null when nothing differs, or too much for a rule about words.
+ */
+export function mishearing(heard: string, said: string): Correction | null {
+  const words = (s: string) => s.trim().split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean)
+  const h = words(heard)
+  const m = words(said)
+  const same = (a?: string, b?: string) => a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase()
+  let from = 0
+  while (from < h.length && from < m.length && same(h[from], m[from])) from++
+  let end = 0
+  while (end < h.length - from && end < m.length - from && same(h[h.length - 1 - end], m[m.length - 1 - end])) end++
+  if (from === h.length && from === m.length) return null
+  const part = () => ({ heard: h.slice(from, h.length - end).join(' '), meant: m.slice(from, m.length - end).join(' ') })
+  // Something that was left out, or a word of a letter or three: its neighbours come along.
+  while (!part().heard || !part().meant || part().heard.length <= 3) {
+    if (from > 0) from--
+    else if (end > 0) end--
+    else break
+  }
+  const fix = part()
+  return fix.heard && fix.meant && fix.heard.length <= 60 && fix.meant.length <= 60 && fix.heard.split(' ').length <= 6 ? fix : null
+}
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** The owner's own list of "when you hear X, I said Y", applied to whole words. */

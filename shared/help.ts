@@ -27,7 +27,7 @@ export const boardTests: BoardTest[] = [
 ]
 
 /** Every file a finished robot has on its board. A test checks this against the firmware bundle. */
-export const robotFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'speed.py', 'chest_frames.py', 'face_data.py', 'moves_data.py', 'season_data.py', 'clock_data.py', 'startup_data.py', 'setup_data.py', 'roots.py', 'version.py', 'config.py']
+export const robotFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'speed.py', 'picture.py', 'playing.py', 'ticker.py', 'chest_frames.py', 'face_data.py', 'moves_data.py', 'season_data.py', 'clock_data.py', 'startup_data.py', 'setup_data.py', 'roots.py', 'version.py', 'config.py']
 
 const START = '# --- board (the portal\'s Help page fills this in for your board) ---'
 const END = '# --- end board ---'
@@ -83,6 +83,7 @@ export const helpItems: HelpItem[] = [
     id: 'no-port', group: 'The computer and Thonny', symptom: 'Thonny doesn\'t find the board (no port to pick, or "Unable to connect")',
     likely: 'A USB cable that only charges, or a board that needs to be put in download mode once.',
     steps: [
+      'Not tied to Thonny? In Chrome or Edge, **Set up the board** on **Build & flash** does all of this without it.',
       'Try another USB cable. Many cables that come with lamps and headphones carry power only. A cable that moved files to a phone is a data cable.',
       'Plug it straight into the computer, not through a hub or a screen.',
       'FireBeetle or other ESP32-S3: hold **BOOT**, tap **RST**, let go of BOOT. The board now shows up as a port for installing MicroPython. After installing, press **RST** once: it comes back as a *different* port, so pick the new one in Thonny\'s bottom-right corner.',
@@ -105,6 +106,7 @@ export const helpItems: HelpItem[] = [
     id: 'flash-fails', group: 'The computer and Thonny', symptom: 'Installing MicroPython fails ("Failed to connect", "No serial data received", or it stops halfway)',
     likely: 'The board is not in download mode, or the cable is poor.',
     steps: [
+      'Try it from the portal instead: **Build & flash** → **Set up the board**, in Chrome or Edge. It fetches the right build, wipes the board and says what to press.',
       'Put it in download mode again right before pressing Install: hold **BOOT**, tap **RST**, let go of BOOT.',
       'In the install window, pick the port by hand under *Target port* instead of leaving it to Thonny.',
       'Another cable, another USB socket (one on the back of a desktop computer).',
@@ -116,6 +118,7 @@ export const helpItems: HelpItem[] = [
     id: 'restarts', group: 'The computer and Thonny', symptom: 'The board keeps restarting, or disappears from USB every few seconds',
     likely: 'The power dips when a part switches on, or the program crashes at start.',
     steps: [
+      'Portal → **USB cable**, in Chrome or Edge: it shows what the board prints and explains the usual causes.',
       'Hold **BOOT** during the first three seconds after it starts. It stays put, and Thonny can connect.',
       'Run board test 1: it prints the end of `error.log`, the robot\'s own note of its last crash.',
       'Run board test 10: it starts the parts one at a time and names the one that knocks the board over.',
@@ -137,6 +140,7 @@ export const helpItems: HelpItem[] = [
     id: 'upload', group: 'The computer and Thonny', symptom: 'Copying the files fails, or the robot says a file is missing (`ImportError`)',
     likely: 'Not every file arrived on the board.',
     steps: [
+      'Quickest: portal → **USB cable** → **Update it over the cable**, in Chrome or Edge. It puts every program file on and checks each one; `config.py` stays.',
       'In Thonny turn on **View → Files**. The bottom half is the board: it must list every .py file from the unzipped folder, loose in the top level, not inside a folder.',
       'Upload the *files*, not the folder: open the unzipped folder in the top half, select everything in it, right-click, **Upload to /**.',
       'Press Stop first. Thonny can\'t write while the robot\'s program runs.',
@@ -283,7 +287,7 @@ export const helpItems: HelpItem[] = [
       'Nothing arrives: run board test 6. It shows a loudness bar and says whether the microphone sends anything at all.',
       'INMP441: **VDD to 3V3** (5 V destroys it), **L/R to GND**.',
       'It hears but gets it wrong: speak from about half a metre after the listening face appears, and set your language on the **Voice** page instead of "auto". The Whisper model *small* is much better than *base* and needs about 2 GB of memory on the server.',
-      'Too quiet or distorted: `MIC_SHIFT` in `config.py` (13 is louder, 15 quieter). Board test 6 suggests a value.',
+      'Too quiet or distorted: portal → **Mic & speaker** records a sentence and sets the right loudness. (Without the portal: `MIC_SHIFT` in `config.py`, where 13 is louder and 15 quieter; board test 6 suggests a value.)',
       'Keep the microphone away from the speaker and point its small hole outwards.',
     ],
     test: '06_mic',
@@ -330,7 +334,7 @@ export const helpItems: HelpItem[] = [
       'One that seems pressed all the time rests the other way. Change **Rests high** for it on the robot\'s page, under *Wi-Fi & update*. A TTP223 as it is sold rests low; with its AHLB pad (usually marked A) bridged it rests high.',
       'It works every second touch: the TOG pad (usually marked B) is bridged. Open it again.',
       'A double tap counts as two single ones, or a tap as holding: change the times on the portal\'s **Buttons** page, under *Your fingers*.',
-      'A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. Set those to *Nothing* for the button you talk with.',
+      'A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. For the button you talk with, set triple tap to *Nothing* and double tap to *Have a conversation* or *Nothing*: then it listens at once.',
       'The robot won\'t start with the buttons fitted: the one on IO0 must rest high. If it rests low, the board waits for new firmware instead. Unplug that button to check.',
     ],
     test: '08_inputs',
@@ -437,6 +441,17 @@ export const helpItems: HelpItem[] = [
     ],
   },
 
+  {
+    id: 'phone-alerts', group: 'The portal and the server', symptom: 'Reminders don\'t arrive on my phone',
+    likely: 'It is set to send only when you are out, and a presence sensor sees someone.',
+    steps: [
+      '**Phone alerts → What and when** says whether it would send right now, and which kinds go to your phone. Timers and the morning briefing are off until you switch them on.',
+      'Press **Send a test** next to the phone, or in the ntfy card. When it doesn\'t go through, the reason is shown there.',
+      'The test arrives but reminders come late: the phone is saving battery. Allow the browser or the ntfy app to run in the background.',
+      '"This needs a secure (https) address": browsers only show a website\'s notifications over https. Use the ntfy app, or give the portal an address through Tailscale; the page has the command.',
+      'The notification arrives, but its button says the server could not be reached: the phone can\'t reach the portal from where it is. Use an address that works there (Tailscale), and put it under **More settings** in the ntfy card.',
+    ],
+  },
   // --- Updates
   {
     id: 'update-server', group: 'Updates', symptom: 'Updating the server fails',

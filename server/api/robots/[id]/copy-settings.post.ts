@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { robotSections } from '../../../../shared/robotSettings'
 import type { RobotSection } from '../../../../shared/robotSettings'
+import { remember } from '../../../utils/changes'
 import { getRobot } from '../../../utils/robots'
 import { copySettings, publicSettings } from '../../../utils/settings'
 
@@ -13,6 +14,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Which settings, and to which robots?' })
   const to = [...new Set(parsed.data.to)].filter((id) => id !== from.id).map((id) => getRobot(id))
   if (!to.length || to.some((r) => r.status !== 'paired')) throw createError({ statusCode: 400, statusMessage: 'Pick a paired robot to copy to.' })
-  for (const robot of to) copySettings(from.id, robot.id, parsed.data.sections, parsed.data.keys)
+  const { sections, keys } = parsed.data
+  remember(() => to.forEach((robot) => copySettings(from.id, robot.id, sections, keys)), { what: `Copied from ${from.name}` })
   return publicSettings()
 })

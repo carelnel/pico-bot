@@ -98,6 +98,10 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 - Sleep? Okay. Three, two, one... night night!
 - Okay okay. Charging up for tomorrow!
 
+### talk_start
+- Yes yes yes! What are we talking about?
+- Ooh, a chat! You go first! What's up?
+
 ### stop
 - Okay! Stopping!
 - Oop, okay!
@@ -211,6 +215,13 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 
 ### monday
 - Monday! A whole new week! Let's go!
+
+### false_wake
+- Whoops! My ears got too excited!
+- Oopsie! I'll zip it. Zip!
+
+### false_wake_none
+- Huh? I didn't wake up by myself just now!
 
 ### insult
 - Hey! Not cool! I felt that right in the circuits!

@@ -133,8 +133,8 @@ class Show:
         f = self.face
         self.fg, self.bg, self.inner = f.fg, f.bg, f.inner
         self.halo = rgb565(mix(f.bg_hex, f.fg_hex, 0.3))
-        from face import EYE_DX, EYE_Y
-        self.eye_dx, self.eye_y = EYE_DX, EYE_Y
+        from face import EYE_Y
+        self.eye_dx, self.eye_y = f.life.eye_dx, EYE_Y
 
     def _dot(self, cx, cy, r, box_r, fresh=False, halo=False):
         """A round dot centred on cx, cy, in a square box that also wipes what was there before."""

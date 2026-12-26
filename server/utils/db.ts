@@ -176,6 +176,43 @@ export const migrations: (string | ((db: DatabaseSync) => void))[] = [
     )`)
     adoptOverrides(db)
   },
+  // What was changed in the settings and when, so one change can be undone; and the internet speed
+  // over time (the results kept so far go in as its beginning).
+  `CREATE TABLE setting_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    what TEXT,
+    undo_of INTEGER,
+    undone_at TEXT,
+    entries TEXT NOT NULL
+  );
+  CREATE TABLE speed_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    down REAL,
+    up REAL,
+    ping REAL,
+    place TEXT NOT NULL DEFAULT '',
+    auto INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX speed_log_at ON speed_log(at);
+  INSERT INTO speed_log (at, down, up, ping, place)
+    SELECT json_extract(value, '$.at'), json_extract(value, '$.down'), json_extract(value, '$.up'), json_extract(value, '$.ping'), COALESCE(json_extract(value, '$.place'), '')
+    FROM json_each(COALESCE((SELECT value FROM kv WHERE key = 'speedtest:history'), '[]')) WHERE json_extract(value, '$.at') IS NOT NULL;`,
+  // After 0.18: a double tap on a button that talks starts a conversation. Saved buttons hold every
+  // press, so "nothing" there is what the page wrote down, not something anybody chose.
+  (db) => {
+    type Button = Record<string, { do?: string } | undefined>
+    for (const table of ['settings', 'robot_settings']) {
+      for (const row of db.prepare(`SELECT rowid AS id, value FROM ${table} WHERE section = 'buttons'`).all() as { id: number; value: string }[]) {
+        const buttons = parseJson<Record<string, Button>>(row.value, {})
+        const right = buttons.right
+        if (right?.tap?.do !== 'talk' || right.double?.do !== 'none' || right.triple?.do !== 'none') continue
+        right.double = { ...right.double, do: 'converse' }
+        db.prepare(`UPDATE ${table} SET value = ? WHERE rowid = ?`).run(JSON.stringify(buttons), row.id)
+      }
+    }
+  },
 ]
 
 /** Turns the exceptions a robot had before 0.16 into settings of its own. Also for a backup from before then. */

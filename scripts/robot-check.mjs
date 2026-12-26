@@ -290,6 +290,13 @@ async function main() {
     await until(async () => (await reports()).some((r) => /Self-test|Check-up/.test(r.title)), 20, 'what the self-test found').catch(() => null)
     check('testing one part reports what it found', done.status === 'done' && (await reports()).some((r) => /Self-test|Check-up/.test(r.title) && r.level === 'info'), (await reports()).find((r) => /Self-test|Check-up/.test(r.title))?.detail?.slice(0, 80) ?? 'no report')
 
+    await api('POST', `/api/robots/${id}/mic`, { seconds: 2 })
+    const mic = await until(async () => { const c = (await api('GET', `/api/robots/${id}/mic`)).check; return ['done', 'failed'].includes(c.state) && c }, 20, 'what the microphone hears')
+    check('the Mic & speaker page hears what the robot hears', mic.state === 'done' && mic.levels.length === 31 && mic.levels.every((l) => l.peak > 1000), mic.problem ?? mic.report?.title)
+    await api('POST', `/api/robots/${id}/mic/play`)
+    const echo = await until(async () => (await api('GET', `/api/robots/${id}/commands`)).find((c) => c.type === 'music' && c.status !== 'queued' && c.status !== 'sent'), 20, 'the recording to be played back')
+    check('and plays it back on its own speaker', echo.status === 'done', echo.error ?? '')
+
     console.log('\nAnother Wi-Fi, picked in the portal')
     const networks = () => api('GET', `/api/robots/${id}/networks`)
     await command({ type: 'wifi_scan' })

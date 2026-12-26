@@ -213,8 +213,10 @@ export interface PlayTally {
   stories: number
   stretches: number
   lookups: number
+  /** Chats two robots had with each other. */
+  banters: number
 }
-const noTally: PlayTally = { quizRounds: 0, quizAsked: 0, quizRight: 0, robotGuessed: 0, robotStumped: 0, youGuessed: 0, youGaveUp: 0, stories: 0, stretches: 0, lookups: 0 }
+const noTally: PlayTally = { quizRounds: 0, quizAsked: 0, quizRight: 0, robotGuessed: 0, robotStumped: 0, youGuessed: 0, youGaveUp: 0, stories: 0, stretches: 0, lookups: 0, banters: 0 }
 
 export const playTally = (): PlayTally => ({ ...noTally, ...kvGet<Partial<PlayTally>>('play-tally', {}) })
 export function countPlay(what: keyof PlayTally, by = 1): void {

@@ -28,6 +28,9 @@ log = logging.getLogger("pico-bot-speech")
 
 RATE = 16000
 FRAME = 1280  # 80 ms, what openWakeWord works in
+# Frames after the wake word fired in which it may still sound clearer: its real strength is only
+# known then, and the portal uses it to tell false wake-ups from real ones.
+PEAK_FRAMES = 6
 # Seconds without a voice that end a command. Measured on real recordings in noisy rooms: at 0.8 s
 # some sentences lose their last words to a pause for breath; at 1.2 s none did.
 QUIET_ENDS = 1.0
@@ -130,13 +133,13 @@ def sounds(word: str) -> str:
     return re.sub(r"(.)\1+", r"\1", w)
 
 
-def find_phrase(heard: str, phrase: str, sensitivity: float):
-    """Whether what Whisper heard starts with the wake phrase, and the words after it. Greetings
-    ("hey", "okay") are optional and names are compared by sound, since Whisper often spells an
-    unusual name differently ("Hey Peeko", "a Pico", or just "Pico")."""
+def phrase_score(heard: str, phrase: str):
+    """How much the start of what Whisper heard sounds like the wake phrase (0 to 1), and the words
+    after it. Greetings ("hey", "okay") are optional and names are compared by sound, since Whisper
+    often spells an unusual name differently ("Hey Peeko", "a Pico", or just "Pico")."""
     h, p = words(heard), words(phrase)
     if not h or not p:
-        return False, ""
+        return 0.0, ""
     core = [sounds(w) for w in p if w not in FILLERS] or [sounds(w) for w in p]
     target = " ".join(core)
     useful = [(i, sounds(w)) for i, w in enumerate(h) if w not in FILLERS]
@@ -149,10 +152,14 @@ def find_phrase(heard: str, phrase: str, sensitivity: float):
             score = difflib.SequenceMatcher(None, window, target).ratio()
             if score > best:
                 best, best_end = score, useful[start + size - 1][0] + 1
+    return best, " ".join(h[best_end:])
+
+
+def find_phrase(heard: str, phrase: str, sensitivity: float):
+    """Whether what Whisper heard starts with the wake phrase, and the words after it."""
+    best, rest = phrase_score(heard, phrase)
     need = 0.78 + 0.2 * (1 - sensitivity)  # sensitivity 0.5 -> 0.88, 0.9 -> 0.80, 0.1 -> 0.96
-    if best >= need:
-        return True, " ".join(h[best_end:])
-    return False, ""
+    return (True, rest) if best >= need else (False, "")
 
 
 def strip_wake(text: str, phrase: str) -> str:
@@ -192,7 +199,9 @@ class Listener:
         self.pending = np.zeros(0, dtype=np.int16)
         self.reset()
 
-    def reset(self):
+    def reset(self, keep_detector: bool = False):
+        self.peak = 0.0
+        self.peak_left = 0
         self.state = "waiting"  # waiting -> capturing -> (busy) -> waiting
         self.capture = []
         self.heard_speech = False
@@ -202,7 +211,7 @@ class Listener:
         self.burst = []
         self.burst_quiet = 0
         self.preroll = []
-        if self.detector:
+        if self.detector and not keep_detector:
             self.detector.reset()
 
     def listen(self, timeout_s: float = 5.0, keep_burst: bool = False):
@@ -218,7 +227,7 @@ class Listener:
             self.heard_speech = True
 
     def feed(self, pcm: bytes):
-        """Takes more microphone sound; returns events: ("wake", score), ("audio", samples), ("nothing", None)."""
+        """Takes more microphone sound; returns events: ("wake", score), ("peak", score), ("audio", samples), ("nothing", samples)."""
         samples = np.frombuffer(pcm[: len(pcm) - len(pcm) % 2], dtype=np.int16)
         self.pending = np.concatenate([self.pending, samples])
         events = []
@@ -234,17 +243,27 @@ class Listener:
         if self.state == "busy":
             return []
         if self.state == "capturing":
-            return self._capture(frame)
+            return self._peak(frame) + self._capture(frame)
         if self.engine == "openwakeword":
             scores = self.detector.predict(frame)
             score = float(max(scores.values())) if scores else 0.0
             if score >= 1 - self.sensitivity:
-                self.reset()
+                self.reset(keep_detector=True)
                 self.state = "capturing"
                 self.start_timeout = int(3.0 * RATE / FRAME)
+                self.peak, self.peak_left = score, PEAK_FRAMES
                 return [("wake", float(score))]
             return []
         return self._whisper_wait(frame)
+
+    def _peak(self, frame):
+        """Follows the wake word a little further, to its clearest moment."""
+        if not self.peak_left:
+            return []
+        self.peak_left -= 1
+        scores = self.detector.predict(frame)
+        self.peak = max(self.peak, float(max(scores.values())) if scores else 0.0)
+        return [] if self.peak_left else [("peak", self.peak)]
 
     def _whisper_wait(self, frame):
         speech = self._is_speech(frame)
@@ -309,6 +328,8 @@ async def serve(ws, models: WakeModels, transcribe, opts: dict):
     async def handle(kind, payload):
         if kind == "wake":
             await ws.send_text(json.dumps({"event": "wake", "score": round(payload, 3)}))
+        elif kind == "peak":
+            await ws.send_text(json.dumps({"event": "peak", "score": round(payload, 3)}))
         elif kind == "nothing":
             await ws.send_text(json.dumps({"event": "nothing"}))
         elif kind == "check":
@@ -319,7 +340,7 @@ async def serve(ws, models: WakeModels, transcribe, opts: dict):
             log.info("Heard %r (%.2fs): %s", text, time.time() - started, "wake" if found else "no")
             if not found:
                 return
-            await ws.send_text(json.dumps({"event": "wake", "score": 1.0, "heard": text}))
+            await ws.send_text(json.dumps({"event": "wake", "score": round(phrase_score(text, listener.phrase)[0], 3), "heard": text}))
             if len(words(rest)) >= 2:  # "hey pico what time is it" in one breath
                 listener.state = "busy"
                 await ws.send_text(json.dumps({"event": "command", "text": rest, "seconds": round(time.time() - started, 2)}))

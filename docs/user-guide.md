@@ -18,7 +18,8 @@ thing is in the portal. For the full list of sentences it understands, see
 
 1. **Pair it.** The robot shows **PAIR** and four digits. In the portal open **Add a robot**,
    type the digits and give it a name.
-2. **Tell it where you are.** On **Weather & calendar**, type your town for the weather. Check
+2. **Tell it where you are.** On **Weather & calendar**, type your town for the weather (or press **Use where I am**,
+   on the portal's secure address). Check
    the time zone on **Face & chest**, under the clock: the clock and reminders use it.
 3. **Try it without talking.** On the robot's page, press a face, a chest animation, and type
    something into **Say**. If the screen, chest and speaker all answer, the build is good.
@@ -54,7 +55,8 @@ else goes to the AI, when you gave it a key. Without a key it can't answer those
 
 Speak after the listening face appears, at arm's length, in a normal voice. If it often mishears
 you, pick a larger Whisper model on the **Voice** page (slower, more accurate) and set your
-language there instead of leaving it on automatic.
+language there instead of leaving it on automatic. When it gets one word wrong, open its page, tap the
+sentence under **Conversations** and type what you said: it corrects that word from then on.
 
 You can also type to it: the box at the top of **Today** and the **Remote** page take anything
 you would say.
@@ -69,18 +71,63 @@ people that it is yours. If somebody says who they are, the AI may use that name
 is set per robot, and it is about names, not privacy: your calendar and lists can still be asked for.
 To keep those to yourself in front of others, use demo mode.
 
+## A conversation
+
+Normally a question gets one answer. In a conversation the robot listens again by itself after every
+answer, so you can go back and forth without touching it. Start one by
+
+- tapping the right button (or the virtual robot's **Talk**) twice,
+- calling it by its wake word, or
+- saying "let's talk".
+
+It is over when you say nothing for 8 seconds, say "that's all" or "goodbye", or press a button while
+it listens. Things that need its speaker or some peace (music, a story, do not disturb) end it too.
+How long it waits is set on **Brain**; whether the wake word starts a conversation or asks one
+question is on **Wake word**. After a tap for a single question it still listens once more when it
+asks you something, and all through a game.
+
 ## What it does by itself
 
 - **Rests.** After a few quiet minutes the eyes make way for a clock or weather face, dimmed at
   night. Choose which on **Face & chest**.
 - **Tells you things.** Reminders, alarms and timers you set, meetings from your calendar, rain
-  on the way, a morning briefing. **Sound & alerts** has a table of everything it can tell you
+  on the way, strong wind, a high UV index (off until you switch it on), a morning briefing.
+  **Sound & alerts** has a table of everything it can tell you
   about, each with a Try button and a choice of how loudly it does so.
-- **Has habits.** Hourly chimes, stretch and water reminders, a yawn at bedtime, moods. All on
+- **Keeps your habits with you.** Say "ask me every day at six if I did my exercises". It asks,
+  you say yes or no, and it counts the days in a row. The **Habits** card on **Today** shows the
+  last two weeks; tap a day to put it right.
+- **Tells you your way.** On **Weather & calendar** you choose what the briefing holds and in
+  which order, with another one for weekends if you like, and headlines from news sites you add.
+- **Finds you.** With a presence sensor, reminders and meetings go off on the robot that sees
+  you. A timer also rings where you set it, and an alarm stays where it is.
+- **Has habits of its own.** Hourly chimes, stretch and water reminders, a yawn at bedtime, moods. All on
   **Quirks & habits**, each with its own switch, and two sliders for how lively and how chatty
   it is overall.
 - **Notices you**, with a presence sensor: it dozes when you leave, wakes and says hello when
   you return, and tells you what went off while you were out.
+
+## Making it look the way you like
+
+All of this is on **Face & chest**.
+
+- **The eyes.** Pick a theme, then **Fine-tune the eyes**: size, spacing and roundness.
+- **A clock face of your own.** Under **Clock or weather while resting**, pick **Your own** and tap the
+  dial, hands and numbers you like, and what stands above and below the middle.
+- **Whole looks.** Set the robot up for work and press **Keep this look**. Do the same for the evening.
+  From then on one tap changes everything: face, chest and clock. Or say "switch to your evening look".
+  Under **Change by itself** you set the time it happens on its own. If you change something by hand
+  after that, it stays until the next time on the list.
+- **A picture.** Add your logo or a photo, drag it into place and press **Show it**. It fills the
+  screen until you take it away or touch the robot. When the robot has something to say its eyes come
+  back for that, and then the picture does. Say "show the logo" for half a minute of it, or "keep the
+  logo on your face". For a demo, pick it on **Demo mode**: it is then part of the show, and the robot
+  keeps it on board for when there is no connection.
+- **Timers and the stopwatch.** While a stopwatch, a timer or a focus session runs, it ticks away on
+  the face. A tap brings the eyes back and the timer runs on; ask "how long is left?" to see it again.
+  Choose between as long as it runs, for a moment, or never.
+- **What's playing.** The song, who it is by and how far along it is: when a song starts, for as long
+  as it plays, or never. Spotify you started on your phone counts too if you switch that on.
 
 ## Touch, the knob and the buttons
 
@@ -101,14 +148,57 @@ you look at the robot):
 | | Left | Center | Right |
 | --- | --- | --- | --- |
 | Tap | The weather | Your next event | **Talk to it** |
-| Double tap | The time | What's on today | |
+| Double tap | The time | What's on today | **Have a conversation** |
 | Triple tap | Internet speed test | A joke | |
 | Hold | The day ahead | Focus session on/off | Mute on/off |
 
 Each of the twelve can be any action from the list, one of your own commands from **Things to
-say**, or a sentence of your own, which works as if you had said it. The right button has no double
-or triple tap on purpose: with one set, a single tap has to wait a moment to see if another
-follows. While the robot speaks, any button hushes it; while an alarm rings, any button stops it.
+say**, or a sentence of your own, which works as if you had said it. With a double or triple tap set,
+a single tap has to wait a moment to see if another follows. The right button is the exception: it
+listens at the first tap, and a second one right after it makes a conversation of it. While the robot speaks, any button hushes it; while an alarm rings, any button stops it.
+
+## Your calendar, by voice
+
+"Cancel lunch with Sam", "move the dentist to Friday at ten", "push my next meeting back half an
+hour". When two events fit, it asks which one. Straight after, "make it four" is about the same
+event, and "undo that" puts it back as it was.
+
+This works for the robot's own calendar and for a CalDAV calendar (**Weather & calendar → Adding to
+your calendar**), also for events you made elsewhere. A calendar that was added as a link can only
+be read, and events that repeat are left alone; the robot says so. On the **Today** page a pencil
+changes an event in the robot's own calendar.
+
+## Lists
+
+Shopping and to-do are always there. "Make a packing list", or just "add sunscreen to the packing
+list", starts one with a name of your own, up to twenty. From then on it works like the others. "Rename the
+packing list to camping" and "delete the packing list" do what they say; "undo that" brings a
+deleted list back. All of them are on the **Today** page.
+
+## Sounds to sleep or work to
+
+"Play rain sounds", "play the sea for half an hour", "fan noise", "white noise": from the robot's
+own speaker, made by your server, so nothing is downloaded and they never loop. After you ask
+something, or a reminder is said, the sound goes on by itself. Anything that plays, Spotify and
+radio too, stops when you say "stop in 30 minutes" or "turn the music off at eleven"; a sleep
+sound fades out. The **Music** page has buttons for all of this.
+
+## Reminders on your phone
+
+**Phone alerts** sends reminders, alarms, meetings, weather warnings and messages from other
+systems to your phone, by default only while no presence sensor sees anyone. Without a sensor they
+are always sent. It works while the robot is switched off, too. There are two ways, and you can use both:
+
+- **The ntfy app** (Android and iPhone) works straight away. Switch it on, install the app and
+  subscribe to the secret topic on the page. The text passes through ntfy's server, unless you run
+  your own.
+- **Your browser's own notifications** are encrypted all the way, but browsers only allow them when
+  the portal has a secure (https) address. With Tailscale, run
+  `tailscale serve --bg --https=8443 http://<server>:8095` on the Tailscale machine and open the address it
+  prints. Only your own Tailscale devices can. On an iPhone, add the portal to the home screen first.
+
+A reminder has a button to be told again later. That button has to reach your server, so away from
+home it needs an address that works there, such as Tailscale's.
 
 ## Keeping it quiet
 
@@ -142,6 +232,25 @@ real spelling in **Your name** itself: that is what the AI reads.
 The list is the same for every robot and works with every voice (a few, such as the Chinese and
 Japanese ones, only take the first way). Captions, memory and the AI keep the real spelling.
 
+## Teaching it something new
+
+On **Things to say**, under **Your own**, give it a phrase and pick what it does: an answer, a face,
+and up to ten steps, such as setting an alarm, playing music or calling the lights. **Also by itself,
+at a set time** runs the same thing on the days you choose. A web address step is a call the server
+makes, for example to a Home Assistant webhook.
+
+**What it didn't understand**, on the same page, lists the sentences of this week that went wrong.
+**Make a command** starts a command of your own from one.
+
+To see why it answered the way it did, open the robot's page, then **Activity → Conversations → Why
+this answer?** It shows what was heard, who answered, and which step took the time.
+
+## When it wakes up for nothing
+
+Say "that wasn't me", or mark it under **When it woke up** on the **Wake word** page. After two
+false ones and three real ones it suggests a sensitivity that stops the first and keeps the second.
+When both sound alike to it, a longer or more unusual wake word helps more, and it says that.
+
 ## Where things are in the portal
 
 With more than one robot, each has settings of its own: another face, another voice, another wake
@@ -154,29 +263,44 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Today | Timers, reminders, alarms, calendar, lists, notes; a box to type to it |
 | Sound & alerts (per robot) | Volume, brightness, sound modes, night mode, what it alerts you about |
 | Remote (per robot) | One screen of buttons for your phone |
-| Stats | How much you talk, when, about what; badges |
+| Stats | How much you talk, when, about what; your internet speed over time; badges |
 | Personality (per robot) | Its character: pick one, edit one, write your own |
 | Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |
 | Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot, whether it calls you by name. The keys, your name and the spending limit are shared |
-| Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Every line can be edited or deleted |
-| Things to say | The built-in commands, a box to try a phrase, commands of your own |
-| Face & chest (per robot) | Face theme, colours, expressions, chest animations and editor, clock faces |
-| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, how it says names and other words, your own voices |
+| Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Facts are sorted into categories, with the date in each one marked and a switch for being reminded of it (a week before, the day before, on the day). Every line can be edited or deleted |
+| Things to say | The built-in commands, a box to try a phrase, what it didn't understand this week, commands of your own with several steps or a set time |
+| Face & chest (per robot) | Face theme, colours, the shape of the eyes, expressions, chest animations and editor, clock faces, whole looks, pictures, timers on its face, what's playing |
+| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, a shortlist to compare voices, how it says names and other words, your own voices |
+| Mic & speaker (per robot) | A live level, a recording to listen back to, and the right loudness for its microphone |
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
-| Wake word (per robot) | Hands-free listening. Give two robots in one room different words |
+| Wake word (per robot) | Hands-free listening, and a list of when it woke up. Give two robots in one room different words |
 | Buttons (per robot) | What each press of the touch buttons does |
-| Weather & calendar | Place, calendar feeds, briefing, links to other systems |
-| Music | Spotify, radio, your own files |
+| Weather & calendar | Place, calendar feeds, which calendar new events go in, briefing, links to other systems |
+| Phone alerts | Reminders and warnings on your phone when you are out |
+| Music | Spotify, a search for radio stations, your own files (drag them in), sleep and focus sounds, a stop timer |
 | Away from home | An address for when the robot leaves the house, encrypted connections, a test |
 | Add a robot | Pairing |
-| Build & flash | The robot's files for your board, wiring, flashing steps |
+| Build & flash | Wiring, setting up a board over the USB cable, the robot's files, the steps with Thonny |
+| USB cable | What a robot on the cable is doing, in plain words; the check-up, the board tests, and a new program (Chrome or Edge) |
 | Diagnostics (per robot) | A robot's health over time, crash reports, its files |
 | Help | What to check for each symptom, and the board tests |
-| System | Check-up, updates, backup, password, what's new |
+| Earlier settings | What was changed in the settings and when, with a button to undo one change |
+| System | Check-up, updates, backups here and somewhere else, password, guest links, what's new |
+
+The longest pages are in tabs. A search result or a link opens the right one by itself.
+
+## A link for a housemate or a colleague
+
+With a portal password set, **System, Password & guests** makes links that open **Remote** and
+nothing else: no settings, no history, no other page. Choose which robots, and whether the link
+stops after a day, a week or a month. Asked about your calendar, reminders, lists or memories, the
+robot tells a guest that those are private, unless you allowed that for the link. **Take back** stops a
+link at once. It works where the portal's address works, which is normally only on your own network.
 
 ## Moving it to another Wi-Fi
 
 Before you move it, you can add the other network on the robot's page, under **Wi-Fi & update**.
+With several robots, **Give it to every robot** there adds it to all that are switched on.
 
 Otherwise just switch it on in the new place. When it finds no network it knows, it shows a QR
 code after about a minute. Scan it with your phone (or join the network **Pico-Bot-Setup** by
@@ -210,7 +334,8 @@ on trial, and puts the old one back by itself if the new one won't start. The Di
 says when that happened.
 
 A robot on version 0.7 or older needs a USB cable one last time, because updating over Wi-Fi
-arrived in 0.8. Its card walks you through it; the Wi-Fi settings and pairing stay.
+arrived in 0.8. In Chrome or Edge that is one button on the **USB cable** page; its card also
+explains it with Thonny. The Wi-Fi settings and pairing stay.
 
 ## No hardware yet?
 

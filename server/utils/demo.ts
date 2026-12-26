@@ -9,13 +9,14 @@ import type { Command, CommandRecord, RobotSummary } from '../../shared/protocol
 import type { AlertKind, Settings } from '../../shared/settings'
 import type { HouseSettings } from '../../shared/robotSettings'
 import { kvGet, kvSet, now, useDb } from './db'
+import { guestAsking, guestSince } from './guests'
 import { getRobot, listRobots, queueCommand } from './robots'
 import { getSettings, updateSection } from './settings'
 
 export interface DemoState {
   on: boolean
-  /** Why: the switch, or because the robot is away from home. */
-  why: 'switch' | 'away' | null
+  /** Why: the switch, because the robot is away from home, or because somebody with a guest link is typing to it. */
+  why: 'switch' | 'away' | 'guest' | null
   /** What it keeps private; all false when no demo is on. */
   hide: Hidden
   /** When this demo began for this robot (an ISO time), or ''. */
@@ -23,6 +24,7 @@ export interface DemoState {
 }
 
 const nothingHidden: Hidden = { calendar: false, reminders: false, lists: false, memory: false, messages: false }
+const allHidden: Hidden = { calendar: true, reminders: true, lists: true, memory: true, messages: true }
 type RobotLike = Pick<RobotSummary, 'id' | 'state'>
 
 /** A demo from start to end, per robot: what was said and set in between can be tidied away afterwards. */
@@ -30,7 +32,7 @@ export interface DemoRun { since: string; ended: string | null; why: 'switch' | 
 const runKey = (robotId: string) => `demo-run:${robotId}`
 export const demoRun = (robotId: string) => kvGet<DemoRun | null>(runKey(robotId), null)
 
-function whyFor(robot: RobotLike | null | undefined, settings: HouseSettings): DemoState['why'] {
+function whyFor(robot: RobotLike | null | undefined, settings: HouseSettings): DemoRun['why'] | null {
   if (demoSwitchedOn(settings.demo)) return 'switch'
   if (settings.demo.whenAway && robot?.state?.link === 'away') return 'away'
   return null
@@ -38,6 +40,9 @@ function whyFor(robot: RobotLike | null | undefined, settings: HouseSettings): D
 
 /** Whether this robot is in a demo. Without a robot (the portal's own chat box) only the switch counts. */
 export function demoFor(robot: RobotLike | null | undefined, settings: HouseSettings = getSettings()): DemoState {
+  // Answering a guest is like having an audience, whatever the Demo page says.
+  const guest = guestAsking()
+  if (guest) return { on: true, why: 'guest', hide: guest.day ? nothingHidden : allHidden, since: robot ? guestSince(robot.id) : '' }
   const why = whyFor(robot, settings)
   if (!why) return { on: false, why: null, hide: nothingHidden, since: '' }
   const run = robot ? demoRun(robot.id) : null
@@ -140,7 +145,7 @@ export function tickDemo(): void {
 /** The show as set up on the Demo page. */
 export function showScore(settings: HouseSettings = getSettings(), clockFace = ''): ShowScore {
   const { demo } = settings
-  return buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, clockFace })
+  return buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, picture: demo.picture, clockFace })
 }
 
 /** Whether a robot's firmware can play the show by itself (it says so when it starts up). */
@@ -150,7 +155,7 @@ export const canShow = (robot: Pick<RobotSummary, 'capabilities'>): boolean => B
 export function showCommand(act?: string): Command {
   // One act is played from the full list, so an act that is switched off for the show can still be tried.
   const settings = getSettings()
-  const score = act ? buildShow({ acts: [act], greeting: settings.demo.greeting, message: settings.demo.message, farewell: settings.demo.farewell }) : showScore(settings)
+  const score = act ? buildShow({ acts: [act], greeting: settings.demo.greeting, message: settings.demo.message, farewell: settings.demo.farewell, picture: settings.demo.picture }) : showScore(settings)
   if (!score.length) throw createError({ statusCode: 400, statusMessage: 'There is no act called that.' })
   const problem = showProblem(score)
   if (problem) throw createError({ statusCode: 500, statusMessage: `The show can't be played: ${problem}.` })

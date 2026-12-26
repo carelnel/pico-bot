@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
 import { CircleCheck, CircleAlert, Download, Ear, LibraryBig, Link2, LoaderCircle, MessageSquareQuote, Mic, Play, Plus, RotateCcw, Square, Trash2, Upload, Volume2, Wand2 } from '@lucide/vue'
-import type { Settings } from '~~/shared/settings'
+import type { Settings, ShortlistVoice } from '~~/shared/settings'
 import { defaultEffects, effectKnobs, effectPresets, effectsOff } from '~~/shared/effects'
 import type { VoiceEffects } from '~~/shared/effects'
 import type { Personality } from '~~/shared/personality'
@@ -81,6 +81,7 @@ const sample = ref('Hi! I\'m your little desk robot. Shall we get some work done
 let audio: HTMLAudioElement | null = null
 async function preview(key: string, speaker?: number, effects: VoiceEffects | null = fx.value, tag = key, text = sample.value) {
   busy.value = tag
+  shortlist.value?.stop()
   try {
     const blob = await $fetch<Blob>('/api/speech/say', { method: 'POST', body: { text, voice: key, speaker: speaker ?? 0, speed: voice.value?.speed, effects, words: tidyWords(voice.value?.words ?? []) }, responseType: 'blob' })
     audio?.pause()
@@ -174,6 +175,24 @@ const knobText = (k: (typeof effectKnobs)[number]) => {
 const voiceNow = computed(() => (broughtVoice.value ? { key: broughtVoice.value, speaker: 0 } : { key: voice.value?.ttsVoice ?? '', speaker: voice.value?.speaker ?? 0 }))
 const hear = () => preview(voiceNow.value.key, voiceNow.value.speaker, fx.value, 'fx')
 const hearPlain = () => preview(voiceNow.value.key, voiceNow.value.speaker, null, 'plain')
+
+// --- the shortlist ----------------------------------------------------------------------------------
+const { name: robotName } = useCurrentRobot()
+const shortlist = ref<{ stop: () => void }>()
+const titleOf = (v?: Voice) => (!v ? '' : v.custom ? (v.title ?? v.key) : v.name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()))
+const starName = (v: Voice, speaker = 0) => `${titleOf(v)}${speaker ? `, ${v.speakerNames[speaker] ?? `speaker ${speaker + 1}`}` : ''}`.slice(0, 60)
+const soundNow = computed(() => ({ voice: voiceNow.value.key, speaker: voiceNow.value.speaker, effects: fx.value, speed: voice.value!.speed }))
+const nowName = computed(() => {
+  const v = voices.value.find((x) => x.key === voiceNow.value.key)
+  return v ? starName(v, voiceNow.value.speaker) : ''
+})
+/** Onto the page, to save like any other change here. */
+function useKept(v: ShortlistVoice) {
+  if (!voice.value) return
+  Object.assign(voice.value, { ttsVoice: v.voice, speaker: v.speaker, personalityVoice: false })
+  if (v.effects) setEffects(clone(v.effects))
+  if (v.speed) voice.value.speed = v.speed
+}
 
 // --- names and words --------------------------------------------------------------------------------
 const ownerName = computed(() => settings.value?.ai.ownerName.trim() ?? '')
@@ -328,9 +347,12 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
               </Select>
             </Field>
           </div>
-          <Button class="mt-3 rounded-full" size="sm" :disabled="busy === voice.ttsVoice" @click="preview(voice.ttsVoice, voice.speaker)">
-            <LoaderCircle v-if="busy === voice.ttsVoice" class="animate-spin" /><Play v-else /> Hear it
-          </Button>
+          <div class="mt-3 flex items-center gap-2">
+            <Button class="rounded-full" size="sm" :disabled="busy === voice.ttsVoice" @click="preview(voice.ttsVoice, voice.speaker)">
+              <LoaderCircle v-if="busy === voice.ttsVoice" class="animate-spin" /><Play v-else /> Hear it
+            </Button>
+            <VoiceStar v-if="current" :voice="current.key" :speaker="voice.speaker" :name="starName(current, voice.speaker)" />
+          </div>
         </div>
         <div class="grid gap-6 sm:grid-cols-2">
           <Field :label="`Speed: ${voice.speed < 1 ? 'faster' : voice.speed > 1 ? 'slower' : 'normal'} (${voice.speed.toFixed(2)})`">
@@ -403,6 +425,8 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
       </div>
       <p class="text-xs text-muted-foreground">Effects are added on the server, so they work with every voice and need nothing new on the robot.</p>
     </Card>
+
+    <VoiceShortlist ref="shortlist" v-model:sentence="sample" class="mt-6" :installed="loadingVoices ? null : shown.map((v) => v.key)" :now="soundNow" :now-name="nowName" :robot="robotName" :volume="voice.volume" :words="tidyWords(voice.words)" @use="useKept" @playing="audio?.pause()" />
 
     <!-- Names and words -->
     <Card class="mt-6 gap-5 px-6">
@@ -488,6 +512,7 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             <p class="truncate text-sm font-bold" :class="!v.custom && 'capitalize'">{{ v.custom ? (v.title ?? v.key) : v.name.replace(/_/g, ' ') }}</p>
             <p class="truncate text-xs text-muted-foreground">{{ [v.custom ? '' : `${v.languageName}, ${v.region}`, v.quality, v.speakers > 1 ? `${v.speakers} speakers` : '', v.sizeMb ? `${v.sizeMb} MB` : ''].filter(Boolean).join(' · ') }}</p>
           </button>
+          <VoiceStar :voice="v.key" :name="starName(v)" />
           <Badge v-if="v.key === voice.ttsVoice" tone="brand">chosen</Badge>
           <Badge v-else-if="v.custom" tone="neutral">{{ v.source === 'community' ? 'from the library' : 'yours' }}</Badge>
         </div>

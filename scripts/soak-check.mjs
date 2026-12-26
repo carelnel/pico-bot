@@ -53,7 +53,7 @@ try {
     const id = `soak-${i}`
     const secret = `secret-of-${id}-0123456789abcdef`
     const headers = { 'x-robot-id': id, authorization: `Bearer ${secret}` }
-    const hello = await portal.api('POST', '/api/device/announce', { id, secret, name: id, firmware: '0.18.0', board: 'simulator', capabilities: { audio: 'i2s', matrix: 'max7219', show: true, speedtest: true, life: 1 } })
+    const hello = await portal.api('POST', '/api/device/announce', { id, secret, name: id, firmware: '0.19.0', board: 'simulator', capabilities: { audio: 'i2s', matrix: 'max7219', show: true, speedtest: true, life: 1 } })
     await portal.api('POST', `/api/discovery/${id}`, { code: hello.code })
     robots.push({ id, headers, done: [] })
   }
@@ -62,7 +62,7 @@ try {
   const vHeaders = { 'x-robot-id': virtual.id, authorization: `Bearer ${virtual.secret}`, 'x-virtual-session': virtual.session }
 
   const beat = async (r, n, events = []) => {
-    const answer = await portal.api('POST', '/api/device/heartbeat', { state: { mode: 'idle', uptime: 10 + n * 2, freeMemory: 2_000_000, rssi: -60, firmware: '0.18.0' }, done: r.done.splice(0), events }, r.headers)
+    const answer = await portal.api('POST', '/api/device/heartbeat', { state: { mode: 'idle', uptime: 10 + n * 2, freeMemory: 2_000_000, rssi: -60, firmware: '0.19.0' }, done: r.done.splice(0), events }, r.headers)
     for (const c of answer.commands ?? []) {
       commands++
       r.done.push({ id: c.id, ok: true })

@@ -9,14 +9,14 @@ import { ringDot, ringLit, sparkRadius, splitDots, startupRing as R, startupTime
 
 const props = defineProps<{ t: number; look?: Partial<FaceLook> | null }>()
 
-const L = computed<FaceLook>(() => ({ ...defaultLook, ...Object.fromEntries(Object.entries(props.look ?? {}).filter(([, v]) => v)) }))
+const L = computed<FaceLook>(() => ({ ...defaultLook, ...Object.fromEntries(Object.entries(props.look ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')) }))
 const halo = computed(() => mixHex(L.value.backgroundColor, L.value.eyeColor, 0.3))
 const inner = computed(() => mixHex(L.value.eyeColor, '#ffffff', 0.55))
 
 const ring = Array.from({ length: R.dots }, (_, i) => ringDot(i))
 const lit = computed(() => (props.t < T.ringEnd ? ringLit(props.t) : 0))
 const spark = computed(() => (props.t < T.ringEnd ? sparkRadius(props.t) : 0))
-const split = computed(() => (props.t >= T.ringEnd ? splitDots(props.t) : null))
+const split = computed(() => (props.t >= T.ringEnd ? splitDots(props.t, L.value.eyeSpacing) : null))
 </script>
 
 <template>
