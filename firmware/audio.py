@@ -83,13 +83,25 @@ class Audio:
     def _amp(self):
         return self.amp()
 
-    def record_to(self, sock, seconds, keep_going=None, tick=None, enough=None):
-        """Records `seconds` of sound and writes it to `sock` as 16-bit samples. If keep_going()
-        turns False early (the talk button let go) or enough() turns true (the server has heard
-        the end of the sentence), the rest is sent as silence."""
+    def record_to(self, sock, seconds, keep_going=None, tick=None, enough=None, pieces=False):
+        """Records up to `seconds` of sound and writes it to `sock` as 16-bit samples. It stops when
+        keep_going() turns False (the talk button let go) or enough() turns true (the server has
+        heard the end of the sentence). With `pieces` the sound goes out as an HTTP body in
+        chunks, which simply ends there; without, the length was promised up front and the rest is
+        sent as silence."""
         total = int(seconds * RATE)
         raw = bytearray(CHUNK * 4)
-        out = bytearray(CHUNK * 2)
+        if pieces:
+            # One piece: its length in hex, the samples, a line end. (Four hex digits, so that the
+            # samples start on an even address.)
+            head = b'%04x\r\n' % (CHUNK * 2)
+            frame = bytearray(len(head) + CHUNK * 2 + 2)
+            frame[:len(head)] = head
+            frame[-2:] = b'\r\n'
+            out = memoryview(frame)[len(head):len(head) + CHUNK * 2]
+        else:
+            frame = None
+            out = bytearray(CHUNK * 2)
         mic = self._mic()
         try:
             # The first moments of an INMP441 are a pop; throw them away.
@@ -97,7 +109,7 @@ class Audio:
             sent = 0
             silent = False
             while sent < total:
-                n = min(CHUNK, total - sent)
+                n = CHUNK if pieces else min(CHUNK, total - sent)
                 if silent:
                     for i in range(n * 2):
                         out[i] = 0
@@ -106,17 +118,19 @@ class Audio:
                     mic.readinto(memoryview(raw)[:n * 4])
                     _to16(raw, out, n, self.mic_shift)
                     self.heard = min(255, peak(out, n) >> 6)
-                sock.write(memoryview(out)[:n * 2])
+                sock.write(frame if pieces else memoryview(out)[:n * 2])
                 sent += n
-                if keep_going and not silent and not keep_going():
-                    silent = True
-                if enough and not silent and enough():
+                if not silent and ((keep_going and not keep_going()) or (enough and enough())):
+                    if pieces:
+                        break
                     silent = True
                 if tick:
                     tick()
         finally:
             self.heard = 0
             mic.deinit()
+        if pieces:
+            sock.write(b'0\r\n\r\n')
 
     def play_from(self, sock, length, tick=None, stop=None):
         """Plays `length` bytes of 16-bit samples read from `sock`. If stop() turns true on the

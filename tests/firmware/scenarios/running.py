@@ -117,7 +117,7 @@ async def wake_word(b):
     noticed = time.ticks_diff(time.ticks_ms(), began)
     # The talk button, right now: it must not be handed to the dead connection.
     before = len(b.ctl()['converse'])
-    r.cfg['voice']['recordSeconds'] = 1
+    r.cfg['voice']['listenSeconds'] = 1
     machine.set_pin(r_talk_pin(), 0)
     await b.asyncio.sleep(0.3)
     machine.set_pin(r_talk_pin(), 1)
@@ -196,7 +196,7 @@ async def bare(b):
     per_s = (r.face.frame - frames) / 6
     asked = machine.I2C.reads - reads
     # The talk button still gets an answer (the server hears silence and says so).
-    r.cfg['voice']['recordSeconds'] = 1
+    r.cfg['voice']['listenSeconds'] = 1
     machine.set_pin(r_talk_pin(), 0)
     await b.asyncio.sleep(0.3)
     machine.set_pin(r_talk_pin(), 1)

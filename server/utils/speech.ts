@@ -106,6 +106,9 @@ export async function transcribe(wav: Buffer, overrides: { model?: string; langu
   return (await response.json()) as { text: string; language?: string }
 }
 
+/** A press of the talk button after which nobody says anything is given up on after this many seconds. */
+const START_WITHIN = 8
+
 /**
  * Hears a robot's recording while it is still arriving. The speech service follows along and says
  * when the speaker has stopped; from that moment the answer can be worked on, although the robot
@@ -117,6 +120,7 @@ export async function transcribe(wav: Buffer, overrides: { model?: string; langu
  */
 export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; robotId?: string; onEnd?: () => void }): { text: Promise<string>; done: Promise<number> } {
   const { voice } = settingsFor(opts.robotId)
+  const most = ((opts.maxSeconds ?? voice.listenSeconds) + 10) * opts.sampleRate * 2
   const chunks: Buffer[] = []
   let bytes = 0
   let ws: WebSocket | null = null
@@ -158,7 +162,7 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
   // The speech service listens at 16 kHz, which is what every robot records at.
   if (opts.sampleRate === 16000) {
     try {
-      const params = new URLSearchParams({ stt_model: voice.sttModel, language: voice.language, max_seconds: String(opts.maxSeconds ?? 30), hotwords: (opts.hotwords ?? '').slice(0, 300) })
+      const params = new URLSearchParams({ stt_model: voice.sttModel, language: voice.language, max_seconds: String(opts.maxSeconds ?? voice.listenSeconds + 2), quiet: String(voice.pauseSeconds), start: String(START_WITHIN), hotwords: (opts.hotwords ?? '').slice(0, 300) })
       const socket = new WebSocket(`${speechUrl().replace(/^http/, 'ws')}/hear?${params}`)
       ws = socket
       socket.addEventListener('open', () => {
@@ -190,7 +194,19 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
       for await (const chunk of body as AsyncIterable<Buffer>) {
         chunks.push(chunk)
         bytes += chunk.length
+        // Nobody says up front how long a recording will be, so it is cut off here once it is
+        // longer than any robot is allowed to listen.
+        if (bytes > most) {
+          (body as { destroy?: () => void }).destroy?.()
+          break
+        }
         flush()
+        // Without the speech service listening along (an older one, or it failed), nobody can say
+        // when the speaker has stopped: then a recording is as long as it always was.
+        if (!ws && !ended && bytes >= voice.recordSeconds * opts.sampleRate * 2) {
+          ended = true
+          opts.onEnd?.()
+        }
       }
     } catch {
       /* the robot went away mid-recording: what arrived is what there is */

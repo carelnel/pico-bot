@@ -72,7 +72,9 @@ export default defineEventHandler((event) => {
     if (limit !== Infinity) {
       const length = getHeader(event, 'content-length')
       // A body of unknown length could be endless: everything that talks to this server says how long.
-      if (length === undefined && getHeader(event, 'transfer-encoding')) throw createError({ statusCode: 411, statusMessage: 'Say how long the request is (Content-Length).' })
+      // The one exception is a robot's recording, which ends when the speaker does: that route
+      // counts what arrives and hangs up past the longest a recording can be (hearLive).
+      if (length === undefined && getHeader(event, 'transfer-encoding') && path !== '/api/device/converse') throw createError({ statusCode: 411, statusMessage: 'Say how long the request is (Content-Length).' })
       if (Number(length) > limit) throw createError({ statusCode: 413, statusMessage: 'That is too big to send here.' })
     }
   }
