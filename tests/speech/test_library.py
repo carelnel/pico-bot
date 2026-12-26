@@ -306,7 +306,9 @@ def test_a_voice_cannot_take_the_name_of_one_of_pipers(library, hub, server, mon
     monkeypatch.setitem(server._catalog, "voices", {"en_US-lessac-medium": {}})
     assert library.key_for("someone/x", "en_US-lessac-medium.onnx") == "en_US-lessac-medium-by-someone"
     assert library.key_for("someone/x", "sub dir/My Voice (v2).onnx") == "My_Voice__v2"
-    assert library.key_for("some.one/x", "model.onnx") == "model-by-some_one"
+    # A file that is only called "model" is named after its repository.
+    assert library.key_for("some.one/orksay", "model.onnx") == "orksay"
+    assert library.key_for("some.one/voice", "sub/Model.onnx") == "voice-by-some_one"
     # Nor replace a voice that came from somebody else.
     publish(hub, padded(b""))
     assert finish(library, library.start("community", repo=REPO, file="their-voice.onnx"))["state"] == "done"
@@ -427,3 +429,53 @@ def test_the_library_answers_over_http(server, hub, monkeypatch):  # noqa: F811
     assert client.post("/library/download", json={"source": "community", "repo": "a/b", "file": "x.exe"}).status_code == 400
     assert client.delete("/library/jobs/nope").status_code == 404
     assert client.get("/library/jobs").json()["jobs"] == []
+
+
+def test_what_is_on_the_server_is_sorted_by_where_it_came_from(library, hub, server, monkeypatch):  # noqa: F811
+    onnx, config = padded(b""), json.dumps({**CONFIG, "num_speakers": 2, "speaker_id_map": {"b": 1, "a": 0}, "language": {"code": "en_GB"}}).encode()
+    official(server, monkeypatch, onnx, config)
+    library.filling = True
+    folder = library.voices_dir
+
+    def put(key, source=None):
+        (folder / f"{key}.onnx").write_bytes(onnx)
+        (folder / f"{key}.onnx.json").write_bytes(config)
+        if source:
+            (folder / f"{key}.source.json").write_text(json.dumps(source))
+
+    # A voice downloaded before names were taken from the repository: it keeps its name on the
+    # disk, is shown under its repository's name, and is not offered for download a second time.
+    put("model-by-hhkoosha", {"source": "community", "repo": "hhkoosha/orksay", "path": "model.onnx", "author": "hhkoosha", "licence": "MIT", "use": "open", "addedAt": 5})
+    put("uploaded", {"source": "upload", "addedAt": 6})
+    put("linked", {"source": "link", "host": "voices.example", "addedAt": 7})
+    put("from-before")  # no note: added by hand, or before notes were kept
+    put("en_GB-alba-medium")  # one of Piper's, fetched by the installer
+    listed = library.official()
+    assert [v["key"] for v in listed["voices"] if v["installed"]] == ["en_GB-alba-medium"]
+    others = {v["key"]: v for v in listed["others"]}
+    assert {k: v["source"] for k, v in others.items()} == {"model-by-hhkoosha": "community", "uploaded": "upload", "linked": "link", "from-before": "yours"}
+    theirs = others["model-by-hhkoosha"]
+    assert theirs["title"] == "orksay" and theirs["author"] == "hhkoosha" and theirs["speakers"] == 2 and theirs["language"] == "en_GB" and theirs["addedAt"] == 5
+    assert others["linked"]["host"] == "voices.example" and others["uploaded"]["title"] == "uploaded"
+    assert library.key_for("hhkoosha/orksay", "model.onnx") == "model-by-hhkoosha"
+    assert library.key_for("another/orksay", "model.onnx") == "orksay"
+    # Somebody's voice with the name of one of Piper's stays on their shelf, and Piper's is not shown as downloaded.
+    put("en_GB-alba-medium", {"source": "community", "repo": "some/one", "path": "en_GB-alba-medium.onnx"})
+    listed = library.official()
+    assert listed["voices"][0]["installed"] is False and "en_GB-alba-medium" in {v["key"] for v in listed["others"]}
+    # Text in a note is somebody else's: a broken one is not a crash.
+    (folder / "linked.source.json").write_text("{not json")
+    (folder / "uploaded.source.json").write_text(json.dumps({"source": "<script>", "addedAt": "soon"}))
+    others = {v["key"]: v for v in library.official()["others"]}
+    assert others["linked"]["source"] == "yours" and others["uploaded"]["source"] == "yours" and others["uploaded"]["addedAt"] is None
+
+
+def test_an_upload_and_a_removal_keep_the_notes_in_step(server):  # noqa: F811
+    from fastapi.testclient import TestClient
+
+    client = TestClient(server.app)
+    assert client.put("/tts/voices/custom/mine.onnx.json", content=json.dumps(CONFIG).encode()).status_code == 200
+    assert client.put("/tts/voices/custom/mine.onnx", content=padded(b"")).json()["ready"] is True
+    assert server.LIBRARY.source_of("mine")["source"] == "upload"
+    assert client.delete("/tts/voices/mine").status_code == 200
+    assert not list(server.VOICES_DIR.glob("mine*"))

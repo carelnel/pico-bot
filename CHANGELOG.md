@@ -3,6 +3,12 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Not released yet
+
+- **Voice library: the voices on the server, sorted by where they came from.** "On this server" now has tabs and headings for **Piper's collection**, **From Hugging Face** and **Added by you** (uploaded, or fetched from a link), each with a count, and a box to find a voice by name. A Hugging Face voice shows who published it, its language and its speakers, and opens its publisher's page when clicked.
+- **A voice whose file is only called "model" is named after its repository.** One downloaded earlier (shown as "model-by-…") keeps its file but is listed under its repository's name, also on the **Voice** page.
+- A voice somebody published that has the same name as one of Piper's is no longer listed as Piper's.
+
 ## 0.17.0 (2026-12-26)
 
 The robot's Wi-Fi, from the portal. Update the server first, then each robot from its page.
