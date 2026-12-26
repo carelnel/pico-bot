@@ -3,6 +3,16 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.17.0 (2026-12-26)
+
+The robot's Wi-Fi, from the portal. Update the server first, then each robot from its page.
+
+- **Pick the network.** The robot's page, under **Wi-Fi & update**, has a **Join** button for every network. The robot changes to it at once and tries it first from then on. When the password is wrong, the network is out of range, or this server can't be reached from it, the robot goes back to the best of the others and the page says why. A password that didn't work isn't kept.
+- **See what is around.** **Look for networks** lists every network the robot hears with its strength, known or not, and keeps the list up to date for a minute.
+- **The strongest at power-on.** Until now the robot first tried the network it was on last. Now it looks around first, during the power-on show, and joins the strongest one it knows, or the one you picked.
+- **The strongest access point.** With several access points under one name, it took the first one it came across. Now it takes the strongest, and the page offers to move it when a stronger one is in range.
+- **A Wi-Fi without the server.** When the server doesn't answer on the network the robot is on, it tries the other networks it knows, and remembers to use that one last.
+
 ## 0.16.2 (2026-12-25)
 
 The speed test on the robot's face. Update the server first, then each robot from its page.

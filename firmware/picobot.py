@@ -195,6 +195,13 @@ class Robot:
         self.show = None                    # the task playing the show (show.py), while it plays
         self.show_stop = False
         self.show_act = None
+        self.looking = None                 # the task looking at the Wi-Fi networks around, for the portal
+        self.look_until = None
+        self.scanning = False
+        self.move_to = None                 # a Wi-Fi network to change to, asked for in the portal
+        self.proved = None                  # the Wi-Fi on which the server last answered
+        self._picked = None                 # the network picked in the portal, as last read from robot.json
+        self.hello = {}
         self.missed = 0                     # check-ins missed in a row
         self.net_seen = time.ticks_ms()     # when it last had word from the server (or started)
         self.alone_start = False            # started in a demo with no Wi-Fi in reach: carrying on alone
@@ -613,7 +620,7 @@ class Robot:
         if self.server.guarded():
             # It knows an away address (or an encrypted door at home): home first, then away.
             await self.find_server()
-        hello = {
+        hello = self.hello = {
             'id': me['id'], 'secret': me['secret'], 'name': config.ROBOT_NAME, 'board': config.BOARD,
             'firmware': self.version, 'ip': net.address(self.wlan),
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
@@ -650,6 +657,8 @@ class Robot:
                     await self.find_server()
                 if failures >= 3:
                     failures = 0
+                    if await self.other_network():
+                        continue
                     if state.get('paired'):
                         # It has a home, it just can't reach it from here (another building, or the
                         # server is off): carry on alone, and keep looking in the background.
@@ -878,6 +887,7 @@ class Robot:
                           'freeMemory': gc.mem_free(), 'rssi': net.signal(self.wlan),
                           'ip': net.address(self.wlan), 'firmware': self.version,
                           'ssid': self._ssid(), 'networks': [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)][:8],
+                          'pick': self._pick(),
                           'music': bool(self.music), 'present': self.presence.present if self.presence else None,
                           'storageFree': free, 'storageTotal': total, 'memoryTotal': gc.mem_free() + gc.mem_alloc(),
                           'temp': diag.temperature(), 'resetCause': self.reset_cause, 'lag': self.lag,
@@ -911,6 +921,10 @@ class Robot:
                 dropped = False
                 self.offline = False
                 self.alone_start = False
+                here = self._ssid()
+                if here != self.proved:
+                    self.proved = here
+                    net.server_here(here, True)
                 self.net_seen = time.ticks_ms()
                 poll = answer.get('pollMs', 2000)
                 if 'utcOffset' in answer and answer['utcOffset'] != self._utc:
@@ -928,6 +942,8 @@ class Robot:
                 self.interrupted = False
                 for cmd in answer.get('commands', []):
                     await self.run(cmd)
+                if self.move_to:
+                    await self.change_wifi()
             except net.HttpError as e:
                 if e.status == 401 and self.server.route != 'away':
                     # The server forgot this robot (it was removed): start over with a new pairing.
@@ -977,6 +993,8 @@ class Robot:
                         self.idle()
                     if guarded:
                         await self.find_server()    # maybe another network now: home, or away
+                elif not demo and failures % 60 == 30 and await self.other_network():
+                    pass        # the server answers on another Wi-Fi it knows: it is on that one now
                 elif guarded or failures % 10 == 0:
                     if self.server.forced is not None and failures >= 5:
                         self.server.forced = None
@@ -1007,9 +1025,9 @@ class Robot:
         if ambient and (self.mode == 'sleeping' or self.busy or self.speed or self.mode not in ('idle', 'clock')):
             self.done.append({'id': cmd['id'], 'ok': True})
             return
-        if not ambient and kind not in ('thinking', 'sleep', 'clock'):
+        if not ambient and kind not in ('thinking', 'sleep', 'clock', 'wifi_scan'):
             self.poke('command')
-        if self.show and kind in ('say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify'):
+        if self.show and kind in ('say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify', 'wifi_join'):
             self.stop_show()            # one thing at a time
             for _ in range(20):
                 if not self.show:
@@ -1101,6 +1119,19 @@ class Robot:
                     self.audio.beeps(((880, 120), (1320, 160)))
             elif kind == 'wifi':
                 self.wifi(cmd)
+            elif kind == 'wifi_auto':
+                self._keep('pick', '')
+                self._picked = None
+            elif kind == 'wifi_scan':
+                self.look_until = time.ticks_add(time.ticks_ms(), int((cmd.get('seconds') or 0) * 1000))
+                if not self.looking:
+                    self.looking = asyncio.create_task(self.look_around())
+            elif kind == 'wifi_join':
+                # Done once this check-in's other commands are; how it went is told with the next one.
+                if self.move_to:
+                    self.done.append({'id': self.move_to['id'], 'ok': False, 'error': 'another network was picked'})
+                self.move_to = cmd
+                return
             elif kind == 'route':
                 # The portal's "try the away address": use it for a few minutes although home is
                 # right here, then go back by itself.
@@ -1201,11 +1232,176 @@ class Robot:
         nets = state.get('networks', [])
         if cmd.get('forget'):
             nets = [n for n in nets if n.get('ssid') != cmd['forget']]
+            if state.get('pick') == cmd['forget']:
+                state['pick'] = ''
+                self._picked = None
         if cmd.get('ssid'):
             nets = [n for n in nets if n.get('ssid') != cmd['ssid']]
             nets.append({'ssid': cmd['ssid'], 'password': cmd.get('password', '')})
         state['networks'] = nets[-8:]
         net.save_state(state)
+
+    def _pick(self):
+        if self._picked is None:
+            self._picked = net.load_state().get('pick') or ''
+        return self._picked
+
+    async def _scan(self):
+        """What the radio hears. A scan takes seconds, so it runs beside the animations."""
+        while self.scanning:
+            await asyncio.sleep_ms(100)
+        self.scanning = True
+        box = {}
+
+        def go():
+            try:
+                box['rows'] = net.radio().scan()
+            except Exception as e:
+                box['error'] = e
+        try:
+            net.in_background(go)
+            for _ in range(300):
+                if box:
+                    break
+                await asyncio.sleep_ms(50)
+        finally:
+            self.scanning = False
+        if 'rows' not in box:
+            raise box.get('error') or OSError('the scan did not end')
+        return box['rows']
+
+    async def look_around(self):
+        """Tells the portal which networks are around and how strong, every few seconds for as long as it asked."""
+        try:
+            while True:
+                # (Listening for networks interrupts everything else on the air for a moment: not while it talks.)
+                if not (self.busy or self.music or self.speed or self.move_to):
+                    try:
+                        rows = await self._scan()
+                        await self.send_report({'kind': 'networks', 'nets': net.nearby(rows, net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD))})
+                    except Exception as e:
+                        print('scan:', e)
+                if time.ticks_diff(self.look_until, time.ticks_ms()) <= 0:
+                    return
+                await asyncio.sleep_ms(5000)
+        finally:
+            self.looking = None
+
+    async def _answers(self):
+        """Whether the server can be reached on the Wi-Fi it has just joined."""
+        for n in range(3):
+            if n or self.server.guarded():
+                await self.find_server()
+            try:
+                await self.server.request('POST', '/api/device/announce', self.hello, 6)
+                return True
+            except net.HttpError as e:
+                if e.status:
+                    return True
+            except Exception as e:
+                print('no answer on this Wi-Fi:', e)
+            await asyncio.sleep_ms(1000)
+        return False
+
+    async def _off_the_air(self):
+        """Lets go of the Wi-Fi it is on, before it joins another."""
+        while self.scanning:
+            await asyncio.sleep_ms(50)
+        self.server.hang_up()
+        if self.wake and self.wake.connected:
+            self.wake.inbox.append({'event': '_closed'})
+        net.leave(self.wlan)
+        await asyncio.sleep_ms(300)
+
+    async def change_wifi(self):
+        """The portal picked a network: joins it, and stays when the server answers there too. If not,
+        it goes back to the best of the others, so a wrong choice never loses the robot."""
+        cmd = self.move_to
+        ssid = cmd.get('ssid') or ''
+        typed = cmd.get('password')
+        password = typed
+        for _ in range(200):                # let it finish its sentence
+            if not self.busy:
+                break
+            await asyncio.sleep_ms(100)
+        await self.stop_music()
+        error = None
+        try:
+            if password is None:
+                password = net.find_password(ssid, config.WIFI_SSID, config.WIFI_PASSWORD)
+            if password is None:
+                error = 'It does not know the password of %s.' % ssid
+                return
+            self.express('thinking')
+            self.chest.play('wifi')
+            try:
+                order = net.in_order(await self._scan(), [{'ssid': ssid, 'password': password}])
+            except Exception as e:
+                print('scan:', e)
+                order = []
+            # (Not seen: it may hide its name, so it is tried all the same.)
+            name, password, bssid = order[0] if order else (ssid, password, None)
+            was = self._ssid()
+            await self._off_the_air()
+            wlan = net.join_one(name, password, bssid, config.ROBOT_NAME, self.tick, 15)
+            if wlan:
+                self.wlan = wlan
+                if await self._answers():
+                    net.settle_on(name, typed)
+                    self._picked = None
+                    return
+                error = 'It joined %s, but could not reach the server from there.' % name
+                if was != name:
+                    net.server_here(name, False)
+            elif net.why == 'password':
+                error = '%s did not let it in: the password is probably wrong.' % name
+            elif not order:
+                error = '%s is not in range.' % name
+            else:
+                error = '%s did not let it in.' % name
+            await self._off_the_air()
+            self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick) or self.wlan
+            if self.server.guarded():
+                await self.find_server()
+        except Exception as e:
+            error = error or str(e)
+        finally:
+            self.move_to = None
+            result = {'id': cmd['id'], 'ok': not error}
+            if error:
+                result['error'] = error[:180]
+            self.done.append(result)
+            self.idle()
+            self.express('sad' if error else 'happy', 3)
+
+    async def other_network(self):
+        """On the Wi-Fi, but the server doesn't answer: maybe it does on another network it knows (a
+        guest or office network can keep the two apart). True when it does, and then it stays there."""
+        here = self._ssid()
+        nets = [n for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD) if n['ssid'] != here]
+        if not here or not nets:
+            return False
+        try:
+            order = net.in_order(await self._scan(), nets)
+        except Exception as e:
+            print('scan:', e)
+            return False
+        if not order:
+            return False
+        for name, password, bssid in order:
+            await self._off_the_air()
+            wlan = net.join_one(name, password, bssid, config.ROBOT_NAME, self.tick, 12)
+            if wlan:
+                self.wlan = wlan
+                if await self._answers():
+                    net.server_here(here, False)
+                    self.note('It changed to another Wi-Fi', 'The server did not answer on %s, and it does on %s.' % (here, name))
+                    return True
+        await self._off_the_air()
+        self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick) or self.wlan
+        if self.server.guarded():
+            await self.find_server()
+        return False
 
     def use_knob(self):
         """The knob: turning changes the volume, a push mutes (or unmutes), holding it starts listening.

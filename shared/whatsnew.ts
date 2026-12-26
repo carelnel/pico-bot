@@ -5,6 +5,16 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.17.0',
+    title: 'Pick the robot\'s Wi-Fi from the portal',
+    note: 'Update the server first, then each robot from its page: this needs firmware 0.17.0.',
+    items: [
+      { what: 'See the Wi-Fi networks around the robot with their strength, live for a minute at a time, also the ones it doesn\'t know. On the robot\'s page, under Wi-Fi & update.' },
+      { what: 'Join another network with one tap. If the password is wrong, or this server can\'t be reached from there, the robot goes back by itself.' },
+      { what: 'At power-on it joins the strongest network it knows, by the strongest access point of that network. One you picked yourself goes first.' },
+    ],
+  },
+  {
     version: '0.16.2',
     title: 'The speed test keeps the face and the chest',
     note: 'Update the server first, then each robot from its page: the fix is in firmware 0.16.2.',

@@ -67,6 +67,13 @@ export const commandSchema = z.discriminatedUnion('type', [
   // Which pins a presence sensor, a volume knob and the touch buttons are on (-1: not fitted). The robot restarts to use them.
   z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional(), btn_left: z.number().int().min(-1).max(48).optional(), btn_center: z.number().int().min(-1).max(48).optional(), btn_right: z.number().int().min(-1).max(48).optional(), btn_high: z.array(z.enum(buttonKeys)).max(3).optional() }),
   z.object({ type: z.literal('wifi'), ssid: z.string().min(1).max(32).optional(), password: z.string().max(64).optional(), forget: z.string().min(1).max(32).optional() }),
+  /** 0.17: change to this network now and prefer it from then on. Without a password it uses the one it knows.
+   *  When that doesn't work out, or the server can't be reached there, it goes back to the best of the others. */
+  z.object({ type: z.literal('wifi_join'), ssid: z.string().min(1).max(32), password: z.string().max(64).optional() }),
+  /** 0.17: no preferred network any more: the strongest one it knows, as before a choice was made. */
+  z.object({ type: z.literal('wifi_auto') }),
+  /** 0.17: report the networks around it, once or every few seconds for a while. */
+  z.object({ type: z.literal('wifi_scan'), seconds: z.number().min(0).max(120).optional() }),
   /** A look at every fitted part in turn, or at one of them (firmware/checkup.py). What it measured comes back as a note. */
   z.object({ type: z.literal('selftest'), part: z.enum(['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'button', 'buttons']).optional() }),
   /** Fetch the program files from the server and restart with them. */
@@ -109,6 +116,9 @@ export const commandLabels: Record<CommandType, string> = {
   clock: 'Clock',
   reboot: 'Restart',
   wifi: 'Wi-Fi',
+  wifi_join: 'Wi-Fi',
+  wifi_auto: 'Wi-Fi',
+  wifi_scan: 'Wi-Fi',
   parts: 'Parts',
   selftest: 'Self-test',
   update: 'Update',
@@ -159,6 +169,12 @@ export function describeCommand(c: Command): string {
       return 'New pins for the sensor, knob or buttons (restarts)'
     case 'wifi':
       return c.forget ? `Forget the Wi-Fi network ${c.forget}` : `Remember the Wi-Fi network ${c.ssid}`
+    case 'wifi_join':
+      return `Change to the Wi-Fi network ${c.ssid}`
+    case 'wifi_auto':
+      return 'Pick the strongest Wi-Fi by itself'
+    case 'wifi_scan':
+      return 'Look for Wi-Fi networks'
     case 'selftest':
       return 'Self-test'
     case 'update':
@@ -211,6 +227,8 @@ export const robotStateSchema = z.object({
   /** The Wi-Fi network it is on, and the ones it remembers (names only). */
   ssid: z.string().max(40).nullish(),
   networks: z.array(z.string().max(40)).max(10).nullish(),
+  /** The network picked in the portal, which it tries first (0.17). Empty: it takes the strongest. */
+  pick: z.string().max(40).nullish(),
   music: z.boolean().nullish(),
   /** With a presence sensor: whether somebody is there. */
   present: z.boolean().nullish(),
@@ -235,6 +253,8 @@ export const deviceReportSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('crash'), text: z.string().max(4000) }),
   z.object({ kind: z.literal('files'), free: z.number().nullish(), total: z.number().nullish(), files: z.array(z.tuple([z.string().max(60), z.number()])).max(80) }),
   z.object({ kind: z.literal('file'), name: z.string().max(60), size: z.number(), text: z.string().max(9000), cut: z.boolean().optional() }),
+  /** The networks it hears, strongest first: [name, dBm, locked, access points with that name, known to it]. */
+  z.object({ kind: z.literal('networks'), nets: z.array(z.tuple([z.string().max(40), z.number(), z.number(), z.number(), z.number()])).max(40) }),
   z.object({ kind: z.literal('progress'), step: z.number().int().min(0).max(100), total: z.number().int().min(1).max(100) }),
 ])
 export type RobotState = z.infer<typeof robotStateSchema>
@@ -251,6 +271,9 @@ export const heartbeatSchema = z.object({
    */
   events: z.array(z.object({ type: z.string().max(20), detail: z.string().max(200).nullish() })).max(5000).transform((list) => list.slice(-100)).optional(),
 })
+
+/** A Wi-Fi network as a robot hears it. `points`: how many access points share the name. */
+export interface NearbyNetwork { ssid: string; rssi: number; locked: boolean; points: number; known: boolean }
 
 /** What the virtual robot is called until somebody names it. */
 export const VIRTUAL_NAME = 'Virtual robot'

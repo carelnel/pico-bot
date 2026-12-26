@@ -361,7 +361,7 @@ export function takeCommands(robotId: string, quick = false): CommandRecord[] {
   // (Updates, settings and alerts keep their five minutes.)
   if (quick) {
     const old = new Date(Date.now() - 25_000).toISOString()
-    db.prepare("UPDATE commands SET status = 'expired', error = 'The robot was out of reach for too long' WHERE robot_id = ? AND status = 'queued' AND created_at < ? AND source IN ('portal', 'quirk') AND type NOT IN ('update', 'wifi', 'parts', 'route', 'reboot')").run(robotId, old)
+    db.prepare("UPDATE commands SET status = 'expired', error = 'The robot was out of reach for too long' WHERE robot_id = ? AND status = 'queued' AND created_at < ? AND source IN ('portal', 'quirk') AND type NOT IN ('update', 'wifi', 'wifi_join', 'wifi_auto', 'parts', 'route', 'reboot')").run(robotId, old)
   }
   // Sent but never answered (the robot restarted or lost Wi-Fi halfway): stop showing them as in progress.
   const lost = new Date(Date.now() - 2 * 60_000).toISOString()
@@ -398,13 +398,13 @@ export function finishCommand(robotId: string, id: number, ok: boolean, error?: 
 /** A Wi-Fi password travels to the robot in a command; once that command is over, the history forgets it. */
 function forgetWifiPasswords(robotId: string): void {
   useDb()
-    .prepare("UPDATE commands SET payload = json_remove(payload, '$.password') WHERE robot_id = ? AND type = 'wifi' AND status NOT IN ('queued', 'sent') AND payload LIKE '%\"password\"%'")
+    .prepare("UPDATE commands SET payload = json_remove(payload, '$.password') WHERE robot_id = ? AND type IN ('wifi', 'wifi_join') AND status NOT IN ('queued', 'sent') AND payload LIKE '%\"password\"%'")
     .run(robotId)
 }
 
 /** What the portal is shown of a command: never a Wi-Fi password, even while it waits to be picked up. */
 function shown(c: CommandRecord): CommandRecord {
-  return c.type === 'wifi' && 'password' in c.payload ? { ...c, payload: { ...c.payload, password: undefined } } : c
+  return (c.type === 'wifi' || c.type === 'wifi_join') && 'password' in c.payload ? { ...c, payload: { ...c.payload, password: undefined } } : c
 }
 
 /** What was sent to a robot, newest first. Its own little fidgets are left out unless asked for: there are a lot of them. */

@@ -2,7 +2,7 @@
 import { boardName, boards } from '~~/shared/boards'
 import { buttonKeys, buttonLabels } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
-import { AlarmClock, ArrowLeft, BellOff, Plus, Stethoscope, Wifi, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
+import { AlarmClock, ArrowLeft, BellOff, Stethoscope, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, gestures } from '~~/shared/face'
 import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~~/shared/protocol'
@@ -230,15 +230,6 @@ async function saveParts() {
   fitting.value = false
   if (r) useToast().good('Sent. It restarts and is back in half a minute.')
 }
-const newNet = reactive({ ssid: '', password: '' })
-async function addNetwork() {
-  if (!newNet.ssid.trim()) return
-  if (await send({ type: 'wifi', ssid: newNet.ssid.trim(), password: newNet.password })) {
-    useToast().good(`Sent. It will remember “${newNet.ssid.trim()}” for the next place you plug it in.`)
-    Object.assign(newNet, { ssid: '', password: '' })
-  }
-}
-
 async function send(command: Command, quiet = false) {
   const done = await api<CommandRecord>(`/api/robots/${id.value}/commands`, { method: 'POST', body: command })
   if (done) {
@@ -498,23 +489,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
 
           <div v-else-if="tab === 'wifi'" class="space-y-5">
             <RobotUpdateCard :robot-id="robot.id" always />
-            <div>
-              <p class="text-sm font-bold"><Wifi class="mr-1 inline size-4 text-primary" />Wi-Fi networks</p>
-              <p class="mt-1 text-xs text-muted-foreground">
-                On now: <strong class="text-foreground">{{ robot.state.ssid ?? 'not known' }}</strong>. It joins the strongest network it remembers, so add the one at the office before you take it there.
-              </p>
-              <ul v-if="robot.state.networks?.length" class="mt-3 space-y-1.5">
-                <li v-for="n in robot.state.networks" :key="n" class="flex items-center justify-between gap-2 rounded-xl border bg-background/40 px-3 py-2 text-sm">
-                  <span class="truncate font-semibold">{{ n }} <Badge v-if="n === robot.state.ssid" tone="good" class="ml-1 text-[10px]">on now</Badge></span>
-                  <Button v-if="n !== robot.state.ssid" variant="ghost" size="sm" :disabled="!canManage" @click="send({ type: 'wifi', forget: n })"><Trash2 /> Forget</Button>
-                </li>
-              </ul>
-              <form class="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]" @submit.prevent="addNetwork">
-                <Input v-model="newNet.ssid" maxlength="32" placeholder="Network name" aria-label="Network name" autocomplete="off" />
-                <Input v-model="newNet.password" type="password" maxlength="64" placeholder="Password" aria-label="Wi-Fi password" autocomplete="new-password" />
-                <Button type="submit" variant="secondary" :disabled="!canManage || !newNet.ssid.trim()"><Plus /> Remember</Button>
-              </form>
-            </div>
+            <RobotWifi v-if="!robot.virtual" :key="robot.id" :robot="robot" :can-manage="canManage" />
             <div class="rounded-2xl bg-muted/50 p-4 text-sm">
               <p class="font-bold">Somewhere new, and you didn't add its Wi-Fi first?</p>
               <ol class="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
