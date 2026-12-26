@@ -93,7 +93,7 @@ export default defineEventHandler(async (event) => {
   noteAway(robot.id, link)
   // What was said before the demo still gets its diary line; what is said during it never does.
   if (noteDemo(seenNow, settings) === 'began' && settings.demo.hide.memory) void writeDiary(robot.id, true).catch(() => null)
-  const config = robotConfig(settings, { demo: demoFor(seenNow, settings).on, focus: focusing(robot.id), ...restingLook(robot), bright: wakeLightFor(robot.id) })
+  const config = robotConfig(settings, { demo: demoFor(seenNow, settings).on, focus: focusing(robot.id), ...restingLook(robot), bright: wakeLightFor(robot.id), converses: Boolean(robot.capabilities.talk) })
   // A story or a stretch in progress hands over its next step here.
   await showOnHeartbeat(robot.id, state?.mode).catch((error) => console.error('[show]', error))
   const taken = takeCommands(robot.id, demoFor(seenNow, settings).on)

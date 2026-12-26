@@ -132,6 +132,8 @@ export const defaultReplies: Record<string, string[]> = {
   count: ['Counting {what}. Watch my chest.', 'Here we go, {what}.'],
   breathe: ['Let\'s breathe together for a minute. In as the square grows, out as it shrinks.'],
   // Stopwatch, dates, sums, the day
+  // A conversation: it keeps listening after every answer
+  talk_start: ['I\'m listening. What\'s on your mind?', 'Let\'s talk. What would you like to talk about?'],
   stopwatch_start: ['Stopwatch started. Go!'],
   stopwatch_stop: ['Stopped at {duration}.'],
   stopwatch_check: ['{duration} so far.'],

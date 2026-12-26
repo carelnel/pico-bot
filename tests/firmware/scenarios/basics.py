@@ -283,6 +283,8 @@ def buttons_before(b):
 
 
 buttons_quiet_before = buttons_before
+conversation_before = buttons_before
+wake_taps_before = buttons_before
 
 
 async def press(b, name, *ms):
@@ -361,6 +363,105 @@ async def buttons(b):
     await b.asyncio.sleep(1)
     b.finish(seen=seen, soon=soon, talk=talk, talks=talks, short=got[0]['sound'], again=len(b.ctl()['converse']), trouble=r.trouble, screen_errors=machine.screen.errors)
 LIMITS['buttons'] = 90
+
+
+async def conversation(b):
+    """A double tap: it listens at the first, and after each answer again by itself, until nobody says
+    anything, a button is pressed, or the server says that was a goodbye. And one more turn after a
+    question of its own, tapped once."""
+    r = await up(b)
+    r.cfg['buttons'] = {'left': {'tap': 'ask'}, 'center': {}, 'right': {'tap': 'talk', 'double': 'converse', 'hold': 'mute'}, 'gap': 350, 'hold': 700}
+    r.cfg['voice']['listenSeconds'] = 1
+    open_ = {'heard': 'x', 'say': 'Go on', 'expression': 'happy', 'audio': {'id': 'a1'}, 'open': True}
+    quiet = {'heard': '', 'say': '', 'expression': 'neutral', 'audio': None}
+    bye = {'heard': 'x', 'say': 'Bye', 'expression': 'happy', 'audio': {'id': 'a1'}, 'open': False}
+    out = {}
+
+    async def rests():
+        await b.wait(lambda: b.ctl()['converse'], 20, 'the first question to arrive')
+        await b.wait(lambda: r.mode == 'idle' and not r.asking and not r.busy and not r.talking, 30, 'it to rest')
+        await b.asyncio.sleep(1.5)
+        return [c['asked'] for c in b.ctl()['converse']]
+
+    # Two taps, three answers, then silence.
+    b.ctl(clear=True, replies=[open_, open_, open_, quiet])
+    at = []
+    exchange = r._exchange
+
+    async def noted(*a):
+        at.append(time.ticks_ms())
+        return await exchange(*a)
+    r._exchange = noted
+    # (Its recording keeps the robot to itself, so the second tap comes from outside.)
+    t0 = time.ticks_ms()
+    machine.later(180, 0, 0)
+    machine.later(260, 0, 1)
+    await press(b, 'right', 80)
+    await b.wait(lambda: at, 10, 'it to listen')
+    out['first'] = time.ticks_diff(at[0], t0) if at else None
+    out['double'] = await rests()
+    out['pressed'] = [e.get('detail') for e in b.ctl()['events'] if e['type'] == 'press']
+    # One tap: one question.
+    b.ctl(clear=True, replies=[open_, open_])
+    await press(b, 'right', 80)
+    out['single'] = await rests()
+    # One tap, and it asks something back: one more.
+    asks = dict(open_)
+    asks['again'] = 'answer'
+    b.ctl(clear=True, replies=[asks, open_])
+    await press(b, 'right', 80)
+    out['asked'] = await rests()
+    # "Let's talk" in one tap, and a goodbye.
+    talk = dict(open_)
+    talk['again'] = 'talk'
+    b.ctl(clear=True, replies=[talk, open_, bye])
+    await press(b, 'right', 80)
+    out['lets_talk'] = await rests()
+    # From the portal; and a tap in the second turn says "that's all" long before the longest it listens.
+    r.cfg['voice']['listenSeconds'] = 8
+    b.ctl(clear=True, heardEnoughAt=0, replies=[open_, quiet])
+    r.listen(None, True)
+    machine.later(1000, 43, 1)      # (a button pressed for this turn, too)
+    machine.later(1080, 43, 0)
+    t0 = time.ticks_ms()
+    await b.asyncio.sleep(0.2)
+    r.cfg['voice']['listenSeconds'] = 8
+    out['any'] = await rests()
+    out['any_ms'] = time.ticks_diff(time.ticks_ms(), t0)
+    # Cut in on an answer with the button that talks: the conversation goes on with the new question.
+    r.cfg['voice']['listenSeconds'] = 1
+    b.ctl(clear=True, audio_seconds=6, replies=[open_, bye])
+    s = machine.sound
+    p0 = s.played
+    r.listen(None, True)
+    await b.wait(lambda: b.ctl()['converse'] or r.mode == 'speaking', 20, 'the first question')
+    machine.later(900, 0, 0)
+    machine.later(980, 0, 1)
+    out['cut'] = await rests()
+    out['cut_played'] = s.played - p0
+    b.finish(screen_errors=machine.screen.errors, **out)
+LIMITS['conversation'] = 150
+
+
+async def wake_taps(b):
+    """With the wake word on, the button that talks goes through that connection: a second tap makes
+    it a conversation, a later one ends it; and it looks up when the server says it listens again."""
+    r = await up(b)
+    r.cfg['wake'] = {'enabled': True, 'port': b.ctl()['wakePort']}
+    r.cfg['buttons'] = {'left': {'tap': 'ask'}, 'center': {}, 'right': {'tap': 'talk', 'double': 'converse', 'hold': 'mute'}, 'gap': 350, 'hold': 700}
+    await b.wait(lambda: r.wake.connected, 20, 'the wake word connection')
+    b.ctl(wakeHolds=True)
+    await press(b, 'right', 80, 100, 80)
+    await b.wait(lambda: r.mode == 'listening', 10, 'it to listen')
+    await b.asyncio.sleep(1.5)
+    await press(b, 'right', 80)
+    await b.wait(lambda: r.mode == 'idle', 10, 'it to let the matter rest')
+    told = b.ctl()['wake']['told']
+    b.ctl(wakeHolds=False, wakeAgain=True, wakeCall=1)
+    await b.wait(lambda: b.ctl()['wake']['ready'] >= 1, 20, 'the answer to a call')
+    await b.wait(lambda: r.mode == 'listening', 10, 'it to listen on')
+    b.finish(told=told)
+LIMITS['wake_taps'] = 90
 
 
 async def buttons_quiet(b):

@@ -221,11 +221,20 @@ class Button:
             self._to[i] = down
             self._w += 1
 
-    def poll(self, used, gap=350, hold=700):
+    def tapped_again(self, gap=350):
+        """Another tap has followed the one just reported, within `gap`. (Asked before poll() is.)"""
+        self._edge(None)
+        if self._r == self._w:
+            return False
+        i = self._r & 15
+        return self._to[i] and 0 <= time.ticks_diff(self._at[i], self._up_at) <= gap
+
+    def poll(self, used, gap=350, hold=700, at_once=False):
         """Returns 'tap', 'double', 'triple', 'hold' or None. `used` holds the presses that do
-        something: with no double or triple among them a tap is reported at once, not after `gap`."""
+        something: with no double or triple among them (or with `at_once`) a tap is reported at
+        once, not after `gap`."""
         self._edge(None)        # (in case a change was missed)
-        most = 3 if 'triple' in used else 2 if 'double' in used else 1
+        most = 1 if at_once else 3 if 'triple' in used else 2 if 'double' in used else 1
         if self._w - self._r > 16:
             self._r = self._w - 16
         while self._r != self._w:

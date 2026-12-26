@@ -123,6 +123,25 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.short, 'a second tap ends the recording').toBeLessThan(3 * 32000)
     })
 
+    it('has a conversation: a double tap, and it listens again after every answer', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:conversation'))
+      expect(r.first, 'it listens at the first of the two taps').toBeLessThan(400)
+      // (The first recording was under way before it could know that a second tap would follow.)
+      expect(r.double).toEqual(['tap', 'more', 'more', 'more'])
+      expect(r.pressed).toEqual(['right,tap,talk', 'right,double,converse'])
+      expect(r.single).toEqual(['tap'])
+      expect(r.asked).toEqual(['tap', 'answer'])
+      expect(r.lets_talk).toEqual(['tap', 'more', 'more'])
+      expect(r.any).toEqual(['talk', 'more'])
+      expect(r.cut).toEqual(['talk', 'talk'])
+      expect(r.screen_errors).toEqual([])
+    })
+
+    it('has it through the wake word connection too', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:wake_taps'))
+      expect(r.told).toEqual(['listen', 'talk', 'enough'])
+    })
+
     it('is hushed by any button, and forgets a question it could not ask', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:buttons_quiet'))
       expect(r.spoke).toBeLessThan(3 * 32000)

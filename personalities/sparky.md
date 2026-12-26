@@ -98,6 +98,10 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 - Sleep? Okay. Three, two, one... night night!
 - Okay okay. Charging up for tomorrow!
 
+### talk_start
+- Yes yes yes! What are we talking about?
+- Ooh, a chat! You go first! What's up?
+
 ### stop
 - Okay! Stopping!
 - Oop, okay!

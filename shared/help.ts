@@ -330,7 +330,7 @@ export const helpItems: HelpItem[] = [
       'One that seems pressed all the time rests the other way. Change **Rests high** for it on the robot\'s page, under *Wi-Fi & update*. A TTP223 as it is sold rests low; with its AHLB pad (usually marked A) bridged it rests high.',
       'It works every second touch: the TOG pad (usually marked B) is bridged. Open it again.',
       'A double tap counts as two single ones, or a tap as holding: change the times on the portal\'s **Buttons** page, under *Your fingers*.',
-      'A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. Set those to *Nothing* for the button you talk with.',
+      'A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. For the button you talk with, set triple tap to *Nothing* and double tap to *Have a conversation* or *Nothing*: then it listens at once.',
       'The robot won\'t start with the buttons fitted: the one on IO0 must rest high. If it rests low, the board waits for new firmware instead. Unplug that button to check.',
     ],
     test: '08_inputs',

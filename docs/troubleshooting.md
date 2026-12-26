@@ -274,7 +274,7 @@ Board test 7 settles it: [`07_servos.py`](../boardtests/07_servos.py).
 2. One that seems pressed all the time rests the other way. Change **Rests high** for it on the robot's page, under *Wi-Fi & update*. A TTP223 as it is sold rests low; with its AHLB pad (usually marked A) bridged it rests high.
 3. It works every second touch: the TOG pad (usually marked B) is bridged. Open it again.
 4. A double tap counts as two single ones, or a tap as holding: change the times on the portal's **Buttons** page, under *Your fingers*.
-5. A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. Set those to *Nothing* for the button you talk with.
+5. A single tap answers a moment late: with a double or triple tap set, it has to wait to see if another follows. For the button you talk with, set triple tap to *Nothing* and double tap to *Have a conversation* or *Nothing*: then it listens at once.
 6. The robot won't start with the buttons fitted: the one on IO0 must rest high. If it rests low, the board waits for new firmware instead. Unplug that button to check.
 
 Board test 8 settles it: [`08_inputs.py`](../boardtests/08_inputs.py).

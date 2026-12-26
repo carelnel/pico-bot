@@ -66,6 +66,13 @@ export interface RobotReply {
   after?: 'sleep' | 'clock' | 'weather'
   /** It asked something (or a game is on): the microphone opens again for the answer. */
   listen?: boolean
+  /**
+   * For a robot that says how it was asked (`Asked`): what to do after speaking. "talk": go on
+   * listening, this is a conversation; "answer": listen once more, it asked something.
+   */
+  again?: Again
+  /** Nothing in this reply ends a conversation, should the robot be in one. */
+  open?: boolean
   /** How a built-in command was recognised: said exactly, respelled, by its sound, or as a follow-up. */
   via?: string
   /** When the AI answered: which one, how long it took and what it cost. */
@@ -545,6 +552,8 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     }
     case 'praise':
     case 'love':
+    case 'talk_start':
+      return { ...look, say: await say('talk_start') }
     case 'thanks':
       if (robotId && !dry && match.key !== 'thanks') setFeeling(robotId, 'chuffed')
       return { ...look, say: await say(match.key) }
@@ -1333,6 +1342,7 @@ export function interruptRobot(robotId: string, playedBytes?: number): boolean {
   waitingShows.delete(robotId)
   const showed = stopShow(robotId)
   listenRuns.delete(robotId)
+  over.delete(robotId)
   // What goes with the reply goes too: the microphone opening again, chatter, things typed in the
   // portal. A reminder, a timer or an alarm that is waiting its turn is still said.
   const dropped = useDb().prepare("UPDATE commands SET status = 'expired', error = 'Interrupted' WHERE robot_id = ? AND status = 'queued' AND (type = 'listen' OR (type = 'say' AND source != 'system'))").run(robotId).changes
@@ -1344,18 +1354,60 @@ const listenRuns = new Map<string, number>()
 // When the server last opened a robot's microphone by itself, after asking something.
 const askedToListen = new Map<string, number>()
 /** Opens the microphone again after a question, unless this has gone on too long. */
-export function listenAgain(robotId: string, reply: RobotReply, heard: string): boolean {
+export function listenAgain(robotId: string, reply: RobotReply, heard: string, queue = true): boolean {
   const run = listenRuns.get(robotId) ?? 0
   // Nothing heard ends it at once; a game may go on longer than a chat.
   const most = activeGame(robotId) ? 30 : 4
-  if (!reply.listen || !heard || run >= most) {
+  const talk = startsTalk(reply)
+  if ((!reply.listen && !talk) || !heard || run >= most) {
     listenRuns.delete(robotId)
     return false
   }
   listenRuns.set(robotId, run + 1)
   askedToListen.set(robotId, Date.now())
-  queueCommand(robotId, { type: 'listen' }, 'system')
+  if (!queue) return true
+  queueCommand(robotId, talk ? { type: 'listen', talk: true } : { type: 'listen' }, 'system')
   return true
+}
+
+// --- conversations ----------------------------------------------------------------------------------
+
+/**
+ * How a robot came to be listening: someone tapped it for one question, began a conversation, went
+ * on with one, or answered something it had asked. Robots from before conversations don't say.
+ */
+export const askedWays = ['tap', 'talk', 'more', 'answer'] as const
+export type Asked = (typeof askedWays)[number]
+export type Again = 'talk' | 'answer' | null
+
+/** A television can keep a conversation going too: this many turns and it is over. */
+const MOST_TURNS = 60
+const turns = new Map<string, number>()
+/** Conversations that ended with a reply the robot was already speaking: it hears so when it next listens. */
+const over = new Set<string>()
+
+/** What closes a conversation: being told so, going to sleep, and things that need its speaker or its peace. */
+const closing = new Set(['stop', 'sleep', 'goodbye', 'mute', 'mode_visual', 'mode_dnd', 'focus_start', 'story', 'story_continue', 'stretch', 'show_off', 'breathe', 'count', 'speedtest', 'update_self', 'guard_start', 'music_play', 'music_resume', 'music_next'])
+const keysOf = (reply: Pick<RobotReply, 'command'>) => (reply.command ?? '').split('+')
+const startsTalk = (reply: Pick<RobotReply, 'command'>) => keysOf(reply).includes('talk_start')
+const staysOpen = (robotId: string, reply: RobotReply): boolean => reply.after !== 'sleep' && !waitingShows.has(robotId) && !keysOf(reply).some((k) => closing.has(k))
+
+/** Whether the microphone opens again once this has been said, and what for. */
+function whatNext(robotId: string, reply: RobotReply, heard: string, asked: Asked): Again {
+  const talking = asked === 'talk' || asked === 'more' || startsTalk(reply)
+  if (heard && talking && staysOpen(robotId, reply)) {
+    const n = asked === 'more' ? (turns.get(robotId) ?? 0) + 1 : 1
+    turns.set(robotId, n)
+    if (n < MOST_TURNS) return 'talk'
+  }
+  turns.delete(robotId)
+  return !talking && listenAgain(robotId, reply, heard, false) ? 'answer' : null
+}
+
+/** The conversation this robot is going on with has ended meanwhile: whatever it is recording isn't meant for it. */
+export function talkIsOver(robotId: string, asked: Asked | undefined): boolean {
+  const ended = over.delete(robotId)
+  return ended && asked === 'more'
 }
 
 function scrollWhenSilent(robotId: string, say: string) {
@@ -1371,19 +1423,38 @@ function scrollWhenSilent(robotId: string, say: string) {
  * With "sentence by sentence" on, the robot is answered as soon as the first sentence has a voice;
  * the rest of the reply is added to the same sound while it plays.
  */
+export interface ReplyTo {
+  /** How the robot came to be listening, when it says so. It then listens again by itself (`again`). */
+  asked?: Asked
+  /** What comes after the words, called when that is known: possibly while the robot is speaking. */
+  onNext?: (again: Again) => void
+}
 export interface SpokenAnswer extends RobotReply {
   audio: { id: string; bytes: number; sampleRate: number; live?: boolean } | null
 }
 
-export async function replyToRobot(robotId: string, heard: string, playRate = 16000, started = Date.now(), opts: { noListen?: boolean } = {}): Promise<SpokenAnswer> {
+export async function replyToRobot(robotId: string, heard: string, playRate = 16000, started = Date.now(), opts: ReplyTo = {}): Promise<SpokenAnswer> {
+  const { asked: how } = opts
+  /** What comes after the words, now that all of the reply is known. */
+  const next = (reply: RobotReply): Pick<RobotReply, 'again' | 'open'> => {
+    if (!how) {
+      listenAgain(robotId, reply, heard)
+      return {}
+    }
+    const again = whatNext(robotId, reply, heard, how)
+    opts.onNext?.(again)
+    return { again, open: Boolean(heard) && staysOpen(robotId, reply) }
+  }
   const settings = settingsFor(robotId)
   const wasMuted = settings.sound.muted
   // It opened the microphone itself after a question and nobody answered: the room may be empty,
   // so it lets the matter rest instead of saying "I didn't catch that" to nobody.
   const asked = askedToListen.get(robotId)
   askedToListen.delete(robotId)
-  if (!heard && asked && Date.now() - asked < 45_000) {
+  if (!heard && ((asked && Date.now() - asked < 45_000) || (how && how !== 'tap'))) {
     listenRuns.delete(robotId)
+    turns.delete(robotId)
+    opts.onNext?.(null)
     return { heard: '', say: '', expression: 'neutral', chest: 'off', gesture: 'none', source: 'system', personality: (await personalityFor(robotId)).id, audio: null }
   }
   if (!heard || wasMuted || !settings.chat.sentenceBySentence) {
@@ -1393,9 +1464,9 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
     const audio = silent ? null : await speechForRobot(reply.say, await voiceFor(robotId), playRate).catch(() => null)
     if (heard) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
     if (silent) scrollWhenSilent(robotId, reply.say)
-    if (!opts.noListen) listenAgain(robotId, reply, heard)
+    const then = next(reply)
     armShow(robotId, 'reply')
-    return { ...reply, audio }
+    return { ...reply, ...then, ...(then.again === 'talk' ? { after: undefined } : {}), audio }
   }
 
   const speaker = speakLive(await voiceFor(robotId), playRate)
@@ -1435,6 +1506,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
     // The first sentence can be played and the AI is still talking: answer the robot now.
     const firstMs = Date.now() - started
     const p = await personalityFor(robotId)
+    const inTalk = how === 'talk' || how === 'more'
     void pending.then(async (reply) => {
       await closed
       // Cut short: what it got to say is what was said, and nothing follows.
@@ -1445,24 +1517,30 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
       }
       saveConversation(robotId, heard, reply.say, reply.expression, firstMs, reply.command ?? 'ai')
       whole = reply.say
-      // The robot already has its answer, so what comes after the words is sent as commands.
+      // The robot already has its answer, so what comes after the words is sent as commands. In a
+      // conversation it was told to go on listening before the reply was known to its end.
+      const again = how ? whatNext(robotId, reply, heard, how) : undefined
+      if (inTalk && again !== 'talk') over.add(robotId)
+      opts.onNext?.(again ?? null)
+      if (again === 'talk') return void armShow(robotId, 'reply')
       if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
       else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
       else if (reply.after === 'weather' && modernFirmware(getRobot(robotId))) queueCommand(robotId, { type: 'clock', on: true, seconds: 12, face: 'weather' }, 'system')
-      if (!opts.noListen) listenAgain(robotId, reply, heard)
+      if (!how) listenAgain(robotId, reply, heard)
+      else if (again === 'answer' && !opts.onNext) queueCommand(robotId, { type: 'listen' }, 'system')
       armShow(robotId, 'reply')
     }).catch((error) => problem('reply', error))
-    return { heard, say: sentences.join(' '), ...lookFor(sentences[0] ?? '', look), source: 'ai', personality: p.id, audio: audioOf() }
+    return { heard, say: sentences.join(' '), ...lookFor(sentences[0] ?? '', look), source: 'ai', personality: p.id, ...(how ? { again: inTalk ? 'talk' as const : null, open: true } : {}), audio: audioOf() }
   }
 
   const reply = await pending
   // The whole reply is known (a built-in command answers at once); its voice may still be in the making.
   const voiced = winner === 'no-voice' ? false : await speaker.first
   if (reply.say) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
-  if (!opts.noListen && !abort.signal.aborted) listenAgain(robotId, reply, heard)
+  const then = abort.signal.aborted ? {} : next(reply)
   if (abort.signal.aborted) waitingShows.delete(robotId)
   else armShow(robotId, 'reply')
-  return { ...reply, audio: voiced ? audioOf() : null }
+  return { ...reply, ...then, ...(then.again === 'talk' ? { after: undefined } : {}), audio: voiced ? audioOf() : null }
 }
 
 /** What the robot would say to a phrase, without doing anything (the cheat sheet's "try it" box). */

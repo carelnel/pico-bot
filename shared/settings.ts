@@ -479,6 +479,8 @@ export const chatSettings = z.object({
   sentenceBySentence: z.boolean(),
   /** After it asks you something, it listens again without the wake word. */
   listenAfterQuestion: z.boolean(),
+  /** In a conversation: how many seconds it waits for you to say something before it lets the matter rest. */
+  answerSeconds: z.number().int().min(4).max(20),
   /** Lets it ask a question back now and then. Off: it answers and stops. */
   askBack: z.boolean(),
   /** What it keeps about you: only what you ask it to ("asked"), or also what it picks up ("auto"). */
@@ -666,7 +668,7 @@ export const defaultSettings: Settings = {
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
   play: { useAi: true, quizRound: 5, bedtimeSleep: false, learnThings: true },
   away: { enabled: false, url: '', homeTls: false, wake: true },
-  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true },
+  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, answerSeconds: 8, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true },
   quirks: {
     enabled: true,
     liveliness: 50,

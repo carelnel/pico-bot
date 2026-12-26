@@ -69,6 +69,21 @@ people that it is yours. If somebody says who they are, the AI may use that name
 is set per robot, and it is about names, not privacy: your calendar and lists can still be asked for.
 To keep those to yourself in front of others, use demo mode.
 
+## A conversation
+
+Normally a question gets one answer. In a conversation the robot listens again by itself after every
+answer, so you can go back and forth without touching it. Start one by
+
+- tapping the right button (or the virtual robot's **Talk**) twice,
+- calling it by its wake word, or
+- saying "let's talk".
+
+It is over when you say nothing for 8 seconds, say "that's all" or "goodbye", or press a button while
+it listens. Things that need its speaker or some peace (music, a story, do not disturb) end it too.
+How long it waits is set on **Brain**; whether the wake word starts a conversation or asks one
+question is on **Wake word**. After a tap for a single question it still listens once more when it
+asks you something, and all through a game.
+
 ## What it does by itself
 
 - **Rests.** After a few quiet minutes the eyes make way for a clock or weather face, dimmed at
@@ -101,14 +116,14 @@ you look at the robot):
 | | Left | Center | Right |
 | --- | --- | --- | --- |
 | Tap | The weather | Your next event | **Talk to it** |
-| Double tap | The time | What's on today | |
+| Double tap | The time | What's on today | **Have a conversation** |
 | Triple tap | Internet speed test | A joke | |
 | Hold | The day ahead | Focus session on/off | Mute on/off |
 
 Each of the twelve can be any action from the list, one of your own commands from **Things to
-say**, or a sentence of your own, which works as if you had said it. The right button has no double
-or triple tap on purpose: with one set, a single tap has to wait a moment to see if another
-follows. While the robot speaks, any button hushes it; while an alarm rings, any button stops it.
+say**, or a sentence of your own, which works as if you had said it. With a double or triple tap set,
+a single tap has to wait a moment to see if another follows. The right button is the exception: it
+listens at the first tap, and a second one right after it makes a conversation of it. While the robot speaks, any button hushes it; while an alarm rings, any button stops it.
 
 ## Keeping it quiet
 

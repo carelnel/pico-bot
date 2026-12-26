@@ -210,7 +210,7 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
           </Field>
           <p class="text-sm text-muted-foreground">After the wake word it listens until you stop talking. How long a pause counts as finished, and the longest it listens at all, are set under <NuxtLink :to="{ path: '/voice', query: $route.query }" class="font-semibold text-primary underline-offset-4 hover:underline">Voice</NuxtLink>, and hold for the talk button too.</p>
           <Field label="Beep when it hears the wake word" inline><Switch v-model="wake.chime" /></Field>
-          <Field label="Follow-up questions" hint="After answering, it listens for a few more seconds without the wake word, so a chat flows." inline><Switch v-model="wake.followUp" /></Field>
+          <Field label="Start a conversation" hint="Called by its name, it listens again after every answer, without the wake word, until you say nothing or “that's all”. Off: one question each time." inline><Switch v-model="wake.followUp" /></Field>
         </Card>
 
         <!-- Robots -->

@@ -234,10 +234,10 @@ describe('coming from an older version', () => {
   it('does so when the database is updated, once', () => {
     useDb().prepare('UPDATE robots SET overrides = ? WHERE id = ?').run(JSON.stringify(old), desk)
     closeDb()
-    // As 0.15 left it: without the new table, one step behind.
+    // As 0.15 left it: without the new table, two steps behind (the last one is about the buttons).
     const db = new DatabaseSync(join(dir, 'pico-bot.db'))
     const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    db.exec(`DROP TABLE robot_settings; PRAGMA user_version = ${version - 1}`)
+    db.exec(`DROP TABLE robot_settings; PRAGMA user_version = ${version - 2}`)
     db.close()
     expect(settingsFor(desk)).toMatchObject({ face: { theme: 'pixel' }, clock: { face: 'orbit' }, ai: { personality: 'reginald', robotName: 'Pico' } })
     expect(settingsFor(shelf).face.theme).toBe(defaultSettings.face.theme)

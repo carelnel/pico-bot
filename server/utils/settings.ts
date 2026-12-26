@@ -196,7 +196,7 @@ export const POLL_MS = 2000
  * how night mode dims it and mute silences its own beeps: the settings it gets simply change.
  * `live` is what is going on right now (a focus session shows on the chest).
  */
-export function robotConfig(settings: Settings, live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number; special?: string; demo?: boolean } = {}) {
+export function robotConfig(settings: Settings, live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number; special?: string; demo?: boolean; converses?: boolean } = {}) {
   const { face, chest, voice, motion, ai, wake, clock, startup, sound, presence, away, demo } = settings
   const look = faceLook(face, live.faceTheme)
   const night = sound.quietEnabled && inSpan(zonedDate(validTimeZone(clock.timeZone)), sound.quietFrom, sound.quietTo)
@@ -235,7 +235,7 @@ export function robotConfig(settings: Settings, live: { focus?: boolean; idleExp
     voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds, listenSeconds: voice.listenSeconds },
     presence: { enabled: presence.enabled, awayMinutes: awake ? 0 : presence.awayMinutes, wake: presence.wake },
     motion,
-    buttons: robotButtons(settings.buttons),
+    buttons: robotButtons(settings.buttons, live.converses),
     startup: quiet ? { ...startup, chime: 'off' } : startup,
     wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime && !quiet },
     link: robotLink(away),
