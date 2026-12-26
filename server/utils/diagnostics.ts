@@ -2,7 +2,7 @@
 // that went wrong, the robot's own files when the portal asks for them, and how an update is going.
 import { statfsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { RobotState, RobotSummary } from '../../shared/protocol'
+import type { NearbyNetwork, RobotState, RobotSummary } from '../../shared/protocol'
 import { dataDir, kvGet, kvSet, now, useDb } from './db'
 import { tally, tallyMax } from './stats'
 import { fireHook } from './hooks'
@@ -115,13 +115,7 @@ export function samples(robotId: string, hours: number): Sample[] {
   return rows.filter((_, i) => i % step === 0 || i === rows.length - 1)
 }
 
-export function signalWords(rssi?: number | null): { label: string; state: 'good' | 'warn' | 'bad' } {
-  if (rssi === null || rssi === undefined) return { label: 'unknown', state: 'warn' }
-  if (rssi >= -60) return { label: 'strong', state: 'good' }
-  if (rssi >= -72) return { label: 'good', state: 'good' }
-  if (rssi >= -82) return { label: 'fair', state: 'warn' }
-  return { label: 'weak', state: 'bad' }
-}
+export { signalWords } from '../../shared/signal'
 
 // --- The robot's own files ----------------------------------------------------------------------
 
@@ -134,6 +128,12 @@ export const setRobotFiles = (robotId: string, files: RobotFiles) => void fileLi
 export const robotFiles = (robotId: string) => fileLists.get(robotId) ?? null
 export const setRobotFile = (robotId: string, file: RobotFile) => void fileTexts.set(`${robotId}|${file.name}`, file)
 export const robotFile = (robotId: string, name: string) => fileTexts.get(`${robotId}|${name}`) ?? null
+
+// The Wi-Fi networks a robot heard around it, newest list only and not kept over a restart.
+export interface RobotNetworks { at: string; nets: NearbyNetwork[] }
+const networkLists = new Map<string, RobotNetworks>()
+export const setRobotNetworks = (robotId: string, nets: RobotNetworks) => void networkLists.set(robotId, nets)
+export const robotNetworks = (robotId: string) => networkLists.get(robotId) ?? null
 
 /** Passwords and the pairing secret never reach the portal, even if a robot forgot to hide them. */
 export function hideSecrets(text: string): string {

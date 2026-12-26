@@ -19,6 +19,8 @@ class Air:
     aps = {'home': ('secret', -55)}
     if os.getenv('BENCH_AIR'):      # {"name": ["password", signal], ...}
         aps = {k: tuple(v) for k, v in json.loads(os.getenv('BENCH_AIR')).items()}
+    # Several access points with one name: {name: [signal, ...]}, in the order the radio comes across them.
+    points = json.loads(os.getenv('BENCH_POINTS') or '{}')
     join_ms = 300           # how long joining takes
     scan_ms = 200
     calls = []
@@ -81,12 +83,13 @@ class WLAN:
             self.since = time.ticks_ms()
             self.why = STAT_NO_AP_FOUND
 
-    def connect(self, ssid=None, password=None):
-        Air.calls.append(('connect', ssid))
+    def connect(self, ssid=None, password=None, bssid=None):
+        Air.calls.append(('connect', ssid) if bssid is None else ('connect', ssid, bssid[5]))
         self._step()
         if self.state == 'connecting':
             raise OSError('Wifi Internal Error')
         self.ssid, self.password = ssid, password
+        self.point = bssid[5] if bssid else 0       # not told which: the first it comes across
         self.state = 'connecting'
         self.why = STAT_CONNECTING
         self.since = time.ticks_ms()
@@ -104,7 +107,7 @@ class WLAN:
         if what == 'rssi':
             if self.state != 'connected':
                 raise OSError('Wifi Not Connected')
-            return Air.aps[self.ssid][1]
+            return Air.points[self.ssid][self.point] if self.ssid in Air.points else Air.aps[self.ssid][1]
         if self.state == 'connected':
             return STAT_GOT_IP
         if self.state == 'connecting':
@@ -115,8 +118,10 @@ class WLAN:
         self._step()
         if self.state == 'connecting':
             raise OSError('Wifi Unknown Error 0x3002')    # "STA is connecting, scan are not allowed!"
+        Air.calls.append(('scan',))
         time.sleep_ms(Air.scan_ms)
-        return [(name.encode(), b'\x00' * 6, 6, ap[1], 3, False) for name, ap in Air.aps.items()]
+        return [(b'' if os.getenv('BENCH_HIDE') else name.encode(), bytes([2, 0, 0, 0, 0, i]), 6, signal, 3 if ap[0] else 0, False)
+                for name, ap in Air.aps.items() for i, signal in enumerate(Air.points.get(name) or [ap[1]])]
 
     def config(self, *a, **k):
         if a:

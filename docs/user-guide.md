@@ -157,7 +157,13 @@ hand), and a page opens where you choose the Wi-Fi and type its password. If the
 open by itself, stay on Pico-Bot-Setup and open `http://192.168.4.1`. The same page has a
 **Server address** box, for when the server moved.
 
-The robot remembers several networks and joins the strongest one it knows.
+The robot remembers several networks. When it starts, it joins the strongest one it knows.
+
+To change its network while it is running, open its page, **Wi-Fi & update**, and press **Look for
+networks**: it lists every network it hears, with the strength. **Join** changes to one at once, and
+the robot tries that one first from then on (**Let it choose the strongest** undoes that). If the
+password is wrong, or your server can't be reached from that network, the robot goes back by itself
+and the page says what went wrong. While it changes it is out of touch for up to a minute.
 
 That is for moving the robot within reach of its server. To take it somewhere else while the
 server stays at home (the office, a phone's hotspot), see

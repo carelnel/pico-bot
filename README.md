@@ -278,13 +278,16 @@ and reads them back before anything else at power-on, so the chest is the right 
 face has your colours before Wi-Fi is there. `robot.json` holds what is the robot's own: its id,
 the Wi-Fi networks it has been given, the server's address and your time zone's offset.
 
-**Wi-Fi without a keyboard.** At power-on it scans and joins the strongest network it knows. If
+**Wi-Fi without a keyboard.** At power-on it scans and joins the network you picked in the portal, or else
+the strongest one it knows, by its strongest access point. If
 there is none (after two tries, or straight away when it was built without one), `firmware/setup.py`
 opens an open hotspot, `Pico-Bot-Setup`, and the face shows a QR code that joins it. A phone that
 joins gets a page (at `192.168.4.1`, opened by the phone's own "sign in to network" prompt) listing
 the networks in range; pick one, type the password, and the robot saves it and restarts its
 connection. Every 90 seconds it also looks again for a network it already knows. Networks can be
-added and forgotten from the robot's page (**Wi-Fi & update**) too, before you take it somewhere.
+added, joined and forgotten from the robot's page (**Wi-Fi & update**) too, where **Look for
+networks** lists what the robot hears around it. A change that doesn't work out (a wrong password, or
+no way to the server from there) is undone by the robot itself.
 The same page can change the server address, for a move to another server.
 
 **Offline.** Paired but unable to reach the server, it carries on by itself: the resting clock

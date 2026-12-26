@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
     robots: listRobots().map((r) => ({
       name: r.name, board: r.board, status: r.status, online: r.online, firmware: r.firmware, firstSeen: r.firstSeen, lastSeen: r.lastSeen,
       capabilities: r.capabilities,
-      state: { ...r.state, ssid: r.state.ssid ? '(left out)' : null, networks: (r.state.networks ?? []).length, ip: r.state.ip ? '(left out)' : null },
+      state: { ...r.state, ssid: r.state.ssid ? '(left out)' : null, pick: r.state.pick ? '(left out)' : null, networks: (r.state.networks ?? []).length, ip: r.state.ip ? '(left out)' : null },
       files: robotFiles(r.id),
       health: samples(r.id, 48),
       commands: commandHistory(r.id, 60, undefined, true).map((c) => ({ type: c.type, status: c.status, error: c.error, source: c.source, at: c.createdAt })),

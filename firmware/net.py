@@ -125,24 +125,58 @@ def radio():
     return wlan
 
 
-_early = None       # when join_early() asked the radio to join, until join_known() has looked at how it went
+try:
+    import _thread
+except ImportError:
+    _thread = None
+if sys.platform == 'rp2':
+    _thread = None      # a Pico's second core and its radio don't mix: there a scan holds everything up instead
+
+_early = None       # what join_early() started, until join_known() has looked at how it went
+why = None          # why the last join didn't work out: 'password', 'absent' (not in range) or 'silent'
+
+
+def in_order(rows, nets):
+    """The networks it knows out of a scan's rows, best first: [(name, password, access point or None)].
+    The one picked in the portal comes first, then the strongest. One where the server turned out to
+    be out of reach (`noServer`) is kept for last. An access point is only named when several share
+    the name: left to itself the chip takes the first it hears, not the strongest."""
+    state = load_state()
+    pick = _plain(state.get('pick') or '')
+    shy = state.get('noServer') or []
+    best = {}
+    for row in rows:
+        try:
+            name = row[0].decode()
+        except Exception:
+            continue
+        if not name:
+            continue
+        rssi, bssid, count = best.get(name, (-999, None, 0))
+        if row[3] > rssi:
+            rssi, bssid = row[3], bytes(row[1])
+        best[name] = (rssi, bssid, count + 1)
+    out = []
+    for name, (rssi, bssid, count) in best.items():
+        for n in nets:
+            # Joined under the name as it is in the air: a phone's hotspot is often "Sam’s iPhone"
+            # with a curly apostrophe, which nobody types.
+            if n['ssid'] == name or _plain(n['ssid']) == _plain(name):
+                out.append(((name in shy, _plain(name) != pick, -rssi), (name, n.get('password', ''), bssid if count > 1 else None)))
+                break
+    out.sort(key=lambda x: x[0])
+    return [x[1] for x in out]
 
 
 def join_early(first_ssid, first_password, hostname):
-    """At power-on, before the little show: asks the radio to join the network it was on last time
-    and comes straight back. The chip joins by itself while the show plays, so the robot is on the
-    Wi-Fi a few seconds sooner. Nothing is lost when it doesn't work out: join_known() then looks
-    around as it always did."""
+    """At power-on, before the little show: looks which networks are in range and asks the radio to
+    join the best one it knows, while the show plays, so the robot is on the Wi-Fi a few seconds
+    sooner. Nothing is lost when it doesn't work out: join_known() then looks around again."""
     global _early
     try:
         nets = known_networks(first_ssid, first_password)
         if not nets:
             return
-        last = load_state().get('lastNet')
-        pick = nets[-1]
-        for n in nets:
-            if n['ssid'] == last:
-                pick = n
         try:
             network.hostname(hostname[:30])
         except Exception:
@@ -152,17 +186,66 @@ def join_early(first_ssid, first_password, hostname):
             wlan.config(pm=0xA11140 if sys.platform == 'rp2' else wlan.PM_NONE)
         except Exception:
             pass
-        if not wlan.isconnected():
-            wlan.connect(pick['ssid'], pick.get('password', ''))
-            _early = time.ticks_ms()
+        if wlan.isconnected():
+            return
+        job = {'done': False, 'at': None}
+
+        def go():
+            try:
+                try:
+                    order = in_order(wlan.scan(), nets)
+                except Exception as e:
+                    print('wifi (early):', e)
+                    order = []
+                if order:
+                    ssid, password, bssid = order[0]
+                else:
+                    # Nothing seen that it knows, or the network hides its name: the one it was on last.
+                    last = load_state().get('lastNet')
+                    n = ([n for n in nets if n['ssid'] == last] or nets[-1:])[0]
+                    ssid, password, bssid = n['ssid'], n.get('password', ''), None
+                _ask(wlan, ssid, password, bssid)
+                job['ssid'] = ssid
+                job['at'] = time.ticks_ms()
+            except Exception as e:
+                print('wifi (early):', e)
+            finally:
+                job['done'] = True
+        _early = job
+        in_background(go)
     except Exception as e:
         print('wifi (early):', e)
+
+
+def in_background(job):
+    """Runs something that would hold everything up (a scan takes the chip two seconds or more)
+    beside the animations, where the board can do that. Otherwise it simply runs now."""
+    if _thread:
+        try:
+            _thread.stack_size(8192)
+            _thread.start_new_thread(job, ())
+            return
+        except Exception as e:
+            print('no thread:', e)
+        finally:
+            _thread.stack_size(0)
+    job()
 
 
 def _await_early(wlan, tick):
     """Gives a join that join_early() started the time it would have had anyway. True once it is on."""
     global _early
-    began, _early = _early, None
+    job, _early = _early, None
+    if job is None:
+        return False
+    began = time.ticks_ms()
+    while not job['done']:
+        if time.ticks_diff(time.ticks_ms(), began) > 15000:
+            return False
+        if tick:
+            tick()
+        time.sleep_ms(50)
+    began = job['at']
     if began is None:
         return False
     wrong = getattr(network, 'STAT_WRONG_PASSWORD', None)
@@ -178,6 +261,7 @@ def _await_early(wlan, tick):
         if tick:
             tick()
         time.sleep_ms(50)
+    _joined(job['ssid'])
     return True
 
 
@@ -193,50 +277,117 @@ def _joined(ssid):
 
 
 def join_known(first_ssid, first_password, hostname, tick=None, timeout_s=20, only_seen=False):
-    """Joins the strongest network it knows that is in range. None when there is none (or none let it in).
+    """Joins the best network it knows that is in range: the one picked in the portal, else the
+    strongest. None when there is none (or none let it in).
     `only_seen`: when the scan worked and shows none of them, don't try any (a quick, quiet look)."""
     nets = known_networks(first_ssid, first_password)
-    wlan = network.WLAN(network.STA_IF)
-    wlan.active(True)
-    if wlan.isconnected() or _await_early(wlan, tick):
+    wlan = radio()
+    if _await_early(wlan, tick) or wlan.isconnected():
         return wlan
     # A chip that lost its network keeps trying to get back by itself, and while it does it refuses
     # both a scan and a new connect() (ESP32). Stop that first.
-    _stop_trying(wlan)
+    leave(wlan)
     try:
-        seen = [row[0].decode() for row in sorted(wlan.scan(), key=lambda r: -r[3])]
+        order = in_order(wlan.scan(), nets)
+        if only_seen and not order:
+            return None
     except Exception:
-        seen = None
-    # Joined under the name as it is in the air: a phone's hotspot is often "Sam’s iPhone" with a
-    # curly apostrophe, which nobody types.
-    order = [{'ssid': name, 'password': n.get('password', '')} for name in (seen or []) for n in nets if n['ssid'] == name or _plain(n['ssid']) == _plain(name)]
-    if only_seen and seen is not None and not order:
-        return None
-    if seen is None or not order:
+        order = []
+    if not order:
         # The scan failed, or the network hides its name: try them all, briefly.
-        order = nets
+        order = [(n['ssid'], n.get('password', ''), None) for n in nets]
     tried = []
-    for n in order:
-        if n['ssid'] in tried:
+    for ssid, password, bssid in order:
+        if ssid in tried:
             continue
-        tried.append(n['ssid'])
-        joined = connect_wifi(n['ssid'], n.get('password', ''), hostname, tick, timeout_s)
+        tried.append(ssid)
+        joined = join_one(ssid, password, bssid, hostname, tick, timeout_s)
         if joined:
-            _joined(n['ssid'])
             return joined
-        _stop_trying(wlan)
     return None
 
 
-def _stop_trying(wlan):
+def join_one(ssid, password, bssid, hostname, tick=None, timeout_s=20):
+    """Joins one network by its strongest access point, or by any other of the same name when that
+    one doesn't let it in."""
+    joined = connect_wifi(ssid, password, hostname, tick, timeout_s, bssid)
+    if not joined and bssid and why != 'password':
+        leave(radio())
+        joined = connect_wifi(ssid, password, hostname, tick, timeout_s // 2)
+    if joined:
+        _joined(ssid)
+    else:
+        leave(radio())
+    return joined
+
+
+def find_password(ssid, first_ssid, first_password):
+    """The password of a network it knows. None when it doesn't know that network."""
+    for n in known_networks(first_ssid, first_password):
+        if n['ssid'] == ssid or _plain(n['ssid']) == _plain(ssid):
+            return n.get('password', '')
+    return None
+
+
+def nearby(rows, known):
+    """What a scan found, for the portal: [[name, dBm, locked, access points, known]], strongest first."""
+    names = [_plain(n['ssid']) for n in known]
+    best = {}
+    for row in rows:
+        try:
+            name = row[0].decode()
+        except Exception:
+            continue
+        if not name:
+            continue
+        have = best.get(name)
+        if have:
+            have[3] += 1
+            have[1] = max(have[1], row[3])
+        else:
+            best[name] = [name, row[3], 1 if row[4] else 0, 1, 1 if _plain(name) in names else 0]
+    return sorted(best.values(), key=lambda n: -n[1])[:30]
+
+
+def settle_on(ssid, password=None):
+    """The network picked in the portal let it in and the server answered there: kept, and from now
+    on the first one it tries. (`password` only when it was typed for this.)"""
+    state = load_state()
+    if password is not None:
+        nets = [n for n in state.get('networks', []) if _plain(n.get('ssid') or '') != _plain(ssid)]
+        nets.append({'ssid': ssid, 'password': password})
+        state['networks'] = nets[-8:]
+    state['pick'] = ssid
+    save_state(state)
+
+
+def server_here(ssid, yes):
+    """Remembers on which networks the server is out of reach, so that they are tried last."""
+    state = load_state()
+    shy = state.get('noServer') or []
+    if ssid and (ssid in shy) == yes:
+        state['noServer'] = [n for n in shy if n != ssid] if yes else (shy + [ssid])[-8:]
+        save_state(state)
+
+
+def leave(wlan):
     try:
         wlan.disconnect()
     except Exception:
         pass
 
 
-def connect_wifi(ssid, password, hostname, tick=None, timeout_s=30):
-    """Joins one network. None when it didn't work out (wrong password, out of range, the chip said no)."""
+def _ask(wlan, ssid, password, bssid):
+    if bssid:
+        wlan.connect(ssid, password, bssid=bssid)
+    else:
+        wlan.connect(ssid, password)
+
+
+def connect_wifi(ssid, password, hostname, tick=None, timeout_s=30, bssid=None):
+    """Joins one network. None when it didn't work out (wrong password, out of range, the chip said no: see `why`)."""
+    global why
+    why = 'silent'
     try:
         network.hostname(hostname[:30])
     except Exception:
@@ -252,13 +403,13 @@ def connect_wifi(ssid, password, hostname, tick=None, timeout_s=30):
     if wlan.isconnected():
         return wlan
     try:
-        wlan.connect(ssid, password)
+        _ask(wlan, ssid, password, bssid)
     except OSError:
         # Still busy with an earlier try (an ESP32 says "Wifi Internal Error"): stop that, try once more.
-        _stop_trying(wlan)
+        leave(wlan)
         time.sleep_ms(200)
         try:
-            wlan.connect(ssid, password)
+            _ask(wlan, ssid, password, bssid)
         except OSError as e:
             print('wifi:', e)
             return None
@@ -267,12 +418,14 @@ def connect_wifi(ssid, password, hostname, tick=None, timeout_s=30):
     start = time.ticks_ms()
     while not wlan.isconnected():
         waited = time.ticks_diff(time.ticks_ms(), start)
-        if waited > timeout_s * 1000:
-            return None
         try:
             st = wlan.status()
         except Exception:
             st = None
+        if st is not None:
+            why = 'password' if st == wrong else 'absent' if st == absent else 'silent'
+        if waited > timeout_s * 1000:
+            return None
         # No need to wait the whole time when the router already said no, or isn't there.
         if st is not None and ((st == wrong and waited > 4000) or (st == absent and waited > 8000)):
             return None
