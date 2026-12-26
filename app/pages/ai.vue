@@ -301,6 +301,9 @@ async function ask() {
             </div>
             <NuxtLink to="/voice#names-and-words" class="mt-1 inline-block text-xs font-semibold text-primary">Other names, or more ways to say one</NuxtLink>
           </Field>
+          <Field label="Calls you by your name" :hint="ai.callByName ? 'It takes whoever is talking for you. Switch this off for a robot in a room where other people talk to it too.' : 'For a shared room: anybody may be talking, so it calls nobody by your name and takes nobody for you.'" inline>
+            <Switch v-model="ai.callByName" />
+          </Field>
           <Field label="Who is it?" hint="Each personality has its own way of talking, quirks and replies to the voice commands.">
             <Select v-model="ai.personality">
               <option v-for="p in personalities" :key="p.id" :value="p.id">{{ p.name }}: {{ p.tagline }}</option>

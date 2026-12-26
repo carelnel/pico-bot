@@ -33,11 +33,14 @@ async function until<T>(look: () => T | Promise<T>, what: string, seconds = 15):
   }
 }
 
-const freePort = () => new Promise<number>((done) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address() as { port: number }
-    probe.close(() => done(port))
-  })
+// A port that is free now and stays free until it is opened, which is minutes later: not one from
+// the range the system hands out for outgoing connections, where any of the tests running next to
+// this one can be given it in the meantime.
+const freePort = (): Promise<number> => new Promise((done) => {
+  const port = 20000 + Math.floor(Math.random() * 10000)
+  const probe = createServer()
+  probe.once('error', () => done(freePort()))
+  probe.listen(port, '127.0.0.1', () => probe.close(() => done(port)))
 })
 /** Straight from the server's database, for what no page shows. */
 function count(sql: string, ...args: string[]): number {
@@ -278,8 +281,8 @@ function wakeStandIn(server: Server) {
   return it
 }
 
-/** A microphone that hums and a speaker that swallows: enough for the engine to listen and speak. */
-function standInSound() {
+/** A microphone that hums and a speaker that swallows: enough for the engine to listen and speak. `ms`: how long it speaks for, at least. */
+function standInSound(ms = 0) {
   const heard = { played: 0, beeps: 0, listening: 0, recorded: 0 }
   const sound: VirtualSound = {
     play(body): Playback {
@@ -292,6 +295,7 @@ function standInSound() {
           if (part.done || stopped) break
           bytes += part.value.length
         }
+        for (let t = 0; t < ms && !stopped; t += 20) await sleep(20)
         heard.played += bytes
         return stopped
       })()
@@ -575,7 +579,7 @@ describe('the virtual robot\'s engine against the real server', () => {
   const asked = async () => (await s.api(`/api/robots/${me.id}/conversations`)).json.map((c: { heard: string }) => c.heard) as string[]
 
   it('has a conversation: a second click on Talk, and it listens after every answer until nobody speaks', async () => {
-    const { sound, heard } = standInSound()
+    const { sound, heard } = standInSound(500)
     io.sound = sound
     await rests()
     const before = (await asked()).length
@@ -643,12 +647,6 @@ describe('the virtual robot\'s engine against the real server', () => {
     await rests()
     // Sent while it is in the middle of a sentence.
     speech.heard = ''
-    // The stand-in speaker is done in no time; this one takes a second, as a voice does.
-    const quick = io.sound!
-    io.sound = { ...quick, play: (...args) => {
-      const playing = quick.play(...args)
-      return { ...playing, done: playing.done.then(async (cut) => (await sleep(1000), cut)) }
-    } }
     await send({ type: 'say', text: 'This is a rather long sentence, so that there is time to ask for something else while it is still being said.' })
     await until(() => view.mode === 'speaking', 'it to speak')
     bot['todo'].push({ id: 999_999, type: 'listen' } as never)

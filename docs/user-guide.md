@@ -59,6 +59,16 @@ language there instead of leaving it on automatic.
 You can also type to it: the box at the top of **Today** and the **Remote** page take anything
 you would say.
 
+### A robot in a shared room
+
+A robot on your desk calls you by the name under **Brain (AI) → Personality**. For one in a kitchen
+or an office, where other people talk to it too, switch off **Calls you by your name** there. It then
+takes nobody for you: greetings, reminders and answers leave your name out or use the personality's
+own word ("friend", "boss"). It still knows whose desk it stands on, and on your birthday it tells
+people that it is yours. If somebody says who they are, the AI may use that name for the chat. This
+is set per robot, and it is about names, not privacy: your calendar and lists can still be asked for.
+To keep those to yourself in front of others, use demo mode.
+
 ## A conversation
 
 Normally a question gets one answer. In a conversation the robot listens again by itself after every
@@ -162,7 +172,7 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Stats | How much you talk, when, about what; badges |
 | Personality (per robot) | Its character: pick one, edit one, write your own |
 | Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |
-| Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot. The keys, your name and the spending limit are shared |
+| Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot, whether it calls you by name. The keys, your name and the spending limit are shared |
 | Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Every line can be edited or deleted |
 | Things to say | The built-in commands, a box to try a phrase, commands of your own |
 | Face & chest (per robot) | Face theme, colours, expressions, chest animations and editor, clock faces |

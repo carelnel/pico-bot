@@ -87,10 +87,29 @@ export function parsePersonality(id: string, source: string, builtIn = false): P
   }
 }
 
-/** Fills {name}, {owner} and friends. Unknown placeholders are left out rather than read aloud. */
+/**
+ * Whether an {owner} in a line speaks to the owner ("Hi {owner}!") or about them ("This is {owner}'s
+ * desk", "I'll tell {owner}"), going by the words around it. When in doubt it counts as speaking to them.
+ */
+export function speaksToOwner(before: string, after: string): boolean {
+  if (/^['’]s\b/.test(after)) return false
+  if (/\b(hi|hello|hey|oh|ah|dear|thanks|bye|morning|afternoon|evening|night)\s+$/i.test(before)) return true
+  if (/\b(tell(ing)?|told|ask(ed)?|and|or|for|of|with|to|from|about|by|than|between|at|near|like|call(ed)?|address|miss|unless|if|when|will|is|let|only)\s+$/i.test(before)) return false
+  // "{owner} will want to know", "{owner} and I".
+  return !/^\s+[a-z]/.test(after)
+}
+
+/**
+ * Fills {name}, {owner} and friends. Unknown placeholders are left out rather than read aloud.
+ * With a `stranger` among the vars, whoever is listening need not be the owner: lines that speak to
+ * them use that word ("friend"), and only lines about the owner still use {owner}.
+ */
 export function fillTemplate(template: string, vars: Record<string, string | number | undefined>): string {
   return template
-    .replace(/\{(\w+)\}/g, (_, k: string) => (vars[k] === undefined ? '' : String(vars[k])))
+    .replace(/\{(\w+)\}/g, (found, k: string, at: number) => {
+      const key = k === 'owner' && vars.stranger !== undefined && speaksToOwner(template.slice(0, at), template.slice(at + found.length)) ? 'stranger' : k
+      return vars[key] === undefined ? '' : String(vars[key])
+    })
     .replace(/\s{2,}/g, ' ')
     .trim()
 }
