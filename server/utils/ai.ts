@@ -16,6 +16,7 @@ import { voiceCommands } from '../../shared/commands'
 import type { Usage } from '../../shared/cost'
 import { cheapest, costCents, noUsage } from '../../shared/cost'
 import { ReplyReader, SentenceCutter } from '../../shared/stream'
+import { knowsWho } from './character'
 import { agendaForPrompt, upcomingEvents } from './calendar'
 import { zonedDate } from '../../shared/clock'
 import { spokenWhen } from '../../shared/when'
@@ -192,7 +193,7 @@ function recordUsage(model: string, usage: Usage, searches = 0): number | null {
 // --- what it is told ------------------------------------------------------------------------------
 
 /** What the robot is keeping track of, so the AI can answer "what did I ask you to remind me about?". */
-function ownNotes(robotId: string | null, heard: string, settings: Settings, guests: DemoState): string[] {
+function ownNotes(robotId: string | null, heard: string, settings: Settings, guests: DemoState, known: boolean): string[] {
   const parts: string[] = []
   const now = zonedDate(timeZone())
   const hide = guests.hide
@@ -202,7 +203,7 @@ function ownNotes(robotId: string | null, heard: string, settings: Settings, gue
       const some = facts.filter((m) => m.topic === t.key)
       return some.length ? [`## ${t.label}\n${some.map((m) => `- ${m.text}${dateNote(m)}`).join('\n')}`] : []
     })
-    parts.push(`# What you know about your owner (your memory)\n${groups.join('\n')}`)
+    parts.push(`# What you know about ${known ? 'your owner' : `${settings.ai.ownerName || 'your owner'}, who may not be the one talking`} (your memory)\n${groups.join('\n')}`)
     const told = toldToday(robotId)
     if (told.length) parts.push(`# What you already reminded them of today, by yourself\n${told.map((t) => `- ${t}`).join('\n')}`)
   }
@@ -220,6 +221,25 @@ function ownNotes(robotId: string | null, heard: string, settings: Settings, gue
     if (items.length) parts.push(`# The ${list === 'todo' ? 'to-do' : 'shopping'} list\n${items.map((i) => `- ${i.text}`).join('\n')}`)
   }
   return parts
+}
+
+/** The character, for the AI. When anybody may be talking, its example chats are with "Someone" and nobody is called by the owner's name. */
+function characterPrompt(personality: Personality, ai: Settings['ai'], known: boolean, unnamed: string): string {
+  if (known) return fillTemplate(personality.prompt, { name: ai.robotName, owner: ai.ownerName || unnamed })
+  return fillTemplate(personality.prompt.replace(/^\{owner\}:/gm, 'Someone:'), { name: ai.robotName, owner: ai.ownerName || 'your owner', stranger: personality.owner })
+}
+
+/** The name in the settings wins: memories, the diary and the chat so far may hold one from before it was changed. */
+const ownerNameRule = (name: string) =>
+  `Your owner is called ${name}, spelt exactly like that: it is what they chose in your settings. Your memory, your diary and earlier turns of this conversation may have an older name or another spelling for them. That is the same person, so say ${name} instead, and don't bring up the other name or the difference. Only what they ask to be called in the sentence you are answering now comes before it.`
+
+/** For a robot in a shared room: it can't tell who is talking. */
+function anyoneRules(owner: string, word: string): string {
+  return [
+    '# Who you are talking to',
+    `Many different people talk to you, and you can't tell who it is from their voice. Never assume it is ${owner}, and never greet or address anyone as ${owner}, whatever is written above or was said earlier. Leave names out, or now and then use a word of your own such as "${word}".`,
+    `If someone tells you their name in this conversation, you may use it while they are talking. The next person may be somebody else, so don't carry it on. You may talk about ${owner} as you would about anyone else you know, when it comes up. What you know about ${owner} is not about the person talking, unless they say that is who they are.`,
+  ].join('\n')
 }
 
 /** What changes while it is being shown to other people (the Demo page). */
@@ -249,17 +269,17 @@ export interface Prompt {
   live: string
 }
 
-async function systemPrompt(settings: Settings, personality: Personality, notes: string[], robotId: string | null, heard: string): Promise<Prompt> {
+async function systemPrompt(settings: Settings, personality: Personality, notes: string[], robotId: string | null, heard: string, as: string | null = robotId): Promise<Prompt> {
   const { ai, chat } = settings
   const guests = demoForId(robotId, settings)
-  const vars = { name: ai.robotName, owner: ai.ownerName || `your owner (call them "${personality.owner}")` }
+  const known = knowsWho(as, settings)
   const extra = notes.map((n) => n.trim()).filter((n) => n && n !== defaultPersona)
   const stable = [
     `You are a character, not an assistant: ${ai.robotName}, a small desk robot with a round screen face, an LED heart on its chest and little arms. Here is who you are and how you talk. Stay in character in every reply.`,
-    fillTemplate(personality.prompt, vars),
+    characterPrompt(personality, ai, known, `your owner (call them "${personality.owner}")`),
     `# Rules for talking (they apply to every character)\n${await houseRules()}`,
     ...(extra.length ? [`# Notes from your owner\n${extra.join('\n\n')}`] : []),
-    `Your name is ${ai.robotName}.${ai.ownerName ? ` Your owner is called ${ai.ownerName}.` : ''}`,
+    `Your name is ${ai.robotName}.${ai.ownerName ? ` ${ownerNameRule(ai.ownerName)}` : ''}`,
     `# How long to talk\n${lengthRule[chat.replyLength]}`,
     chat.askBack
       ? 'Now and then, when you are curious, you may end with one short question back. Not every time. When your reply ends with a question, your microphone opens again for the answer, so only end on a question you want answered.'
@@ -268,28 +288,31 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
     '# How to answer\nReply with JSON only: "expression" (your face), "gesture" (a little movement), "chest" (your chest LEDs), "actions" and "say" (what you speak). Choose a face and a chest drawing that fit this reply; don\'t wear the same face every time.',
     [
       '# What you can really do',
-      'Through "actions" you can: set a reminder, an alarm or a timer; put an event in your own calendar; add to the shopping or to-do list; remember a fact about your owner; forget one.',
+      'Through "actions" you can: set a reminder, an alarm or a timer; put an event in your own calendar; add to the shopping or to-do list; remember a fact; forget one.',
       'For a time of day use "when" in local time; for "in twenty minutes" use "minutes". If a time is needed and you can\'t tell which, ask instead of guessing.',
-      'There is also "do": it hands a sentence to your built-in skills, exactly as if your owner had said it. Use it when what they want is one of the skills below but they said it in a roundabout way, or to cancel or change something. Put the plain sentence in "text" ("cancel the reminder about the dentist", "play some jazz", "what\'s the weather tomorrow"). The skill says its own answer after yours, so keep "say" to a word or two, or leave it empty.',
+      'There is also "do": it hands a sentence to your built-in skills, exactly as if they had said it to you. Use it when what they want is one of the skills below but they said it in a roundabout way, or to cancel or change something. Put the plain sentence in "text" ("cancel the reminder about the dentist", "play some jazz", "what\'s the weather tomorrow"). The skill says its own answer after yours, so keep "say" to a word or two, or leave it empty.',
       'Add an action only when it was asked for or clearly wanted, and never claim to have done something you have no action for. Leave "actions" empty otherwise.',
       ...(canSearch(settings)
         ? ['You can look things up on the web. When an answer needs facts from today\'s world that you can\'t know or may have out of date (the news, a result or a score, a price, opening hours, who holds a post now, anything recent), add one "look_up" action with the question to search for in "text", written out in full so it makes sense by itself. In "say" put only a few words to say while you look ("Let me check.", "One moment, I\'ll look that up."): the answer is found and spoken after. Don\'t guess such an answer, and don\'t look up what you already know, or the time, the weather and the calendar, which you are given.']
         : ['You can\'t look things up on the web. When an answer needs today\'s news or facts you can\'t know, say so in a few words rather than guess.']),
       guests.on && guests.hide.memory
         ? 'Memory: you have guests, so don\'t add "remember" or "forget" actions now, whatever is said.'
+        : !known
+        ? `Memory: ${chat.learn === 'auto' ? 'when someone tells you something lasting about themselves and you know their name' : 'only when someone asks you to remember something'}, add a "remember" action with the fact as one plain sentence that says who it is about by name ("Anna is allergic to nuts"). If you don't know who is talking, ${chat.learn === 'auto' ? 'save it only when they ask you to, and write' : 'write'} "Someone" instead of guessing. Do it quietly.`
         : chat.learn === 'auto'
         ? 'Memory: when your owner tells you something lasting about themselves (a name, a person or a pet, a like or a dislike, a plan, a date), add a "remember" action with the fact as one plain sentence, so you still know it next week. Do it quietly, without announcing it. Don\'t save passing remarks, moods or anything already in your memory.'
         : 'Memory: only add a "remember" action when your owner asks you to remember something.',
       'A date in a fact: write it out in full with the month in words ("the 14th of August", "the 12th of March 2027" when it is a single day), never "tomorrow" or "next Friday". You bring up birthdays, anniversaries and coming events from your memory by yourself, a week before, the day before and on the day, so they need no reminder action.',
       'When they ask about a date, a month or what is coming up ("what happens in August?"), they mean their own life. Answer from your memory first, then the calendar and the reminders, and name everything you have for those days at once, without asking which day they mean. "The 3rd of August" without a year is the coming one, or every year; a year in your memory belongs only to that one fact. Bring up history or the news only when they ask for that, and if you know of nothing, say so.',
-      'If your owner says something you remembered is wrong or should be forgotten, add a "forget" action with a word or two that pick it out.',
+      'If someone says something you remembered is wrong or should be forgotten, add a "forget" action with a word or two that pick it out.',
     ].join('\n'),
     `# Your built-in skills (for "do")\n${skills()}`,
+    ...(known ? [] : [anyoneRules(ai.ownerName || 'your owner', personality.owner)]),
     ...(guests.on ? [guestRules(ai.ownerName || personality.owner, guests)] : []),
   ].join('\n\n')
 
   const live: string[] = [`It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`]
-  live.push(...ownNotes(robotId, heard, settings, guests))
+  live.push(...ownNotes(robotId, heard, settings, guests, known))
   if (robotId && settings.quirks.enabled) {
     try {
       const mood = moodFor(getRobot(robotId), settings)
@@ -642,7 +665,7 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
     }
   }
   const personality = opts.personality ?? (await getPersonality(ai.personality))
-  const prompt = await systemPrompt(settings, personality, opts.notes ?? [ai.persona], robotId, heard)
+  const prompt = await systemPrompt(settings, personality, opts.notes ?? [ai.persona], robotId, heard, robotId ?? opts.as ?? null)
   const messages: Turn[] = [...history, { role: 'user', content: heard }]
   const maxSentences = chat.replyLength === 'chatty' ? 6 : chat.replyLength === 'short' ? 3 : 4
 
@@ -880,9 +903,11 @@ export async function lookUp(question: string, opts: LookUpOptions = {}): Promis
   const started = Date.now()
   const { ai } = settings
   const personality = opts.personality ?? (await getPersonality(ai.personality))
+  const known = knowsWho(opts.robotId ?? null, settings)
   const system = [
-    lookupRules(ai.robotName, ai.ownerName || 'Your owner'),
-    `# Who you are\n${fillTemplate(personality.prompt, { name: ai.robotName, owner: ai.ownerName || personality.owner })}`,
+    lookupRules(ai.robotName, known ? ai.ownerName || 'Your owner' : 'Someone'),
+    `# Who you are\n${characterPrompt(personality, ai, known, personality.owner)}`,
+    ...(known ? [] : [anyoneRules(ai.ownerName || 'your owner', personality.owner)]),
     `It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`,
   ].join('\n\n')
   const cutter = new SentenceCutter()
@@ -948,10 +973,12 @@ export async function writeDiary(robotId: string, force = false): Promise<string
   }
   writing.add(robotId)
   try {
-    const owner = settings.ai.ownerName || 'the owner'
+    // In a shared room nobody knows who it was: the diary doesn't put it down to the owner.
+    const known = settings.ai.callByName
+    const owner = known ? settings.ai.ownerName || 'the owner' : 'someone'
     const name = settings.ai.robotName
     const text = await askPlain(
-      `You keep the diary of ${name}, a small desk robot. Below is a conversation between ${name} and ${owner}. Write one or two short, plain sentences about what ${owner} talked about, was doing, planned or felt, so that ${name} can pick it up again another day ("${owner} was nervous about a job interview on Friday."). Leave out timers, the time, the weather and other small requests. If nothing in it is worth knowing another day, answer with the single word: nothing.`,
+      `You keep the diary of ${name}, a small desk robot. Below is a conversation between ${name} and ${known ? owner : 'people in a shared room, who may be different people from one line to the next. Name somebody only if they said who they are; otherwise write "someone"'}. Write one or two short, plain sentences about what ${owner} talked about, was doing, planned or felt, so that ${name} can pick it up again another day ("${owner} was nervous about a job interview on Friday."). Leave out timers, the time, the weather and other small requests. If nothing in it is worth knowing another day, answer with the single word: nothing.`,
       turns.map((c) => `${owner}: ${c.heard}\n${name}: ${c.reply}`).join('\n').slice(-6000),
     )
     kvSet(`diary-mark:${robotId}`, newest.id)

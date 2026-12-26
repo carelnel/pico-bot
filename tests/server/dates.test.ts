@@ -124,6 +124,12 @@ describe('asking', () => {
     expect(await say('When is my aunt\'s birthday?')).toMatch(/Your aunt's birthday is on the fourteenth of August/)
     expect(await say('How long until my work anniversary?')).toMatch(/days|weeks/)
   })
+  it('says whose it is in a room with others', async () => {
+    updateSection('ai', { callByName: false }, desk)
+    expect(await say('When is my aunt\'s birthday?')).toContain('Zebedee\'s aunt\'s birthday is on')
+    expect(await say('What happens in August?')).toContain('Zebedee\'s aunt\'s birthday')
+    expect(await say('What happens in August?', kitchen)).toContain('your aunt\'s birthday')
+  })
   it('reads back a category', async () => {
     expect(await say('What do you know about my work?')).toContain('started working')
   })

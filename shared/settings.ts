@@ -97,6 +97,8 @@ export const aiSettings = z.object({
   /** Extra notes added to every personality: about the owner, the home, house rules of your own. */
   persona: z.string().max(4000),
   ownerName: z.string().max(60),
+  /** Off for a robot in a shared room: it doesn't take whoever is talking for its owner. */
+  callByName: z.boolean(),
   rememberTurns: z.number().int().min(0).max(40),
   useWeather: z.boolean(),
   useCalendar: z.boolean(),
@@ -578,6 +580,7 @@ export const defaultSettings: Settings = {
     personality: 'pico',
     persona: '',
     ownerName: '',
+    callByName: true,
     rememberTurns: 10,
     useWeather: true,
     useCalendar: true,

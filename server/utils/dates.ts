@@ -12,7 +12,7 @@ import type { AlertKind } from '../../shared/settings'
 import { deliveryFor } from '../../shared/settings'
 import type { CalendarEvent } from './calendar'
 import { knownEvents, localEvents, upcomingEvents } from './calendar'
-import { baseVars, line, listWords, personalityFor } from './character'
+import { baseVars, knowsWho, line, listWords, personalityFor } from './character'
 import { now } from './db'
 import { demoForId, demoHolds } from './demo'
 import type { Remembered, Stage, Told } from './memory'
@@ -26,9 +26,8 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 const keptOn = (m: Remembered): Date => toWallClock(new Date(m.createdAt))
 
 /** Who hears it: the owner ("your aunt"), or people who may be somebody else. */
-function listener(robotId: string | null, vars?: Record<string, unknown>): Listener {
-  // (A robot in a shared room has a `stranger` among its words: see baseVars.)
-  return { owner: settingsFor(robotId).ai.ownerName, known: !demoForId(robotId).on && vars?.stranger === undefined }
+function listener(robotId: string | null): Listener {
+  return { owner: settingsFor(robotId).ai.ownerName, known: knowsWho(robotId) }
 }
 
 // --- what is coming up ----------------------------------------------------------------------------
@@ -94,8 +93,8 @@ function unheard(robots: RobotSummary[]): Waiting[] {
 }
 
 /** One sentence for each. */
-export function sentencesFor(dates: Upcoming[], robotId: string | null, vars?: Record<string, unknown>): string[] {
-  const to = listener(robotId, vars)
+export function sentencesFor(dates: Upcoming[], robotId: string | null): string[] {
+  const to = listener(robotId)
   return dates.slice(0, 5).map((d) => dateSentence({ text: d.fact.text, date: d.fact.date!, createdOn: keptOn(d.fact) }, d.next, d.days, to))
 }
 
@@ -167,13 +166,13 @@ export async function tickDates(): Promise<void> {
   noteTold(dates, robot.id, false)
   const p = await personalityFor(robot.id)
   const vars = baseVars(p, robot.id)
-  const items = sentencesFor(dates, robot.id, vars).join(' ')
+  const items = sentencesFor(dates, robot.id).join(' ')
   const today = dates.some((d) => d.days === 0 && d.fact.date!.repeat === 'yearly' && !isSad(d.fact.text))
   const sad = dates.some((d) => isSad(d.fact.text))
   const text = speechify(await line(p, 'date_reminder', { ...vars, items }), { maxSentences: 10 }).text || items
   await alert({
     kind: 'reminder', text, robotId: robot.id,
-    scroll: dateLabel(dates[0]!.fact.text, listener(robot.id, vars), keptOn(dates[0]!.fact)).label.replace(/^./, (c) => c.toUpperCase()).slice(0, 60),
+    scroll: dateLabel(dates[0]!.fact.text, listener(robot.id), keptOn(dates[0]!.fact)).label.replace(/^./, (c) => c.toUpperCase()).slice(0, 60),
     expression: sad ? 'neutral' : today ? 'excited' : 'happy',
     chest: sad ? 'heartbeat' : today ? 'cake' : 'calendar',
     gesture: sad ? 'none' : today ? 'cheer' : 'wave',
