@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, Bot, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, LibraryBig, LifeBuoy, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, Bot, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, History, House, Info, LibraryBig, LifeBuoy, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { RobotSection } from '~~/shared/robotSettings'
 
@@ -72,6 +72,7 @@ export const navGroups: NavGroup[] = [
       { to: '/robots/add', label: 'Add a robot', icon: Plus, about: 'Pair a robot that has just been switched on' },
       { to: '/firmware', label: 'Build & flash', icon: Cpu, about: 'Wiring, and the files to copy onto the board' },
       { to: '/help', label: 'Help', icon: LifeBuoy, about: 'What to check when something doesn\'t work' },
+      { to: '/changes', label: 'Earlier settings', short: 'Changes', icon: History, about: 'What you changed and when, with a way back' },
       { to: '/about', label: 'System', icon: Info, about: 'Updates, check-up, backup and password' },
     ],
   },

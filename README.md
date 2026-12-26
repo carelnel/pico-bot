@@ -208,8 +208,11 @@ calendar, music, memory, your own commands, AI keys) is shared by all of them.
   feeds, so the robot can answer "what's on today?". The weather also drives the chest's Current
   weather and the weather faces. Here too: the morning briefing, meeting and rain alerts, and
   where new events go (the robot's own calendar, served at `/api/calendar/feed.ics`, or CalDAV).
+- **Earlier settings**: what was changed and when, with an undo for each change.
 - **System**: versions, a check-up of everything with a link to where each thing is fixed,
-  backup and restore, an optional portal password, clearing history, a few numbers for fun,
+  backup and restore (all of it or one part), copies of the daily backup on a network drive (SMB),
+  in a cloud folder (WebDAV) or on another disk, an optional portal password, guest links that open
+  only the Remote, clearing history, a few numbers for fun,
   what's new, and the update commands.
 
 Light, dark and five accent colours; works on a phone.

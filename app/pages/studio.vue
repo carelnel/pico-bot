@@ -271,11 +271,21 @@ const groups = [
   { key: 'weather', label: 'Weather' },
   { key: 'custom', label: 'Yours' },
 ] as const
+
+// A long page, so in tabs. The robot itself stays in view on all of them.
+const tabs = [
+  { key: 'face', label: 'Face' },
+  { key: 'alive', label: 'Coming alive' },
+  { key: 'clock', label: 'Clock & weather' },
+  { key: 'chest', label: 'Chest' },
+]
+const tab = usePageTabs(tabs)
 </script>
 
 <template>
   <div v-if="face && chest && clock && startup && motion" class="pb-16">
-    <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Pick a face theme, tune the colours and try every mood. The robot here moves exactly like the real one will." />
+    <PageHeader eyebrow="Look & feel" title="Face & chest" subtitle="Pick a face theme, tune the colours and try every mood. The robot here moves exactly like the real one will." plain />
+    <PageTabs v-model="tab" :tabs="tabs" />
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,400px)_1fr]">
       <!-- Preview -->
@@ -334,7 +344,7 @@ const groups = [
             <Button variant="outline" size="sm" class="rounded-full" @click="playStartup"><Power /> Power on</Button>
           </div>
         </Card>
-        <Card class="gap-3 px-5 py-4">
+        <Card v-show="tab === 'face'" data-tab="face" class="gap-3 px-5 py-4">
           <p class="text-xs font-bold tracking-wider text-muted-foreground uppercase">Body colour</p>
           <div class="flex flex-wrap gap-2">
             <button
@@ -356,7 +366,7 @@ const groups = [
       <!-- Settings -->
       <div class="min-w-0 space-y-6">
         <!-- Themes -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'face'" data-tab="face" class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Sparkles class="size-5" /></span>
             <div>
@@ -393,7 +403,7 @@ const groups = [
         </Card>
 
         <!-- Colours -->
-        <Card class="gap-6 px-6">
+        <Card v-show="tab === 'face'" data-tab="face" class="gap-6 px-6">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Palette class="size-5" /></span>
@@ -414,7 +424,7 @@ const groups = [
         </Card>
 
         <!-- Expressions -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'face'" data-tab="face" class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Smile class="size-5" /></span>
             <div>
@@ -476,7 +486,7 @@ const groups = [
         </Card>
 
         <!-- Coming alive -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'alive'" data-tab="alive" class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><HeartPulse class="size-5" /></span>
             <div>
@@ -535,7 +545,7 @@ const groups = [
         </Card>
 
         <!-- Power-on show -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'alive'" data-tab="alive" class="gap-5 px-6">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Power class="size-5" /></span>
@@ -574,7 +584,7 @@ const groups = [
         </Card>
 
         <!-- Clock or weather while resting -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'clock'" data-tab="clock" class="gap-5 px-6">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><AlarmClock class="size-5" /></span>
@@ -664,7 +674,7 @@ const groups = [
         </Card>
 
         <!-- Chest -->
-        <Card class="gap-6 px-6">
+        <Card v-show="tab === 'chest'" data-tab="chest" class="gap-6 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary">
               <span class="grid grid-cols-3 gap-0.5"><span v-for="i in 9" :key="i" class="size-1 rounded-full bg-current" /></span>
@@ -754,7 +764,7 @@ const groups = [
         </Card>
 
         <!-- Draw your own -->
-        <Card class="gap-5 px-6">
+        <Card v-show="tab === 'chest'" data-tab="chest" class="gap-5 px-6">
           <div class="flex items-center gap-3">
             <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Brush class="size-5" /></span>
             <div>

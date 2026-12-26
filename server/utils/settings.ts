@@ -11,6 +11,7 @@ import { robotButtons } from '../../shared/buttons'
 import { seasonFor } from '../../shared/seasons'
 import { kvGet, now, parseJson, useDb } from './db'
 import { doorIdentity, doorPort } from './cert'
+import { remember } from './changes'
 import { buildShow } from '../../shared/demo'
 import { VIRTUAL_NAME } from '../../shared/protocol'
 
@@ -142,6 +143,10 @@ export function publicSettings(): Public {
  * Without one, it holds for every robot: what they had of their own for these values goes.
  */
 export function updateSection(section: SettingsSection, patch: Record<string, unknown>, robotId?: string | null): HouseSettings {
+  return remember(() => saveSection(section, patch, robotId))
+}
+
+function saveSection(section: SettingsSection, patch: Record<string, unknown>, robotId?: string | null): HouseSettings {
   if (!settingsSections.includes(section)) throw createError({ statusCode: 404, statusMessage: `There is no "${section}" settings section.` })
   const current = settingsFor(robotId)[section] as Record<string, unknown>
   const next = { ...current, ...patch }

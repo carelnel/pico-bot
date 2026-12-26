@@ -140,6 +140,11 @@ in one folder, `/var/lib/pico-bot`.
 
 - Every update makes a backup first. The portal also makes one every day, and has a **Download
   backup** button on the System page for a copy on your own computer.
+- **Backups somewhere else** on the System page copies each day's backup to a network drive, a
+  cloud folder that speaks WebDAV (Nextcloud, ownCloud, Koofr, a Synology NAS) or a disk connected
+  to the server under `/mnt` or `/media`. A copy can be locked with a password, and put back from
+  the same card, whole or one part of it. Network drives need the `smbclient` package, which the
+  installer adds; if the portal says it is missing, run `pico-bot update --force` once.
 - `pico-bot backup` makes one now. The portal stops for a few seconds while it does.
 - `pico-bot restore` lists the backups; `pico-bot restore <file>` puts one back. It asks first,
   and saves what is there now, so a restore can itself be undone.
