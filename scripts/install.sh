@@ -760,7 +760,7 @@ cmd_install() {
 
   What to do there, in order:
     1. Voice:          check that a voice is installed and press Try.
-    2. Brain (AI):     paste a Claude or OpenAI key (optional: the built-in commands work without).
+    2. Brain (AI):     paste a Claude or OpenAI key, or use your own Ollama (optional).
     3. Build & flash:  make your robot's files and follow the steps to put them on the board.
     4. Add a robot:    type the 4-digit code from its face.
 

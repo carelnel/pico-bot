@@ -7,6 +7,18 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 - **A shorter menu.** Pages that belong together now share one line that unfolds when you click it, such as **Voice & hearing** or **Help & repair**, so the menu is about half as long and fits on the screen. The page you are on unfolds its own line, and only one is unfolded at a time. **Music** moved up to the everyday pages. The phone's **More** list works the same way. Every page kept its name and address.
 
+## 0.21.0 (2026-12-27)
+
+Only the server changes. Robots are offered firmware 0.21.0, which does the same as 0.20.0, so there is no hurry.
+
+- **Your own AI is a choice beside Claude and OpenAI.** **Brain (AI) → Your own** takes the address of a computer that runs Ollama, LM Studio, llama.cpp or anything else that works like OpenAI's API. It lists the models that computer has, with their size, and **Try it** asks a real question and says how long you would wait for the answer. It is free, needs no key, and with **try Claude or OpenAI** off, what you say to the AI never leaves your home. Each robot can have its own choice and model.
+- Before, this was an address field that only showed once you had picked OpenAI, and newer models often didn't work with it. **Ollama is now asked in its own way**: the model has room for the robot's whole set of instructions (Ollama reads 4,096 tokens by itself on most computers and drops the rest), and it answers at once instead of thinking out loud first. One small model went from 68 seconds and no answer to about 5 seconds and a good one.
+- The model stays loaded for half an hour after an answer, and starts loading as soon as you begin to talk.
+- If Claude or OpenAI can't be reached, your own AI can step in, and the other way round. The daily spending limit doesn't stop your own AI, because it costs nothing.
+- When that computer is off, the robot says so instead of blaming the internet. The check-up on **System** notices it too, and a model that is no longer there.
+- **An address you had filled in under OpenAI moves over by itself**, with its model and key.
+- A server that asks for a key now has a key of its own. Your OpenAI key is no longer sent to it.
+
 ## 0.20.0 (2026-12-26)
 
 Update the server first, then each robot from its page: the listening tones and the drawings on its face need firmware 0.20.0. Everything else works at once, and the virtual robot has all of it.

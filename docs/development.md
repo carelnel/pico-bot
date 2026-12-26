@@ -7,7 +7,7 @@ For people who want to read or change the code. To use Pico-Bot you need none of
 ```
  robot (MicroPython)  ──HTTP──▶  portal (Nuxt + Nitro, node:sqlite)  ──▶  speech (FastAPI: faster-whisper, Piper)
         ▲   UDP 41234 discovery         │                                  
-        └───────────────────────────────┘──▶  Claude / OpenAI, Open-Meteo, ICS feeds
+        └───────────────────────────────┘──▶  Claude / OpenAI / Ollama, Open-Meteo, ICS feeds
 ```
 
 Robot protocol (all JSON over HTTP, robot-initiated, so no ports open on the robot):

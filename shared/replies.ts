@@ -144,6 +144,8 @@ export const defaultReplies: Record<string, string[]> = {
   ai_no_key: ['My thinking part isn\'t set up yet: it needs an API key on the AI page of the portal. Timers, reminders, the weather and games work without it.'],
   ai_bad_key: ['My AI key isn\'t being accepted, so I can\'t think that one through. Have a look at the AI page of the portal. Timers, reminders and the weather still work.'],
   ai_offline: ['I can\'t reach my thinking part right now. The internet may be down. I can still do timers, reminders, lists and games.', 'Hmm, no connection to my brain at the moment. Ask me for the time, a timer or a game instead?'],
+  ai_own_offline: ['My thinking part runs on a computer at home, and it isn\'t answering. Is it switched on? Timers, reminders, lists and games still work.'],
+  ai_own_unset: ['My thinking part isn\'t set up yet: pick a model for it on the AI page of the portal. Timers, reminders, the weather and games work without it.'],
   ai_busy: ['My brain is a bit overloaded right now. Ask me again in a minute?', 'Too many thoughts at once. Try me again in a moment.'],
   ai_budget: ['I\'ve done all the deep thinking I\'m allowed for today. Timers, reminders, the weather and games still work, and I\'ll be back to full power tomorrow.'],
   didnt_catch_again: ['I still can\'t make that out. Come a bit closer, or try typing it on the Today page.'],

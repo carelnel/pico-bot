@@ -6,7 +6,7 @@ The robot has a round screen for a face, an 8x8 LED chest, a speaker and microph
 (optionally) a touch-sensitive head and two servos to flap its arms.
 It runs MicroPython on a **DFRobot FireBeetle 2 ESP32-S3**, a **Raspberry Pi Pico W / Pico 2 W** or
 another **ESP32-S3** board. The server runs
-in a container on your network: it pairs robots, listens (Whisper), thinks (Claude or OpenAI),
+in a container on your network: it pairs robots, listens (Whisper), thinks (Claude, OpenAI or a model on your own computer),
 talks back (Piper), and gives you a web portal to play with and configure every robot.
 
 ## What it can do
@@ -38,7 +38,7 @@ talks back (Piper), and gives you a web portal to play with and configure every 
 - **Its own voice.** Robot effects on top of any Piper voice (pitch, warble, a metallic ring,
   chirps and beeps, eight presets from Cute bot to Glitchy), and you can upload your own Piper
   voices.
-- **Conversation.** With a Claude or OpenAI key it chats about anything, in one of six
+- **Conversation.** With a Claude or OpenAI key, or your own Ollama, it chats about anything, in one of six
   characters, and can set reminders and add to your lists while it talks.
 - **Fun.** Jokes, facts, compliments, a magic eight ball, rock paper scissors, coin, dice,
   a dance and a song. Ask it to make a face, draw a heart on its chest, count to ten or breathe
@@ -198,7 +198,7 @@ calendar, music, memory, your own commands, AI keys) is shared by all of them.
   recorded sample of each before downloading, read what its makers say about it, and see and
   remove what is on the server. It also searches voices other people have published there; those
   are read through and checked before one is kept.
-- **Brain (AI)**: Claude or OpenAI, model, which personality, and notes about you. Claude
+- **Brain (AI)**: Claude, OpenAI or an AI on your own computer (Ollama, LM Studio), model, which personality, and notes about you. Claude
   requests use server-side fallbacks, so a declined request is retried on a fallback model automatically.
 - **Personality**: six characters (Pico, Grumble, Sparky, Reginald, Captain Nova, Moss), each a
   Markdown file in `personalities/` with how it talks, its quirks, and its fixed lines for the voice

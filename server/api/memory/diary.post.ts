@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { AiDown, downMessage, writeDiary } from '../../utils/ai'
+import { AiDown } from '../../utils/aiCall'
+import { downMessage, writeDiary } from '../../utils/ai'
 
 // Writes the diary line for a robot's latest conversation now, instead of waiting for it to go quiet.
 export default defineEventHandler(async (event) => {

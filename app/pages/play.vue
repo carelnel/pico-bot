@@ -247,7 +247,7 @@ async function forget(name: string) {
               </div>
             </div>
             <Field :label="`A quiz round is ${play.quizRound} questions`"><input v-model.number="play.quizRound" type="range" min="3" max="10" step="1" class="w-full" aria-label="Questions in a quiz round" /></Field>
-            <Field label="Use the AI for games" :hint="data.ai ? 'Quizzes on any subject, new stories about anything, and twenty questions about things it has no list of. Each costs a little, like any answer from the AI.' : 'With Claude or OpenAI set up under Brain (AI): quizzes on any subject, new stories, and twenty questions about anything.'" inline><Switch v-model="play.useAi" aria-label="Use the AI for games" /></Field>
+            <Field label="Use the AI for games" :hint="data.ai ? 'Quizzes on any subject, new stories about anything, and twenty questions about things it has no list of. Each costs a little, like any answer from the AI.' : 'With an AI set up under Brain (AI): quizzes on any subject, new stories, and twenty questions about anything.'" inline><Switch v-model="play.useAi" aria-label="Use the AI for games" /></Field>
             <Field label="Goes to sleep after a bedtime story" hint="Says “sleep well” and closes its eyes." inline><Switch v-model="play.bedtimeSleep" aria-label="Sleep after a bedtime story" /></Field>
             <Field label="Learns from games it loses" :hint="`When it can't guess your thing in twenty questions it asks what it was, and knows it next time. It starts out knowing ${data.twenty.knows} things.`" inline><Switch v-model="play.learnThings" aria-label="Learn new things from twenty questions" /></Field>
             <div v-if="data.twenty.learned.length">

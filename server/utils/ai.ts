@@ -1,4 +1,4 @@
-// The robot's brain: Claude (Anthropic) or OpenAI. Every reply comes back as JSON with what to say
+// The robot's brain: Claude (Anthropic), OpenAI, or an AI on a computer of your own (localAi.ts). Every reply comes back as JSON with what to say
 // and how to look while saying it, so the face, chest and arms can match the words.
 //
 // The answer is read while it is still being written: the look comes first, then the words, which are
@@ -15,8 +15,11 @@ import { defaultPersona } from '../../shared/settings'
 import { voiceCommands } from '../../shared/commands'
 import type { Usage } from '../../shared/cost'
 import { cheapest, costCents, noUsage } from '../../shared/cost'
+import type { LocalCheck } from '../../shared/models'
 import { ReplyReader, SentenceCutter } from '../../shared/stream'
 import { dayOf, daysLabel, streakOf } from '../../shared/habits'
+import type { Call, DownReason, Prompt, Provider, Raw, Turn } from './aiCall'
+import { AiDown, num, postJson, sse } from './aiCall'
 import { knowsWho } from './character'
 import { allHabits } from './habits'
 import { agendaForPrompt, upcomingEvents } from './calendar'
@@ -24,6 +27,7 @@ import { zonedDate } from '../../shared/clock'
 import { listTitle } from '../../shared/lists'
 import { spokenWhen } from '../../shared/when'
 import { kvGet, kvSet, useDb } from './db'
+import { callLocal, isOllama, localBase, localReady } from './localAi'
 import { addDiary, diaryLines, memoriesFor } from './memory'
 import { dateNote, toldToday } from './dates'
 import { topicKeys, topics } from '../../shared/facts'
@@ -116,28 +120,17 @@ export const openaiModels = [
 
 // --- when the AI can't answer ---------------------------------------------------------------------
 
-export type DownReason = 'off' | 'no_key' | 'bad_key' | 'offline' | 'busy' | 'budget' | 'error'
-
-/** The AI could not be asked, and why, so the robot can say something that helps. */
-export class AiDown extends Error {
-  reason: DownReason
-  provider: string
-  constructor(reason: DownReason, provider: string, detail = '') {
-    super(detail || reason)
-    this.reason = reason
-    this.provider = provider
-  }
-}
-
 /** The same problem as a sentence for the portal. */
 export function downMessage(error: AiDown): string {
-  const who = error.provider === 'openai' ? 'OpenAI' : 'Claude'
+  const who = error.provider === 'openai' ? 'OpenAI' : error.provider === 'local' ? 'Your own AI' : 'Claude'
   switch (error.reason) {
     case 'off': return 'The AI is switched off. Turn it on at the top of the AI page.'
     case 'no_key': return `No ${who} API key yet. Add one on the AI page of the portal.`
-    case 'bad_key': return `${who} didn't accept the API key. Check it on the AI page.`
+    case 'bad_key': return `${who} didn't accept the ${error.provider === 'local' ? '' : 'API '}key. Check it on the AI page.`
     case 'offline': return `${who} can't be reached. Is the server online?`
-    case 'busy': return `${who} is busy or says we're asking too often. Try again in a minute.`
+    case 'own_offline': return 'Your own AI isn\'t answering. Is that computer on, and does it accept questions from other computers? Check it on the AI page.'
+    case 'own_unset': return 'Your own AI needs an address and a model. Fill them in on the AI page.'
+    case 'busy': return error.provider === 'local' ? `Your own AI had a problem: ${error.message}` : `${who} is busy or says we're asking too often. Try again in a minute.`
     case 'budget': return 'Today\'s spending limit for the AI is reached. It starts again tomorrow, or raise the limit on the AI page.'
     default: return `${who} couldn't answer: ${error.message}`
   }
@@ -177,8 +170,9 @@ export function usageHistory(days = 14): DayUsage[] {
   return Array.from({ length: days }, (_, i) => usageOn(dayKey(new Date(Date.now() - i * 86_400_000))))
 }
 
-function recordUsage(model: string, usage: Usage, searches = 0): number | null {
-  const tokens = costCents(model, usage)
+function recordUsage(provider: Provider, model: string, usage: Usage, searches = 0): number | null {
+  // A computer of your own sends no bill.
+  const tokens = provider === 'local' ? 0 : costCents(model, usage)
   const cents = tokens === null ? null : tokens + searches * SEARCH_CENTS
   const day = usageOn()
   day.searches += searches
@@ -273,13 +267,6 @@ const lengthRule = {
   normal: 'One to three short sentences is right for most answers.',
   chatty: 'You may talk a little longer when there is something to say: up to five short sentences. Still spoken, never a lecture.',
 } as const
-
-export interface Prompt {
-  /** The part that is the same from one sentence to the next, so it can be cached. */
-  stable: string
-  /** The part that changes: the time, the weather, what it is keeping track of. */
-  live: string
-}
 
 async function systemPrompt(settings: Settings, personality: Personality, notes: string[], robotId: string | null, heard: string, as: string | null = robotId): Promise<Prompt> {
   const { ai, chat } = settings
@@ -388,47 +375,26 @@ export function parseReply(text: string): AiReply {
   }
 }
 
-type Turn = { role: 'user' | 'assistant'; content: string }
-
 // --- asking ---------------------------------------------------------------------------------------
-
-interface Call {
-  prompt: Prompt
-  messages: Turn[]
-  /** The reply format; without it the answer is plain text. */
-  json: boolean
-  maxTokens: number
-  onText?: (delta: string) => void
-  signal?: AbortSignal
-}
-
-interface Raw {
-  text: string
-  model: string
-  usage: Usage
-  stop: 'ok' | 'refusal' | 'format' | 'cut'
-}
-
-type Provider = 'anthropic' | 'openai'
 
 /** Is there an AI to ask: one is chosen, and it has a key (or is a server of your own)? */
 export function aiReady(settings: Settings): boolean {
   const { ai } = settings
-  return ai.provider !== 'none' && Boolean(keyFor(ai.provider as Provider, settings))
+  return ai.provider !== 'none' && isReady(ai.provider, settings)
 }
 
 /** Can the chosen AI search the web? Claude and OpenAI can; a server of your own can't. */
 export function canSearch(settings: Settings): boolean {
-  const { ai, chat } = settings
-  if (!chat.webSearch || !aiReady(settings)) return false
-  return ai.provider === 'anthropic' || !chat.openaiBaseUrl.trim()
+  return settings.chat.webSearch && settings.ai.provider !== 'local' && aiReady(settings)
 }
 
-function keyFor(provider: Provider, settings: Settings): string {
-  const { ai, chat } = settings
+/** Can this one be asked: a key for Claude and OpenAI, an address and a model for your own. */
+const isReady = (provider: Provider, settings: Settings): boolean => (provider === 'local' ? localReady(settings) : Boolean(keyFor(provider, settings)))
+
+function keyFor(provider: 'anthropic' | 'openai', settings: Settings): string {
+  const { ai } = settings
   if (provider === 'anthropic') return ai.anthropicKey || process.env.ANTHROPIC_API_KEY || ''
-  // A server on your own network usually wants no key at all.
-  return ai.openaiKey || process.env.OPENAI_API_KEY || (chat.openaiBaseUrl ? 'none' : '')
+  return ai.openaiKey || process.env.OPENAI_API_KEY || ''
 }
 
 async function callAnthropic(model: string, call: Call, settings: Settings): Promise<Raw> {
@@ -448,7 +414,7 @@ async function callAnthropic(model: string, call: Call, settings: Settings): Pro
       ],
       messages: call.messages,
       // A desk companion should answer quickly; low effort keeps the wait short.
-      output_config: { effort: 'low', ...(call.json ? { format: { type: 'json_schema' as const, schema: jsonSchema } } : {}) },
+      output_config: { effort: 'low', ...(call.json ? { format: { type: 'json_schema' as const, schema: call.json } } : {}) },
       ...(fallbackModels.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     })
     if (call.onText) stream.on('text', call.onText)
@@ -474,63 +440,10 @@ async function callAnthropic(model: string, call: Call, settings: Settings): Pro
   }
 }
 
-/** Reads a stream of server-sent events: each `data:` line, parsed. */
-async function* sse(response: Response): AsyncGenerator<Record<string, unknown>> {
-  const reader = response.body!.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let at: number
-    while ((at = buffer.search(/\r?\n/)) >= 0) {
-      const lineText = buffer.slice(0, at).trim()
-      buffer = buffer.slice(at).replace(/^\r?\n/, '')
-      if (!lineText.startsWith('data:')) continue
-      const data = lineText.slice(5).trim()
-      if (!data || data === '[DONE]') continue
-      try {
-        yield JSON.parse(data) as Record<string, unknown>
-      } catch {
-        // A line that isn't JSON is a comment or a keep-alive.
-      }
-    }
-  }
-}
-
-async function openaiFetch(url: string, apiKey: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
-  let response: Response
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(apiKey && apiKey !== 'none' ? { authorization: `Bearer ${apiKey}` } : {}) },
-      body: JSON.stringify(body),
-      signal: signal ? AbortSignal.any([AbortSignal.timeout(45_000), signal]) : AbortSignal.timeout(45_000),
-    })
-  } catch {
-    throw new AiDown('offline', 'openai')
-  }
-  if (response.ok && response.body) return response
-  let message = `error ${response.status}`
-  try {
-    const data = (await response.json()) as { error?: { message?: string } | string }
-    message = (typeof data.error === 'string' ? data.error : data.error?.message) ?? message
-  } catch {
-    /* not JSON */
-  }
-  if (response.status === 401 || response.status === 403) throw new AiDown('bad_key', 'openai', message)
-  if (response.status === 429 || response.status >= 500) throw new AiDown('busy', 'openai', message)
-  throw new AiDown('error', 'openai', message)
-}
-
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
-
 async function callOpenai(model: string, call: Call, settings: Settings): Promise<Raw> {
   const apiKey = keyFor('openai', settings)
   if (!apiKey) throw new AiDown('no_key', 'openai')
   const system = call.prompt.live ? `${call.prompt.stable}\n\n${call.prompt.live}` : call.prompt.stable
-  const own = settings.chat.openaiBaseUrl.trim().replace(/\/+$/, '')
   let text = ''
   let stop: Raw['stop'] = 'ok'
   let used = model
@@ -541,36 +454,6 @@ async function callOpenai(model: string, call: Call, settings: Settings): Promis
     call.onText?.(delta)
   }
   try {
-    if (own) {
-      // An OpenAI-compatible server (Ollama, LM Studio and friends) speaks the older chat format.
-      const body = (format: boolean): Record<string, unknown> => ({
-        model,
-        messages: [{ role: 'system', content: system }, ...call.messages],
-        stream: true,
-        stream_options: { include_usage: true },
-        ...(call.json && format ? { response_format: { type: 'json_schema', json_schema: { name: 'robot_reply', strict: true, schema: jsonSchema } } } : {}),
-      })
-      const url = `${/\/v\d+$/.test(own) ? own : `${own}/v1`}/chat/completions`
-      // A small local model may not know reply formats: ask again without, and read what it writes.
-      const response = await openaiFetch(url, apiKey, body(true), call.signal).catch((error) => {
-        if (error instanceof AiDown && error.reason === 'error' && call.json) return openaiFetch(url, apiKey, body(false), call.signal)
-        throw error
-      })
-      for await (const event of sse(response)) {
-        const choice = (event.choices as { delta?: { content?: string }; finish_reason?: string }[] | undefined)?.[0]
-        got(choice?.delta?.content)
-        if (choice?.finish_reason === 'length') stop = 'cut'
-        if (typeof event.model === 'string') used = event.model
-        const u = event.usage as { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } | undefined
-        if (u) {
-          usage.cacheRead = num(u.prompt_tokens_details?.cached_tokens)
-          usage.input = Math.max(0, num(u.prompt_tokens) - usage.cacheRead)
-          usage.output = num(u.completion_tokens)
-        }
-      }
-      return { text, model: used, usage, stop }
-    }
-
     const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '')
     const body = (effort: boolean): Record<string, unknown> => ({
       model,
@@ -585,8 +468,8 @@ async function callOpenai(model: string, call: Call, settings: Settings): Promis
       ...(call.json ? { text: { format: { type: 'json_schema', name: 'robot_reply', schema: jsonSchema, strict: true } } } : {}),
     })
     // A model that doesn't take a thinking effort says so; it is asked again without one.
-    const response = await openaiFetch(`${base}/responses`, apiKey, body(true), call.signal).catch((error) => {
-      if (error instanceof AiDown && error.reason === 'error' && /reasoning|effort/i.test(error.message)) return openaiFetch(`${base}/responses`, apiKey, body(false), call.signal)
+    const response = await postJson(`${base}/responses`, apiKey, body(true), call.signal).catch((error) => {
+      if (error instanceof AiDown && error.reason === 'error' && /reasoning|effort/i.test(error.message)) return postJson(`${base}/responses`, apiKey, body(false), call.signal)
       throw error
     })
     for await (const event of sse(response)) {
@@ -613,24 +496,25 @@ async function callOpenai(model: string, call: Call, settings: Settings): Promis
   }
 }
 
-const callers = { anthropic: callAnthropic, openai: callOpenai }
+const callers = { anthropic: callAnthropic, openai: callOpenai, local: callLocal }
 
 /** Which AI to ask, and which to try when that one can't be reached. */
 function route(settings: Settings, helper = false): { provider: Provider; model: string; via: 'main' | 'cheaper' }[] {
   const { ai, chat } = settings
   if (ai.provider === 'none') throw new AiDown('off', 'none')
-  const main = ai.provider as Provider
-  const other: Provider = main === 'anthropic' ? 'openai' : 'anthropic'
-  const chosen = (p: Provider) => (p === 'anthropic' ? ai.anthropicModel || 'claude-opus-5-6' : ai.openaiModel || 'gpt-6.1-terra')
-  // A server of your own has its own model names, and costs nothing: no cheaper one to switch to.
-  const cheap = (p: Provider) => (p === 'openai' && chat.openaiBaseUrl ? chosen(p) : cheapest[p])
+  const main = ai.provider
+  const chosen = { anthropic: ai.anthropicModel || 'claude-opus-5-6', openai: ai.openaiModel || 'gpt-6.1-terra', local: ai.localModel }
   const over = chat.dailyCents > 0 && usageOn().cents >= chat.dailyCents
-  if (over && chat.atLimit === 'stop') throw new AiDown('budget', main)
-  const saving = over || (helper && chat.helperModel === 'cheapest')
-  const pick = (p: Provider) => ({ provider: p, model: saving ? cheap(p) : chosen(p), via: (over ? 'cheaper' : 'main') as 'main' | 'cheaper' })
-  const order = [pick(main)]
-  if (chat.useOtherAi && keyFor(other, settings)) order.push(pick(other))
-  return order
+  // Your own AI costs nothing: the limit doesn't stop it, and it has no cheaper model to switch to.
+  const stopped = (p: Provider) => over && chat.atLimit === 'stop' && p !== 'local'
+  if (stopped(main)) throw new AiDown('budget', main)
+  const pick = (p: Provider) => {
+    if (p === 'local') return { provider: p, model: chosen.local, via: 'main' as const }
+    const saving = over || (helper && chat.helperModel === 'cheapest')
+    return { provider: p, model: saving ? cheapest[p] : chosen[p], via: over ? ('cheaper' as const) : ('main' as const) }
+  }
+  const others = (['anthropic', 'openai', 'local'] as const).filter((p) => p !== main && isReady(p, settings) && !stopped(p))
+  return [main, ...(chat.useOtherAi ? others : [])].map(pick)
 }
 
 /** Problems another AI might not have. A refused key or no key is worth trying the other for, too. */
@@ -715,19 +599,19 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
       if (reader.started) sendLook()
       if (words) emit(cutter.push(words))
     }
-    const attempt = () => callers[target.provider](target.model, { prompt, messages, json: true, maxTokens: 2000, onText, signal: opts.signal }, settings)
+    const attempt = () => callers[target.provider](target.model, { prompt, messages, json: jsonSchema, maxTokens: 2000, onText, signal: opts.signal }, settings)
     try {
       let raw = await attempt()
       // Now and then the newest models stop without matching the reply format; asking again usually
       // works. Only when nothing has been said yet, because words can't be taken back.
       if (raw.stop === 'format' && !spoken.length) {
-        recordUsage(raw.model, raw.usage)
+        recordUsage(target.provider, raw.model, raw.usage)
         reader = new ReplyReader()
         cutter = new SentenceCutter()
         spoken = []
         raw = await attempt()
       }
-      const cents = recordUsage(raw.model, raw.usage)
+      const cents = recordUsage(target.provider, raw.model, raw.usage)
       const base = { provider: target.provider, model: raw.model, via: index > 0 ? ('other' as const) : target.via, usage: raw.usage, cents, totalMs: Date.now() - started }
       if (raw.stop === 'refusal') {
         return { ...base, firstMs: base.totalMs, say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none', screen: '', actions: [] }
@@ -766,6 +650,39 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
   throw lastError ?? new AiDown('error', ai.provider)
 }
 
+/**
+ * A real question to your own AI, with the robot's whole set of instructions, before anything is
+ * saved. Asked twice: the first time may include loading the model, the second is what a conversation
+ * is like.
+ */
+export async function checkLocal(robotId: string | null, ai: Pick<Settings['ai'], 'localUrl' | 'localModel' | 'localKey'>): Promise<LocalCheck> {
+  const settings = settingsFor(robotId)
+  Object.assign(settings.ai, ai, { provider: 'local' })
+  const none = { say: '', form: false, firstMs: 0, ollama: false }
+  try {
+    const personality = await getPersonality(settings.ai.personality)
+    const ask = async (question: string) => {
+      const prompt = await systemPrompt(settings, personality, [settings.ai.persona], null, question, robotId)
+      const reader = new ReplyReader()
+      const cutter = new SentenceCutter()
+      const started = Date.now()
+      let firstMs = 0
+      const raw = await callLocal(ai.localModel, { prompt, messages: [{ role: 'user', content: question }], json: jsonSchema, maxTokens: 2000, onText: (delta) => {
+        const words = reader.push(delta)
+        if (words && cutter.push(words).length) firstMs ||= Date.now() - started
+      } }, settings)
+      const reply = parseReply(raw.text)
+      return { say: speechify(reply.say, { gestures: gestureKeys, maxSentences: 4 }).text, form: reader.started, firstMs: firstMs || Date.now() - started }
+    }
+    await ask('Hello, how are you today?')
+    const answer = await ask('What do you think about clouds?')
+    return { ok: Boolean(answer.say), problem: answer.say ? '' : 'It answered, but with nothing to say. Try another model.', ...answer, ollama: await isOllama(localBase(ai.localUrl), ai.localKey) }
+  } catch (error) {
+    const down = error instanceof AiDown ? error : new AiDown('error', 'local', error instanceof Error ? error.message : String(error))
+    return { ok: false, problem: downMessage(down), ...none }
+  }
+}
+
 /** A small job in plain words (the diary, a game), for the AI this robot uses. Uses the cheapest model when that is chosen on the AI page. */
 export async function askPlain(instructions: string, text: string, maxTokens = 300, opts: { timeoutMs?: number; history?: Turn[]; robotId?: string | null } = {}): Promise<string> {
   const settings = settingsFor(opts.robotId)
@@ -775,8 +692,8 @@ export async function askPlain(instructions: string, text: string, maxTokens = 3
   for (const target of route(settings, true)) {
     if (signal?.aborted) break
     try {
-      const raw = await callers[target.provider](target.model, { prompt: { stable: instructions, live: '' }, messages: [...(opts.history ?? []), { role: 'user', content: text }], json: false, maxTokens, signal }, settings)
-      recordUsage(raw.model, raw.usage)
+      const raw = await callers[target.provider](target.model, { prompt: { stable: instructions, live: '' }, messages: [...(opts.history ?? []), { role: 'user', content: text }], json: null, maxTokens, signal }, settings)
+      recordUsage(target.provider, raw.model, raw.usage)
       if (raw.stop === 'ok' || raw.stop === 'cut') return raw.text.trim()
       return ''
     } catch (error) {
@@ -887,7 +804,7 @@ async function searchOpenai(model: string, system: string, question: string, set
   let used = model
   let stop: Raw['stop'] = 'ok'
   try {
-    const response = await openaiFetch(`${base}/responses`, apiKey, { model, instructions: system, input: [{ role: 'user', content: question }], max_output_tokens: 1500, stream: true, store: false, tools: [{ type: 'web_search' }] }, signal)
+    const response = await postJson(`${base}/responses`, apiKey, { model, instructions: system, input: [{ role: 'user', content: question }], max_output_tokens: 1500, stream: true, store: false, tools: [{ type: 'web_search' }] }, signal)
     for await (const event of sse(response)) {
       const type = String(event.type ?? '')
       if (type === 'response.output_text.delta' && typeof event.delta === 'string') {
@@ -953,9 +870,9 @@ export async function lookUp(question: string, opts: LookUpOptions = {}): Promis
     }
   }
   const onText = (delta: string) => emit(cutter.push(delta))
-  const found = await (target.provider === 'anthropic' ? searchAnthropic : searchOpenai)(target.model, system, question, settings, onText, opts.signal)
+  const found = await (target.provider === 'openai' ? searchOpenai : searchAnthropic)(target.model, system, question, settings, onText, opts.signal)
   emit(cutter.flush())
-  const cents = recordUsage(found.model, found.usage, found.searches)
+  const cents = recordUsage(target.provider, found.model, found.usage, found.searches)
   if (found.stop === 'refusal' && !spoken.length) throw new AiDown('error', target.provider, 'declined')
   if (!spoken.length) throw new AiDown('error', target.provider, 'no answer')
   return { say: spoken.join(' '), provider: target.provider, model: found.model, searches: found.searches, cents, ms: Date.now() - started }

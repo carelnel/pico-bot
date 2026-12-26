@@ -2,6 +2,7 @@ import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
 import { interruptRobot, replyToRobot, talkIsOver } from '../../utils/respond'
 import { hearLive } from '../../utils/speech'
 import { askedOf, heardFed, likelyWords, waitFor } from '../../utils/hearing'
+import { warmLocal } from '../../utils/localAi'
 import { eyesFor } from '../../../shared/look'
 import { settingsFor } from '../../utils/settings'
 import { isVirtual } from '../../utils/virtual'
@@ -20,6 +21,7 @@ export default defineEventHandler(async (event) => {
   if (cut !== undefined) interruptRobot(robot.id, Number(cut))
   touchRobot(robot.id, { mode: 'listening' }, undefined, true)
   markActive(robot.id)
+  warmLocal(robot.id)
 
   // How it came to be listening: a tap, a conversation, or an answer to something it asked.
   const asked = askedOf(getHeader(event, 'x-asked'))

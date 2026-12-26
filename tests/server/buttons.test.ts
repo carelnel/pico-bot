@@ -80,7 +80,8 @@ describe('buttons saved before conversations', () => {
     const old = { ...defaultButtons, right: { ...defaultButtons.right, double: slot('none') } }
     updateSection('buttons', old)
     updateSection('buttons', { right: { ...old.right, tap: slot('time') } }, id)
-    useDb().exec(`PRAGMA user_version = ${migrations.length - 1}`)
+    const step = migrations.findIndex((m) => typeof m === 'function' && String(m).includes('converse'))
+    useDb().exec(`PRAGMA user_version = ${step}`)
     closeDb()
     expect(settingsFor(null).buttons).toEqual(defaultButtons)
     expect(settingsFor(id).buttons.right).toMatchObject({ tap: slot('time'), double: slot('none') })

@@ -44,7 +44,8 @@ import { defaultReplies } from '../../shared/replies'
 import type { Repeat } from '../../shared/when'
 import { repeatWords, spokenWhen } from '../../shared/when'
 import type { AiAction, AiAnswer } from './ai'
-import { AiDown, askAi, canSearch, diaryLater, downMessage, lookUp, writeDiary } from './ai'
+import { AiDown } from './aiCall'
+import { askAi, canSearch, diaryLater, downMessage, lookUp, writeDiary } from './ai'
 import { allMemories, birthdayFact, findDated, keepMemory } from './memory'
 import { isTopic, spokenDay } from '../../shared/facts'
 import { daysLabel, habitIn, parseHabit, yesOrNo } from '../../shared/habits'
@@ -1384,7 +1385,7 @@ export function queueLater(robotId: string | null, then: Later[] | undefined, sa
 const asks = (say: string) => /\?["')\]]?\s*$/.test(say.trim())
 
 /** When the AI can't be asked, the robot says why in its own words, and what it can still do. */
-const downLine: Record<string, string> = { off: 'brain_off', no_key: 'ai_no_key', bad_key: 'ai_bad_key', offline: 'ai_offline', busy: 'ai_busy', budget: 'ai_budget', error: 'error' }
+const downLine: Record<string, string> = { off: 'brain_off', no_key: 'ai_no_key', bad_key: 'ai_bad_key', offline: 'ai_offline', own_offline: 'ai_own_offline', own_unset: 'ai_own_unset', busy: 'ai_busy', budget: 'ai_budget', error: 'error' }
 
 /** The reply to something heard (or typed in the portal). */
 export async function respond(robotId: string | null, heard: string, hooks: ReplyHooks = {}): Promise<RobotReply> {

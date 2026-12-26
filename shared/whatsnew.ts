@@ -5,6 +5,14 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.21.0',
+    title: 'An AI on your own computer',
+    note: 'Only the server changes. Robots are offered an update too, but it brings them nothing new.',
+    items: [
+      { what: 'Let it think with an AI that runs at home, in Ollama, LM Studio and the like: free, private, and without a key. It has a place of its own beside Claude and OpenAI, with a list of the models you have and a button to try one.', to: '/ai' },
+    ],
+  },
+  {
     version: '0.20.0',
     title: 'Listening tones, drawings with its answers, and Spotify on its speaker',
     note: 'Update the server first, then each robot from its page: the tones and the drawings need firmware 0.20.0.',

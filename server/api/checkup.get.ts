@@ -2,12 +2,16 @@ import { FIRMWARE_VERSION } from '../utils/firmware'
 import { hasFfmpeg, spotifyConnected } from '../utils/music'
 import { speakerStatus } from '../utils/soloist'
 import { copiesState } from '../utils/copies'
+import { aiReady } from '../utils/ai'
+import { aiModels } from '../utils/aiModels'
+import { sameModel } from '../utils/localAi'
 import { passwordSet } from '../utils/auth'
 import { listRobots } from '../utils/robots'
 import { getSettings, settingsFor } from '../utils/settings'
 import { speechStatus } from '../utils/speech'
 import { getWeather } from '../utils/weather'
 import { listReports, signalWords } from '../utils/diagnostics'
+import { aiName } from '../../shared/models'
 import { compareVersions, knownRelease, updateState } from '../utils/updates'
 
 interface Check { key: string; label: string; state: 'good' | 'warn' | 'bad' | 'off'; detail: string; to?: string; setup?: boolean }
@@ -65,13 +69,20 @@ export default defineEventHandler(async (): Promise<{ checks: Check[]; version: 
   const each = robots.length ? robots.map((r) => ({ name: r.name, ...settingsFor(r.id) })) : [{ name: '', ...settingsFor(null) }]
   const names = (some: typeof each) => some.length === each.length ? '' : some.map((s) => s.name).join(' and ')
   const thinking = each.filter((s) => s.ai.provider !== 'none')
-  const noKey = thinking.filter((s) => !(s.ai.provider === 'anthropic' ? s.ai.anthropicKey : s.ai.openaiKey))
-  const brains = [...new Set(thinking.map((s) => (s.ai.provider === 'anthropic' ? 'Claude' : 'OpenAI')))].join(' and ')
+  const lacking = thinking.filter((s) => !aiReady(s))
+  const brains = [...new Set(thinking.map((s) => aiName(s.ai.provider)))].join(' and ').replace(/^./, (c) => c.toUpperCase())
+  // An AI of your own can be switched off, or have lost its model.
+  const own = thinking.filter((s) => s.ai.provider === 'local' && aiReady(s))
+  const has = own.length ? await aiModels('local', settings.ai.localUrl) : null
+  const gone = own.filter((s) => has?.live && !has.models.some((m) => sameModel(m.id, s.ai.localModel)))
+  const ownProblem = has && !has.live ? `Your own AI at ${settings.ai.localUrl} can't be used: ${has.problem}` : gone.length ? `Your own AI doesn't have the model ${gone[0]!.ai.localModel}. Download it there, or pick another.` : ''
   checks.push(!thinking.length
     ? { key: 'ai', label: 'Brain (AI)', state: 'off', detail: 'Switched off: it answers the built-in commands only.', to: '/ai', setup: true }
-    : !noKey.length
-      ? { key: 'ai', label: 'Brain (AI)', state: 'good', detail: `${brains}, with a key${names(thinking) ? `, for ${names(thinking)}` : ''}.`, to: '/ai', setup: true }
-      : { key: 'ai', label: 'Brain (AI)', state: 'bad', detail: `No key yet${names(noKey) ? ` for the AI ${names(noKey)} uses` : ''}, so it can only answer the built-in commands.`, to: '/ai', setup: true })
+    : ownProblem
+      ? { key: 'ai', label: 'Brain (AI)', state: 'bad', detail: ownProblem, to: '/ai', setup: true }
+    : !lacking.length
+      ? { key: 'ai', label: 'Brain (AI)', state: 'good', detail: `${brains}, ready to answer${names(thinking) ? `, for ${names(thinking)}` : ''}.`, to: '/ai', setup: true }
+      : { key: 'ai', label: 'Brain (AI)', state: 'bad', detail: `The AI${names(lacking) ? ` ${names(lacking)} uses` : ''} ${lacking.some((s) => s.ai.provider !== 'local') ? 'has no key yet' : 'needs an address and a model'}, so it can only answer the built-in commands.`, to: '/ai', setup: true })
 
   if (!settings.weather.enabled || settings.weather.latitude === null) {
     checks.push({ key: 'weather', label: 'Weather', state: 'off', detail: 'No place chosen yet.', to: '/integrations', setup: true })
