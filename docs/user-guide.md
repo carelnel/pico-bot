@@ -82,6 +82,25 @@ To keep those to yourself in front of others, use demo mode.
 - **Notices you**, with a presence sensor: it dozes when you leave, wakes and says hello when
   you return, and tells you what went off while you were out.
 
+## Making it look the way you like
+
+All of this is on **Face & chest**.
+
+- **The eyes.** Pick a theme, then **Fine-tune the eyes**: size, spacing and roundness.
+- **A clock face of your own.** Under **Clock or weather while resting**, pick **Your own** and tap the
+  dial, hands and numbers you like, and what stands above and below the middle.
+- **Whole looks.** Set the robot up for work and press **Keep this look**. Do the same for the evening.
+  From then on one tap changes everything: face, chest and clock. Or say "switch to your evening look".
+  Under **Change by itself** you set the time it happens on its own. If you change something by hand
+  after that, it stays until the next time on the list.
+- **A picture.** Add your logo or a photo, drag it into place and press **Show it**. It fills the
+  screen until you take it away or touch the robot. When the robot has something to say its eyes come
+  back for that, and then the picture does. Say "show the logo" for half a minute of it, or "keep the
+  logo on your face". For a demo, pick it on **Demo mode**: it is then part of the show, and the robot
+  keeps it on board for when there is no connection.
+- **What's playing.** The song, who it is by and how far along it is: when a song starts, for as long
+  as it plays, or never. Spotify you started on your phone counts too if you switch that on.
+
 ## Touch, the knob and the buttons
 
 | You do | It does |
@@ -160,7 +179,7 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot, whether it calls you by name. The keys, your name and the spending limit are shared |
 | Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Every line can be edited or deleted |
 | Things to say | The built-in commands, a box to try a phrase, commands of your own |
-| Face & chest (per robot) | Face theme, colours, expressions, chest animations and editor, clock faces |
+| Face & chest (per robot) | Face theme, colours, the shape of the eyes, expressions, chest animations and editor, clock faces, whole looks, pictures, what's playing |
 | Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, how it says names and other words, your own voices |
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
 | Wake word (per robot) | Hands-free listening. Give two robots in one room different words |

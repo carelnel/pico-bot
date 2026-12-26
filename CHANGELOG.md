@@ -5,6 +5,15 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
+New things on the robot's face. The robots' own files changed, so each robot needs the update from its page; until then the portal keeps what a robot can't show from it.
+
+- **Fine-tune the eyes.** Sliders for size, spacing and roundness, on top of any theme, on **Face & chest**. They stay when you change theme.
+- **Whole looks.** Keep the face, chest and clock together under a name ("Work", "Evening") and change into it with a tap on **Face & chest** or **Remote**, by saying "switch to your evening look", with a touch button, or by itself at a time of day. A change you make by hand stays until the next planned one. Looks work on every robot, and leave alone how a robot is built.
+- **A clock face of your own.** **Face & chest → Clock or weather while resting → Your own**: choose the dial, the hands, the numbers, the seconds, the colours, and what stands above and below the middle (the date, the time in digits, the weather, a word of your own).
+- **A picture on its face.** Add a logo or a photo, move and zoom it inside the circle, and the robot shows it on its whole screen: until you take it away, or for a while. "Show the logo" works too. Pick one on **Demo mode** and it is part of the show, also without a connection.
+- **What's playing, on its face.** The song and who it is by, with a ring that fills up as the song goes on: when a song starts, for the whole song, or never. For music the robot plays, for Spotify it was asked to play and, if you like, for Spotify you started yourself. "What's playing?" shows it as well.
+- Not tried on a real board yet: the robot's side ran on the bench, and its screen there was compared with the portal's picture.
+
 ## 0.18.0 (2026-12-26)
 
 Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.

@@ -1301,6 +1301,8 @@ export class VirtualRobot {
     if (picture) this.picture = null
     if (song) this.song = null
     if (((picture && v.screen === 'picture') || (song && v.screen === 'playing')) && v.mode === 'idle') this.faceSet(this.cfg.face.idleExpression ?? 'neutral')
+    if (picture && v.screen !== 'picture') v.picture = null
+    if (song && v.screen !== 'playing') v.song = null
   }
 
   /** They have the face whenever it has nothing better to do. The picture goes before the song. */
