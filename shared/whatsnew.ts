@@ -13,6 +13,7 @@ export const releases: Release[] = [
       { what: 'Choose how long a pause counts as finished, for people who stop to think mid-sentence.', to: '/voice' },
       { what: 'Stopping at silence now also works over the encrypted connection, away from home, and on the virtual robot.' },
       { what: 'Names said right: tell the robot how a name or a word sounds, and hear it at once.', to: '/voice' },
+      { what: 'A robot in a shared room can stop calling everybody by your name: a switch for each robot, under Personality.', to: '/personality' },
       { what: 'Voice library: the voices on the server are sorted by where they came from.', to: '/voices' },
       { what: 'Virtual robot: captions that follow the voice, and a bigger floating robot.', to: '/virtual' },
     ],
