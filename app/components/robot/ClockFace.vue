@@ -3,7 +3,7 @@
 // (shared/clock.ts), so what you pick here is what the robot shows. Ticks once a second.
 import type { ClockOptions, ClockPalette, ClockShape, ClockTime } from '~~/shared/clock'
 import type { RobotWeather } from '~~/shared/weather'
-import { clockFace, clockShapes, clockTime } from '~~/shared/clock'
+import { clockFace, clockPalette, clockShapes, clockTime } from '~~/shared/clock'
 
 const props = withDefaults(
   defineProps<{
@@ -37,7 +37,7 @@ watch(() => [props.timeZone, props.at], () => (now.value = props.at ?? clockTime
 const opts = computed<ClockOptions>(() => ({ hour24: true, showSeconds: true, showDate: true, ...props.options }))
 const { shown: liveWeather } = useWeather()
 const shapes = computed(() =>
-  clockShapes(props.face, props.at ?? now.value, opts.value, props.colors ?? clockFace(props.face).colors, props.weather === undefined ? liveWeather.value : props.weather),
+  clockShapes(props.face, props.at ?? now.value, opts.value, props.colors ?? clockPalette(props.face, false, { eyeColor: '', backgroundColor: '', accentColor: '' }, opts.value.own), props.weather === undefined ? liveWeather.value : props.weather),
 )
 
 function attrs(s: ClockShape): { tag: string; a: Record<string, string | number> } {

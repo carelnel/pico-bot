@@ -37,7 +37,7 @@ export function useRobotView() {
       talkWithArms: Boolean(caps.servos) && own?.motion.talkWithArms,
       // Seasonal looks are drawn by the robot itself, so only by firmware that knows how.
       season: caps.life && face ? seasonFor(face.seasonal, now.getMonth() + 1, now.getDate()) : null,
-      clock: !rescue && r.online && s.expression === 'clock' && clock ? { face: clock.face, colors: clockPalette(clock.face, clock.matchFace, look), options: clock, timeZone: clock.timeZone, weather: weather.value } : null,
+      clock: !rescue && r.online && s.expression === 'clock' && clock ? { face: clock.face, colors: clockPalette(clock.face, clock.matchFace, look, clock.own), options: clock, timeZone: clock.timeZone, weather: weather.value } : null,
       text: rescue ? ['RESCUE', 'MODE'] : null,
     }
   }

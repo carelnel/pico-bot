@@ -128,7 +128,7 @@ const clockPreview = computed(() => {
   const c = its.value?.clock
   if (player.look.clock === null || !c) return null
   const key = player.look.clock || c.face
-  return { face: key, colors: clockPalette(key, c.matchFace, faceLook(face.value)), options: c, timeZone: c.timeZone, weather: weather.value }
+  return { face: key, colors: clockPalette(key, c.matchFace, faceLook(face.value), c.own), options: c, timeZone: c.timeZone, weather: weather.value }
 })
 // The little tunes, quietly, in the browser.
 let audio: AudioContext | undefined

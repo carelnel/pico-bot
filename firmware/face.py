@@ -13,7 +13,7 @@ from array import array
 
 import face_data as D
 from gc9a01 import mix, rgb565
-from life import Life, eye_box, shrunk, squeezed
+from life import Life, eye_box, shrunk, sized, squeezed
 
 G = D.GEOMETRY
 EYE_W, EYE_H = G['eye_box']
@@ -53,6 +53,33 @@ class Canvas:
         fb.fill_rect(x, y + r, w, h - 2 * r, c)
         for ex, ey in ((x + r, y + r), (x + w - r - 1, y + r), (x + r, y + h - r - 1), (x + w - r - 1, y + h - r - 1)):
             fb.ellipse(ex, ey, r, r, c, True)
+
+    def block(self, cx, cy, ew, eh, round_, c):
+        """A box of half sizes ew, eh with corners as round as the slider says: 0 is square, 75 a
+        pill, 100 an oval (shared/face.ts: corner)."""
+        m = ew if ew < eh else eh
+        if round_ <= 75:
+            rx = ry = m * round_ // 75
+        else:
+            rx = m + (ew - m) * (round_ - 75) // 25
+            ry = m + (eh - m) * (round_ - 75) // 25
+        fb = self.fb
+        x, y = cx - ew - self.ox, cy - eh - self.oy
+        w, h = 2 * ew, 2 * eh
+        if rx < 1 or ry < 1:
+            fb.fill_rect(x, y, w, h, c)
+            return
+        if w > 2 * rx:
+            fb.fill_rect(x + rx, y, w - 2 * rx, h, c)
+        if h > 2 * ry:
+            fb.fill_rect(x, y + ry, w, h - 2 * ry, c)
+        x1, y1 = x + w - rx - 1, y + h - ry - 1
+        x += rx
+        y += ry
+        fb.ellipse(x1, y, rx, ry, c, True, 0b0001)
+        fb.ellipse(x, y, rx, ry, c, True, 0b0010)
+        fb.ellipse(x, y1, rx, ry, c, True, 0b0100)
+        fb.ellipse(x1, y1, rx, ry, c, True, 0b1000)
 
     def poly(self, pts, c):
         flat = []
@@ -118,7 +145,10 @@ def _spiral(turn, size=26):
     return pts
 
 
-PARTS = ((120 - EYE_DX - EYE_W // 2, EYE_Y - EYE_H // 2, EYE_W, EYE_H), (120 + EYE_DX - EYE_W // 2, EYE_Y - EYE_H // 2, EYE_W, EYE_H), (MX, MY, MW, MH), (XX, XY, XW, XH))
+def parts_for(dx):
+    """The four patches of the screen the face is drawn in, with the eyes `dx` from the middle."""
+    y = EYE_Y - EYE_H // 2
+    return ((120 - dx - EYE_W // 2, y, EYE_W, EYE_H), (120 + dx - EYE_W // 2, y, EYE_W, EYE_H), (MX, MY, MW, MH), (XX, XY, XW, XH))
 
 
 class Face:
@@ -188,6 +218,11 @@ class Face:
         self.life.blink_ms = int(cfg.get('blinkEverySeconds', 4) * 1000)
         self.life.look_around = bool(cfg.get('lookAround', True))
         self.life.steady = bool(cfg.get('steadyEyes', False))
+        # The sliders on top of the theme: how big, how far apart, how round (None: as the theme draws it).
+        self.life.size = max(60, min(125, int(cfg.get('eyeSize') or 100)))
+        self.life.eye_dx = EYE_DX + max(-10, min(10, int(cfg.get('eyeSpacing') or 0)))
+        self.round = cfg.get('eyeRoundness')
+        self.parts = parts_for(self.life.eye_dx)
         self.talking_mouth = bool(cfg.get('talkingMouth', True))
         self._dress(season, cfg.get('season'))
         if self.mode == 'eyes':
@@ -205,7 +240,7 @@ class Face:
         else:
             try:
                 from decor import Decor
-                self.decor = Decor(season, key, self.bg_hex, self.fg_hex, self.cfg.get('accentColor', '#ff6b9a'), PARTS)
+                self.decor = Decor(season, key, self.bg_hex, self.fg_hex, self.cfg.get('accentColor', '#ff6b9a'), self.parts)
             except Exception as e:
                 # A look this version can't draw is no reason to lose the face.
                 self.decor = None
@@ -459,7 +494,7 @@ class Face:
             new[8] = cheeks
             new[9] = dc.key(i) if dc else 0
             if _differs(self._eyes[i], new):
-                part = PARTS[i]
+                part = self.parts[i]
                 c = self._c_eye.at(part[0], part[1], self.bg)
                 if dc:
                     dc.under(c, i)
@@ -513,7 +548,7 @@ class Face:
         c.poly(((cx - s - 1, cy - s / 4), (cx + s + 1, cy - s / 4), (cx, cy + s)), col)
 
     def _cheek(self, c, side):
-        cx, cy = 120 + side * (EYE_DX + 22), EYE_Y + 42
+        cx, cy = 120 + side * (self.life.eye_dx + 22), EYE_Y + 42
         if self.theme == 'pixel':
             c.rrect(cx, cy, 16, 6, 0, self.accent)
         else:
@@ -526,17 +561,22 @@ class Face:
         cx, cy = box[0], box[1]
         w, op = o[0], o[5]
         ring = shape == 'ring'
+        z = self.life.size
+        rd = self.round
 
         if t == 'pixel':
-            B = D.PIXEL_EYE_BLOCK
+            B = sized(D.PIXEL_EYE_BLOCK, z)
             if ring or shape == 'open':
                 cols = (box[2] * 2 + B // 2) // B
                 rows = max(1, (box[3] * 2 + B // 2) // B)
                 x0, y0 = cx - cols * B // 2, cy - rows * B // 2
                 c0, c1 = box[4], box[5]
                 span = cols * B
+                cut = 0 if rd is None or cols < 4 or rows < 4 else 2 if rd >= 67 else 1 if rd >= 34 else 0
                 for r in range(rows):
                     for col in range(cols):
+                        if cut and min(r, rows - 1 - r) + min(col, cols - 1 - col) < cut:
+                            continue
                         if ring and 0 < r < rows - 1 and 0 < col < cols - 1:
                             continue
                         # A block whose middle is under the lid is left out.
@@ -552,29 +592,37 @@ class Face:
 
         if shape == 'happy':
             if t == 'scanner':
-                c.arc(cx, cy + 8, (34 * w) >> 10, squeezed(16, op, 3), 8, True, fg, bg)
+                c.arc(cx, cy + sized(8, z), (sized(34, z) * w) >> 10, squeezed(sized(16, z), op, 3), sized(8, z), True, fg, bg)
             else:
-                c.arc(cx, cy + D.HAPPY[3], (D.HAPPY[0] * w) >> 10, squeezed(D.HAPPY[1], op, 3), D.HAPPY[2], True, fg, bg)
+                c.arc(cx, cy + sized(D.HAPPY[3], z), (sized(D.HAPPY[0], z) * w) >> 10, squeezed(sized(D.HAPPY[1], z), op, 3), sized(D.HAPPY[2], z), True, fg, bg)
             return
         if shape == 'closed':
             if t == 'scanner':
-                c.arc(cx, cy + 2, (34 * w) >> 10, squeezed(10, op, 2), 6, False, fg, bg)
+                c.arc(cx, cy + 2, (sized(34, z) * w) >> 10, squeezed(sized(10, z), op, 2), sized(6, z), False, fg, bg)
             else:
-                c.arc(cx, cy + 4, (26 * w) >> 10, squeezed(12, op, 2), 7, False, fg, bg)
+                c.arc(cx, cy + 4, (sized(26, z) * w) >> 10, squeezed(sized(12, z), op, 2), sized(7, z), False, fg, bg)
             return
         if shape == 'heart':
-            self._heart(c, cx, cy, shrunk(22 + (3 if anim else 0), op), self.accent)
+            self._heart(c, cx, cy, shrunk(sized(22, z) + (3 if anim else 0), op), self.accent)
             return
         if shape == 'star':
-            c.poly([(cx + x, cy + y) for x, y in _star(shrunk((31 * w) >> 10, op))], fg)
+            c.poly([(cx + x, cy + y) for x, y in _star(shrunk((sized(31, z) * w) >> 10, op))], fg)
             return
         if shape == 'spiral':
             turn = (anim * 0.75 * side) % (math.pi * 2)
-            c.line([(cx + x, cy + y) for x, y in _spiral(turn, shrunk(26, op))], 5, fg)
+            c.line([(cx + x, cy + y) for x, y in _spiral(turn, shrunk(sized(26, z), op))], 5, fg)
             return
 
         ew, eh = box[2], box[3]
-        if t == 'classic':
+        if rd is not None:
+            # Corners as round as the slider says, in the theme's own style.
+            c.block(cx, cy, ew, eh, rd, fg)
+            if t == 'scanner':
+                if eh > 6:
+                    c.block(cx, cy, ew - 5, max(1, eh - 7), rd, self.inner)
+            elif t != 'anime' and ring and eh > 14:
+                c.block(cx, cy, ew - 10, eh - 10, rd, bg)
+        elif t == 'classic':
             c.ellipse(cx, cy, ew, eh, fg)
             if ring and eh > 14:
                 c.ellipse(cx, cy, ew - 10, eh - 10, bg)
@@ -586,8 +634,9 @@ class Face:
             c.rrect(cx, cy, ew * 2, eh * 2, 10, fg)
             if eh > 6:
                 c.rrect(cx, cy, ew * 2 - 10, max(2, eh * 2 - 14), 6, self.inner)
-        elif t == 'anime':
-            c.ellipse(cx, cy, ew, eh, fg)
+        if t == 'anime':
+            if rd is None:
+                c.ellipse(cx, cy, ew, eh, fg)
             if eh > 10:
                 c.ellipse(cx, cy + (eh * 31 + 128 >> 8), ew * 154 + 128 >> 8, eh * 169 + 128 >> 8, self.iris)
                 c.ellipse(cx - (ew * 77 + 128 >> 8), cy - (eh * 90 + 128 >> 8), 9 if ring else 7, 9 if ring else 7, self.white)

@@ -132,7 +132,7 @@ const clockShown = computed(() => {
   const c = settings.value?.clock
   const s = robot.value?.state ?? {}
   if (!c || preview.expression || preview.thinking || !(s.expression === 'clock' || preview.clock)) return null
-  return { face: c.face, colors: clockPalette(c.face, c.matchFace, look.value), options: c, timeZone: c.timeZone, weather: liveWeather.value }
+  return { face: c.face, colors: clockPalette(c.face, c.matchFace, look.value, c.own), options: c, timeZone: c.timeZone, weather: liveWeather.value }
 })
 let resetPreview: ReturnType<typeof setTimeout> | undefined
 function hold() {

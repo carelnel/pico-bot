@@ -58,6 +58,8 @@ class Life:
         self.seed = (seed % 65536) + 1
         self.blink_ms = 4000
         self.look_around = True
+        self.size = 100             # the sliders for the eyes: percent of the theme's size,
+        self.eye_dx = EYE_DX        # and how far each eye sits from the middle
         self.steady = False     # steady eyes: no leaning toward where they look, no breathing
         self.key = 'neutral'        # the expression asked for
         self.shown_key = 'neutral'  # the one whose mouth and extras show (it changes halfway through a blend)
@@ -371,23 +373,30 @@ EYE_Y, EYE_DX = G['eye_y'], G['eye_dx']
 HALF_W, HALF_H = G['eye_box'][0] >> 1, G['eye_box'][1] >> 1
 
 
+def sized(n, percent):
+    """A size in pixels at `percent` of what it was (the size slider)."""
+    return (n * percent + 50) // 100
+
+
 def eye_box(life, side, rx, ry, wide, tall, cut, into):
     """Where an eye goes and how big it is, in whole pixels, written into `into`:
     [cx, cy, half width, half height, lid at its left edge, lid at its right edge]."""
     e = life.eyes[0 if side < 0 else 1]
     o = e.out
-    cx = 120 + side * EYE_DX + ((life.gx + 8) >> 4) + life.ox
+    mid = 120 + side * life.eye_dx
+    cx = mid + ((life.gx + 8) >> 4) + life.ox
     cy = EYE_Y + ((life.gy + o[2] + 8) >> 4) + life.oy
-    ew = rx
-    eh = ry
+    ew = sized(rx, life.size)
+    eh = sized(ry, life.size)
     if e.shape == 'open' or e.shape == 'ring':
-        ew = (rx * o[0] * wide + 524288) >> 20
-        eh = (((ry * o[1] * (o[5] >> 2)) >> 8) * tall + 524288) >> 20
+        ew = (ew * o[0] * wide + 524288) >> 20
+        eh = (((eh * o[1] * (o[5] >> 2)) >> 8) * tall + 524288) >> 20
         if eh < 2:
             eh = 2
         # An eye never leaves its own patch of the screen: only that patch is redrawn.
         room = HALF_H - eh - 1
         if room < 0:
+            eh += room
             room = 0
         if cy > EYE_Y + room:
             cy = EYE_Y + room
@@ -395,16 +404,17 @@ def eye_box(life, side, rx, ry, wide, tall, cut, into):
             cy = EYE_Y - room
         room = HALF_W - ew
         if room < 0:
+            ew += room
             room = 0
-        mid = 120 + side * EYE_DX
         if cx > mid + room:
             cx = mid + room
         elif cx < mid - room:
             cx = mid - room
     else:
         # Arches, stars, hearts and spirals have their own widths; the widest (a happy arch) leaves this much room to glance in.
-        mid = 120 + side * EYE_DX
-        room = HALF_W - 36
+        room = HALF_W - sized(36, life.size)
+        if room < 0:
+            room = 0
         if cx > mid + room:
             cx = mid + room
         elif cx < mid - room:

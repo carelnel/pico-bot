@@ -9,7 +9,7 @@
 // nothing about Vue or the DOM: the tests run it in Node against the built server.
 import type { ChestAnimation } from '~~/shared/chest'
 import { chestAnimations } from '~~/shared/chest'
-import type { ClockPalette } from '~~/shared/clock'
+import type { ClockDesign, ClockPalette } from '~~/shared/clock'
 import type { ShowAct, ShowScore, ShowStep } from '~~/shared/demo'
 import { describeCommand, type Command } from '~~/shared/protocol'
 import { buttonKeys, buttonLabels, pressLabels } from '~~/shared/buttons'
@@ -51,7 +51,7 @@ export interface VirtualView {
   speed: SpeedView | null
   expression: string
   text: string[] | null
-  clock: { face: string; colors: ClockPalette | null; hour24: boolean; showSeconds: boolean; showDate: boolean } | null
+  clock: { face: string; colors: ClockPalette | null; hour24: boolean; showSeconds: boolean; showDate: boolean; own: ClockDesign | null } | null
   /** The volume ring over the face, while the knob is being turned. */
   volumeRing: { level: number; muted: boolean } | null
   /** 0-100: the screen's backlight. */
@@ -151,7 +151,7 @@ interface Config {
   name?: string
   pollMs?: number
   face: Record<string, unknown> & { brightness?: number; idleExpression?: string; sleepAfterMinutes?: number; thinkingStyle?: string; season?: string }
-  clock?: { enabled?: boolean; face?: string; afterMinutes?: number; hour24?: boolean; showSeconds?: boolean; showDate?: boolean; whileAsleep?: string; wakeOn?: Record<string, boolean>; colors?: ClockPalette }
+  clock?: { enabled?: boolean; face?: string; afterMinutes?: number; hour24?: boolean; showSeconds?: boolean; showDate?: boolean; whileAsleep?: string; wakeOn?: Record<string, boolean>; colors?: ClockPalette; own?: ClockDesign }
   chest: { brightness?: number; idleAnimation?: string; colors?: Record<string, string>; custom?: Record<string, unknown> }
   voice: { volume?: number; level?: number; muted?: boolean; recordSeconds?: number; listenSeconds?: number }
   presence?: { enabled?: boolean; awayMinutes?: number; wake?: boolean }
@@ -370,7 +370,7 @@ export class VirtualRobot {
     const c = this.cfg.clock ?? {}
     this.view.mode = 'clock'
     this.view.screen = 'clock'
-    this.view.clock = { face: face || c.face || 'classic', colors: c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true }
+    this.view.clock = { face: face || c.face || 'classic', colors: c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true, own: c.own ?? null }
     this.clockUntil = seconds ? this.now() + seconds * 1000 : null
     return true
   }
@@ -1228,7 +1228,7 @@ export class VirtualRobot {
         const c = this.cfg.clock ?? {}
         this.stopScene()
         v.screen = 'clock'
-        v.clock = { face: String(step[1] || c.face || 'classic'), colors: step[1] ? null : c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true }
+        v.clock = { face: String(step[1] || c.face || 'classic'), colors: step[1] ? null : c.colors ?? null, hour24: c.hour24 ?? true, showSeconds: c.showSeconds ?? true, showDate: c.showDate ?? true, own: c.own ?? null }
         break
       }
       case 'b': {

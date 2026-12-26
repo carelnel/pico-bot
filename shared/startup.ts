@@ -59,12 +59,12 @@ export function sparkRadius(t: number): number {
   return Math.round(startupRing.sparkRadius * pop)
 }
 
-/** The two eye-dots while they glide apart: [dx from the middle, y, radius]. */
-export function splitDots(t: number): [number, number, number] {
+/** The two eye-dots while they glide apart: [dx from the middle, y, radius]. `spacing` is the face's own slider. */
+export function splitDots(t: number, spacing = 0): [number, number, number] {
   const { ringEnd, splitEnd } = startupTimeline
   const k = smooth((t - ringEnd) / (splitEnd - ringEnd))
   return [
-    Math.round(faceGeometry.eyeDX * k),
+    Math.round((faceGeometry.eyeDX + spacing) * k),
     Math.round(120 + (faceGeometry.eyeY - 120) * k),
     Math.round(startupRing.sparkRadius + (startupRing.eyeDotRadius - startupRing.sparkRadius) * k),
   ]

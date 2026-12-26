@@ -2,10 +2,10 @@ import { z } from 'zod'
 import { spokenWordsSchema } from './pronounce'
 import { chestKeyPattern } from './chest'
 import type { FaceLook } from './face'
-import { expressionKeys, faceTheme, faceThemeKeys } from './face'
+import { expressionKeys, eyeTuning, faceTheme, faceThemeKeys } from './face'
 import { seasonalChoices } from './seasons'
 import { shellKeys } from './shell'
-import { clockFaceKeys, validTimeZone } from './clock'
+import { clockDials, clockFaceKeys, clockHands, clockNumbers, clockSeconds, clockSlots, clockWords, defaultDesign, keysOf, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
 import { buttonSettings, defaultButtons } from './buttons'
 import { effectsSchema, defaultEffects } from './effects'
@@ -22,6 +22,10 @@ export const faceSettings = z.object({
   lookAround: z.boolean(),
   /** Steady eyes: they keep their exact shape, for a plainer, more robotic look (no leaning, no breathing). */
   steadyEyes: z.boolean(),
+  /** Fine-tuning on top of any theme (shared/face.ts: eyeTuning). Null roundness: as the theme draws them. */
+  eyeSize: z.number().int().min(eyeTuning.size.min).max(eyeTuning.size.max),
+  eyeSpacing: z.number().int().min(eyeTuning.spacing.min).max(eyeTuning.spacing.max),
+  eyeRoundness: z.number().int().min(0).max(100).nullable(),
   /** "neural": a little neural network lights up on the face while the AI works; "face": the thinking face. */
   thinkingStyle: z.enum(['neural', 'face']),
   neuralColor: color,
@@ -142,10 +146,24 @@ export const wakeSettings = z.object({
   maxCommandSeconds: z.number().min(3).max(15),
 })
 
+/** A clock face of your own (shared/clock.ts: ClockDesign). */
+export const clockDesignSchema = z.object({
+  dial: z.enum(keysOf(clockDials)),
+  hands: z.enum(keysOf(clockHands)),
+  numbers: z.enum(keysOf(clockNumbers)),
+  seconds: z.enum(keysOf(clockSeconds)),
+  above: z.enum(keysOf(clockSlots)),
+  below: z.enum(keysOf(clockSlots)),
+  words: z.string().max(40).transform(clockWords),
+  colors: z.object({ bg: color, fg: color, accent: color }),
+})
+
 export const clockSettings = z.object({
   /** Show a clock face instead of the eyes when nobody has been around for a while. */
   enabled: z.boolean(),
   face: z.enum(clockFaceKeys),
+  /** What the face "Your own" is made of. */
+  own: clockDesignSchema,
   /** Minutes without anyone touching or talking to it before the clock comes up. */
   afterMinutes: z.number().int().min(1).max(120),
   hour24: z.boolean(),
@@ -559,6 +577,9 @@ export const defaultSettings: Settings = {
     blinkEverySeconds: 4,
     lookAround: true,
     steadyEyes: false,
+    eyeSize: 100,
+    eyeSpacing: 0,
+    eyeRoundness: null,
     thinkingStyle: 'neural',
     neuralColor: '#ab77ff',
     accentColor: '#ff6b9a',
@@ -590,6 +611,7 @@ export const defaultSettings: Settings = {
   calendar: { enabled: false, feeds: [], lookAheadDays: 7 },
   motion: { gestureWithMood: true, talkWithArms: true, armRest: 20, armUp: 110 },
   clock: {
+    own: defaultDesign,
     enabled: true,
     face: 'peekaboo',
     afterMinutes: 5,
@@ -704,6 +726,9 @@ export function faceLook(face: Settings['face'] | null | undefined, wearing?: st
     accentColor: other?.accentColor ?? f.accentColor,
     neuralColor: f.neuralColor,
     steady: f.steadyEyes,
+    eyeSize: f.eyeSize,
+    eyeSpacing: f.eyeSpacing,
+    eyeRoundness: f.eyeRoundness,
   }
 }
 
