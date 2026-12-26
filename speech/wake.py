@@ -381,8 +381,11 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
     audio = None
     # Whisper starts reading after half the quiet that ends a sentence, so that its answer is ready
     # the moment the sentence is known to be over. If the speaker goes on, that reading is dropped.
+    # (One such reading at a time: someone who pauses often would otherwise queue up a reading per
+    # pause, and the one that counts would wait behind them all.)
     head_start = max(1, listener.quiet_limit // 2)
     early = None
+    reading = None
     try:
         while audio is None:
             message = await ws.receive()
@@ -400,8 +403,8 @@ async def hear(ws, models: WakeModels, transcribe, opts: dict):
             if audio is None and listener.heard_speech:
                 if listener.quiet_frames == 0:
                     early = None
-                elif early is None and listener.quiet_frames >= head_start:
-                    early = read(np.concatenate(listener.capture))
+                elif early is None and listener.quiet_frames >= head_start and (reading is None or reading.done()):
+                    early = reading = read(np.concatenate(listener.capture))
         started = time.time()
         text = ""
         if early is not None:
