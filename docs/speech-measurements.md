@@ -67,6 +67,14 @@ A real AI takes longer than 0.35 s to start answering, and that comes on top in 
 not, so it is 1.0 s. Whisper starts reading half-way through that pause and the reading is thrown
 away if the speaker carries on; on 600 recordings that cost no words (table at the end).
 
+Since 0.18.0 that pause is a setting for each robot (**Voice**, *Waits … s of silence before it
+answers*, 0.6 to 3 s), for people who stop to think mid-sentence, and the recording has no fixed
+length any more: silence ends it, and the longest it listens (30 s, up to 2 minutes) is a safety net.
+The robot also stops at silence over the encrypted connection and through Tailscale Funnel now.
+Checked with the real speech service: two sentences with 1.4 s between them are cut after the
+first at a 1.0 s wait and heard whole at 2.0 s; a press with nobody speaking is given up on after
+8 s; seventeen sentences half a second apart run to a 30 s maximum and are read in about 2.5 s.
+
 ## Words heard right
 
 Percent of words right, model "base", whole recordings through `/stt`:

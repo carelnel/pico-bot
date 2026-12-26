@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const speech = await speechStatus().catch((error) => ({ ok: false, detail: String(error) }))
   const settings = publicSettings() as unknown as Record<string, Record<string, unknown>>
   // Nothing personal: no calendar addresses, notes to self, places or the webhook address.
-  for (const [section, keys] of Object.entries({ calendar: ['feeds'], weather: ['place', 'latitude', 'longitude'], hooks: ['url'], ai: ['ownerName', 'persona'], own: ['commands'], day: ['birthdays'] })) {
+  for (const [section, keys] of Object.entries({ calendar: ['feeds'], weather: ['place', 'latitude', 'longitude'], hooks: ['url'], ai: ['ownerName', 'persona'], own: ['commands'], day: ['birthdays'], voice: ['words'] })) {
     for (const key of keys) if (settings[section] && key in settings[section]) settings[section][key] = '(left out)'
   }
   for (const own of Object.values(settings.robots ?? {}) as Record<string, Record<string, unknown>>[]) if (own.ai?.persona) own.ai.persona = '(left out)'

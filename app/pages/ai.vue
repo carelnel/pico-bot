@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { LoaderCircle, Plus, Power, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
+import { LoaderCircle, Play, Plus, Power, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
 import { money } from '~~/shared/cost'
 import type { Settings } from '~~/shared/settings'
 import type { Personality } from '~~/shared/personality'
+import type { SpokenWord } from '~~/shared/pronounce'
+import { readAs, tidyWords, wordFor } from '~~/shared/pronounce'
 import { defaultPersona, faceLook } from '~~/shared/settings'
 
 const { settings, robotId, load, save } = useSettings({ hold: true })
@@ -31,6 +33,50 @@ const openaiModels = [
   { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', note: 'Smartest' },
 ]
 
+// How the owner's name sounds: the entry for it in the Voice page's list of names and words.
+const nameSay = ref('')
+const nameEntry = computed(() => wordFor(settings.value?.voice.words ?? [], settings.value?.ai.ownerName ?? ''))
+const resetNameSay = () => { nameSay.value = nameEntry.value?.say ?? '' }
+let nameSeen = false
+watch(settings, (s) => {
+  if (!s || nameSeen) return
+  nameSeen = true
+  resetNameSay()
+}, { immediate: true })
+/** Read as another language or as exact sounds: set on the Voice page, and kept while the box is left alone. */
+const nameWay = computed(() => (nameEntry.value && nameEntry.value.read !== 'voice' && nameSay.value.trim() === nameEntry.value.say ? readAs.find((r) => r.value === nameEntry.value!.read)?.label : ''))
+/** The list as it will be saved: the name's entry follows the name, and goes when the box is emptied. */
+const words = computed<SpokenWord[]>(() => {
+  const list = settings.value?.voice.words ?? []
+  const word = ai.value?.ownerName.trim() ?? ''
+  const mine: SpokenWord = { word, say: nameSay.value.trim(), read: nameWay.value ? nameEntry.value!.read : 'voice' }
+  const next = list.filter((w) => w !== nameEntry.value && w !== wordFor(list, word))
+  // A name that is in the list already, under which nothing was typed here, stays as it is.
+  const other = wordFor(list, word)
+  if (other && other !== nameEntry.value && !mine.say) return list
+  return tidyWords([mine, ...next])
+})
+const sorted = (list: SpokenWord[]) => JSON.stringify([...list].sort((a, b) => a.word.localeCompare(b.word)))
+const wordsChanged = computed(() => Boolean(settings.value && ai.value && sorted(settings.value.voice.words) !== sorted(words.value)))
+const hearing = ref(false)
+let nameAudio: HTMLAudioElement | null = null
+async function hearName() {
+  hearing.value = true
+  try {
+    const name = ai.value!.ownerName.trim()
+    const v = settings.value!.voice
+    const brought = v.personalityVoice ? personalities.value.find((p) => p.id === ai.value!.personality)?.voice : ''
+    const blob = await $fetch<Blob>('/api/speech/say', { method: 'POST', body: { text: `Hello ${name}. Is that how you say ${name}?`, voice: brought || v.ttsVoice, speaker: brought ? 0 : v.speaker, speed: v.speed, effects: null, words: words.value }, responseType: 'blob' })
+    nameAudio?.pause()
+    nameAudio = new Audio(URL.createObjectURL(blob))
+    nameAudio.volume = v.volume / 100
+    await nameAudio.play()
+  } catch (error) {
+    useToast().bad(errorText(error))
+  }
+  hearing.value = false
+}
+
 // What the AI has cost.
 interface DayUse { day: string; calls: number; cents: number; input: number; output: number; cached: number; unpriced: number; searches?: number }
 const usage = ref<{ days: DayUse[]; today: DayUse; priced: boolean } | null>(null)
@@ -46,6 +92,7 @@ const changed = computed(() => settings.value && ai.value && (JSON.stringify({ .
 async function saveAi() {
   if (!ai.value) return false
   if (talkChanged.value && talk.value && !(await save('chat', talk.value, true))) return false
+  if (wordsChanged.value && !(await save('voice', { words: words.value }, true))) return false
   const s = await save('ai', ai.value)
   if (s) void useRobots().refresh() // its name may have changed
   if (s && ai.value) {
@@ -59,6 +106,7 @@ function undo() {
   ai.value = clone(settings.value.ai)
   if (ai.value.persona === defaultPersona) ai.value.persona = ''
   talk.value = clone(settings.value.chat)
+  resetNameSay()
 }
 
 const providers = [
@@ -115,7 +163,7 @@ async function ask() {
 <template>
   <div v-if="ai">
     <PageHeader title="Brain (AI)" subtitle="With an AI it can chat about anything. The robot sends what it heard to an AI, which answers with words, a face, a chest animation and a little gesture.">
-      <SaveBar :changed="Boolean(changed) || talkChanged" :save="saveAi" :undo="undo" />
+      <SaveBar :changed="Boolean(changed) || talkChanged || wordsChanged" :save="saveAi" :undo="undo" />
     </PageHeader>
 
     <div class="grid gap-6 xl:grid-cols-[1fr_minmax(0,460px)]">
@@ -244,8 +292,15 @@ async function ask() {
           <h2 class="text-lg font-extrabold">Personality</h2>
           <div class="grid gap-5 sm:grid-cols-2">
             <Field label="Robot's name" hint="What it calls itself, here and out loud."><Input v-model="ai.robotName" maxlength="40" /></Field>
-            <Field label="Your name" shared hint="So it can greet you."><Input v-model="ai.ownerName" maxlength="60" placeholder="e.g. Carel" /></Field>
+            <Field label="Your name" shared hint="So it can greet you."><Input v-model="ai.ownerName" maxlength="60" placeholder="e.g. Siobhan" /></Field>
           </div>
+          <Field v-if="ai.ownerName.trim()" label="How it sounds" shared hint="Only if it says your name wrong. Keep the real spelling above, and write here how it sounds.">
+            <div class="flex items-center gap-3">
+              <Input v-model="nameSay" maxlength="100" :placeholder="nameWay || 'e.g. Shivawn'" />
+              <Button class="rounded-full" size="icon" :disabled="hearing" aria-label="Hear your name" @click="hearName"><LoaderCircle v-if="hearing" class="animate-spin" /><Play v-else /></Button>
+            </div>
+            <NuxtLink to="/voice#names-and-words" class="mt-1 inline-block text-xs font-semibold text-primary">Other names, or more ways to say one</NuxtLink>
+          </Field>
           <Field label="Who is it?" hint="Each personality has its own way of talking, quirks and replies to the voice commands.">
             <Select v-model="ai.personality">
               <option v-for="p in personalities" :key="p.id" :value="p.id">{{ p.name }}: {{ p.tagline }}</option>
