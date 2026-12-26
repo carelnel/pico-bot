@@ -87,6 +87,7 @@ onBeforeUnmount(() => clearTimeout(pressTimer))
       :speed="speed"
       :picture="view.screen === 'picture' ? view.picture : null"
       :song="view.screen === 'playing' ? view.song : null"
+      :ticker="view.screen === 'ticker' ? view.ticker : null"
       chest-own
       :speaking="view.mode === 'speaking' && !off"
       :hearing="view.mode === 'listening' && view.recording"

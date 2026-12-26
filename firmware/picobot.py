@@ -215,6 +215,7 @@ class Robot:
         self.speed = None                   # the task showing the speed test's dial, while one runs
         self.picture = None                 # a picture on its face (picture.py), while there is one
         self.playing = None                 # what is playing, on its face (playing.py)
+        self.ticker = None                  # the stopwatch, a timer or the like, on its face (ticker.py)
         try:
             # The version travels with the program files; config.py only knows what it was built with.
             from version import VERSION
@@ -297,17 +298,15 @@ class Robot:
             self.last_active = time.ticks_ms()
             gc.collect()
 
-    # --- a picture, or what is playing, instead of its eyes ---------------------------------
+    # --- a picture, a timer, or what is playing, instead of its eyes -------------------------
 
-    def drop_panels(self, picture=True, playing=True):
-        """Takes the picture or the song off its face for good."""
-        for p in (self.picture if picture else None, self.playing if playing else None):
+    def drop_panels(self, *which):
+        """Takes the picture, the ticker or the song off its face for good (all of them, or the ones named)."""
+        for name in which or ('picture', 'ticker', 'playing'):
+            p = getattr(self, name)
             if not p:
                 continue
-            if p is self.picture:
-                self.picture = None
-            else:
-                self.playing = None
+            setattr(self, name, None)
             if self.face.mode == p.name and self.mode == 'idle':
                 self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
             self.face.drop_panel(p)
@@ -316,15 +315,30 @@ class Robot:
 
     def use_panels(self, now):
         """They have the face whenever it has nothing better to do: an answer, a pat or a reaction comes
-        first, and then they are back. The picture goes before the song."""
-        for p in (self.picture, self.playing):
-            if p and (p.over(now) or (p is self.playing and p.own and not self.music)):
+        first, and then they are back. A picture for a moment goes first, then what is running (a timer),
+        then a picture that stays, then the song."""
+        for p in (self.picture, self.ticker, self.playing):
+            if p and (p.over(now) or (p is self.playing and p.own and not self.music) or (p is self.ticker and p.passing and self.mode == 'listening')):
                 if p.broken:
-                    self.note('Its face could not show the %s' % ('picture' if p is self.picture else 'song'), p.broken)
-                self.drop_panels(p is self.picture, p is self.playing)
-        p = self.picture or self.playing
-        if p and self.mode == 'idle' and self.face.mode != p.name and self.face.mode in ('eyes', 'picture', 'playing') and not (self.busy or self.show or self.speed or self.scene or self.revert_at):
+                    self.note('Its face could not show the %s' % {'picture': 'picture', 'playing': 'song'}.get(p.name, 'timer'), p.broken)
+                under = p.under if p is self.ticker and not p.broken else None
+                if under and not under.over(now):
+                    # The counting is done: the timer it covered is back.
+                    self.show_ticker(under)
+                else:
+                    self.drop_panels(p.name)
+        p = self.picture
+        if self.ticker and not (p and p.seconds):
+            p = self.ticker
+        p = p or self.playing
+        if p and self.mode == 'idle' and self.face.mode != p.name and self.face.mode in ('eyes', 'picture', 'playing', 'ticker') and not (self.busy or self.show or self.speed or self.scene or self.revert_at):
             self.face.show_panel(p)
+
+    def show_ticker(self, ticker):
+        """Something starts running, or the one that runs changes: without its eyes popping up in between."""
+        self.ticker = ticker
+        if self.face.mode == 'ticker':
+            self.face.show_panel(ticker)
 
     def alone_fidget(self, now):
         """In a demo with the server out of reach, nothing arrives to liven it up: it does a little
@@ -579,7 +593,7 @@ class Robot:
         self._keep_startup(cfg.get('startup'))
         if self.mode == 'idle' and self.speed and self.face.mode == 'speed':
             pass    # a speed test is on its face and chest: they stay, and the new look comes when it ends
-        elif self.mode == 'idle' and self.face.mode in ('picture', 'playing'):
+        elif self.mode == 'idle' and self.face.mode in ('picture', 'playing', 'ticker'):
             self.chest.play(self.cfg['chest'].get('idleAnimation', 'heartbeat'))
         elif self.mode == 'idle':
             self.idle()
@@ -700,6 +714,8 @@ class Robot:
                              'buttons': {b.name: b.pin_no for b in self.buttons} or False, 'buttonsHigh': [b.name for b in self.buttons if b.rest],
                              # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial; pictures and songs on its face; a microphone check.
                              'life': 1, 'show': True, 'speedtest': True, 'panels': 1, 'micCheck': True,
+                             # The stopwatch, timers and the like on its face.
+                             'ticker': 1,
                              # Conversations: it listens again by itself after an answer.
                              'talk': 1},
         }
@@ -878,8 +894,8 @@ class Robot:
                 pres = self.cfg.get('presence') or {}
                 watching = self.presence and pres.get('enabled', True)
                 away = self.presence.away_ms() if watching else 0
-                # (A picture or a song on its face stays up: it neither dozes off nor turns into a clock.)
-                shows = self.picture or self.playing
+                # (A picture, a timer or a song on its face stays up: it neither dozes off nor turns into a clock.)
+                shows = self.picture or self.playing or (self.ticker and self.ticker.awake(now))
                 if watching and pres.get('awayMinutes') and away > pres['awayMinutes'] * 60000 and self.mode != 'sleeping':
                     # Nobody has been there for a while: it nods off, and wakes when someone comes back.
                     self.go_to_sleep()
@@ -889,7 +905,7 @@ class Robot:
                     self.away_sleep = bool(watching)
                 elif self.mode == 'idle' and c.get('enabled') and not shows and quiet > c.get('afterMinutes', 5) * 60000:
                     self.show_clock()
-            if self.picture or self.playing:
+            if self.picture or self.playing or self.ticker:
                 self.use_panels(now)
             if self.presence:
                 seen = self.presence.poll()
@@ -902,7 +918,7 @@ class Robot:
                         self.poke()
                         self.react('wake')
             demo = self.in_demo()
-            if demo and self.alone() and self.mode == 'idle' and not self.show and not self.busy and not self.picture:
+            if demo and self.alone() and self.mode == 'idle' and not self.show and not self.busy and not self.picture and not self.ticker:
                 self.alone_fidget(now)
             else:
                 self.fidget_at = None
@@ -917,7 +933,7 @@ class Robot:
                     self.note('Its touch sensor is not answering', 'Nothing answers on the touch wires, so it only looks there every two seconds. Fine if the touch screen is not fitted yet; otherwise check the SDA and SCL wires.')
                 if t == 'tap':
                     self.event('touch')
-                    self.drop_panels()              # a picture or a song goes away
+                    self.drop_panels()              # a picture, a timer or a song goes away
                     if self.music:
                         self.music_stop = True      # a tap on the head stops the music
                     if self.show:
@@ -1107,15 +1123,18 @@ class Robot:
         # "Ambient" commands are the robot's own little fidgets (the Quirks page). They don't count as
         # company: a resting robot keeps resting, and a sleeping one isn't bothered at all.
         ambient = cmd.get('ambient')
-        # (A song for its face waits its turn there, so only sleep turns that away.)
-        if ambient and (self.mode == 'sleeping' or (kind != 'playing' and (
-                self.busy or self.speed or self.picture or self.playing or self.mode not in ('idle', 'clock')))):
+        # (A song for its face waits its turn there, so only sleep turns that away. A timer goes on while it
+        # sleeps. And while one is on its face its eyes stay off it, but its chest may do as it likes.)
+        if ambient and kind != 'ticker' and (self.mode == 'sleeping' or (kind != 'playing' and (
+                self.busy or self.speed or self.picture or self.playing or (self.ticker and kind not in ('matrix', 'chest')) or self.mode not in ('idle', 'clock')))):
             self.done.append({'id': cmd['id'], 'ok': True})
             return
         if not ambient and kind not in ('thinking', 'sleep', 'clock', 'wifi_scan'):
             self.poke('command')
         if not ambient and kind in ('expression', 'clock', 'sleep') and (kind != 'clock' or cmd.get('on', True)) and not cmd.get('seconds'):
-            self.drop_panels()          # something else was picked for its face, and not just for a moment
+            # Something else was picked for its face, and not just for a moment. (Asleep or as a clock it
+            # keeps its timer in mind: that is back when it wakes.)
+            self.drop_panels(*(() if kind == 'expression' else ('picture', 'playing')))
         if self.show and kind in ('picture', 'say', 'listen', 'sleep', 'music', 'selftest', 'mic_check', 'update', 'reboot', 'parts', 'identify', 'wifi_join'):
             self.stop_show()            # one thing at a time
             for _ in range(20):
@@ -1206,24 +1225,41 @@ class Robot:
                 self.revert_at = time.ticks_add(time.ticks_ms(), int(cmd.get('seconds', 5) * 1000))
             elif kind == 'picture':
                 if not cmd.get('on', True):
-                    self.drop_panels(True, False)
+                    self.drop_panels('picture')
                 else:
                     import picture
                     await picture.fetch(self, cmd.get('picture'))
-                    self.drop_panels(True, False)
+                    self.drop_panels('picture')
                     self.picture = picture.Picture(self.face, cmd['picture'], cmd.get('seconds') or 0)
                     self.revert_at = None
                     self.scene = None
                     if self.mode == 'idle':
                         self.idle()
             elif kind == 'playing':
-                self.drop_panels(False, True)
+                self.drop_panels('playing')
                 if cmd.get('on', True):
                     if self.mode == 'clock':
                         self.mode = 'idle'      # (the clock is back by itself once the song is off its face)
                         self.idle()
                     import playing
                     self.playing = playing.Playing(self.face, cmd, cmd.get('at') or 0, cmd.get('seconds') or 0, bool(cmd.get('own')))
+            elif kind == 'ticker':
+                if not cmd.get('on', True):
+                    # One that was covered for a moment is taken away underneath.
+                    if self.ticker and self.ticker.under and not cmd.get('all'):
+                        self.ticker.under = None
+                    elif self.ticker and (not self.ticker.passing or cmd.get('all')):
+                        self.drop_panels('ticker')
+                else:
+                    import ticker
+                    new = ticker.Ticker(self.face, cmd, cmd.get('at') or 0, cmd.get('seconds') or 0, self.ticker and (self.ticker.under if self.ticker.passing else self.ticker))
+                    if self.ticker and self.ticker.passing and not new.passing:
+                        self.ticker.under = new     # (after the counting)
+                    else:
+                        if self.mode == 'clock':
+                            self.mode = 'idle'
+                            self.idle()
+                        self.show_ticker(new)
             elif kind == 'speedtest':
                 # The server measures the internet line; the dial on the face follows along (speed.py).
                 if not self.speed:
@@ -1826,7 +1862,7 @@ class Robot:
             self.music_stop = False
             self.event('music_end')
             if self.playing and self.playing.own:
-                self.drop_panels(False, True)
+                self.drop_panels('playing')
             if self.mode == 'idle':
                 self.idle()
 
