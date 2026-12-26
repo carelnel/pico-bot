@@ -32,6 +32,19 @@ describe('the portal\'s everyday API', () => {
     expect((await s.api('/api/diagnostics/bundle')).text).not.toContain('sk-ant-secret-key')
   })
 
+  it('keeps facts with their date and category, and changes both', async () => {
+    const { json: kept } = await s.api('/api/memories', { body: { text: 'Anna\'s birthday is on the 14th of August' } })
+    const read = async () => (await s.api('/api/memory')).json.memories.find((m: { id: number }) => m.id === kept.id)
+    expect(await read()).toMatchObject({ topic: 'dates', remind: true, date: { day: 14, month: 8, repeat: 'yearly' }, told: [] })
+    expect((await s.api('/api/today')).json.dates).toMatchObject([{ id: kept.id, remind: true, next: { on: expect.stringMatching(/-08-14$/) } }])
+    expect((await s.api(`/api/memories/${kept.id}`, { method: 'PUT', body: { remind: false, topic: 'people' } })).status).toBe(200)
+    expect(await read()).toMatchObject({ topic: 'people', remind: false })
+    for (const body of [{ topic: 'secrets' }, { date: { month: 2, day: 30, year: null, repeat: 'yearly' } }, { date: { month: 2, day: 3, year: null, repeat: 'once' } }]) expect((await s.api(`/api/memories/${kept.id}`, { method: 'PUT', body })).status).toBe(400)
+    // Nothing said about it yet, so nothing to tick off.
+    expect((await s.api(`/api/memories/${kept.id}/seen`, { method: 'POST' })).json.ok).toBe(false)
+    expect((await s.api(`/api/memories/${kept.id}`, { method: 'DELETE' })).status).toBe(200)
+  })
+
   it('takes reminders the way they are said, on the robots\' clock', async () => {
     const r = await s.api('/api/reminders', { body: { say: 'call mum tomorrow at 3pm' } })
     expect(r.status).toBe(200)
@@ -54,6 +67,12 @@ describe('the portal\'s everyday API', () => {
     const pending = (await s.api('/api/today')).json.reminders as { id: number; dueAt: string; repeat: string }[]
     expect(pending.find((p) => p.id === daily.json.id)!.dueAt).toBe(daily.json.dueAt)
     expect(pending).toHaveLength(4)
+    // Changed by hand, on the robots' clock again.
+    const year = new Date().getFullYear() + 1
+    const moved = await s.api(`/api/reminders/${r.json.id}`, { method: 'PATCH', body: { text: 'call gran', wall: `${year}-05-04T09:15`, repeat: '' } })
+    expect(moved.json).toMatchObject({ text: 'call gran', dueAt: `${year}-05-04T07:15:00.000Z` })
+    expect((await s.api(`/api/reminders/${r.json.id}`, { method: 'PATCH', body: { wall: '2001-01-01T09:15' } })).status).toBe(400)
+    expect((await s.api(`/api/reminders/${r.json.id}`, { method: 'PATCH', body: { wall: 'tomorrow' } })).status).not.toBe(200)
     expect((await s.api(`/api/reminders/${timer.json.id}`, { method: 'DELETE' })).json.ok).toBe(true)
     expect((await s.api(`/api/reminders/${timer.json.id}`, { method: 'DELETE' })).json.ok).toBe(false)
   })

@@ -119,6 +119,20 @@ export function updateReminder(id: number, patch: { text?: string; dueAt?: Date;
 }
 
 /**
+ * A reminder or alarm changed by hand. `wall`: the date and time as the robots' clocks show them. One
+ * that repeats goes to the first such day from there on. Null when that moment has passed.
+ */
+export function editReminder(id: number, patch: { text?: string; wall?: Date; repeat?: Repeat }): Reminder | null {
+  const r = getReminder(id)
+  if (!r) return null
+  const repeat = patch.repeat ?? r.repeat
+  const wall = nextRepeat(patch.wall ?? toWallClock(new Date(r.dueAt)), repeat, toWallClock(new Date()))
+  const dueAt = fromWallClock(wall)
+  if (dueAt.getTime() <= Date.now()) return null
+  return updateReminder(id, { text: patch.text, dueAt, repeat }) ?? null
+}
+
+/**
  * Everything that has come due. Each is marked done, or moved on to its next time when it repeats,
  * before it is handed back, so nothing goes off twice.
  */

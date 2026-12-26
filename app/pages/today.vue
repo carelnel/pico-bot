@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { AlarmClock, Bell, BellOff, Brain, CalendarDays, Check, ListChecks, LoaderCircle, MessageCircle, Plus, Repeat, Send, ShoppingBasket, Target, Timer, Trash2, X } from '@lucide/vue'
+import { AlarmClock, Bell, BellOff, Brain, CalendarDays, CalendarHeart, Check, ListChecks, LoaderCircle, MessageCircle, Plus, Repeat, Send, ShoppingBasket, Target, Timer, Trash2, X } from '@lucide/vue'
 import type { TodayEvent, TodayReminder, TodayRobot } from '~/composables/useToday'
+import { nextWords } from '~/lib/facts'
 import { ago } from '~/lib/time'
 
 const { today, refresh } = useToday()
@@ -84,6 +85,13 @@ async function cancel(id: number) {
 }
 async function snooze(id: number) {
   await api(`/api/reminders/${id}`, { method: 'PATCH', body: { snoozeMinutes: settings.value?.day.snoozeMinutes ?? 10 } })
+  refresh()
+}
+const changing = ref<TodayReminder | null>(null)
+// What it brings up from its memory: the same facts, with the same switch, as on the Memory page.
+const dates = computed(() => (today.value?.dates ?? []).slice(0, 5))
+async function remindOf(id: number, remind: boolean) {
+  await api(`/api/memories/${id}`, { method: 'PUT', body: { remind } })
   refresh()
 }
 async function focus(action: 'start' | 'stop' | 'pause' | 'resume' | 'skip', rounds?: 'set') {
@@ -263,14 +271,14 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         <ul v-if="reminders.length || alarms.length" class="space-y-2">
           <li v-for="r in [...alarms, ...reminders]" :key="r.id" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2.5">
             <component :is="r.kind === 'alarm' ? AlarmClock : Bell" class="size-5 shrink-0 text-primary" />
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-bold">{{ r.text || (r.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</p>
-              <p class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <button type="button" class="group min-w-0 flex-1 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" :aria-label="`Change ${r.text || r.kind}, ${whenText(r)}`" @click="changing = r">
+              <span class="block truncate text-sm font-bold group-hover:text-primary">{{ r.text || (r.kind === 'alarm' ? 'Alarm' : 'Reminder') }}</span>
+              <span class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                 <span>{{ whenText(r) }}</span>
                 <span v-if="r.repeat" class="inline-flex items-center gap-1"><Repeat class="size-3" />{{ repeatText[r.repeat] }}</span>
                 <span v-if="r.source === 'ai'">set by the AI</span>
-              </p>
-            </div>
+              </span>
+            </button>
             <Button variant="ghost" size="sm" class="rounded-full text-xs" @click="snooze(r.id)">+{{ settings?.day.snoozeMinutes ?? 10 }} min</Button>
             <Button variant="ghost" size="icon-sm" :aria-label="`Delete ${r.text || r.kind}`" @click="cancel(r.id)"><Trash2 /></Button>
           </li>
@@ -284,6 +292,22 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
           <Input v-model="newAlarm" placeholder="7:15 every weekday" aria-label="New alarm" class="flex-1" />
           <Button type="submit" variant="outline" :disabled="!newAlarm.trim()"><Plus /> Alarm</Button>
         </form>
+        <div v-if="dates.length" class="space-y-2 border-t pt-4">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-sm font-bold">From your memories</h3>
+            <Button variant="ghost" size="sm" as-child><NuxtLink to="/memory?show=soon">All dates</NuxtLink></Button>
+          </div>
+          <ul class="space-y-2">
+            <li v-for="d in dates" :key="d.id" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2.5">
+              <CalendarHeart class="size-5 shrink-0" :class="d.remind ? 'text-primary' : 'text-muted-foreground'" />
+              <NuxtLink :to="`/memory?fact=${d.id}`" class="group min-w-0 flex-1">
+                <span class="block truncate text-sm font-bold group-hover:text-primary">{{ d.text }}</span>
+                <span class="block text-xs text-muted-foreground">{{ nextWords(d).replace(/^./, (c) => c.toUpperCase()) }}</span>
+              </NuxtLink>
+              <Switch :model-value="d.remind" :aria-label="`Remind me: ${d.text}`" @update:model-value="(v: boolean) => remindOf(d.id, v)" />
+            </li>
+          </ul>
+        </div>
       </Card>
 
       <!-- Calendar -->
@@ -397,5 +421,7 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         <p v-else class="rounded-xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">It hasn't had anything to tell you yet.</p>
       </Card>
     </div>
+
+    <ReminderDialog :reminder="changing" :time-zone="zone" @close="changing = null" @changed="refresh" @remove="cancel" />
   </div>
 </template>

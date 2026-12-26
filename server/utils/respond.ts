@@ -1009,7 +1009,7 @@ async function runActions(robotId: string | null, actions: AiAction[], heard: st
       else if (a.type === 'shopping_add' && a.text) addListItems('shopping', splitItems(a.text))
       else if (a.type === 'todo_add' && a.text) addListItems('todo', [a.text])
       // Something it was asked to keep is "told"; something it picked up by itself is "learned".
-      else if (a.type === 'remember' && a.text) keepMemory(a.text, /\b(remember|don'?t forget|note that|keep in mind|make a note)\b/i.test(heard) ? 'told' : 'learned')
+      else if (a.type === 'remember' && a.text) keepMemory(a.text, /\b(remember|don'?t forget|note that|keep in mind|make a note)\b/i.test(heard) ? 'told' : 'learned', isTopic(a.about) ? a.about : undefined)
       else if (a.type === 'forget' && a.text) forgetMemories(a.text, false, true)
       else if (a.type === 'do' && a.text) {
         // One of its own skills, asked for in the AI's plain words.

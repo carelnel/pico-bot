@@ -158,7 +158,7 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Personality (per robot) | Its character: pick one, edit one, write your own |
 | Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |
 | Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot, whether it calls you by name. The keys, your name and the spending limit are shared |
-| Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Every line can be edited or deleted |
+| Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Facts are sorted into categories, with the date in each one marked and a switch for being reminded of it (a week before, the day before, on the day). Every line can be edited or deleted |
 | Things to say | The built-in commands, a box to try a phrase, commands of your own |
 | Face & chest (per robot) | Face theme, colours, expressions, chest animations and editor, clock faces |
 | Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, how it says names and other words, your own voices |

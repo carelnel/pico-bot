@@ -1,6 +1,6 @@
 import { freshData } from './setup'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addReminder, fromWallClock, getReminder, takeDue, toWallClock, whenToDate } from '../../server/utils/reminders'
+import { addReminder, editReminder, fromWallClock, getReminder, takeDue, toWallClock, whenToDate } from '../../server/utils/reminders'
 import { updateSection } from '../../server/utils/settings'
 import { parseWhen } from '../../shared/when'
 
@@ -44,6 +44,39 @@ describe('wall-clock times as real moments', () => {
     zone('Europe/London')
     const when = parseWhen('in ten minutes', toWallClock(new Date()))!
     expect(Math.abs(whenToDate(when).getTime() - (Date.now() + 600_000))).toBeLessThan(2000)
+  })
+})
+
+describe('times typed with a colon', () => {
+  it.each([
+    ['7:15 every weekday', 7, 15, 'weekdays', ''],
+    ['every weekday at 7:15', 7, 15, 'weekdays', ''],
+    ['stretch every day at 05:30', 5, 30, 'daily', 'stretch'],
+    ['call the bank tomorrow at 14:05', 14, 5, '', 'call the bank'],
+    ['tomorrow 3:30 pm tea', 15, 30, '', 'tea'],
+    ['00:10 tomorrow', 0, 10, '', ''],
+  ])('%s', (said, h, m, repeat, rest) => {
+    const when = parseWhen(said, wall(2027, 1, 10, 12))!
+    expect([when.at.getHours(), when.at.getMinutes(), when.repeat, when.rest]).toEqual([h, m, repeat, rest])
+  })
+})
+
+describe('changing one by hand', () => {
+  it('goes by the clock on the robots, and to a day that fits the repeat', () => {
+    zone('Africa/Johannesburg')
+    const year = new Date().getFullYear() + 1
+    const saturday = [1, 2, 3, 4, 5, 6, 7].find((d) => new Date(year, 5, d).getDay() === 6)!
+    const r = addReminder({ text: 'water the plants', dueAt: new Date(Date.now() + 3600_000) })
+    expect(editReminder(r.id, { text: 'feed the cat', wall: wall(year, 6, saturday, 9, 30) })).toMatchObject({ text: 'feed the cat', repeat: '', dueAt: `${year}-06-0${saturday}T07:30:00.000Z` })
+    // Weekdays, but a Saturday was picked: the Monday after.
+    expect(toWallClock(new Date(editReminder(r.id, { repeat: 'weekdays' })!.dueAt)).getDay()).toBe(1)
+    // A time that has been today is the next day's for one that repeats, and refused for one that doesn't.
+    const daily = editReminder(r.id, { wall: wall(2026, 1, 5, 7), repeat: 'daily' })!
+    expect(Date.parse(daily.dueAt) - Date.now()).toBeGreaterThan(0)
+    expect(Date.parse(daily.dueAt) - Date.now()).toBeLessThanOrEqual(86_400_000)
+    expect(toWallClock(new Date(daily.dueAt)).getHours()).toBe(7)
+    expect(editReminder(r.id, { wall: wall(2026, 1, 5, 7), repeat: '' })).toBeNull()
+    expect(getReminder(r.id)).toMatchObject({ repeat: 'daily', dueAt: daily.dueAt })
   })
 })
 

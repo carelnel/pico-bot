@@ -94,6 +94,8 @@ export const searchEntries: SearchEntry[] = [
     ['Try a conversation', 'Talk to it', 'test chat'],
   ]),
   ...on('Memory', '/memory', [
+    ['Dates it brings up', 'Dates it brings up', 'birthday anniversary remind reminder week before day before'],
+    ['Facts by category', 'Things it knows', 'people work plans likes home dates sort group'],
     ['Things it knows about you', 'Things it knows', 'facts remember remembers told learned'],
     ['Diary', 'Diary', 'yesterday conversations journal notes'],
     ['Learn as we chat, or only when asked', 'What it keeps', 'privacy picks up learns diary days'],
