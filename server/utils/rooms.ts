@@ -129,7 +129,7 @@ async function playTogether(robots: RobotSummary[], query: string, speaking?: st
       title ||= result.title
       if (result.source === 'radio') station = result.title
       playing.push(r.id)
-      if (result.where !== 'me') break
+      if (result.where !== 'me' || result.source === 'speaker') break
     } catch (error) {
       failed ??= error
       if (!(error instanceof MusicError)) problem('music', error)

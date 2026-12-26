@@ -90,6 +90,7 @@ describe('the robots\' door', () => {
     expect((await knock(s, '/api/device/speedtest', { method: 'GET', headers: pico.headers })).status).toBe(200)
     // What it plays and shows has to come through as well.
     expect((await knock(s, '/api/device/music/noise?kind=nothing', { method: 'GET', headers: pico.headers })).json!.statusMessage).not.toBe('Not here.')
+    expect((await knock(s, '/api/device/music/spotify', { method: 'GET', headers: pico.headers })).json!.statusMessage).toMatch(/^Spotify doesn't play/)
     expect((await knock(s, '/api/device/picture?id=none', { method: 'GET', headers: pico.headers })).json!.statusMessage).toBe('That picture is not there any more.')
     expect((await knock(s, '/api/device/wake/feed', { headers: pico.headers, body: {} })).status).toBe(404)
     // And on the plain port it is marked as not encrypted.

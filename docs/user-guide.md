@@ -183,6 +183,28 @@ something, or a reminder is said, the sound goes on by itself. Anything that pla
 radio too, stops when you say "stop in 30 minutes" or "turn the music off at eleven"; a sleep
 sound fades out. The **Music** page has buttons for all of this.
 
+## Spotify on the robot's own speaker
+
+Your robot can be in the Spotify app's list of devices, like any other speaker. You need Spotify
+Premium and a server on Debian 13 or Ubuntu 24.04 (Debian 12 is too old for Spotify's player). It is
+off until you set it up on the **Music** page, under **Spotify on the robot's speaker**:
+
+1. Make a free personal key on [Spotify's page](https://developer.spotify.com/dashboard/soloist)
+   and paste it in.
+2. Press **Switch on**. Your server downloads Spotify's own player for home-made devices.
+3. On a phone on the same Wi-Fi as the server, open Spotify, tap the **devices** icon and pick your
+   robot. That signs it in, once.
+
+Spotify only checks the key at that last step. If it isn't right, the Music page says so then.
+
+From then on you pick it in the Spotify app whenever you like. Pause, skip and volume in the app
+work. When you talk to the robot the song waits and goes on afterwards, and a tap on its head
+pauses it. It is a small speaker, so think kitchen radio, not hi-fi. The key and the sign-in stay on
+your server and are left out of backups. With several robots, one of them is the Spotify speaker.
+
+Doesn't it show up in the app? The phone and the server have to be on the same network, and a guest
+Wi-Fi usually isn't.
+
 ## Reminders on your phone
 
 **Phone alerts** sends reminders, alarms, meetings, weather warnings and messages from other
@@ -277,7 +299,7 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Buttons (per robot) | What each press of the touch buttons does |
 | Weather & calendar | Place, calendar feeds, which calendar new events go in, briefing, links to other systems |
 | Phone alerts | Reminders and warnings on your phone when you are out |
-| Music | Spotify, a search for radio stations, your own files (drag them in), sleep and focus sounds, a stop timer |
+| Music | Spotify by voice and on the robot's own speaker, a search for radio stations, your own files (drag them in), sleep and focus sounds, a stop timer |
 | Away from home | An address for when the robot leaves the house, encrypted connections, a test |
 | Add a robot | Pairing |
 | Build & flash | Wiring, setting up a board over the USB cable, the robot's files, the steps with Thonny |
