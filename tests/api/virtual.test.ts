@@ -42,7 +42,6 @@ const freePort = (): Promise<number> => new Promise((done) => {
   probe.once('error', () => done(freePort()))
   probe.listen(port, '127.0.0.1', () => probe.close(() => done(port)))
 })
-})
 /** Straight from the server's database, for what no page shows. */
 function count(sql: string, ...args: string[]): number {
   const db = new DatabaseSync(join(s.dataDir, 'pico-bot.db'), { readOnly: true })

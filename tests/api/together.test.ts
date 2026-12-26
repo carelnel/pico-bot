@@ -16,7 +16,6 @@ const freePort = (): Promise<number> => new Promise((done) => {
   probe.once('error', () => done(freePort()))
   probe.listen(port, '127.0.0.1', () => probe.close(() => done(port)))
 })
-})
 
 let s: TestServer
 let securePort = 0
