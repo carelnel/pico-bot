@@ -1,3 +1,4 @@
+import { demoForId } from './demo'
 import { countTalk } from './stats'
 import { fireHook } from './hooks'
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
@@ -427,7 +428,8 @@ export function saveConversation(robotId: string, heard: string, reply: string, 
   useDb()
     .prepare('INSERT INTO conversations (robot_id, heard, reply, expression, ms, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(robotId, heard, reply, expression, ms, kind, now())
-  countTalk(robotId, kind, reply, ms)
+  // (What an audience says during a demo is not your own use of it.)
+  if (!demoForId(robotId).on) countTalk(robotId, kind, reply, ms)
   void fireHook('talk', { id: robotId, name: row(robotId)?.name ?? '' }, { heard, reply, kind })
   useDb().prepare('DELETE FROM conversations WHERE robot_id = ? AND id NOT IN (SELECT id FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT 500)').run(robotId, robotId)
 }

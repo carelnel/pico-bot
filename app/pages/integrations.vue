@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { CalendarDays, CalendarPlus, CloudSun, Copy, Droplets, LoaderCircle, MapPin, Plus, RefreshCw, Search, Send, Sunrise, Trash2, Webhook, Wind } from '@lucide/vue'
+import { CalendarDays, CalendarPlus, CloudSun, Copy, Droplets, LoaderCircle, LocateFixed, MapPin, Plus, RefreshCw, Search, Send, Sunrise, Trash2, Webhook, Wind } from '@lucide/vue'
 import type { Settings } from '~~/shared/settings'
 import type { HouseSettings } from '~~/shared/robotSettings'
 import { sharedOnly } from '~~/shared/robotSettings'
 import { hookEvents } from '~~/shared/settings'
+import { calendarServices } from '~~/shared/caldav'
+import type { FoundCalendar } from '~~/shared/caldav'
 import { weatherEmoji } from '~~/shared/weather'
 
 const { settings, save } = useSettings()
@@ -77,6 +79,30 @@ async function tryNotify() {
   useToast()[how && how !== 'drop' ? 'good' : 'show'](!how ? 'No robot is paired yet.' : how === 'speak' ? 'Sent. Your robot is saying it.' : how === 'soft' ? 'Sent, softly.' : how === 'visual' ? 'Sent. It shows on its chest without a sound.' : how === 'hold' ? 'Kept for later: the robot is off or on do not disturb.' : 'Not sent: messages from other systems are switched off.')
 }
 const testing = ref(false)
+// The calendars behind a sign-in, to pick from.
+const service = ref<(typeof calendarServices)[number]['key']>('other')
+let serviceKnown = false
+watch(plans, (p) => {
+  if (!p || serviceKnown) return
+  serviceKnown = true
+  service.value = calendarServices.find((c) => c.url && p.caldavUrl.includes(c.url.replace('https://caldav.', '')))?.key ?? (p.caldavUrl ? 'other' : 'icloud')
+})
+const itsService = computed(() => calendarServices.find((c) => c.key === service.value)!)
+const serverAddress = ref('')
+const calendars = ref<FoundCalendar[] | null>(null)
+const finding = ref(false)
+watch(service, () => (calendars.value = null))
+async function findCalendars() {
+  if (!plans.value) return
+  finding.value = true
+  calendars.value = (await api<FoundCalendar[]>('/api/calendar/caldav-find', { method: 'POST', body: { url: itsService.value.url || serverAddress.value || plans.value.caldavUrl, user: plans.value.caldavUser, ...(plans.value.caldavPassword ? { password: plans.value.caldavPassword } : {}) } })) ?? null
+  finding.value = false
+}
+async function pickCalendar(c: FoundCalendar) {
+  if (!plans.value) return
+  plans.value.caldavUrl = c.url
+  if (await saveDay()) calendars.value = null
+}
 async function testCaldav() {
   if (dayChanged.value && !(await saveDay())) return
   testing.value = true
@@ -123,6 +149,26 @@ async function pick(p: { label: string; latitude: number; longitude: number }) {
   query.value = ''
   await save('weather', weather.value)
   loadWeather()
+}
+// Where this phone or computer is. A browser only tells a page that is secure (https).
+const { here, origin: secureOrigin, canOpen, opening, open: openSecure } = useSecureAddress()
+const canLocate = ref(false)
+onMounted(() => (canLocate.value = window.isSecureContext && 'geolocation' in navigator))
+const locating = ref(false)
+function whereAmI() {
+  locating.value = true
+  navigator.geolocation.getCurrentPosition(
+    async ({ coords }) => {
+      // Two decimals is about a kilometre: plenty for the weather.
+      await pick({ label: 'your area', latitude: Math.round(coords.latitude * 100) / 100, longitude: Math.round(coords.longitude * 100) / 100 })
+      locating.value = false
+    },
+    (error) => {
+      locating.value = false
+      useToast().bad(error.code === error.PERMISSION_DENIED ? 'The browser wasn\'t allowed to say where you are. Allow it for this page, or search for your town.' : 'The browser couldn\'t work out where you are. Search for your town instead.')
+    },
+    { timeout: 15_000, maximumAge: 3600_000 },
+  )
 }
 async function saveWeather() {
   if (weather.value && (await save('weather', weather.value))) loadWeather()
@@ -213,6 +259,9 @@ const fmt = (e: Event) =>
             <Input v-model="query" placeholder="e.g. Stellenbosch" />
             <Button type="submit" variant="secondary" :disabled="query.trim().length < 2"><Search /> Find</Button>
           </form>
+          <Button v-if="canLocate" type="button" variant="outline" size="sm" class="mt-2" :disabled="locating" @click="whereAmI"><LoaderCircle v-if="locating" class="animate-spin" /><LocateFixed v-else /> Use where I am</Button>
+          <p v-else-if="!here.https && secureOrigin" class="mt-2 text-xs text-muted-foreground">Or <a :href="`${secureOrigin}/integrations`" class="font-semibold text-primary">open the portal's secure address</a> and let your browser say where you are.</p>
+          <p v-else-if="canOpen" class="mt-2 text-xs text-muted-foreground">Your browser can also say where you are, but only on the portal's secure address. <button type="button" class="font-semibold text-primary hover:underline" :disabled="opening" @click="openSecure">Switch that on</button></p>
           <div v-if="places.length" class="mt-2 overflow-hidden rounded-xl border">
             <button v-for="p in places" :key="p.label + p.latitude" type="button" class="flex w-full items-center gap-2 border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-accent" @click="pick(p)">
               <MapPin class="size-4 text-primary" /> {{ p.label }}
@@ -347,15 +396,34 @@ const fmt = (e: Event) =>
           </div>
         </div>
         <template v-if="plans.newEvents === 'caldav'">
-          <Field label="Calendar address" hint="The address of one calendar, as Nextcloud, Fastmail or iCloud show it under “copy link” or “CalDAV”." for="caldav-url">
-            <Input id="caldav-url" v-model="plans.caldavUrl" placeholder="https://cloud.example.com/remote.php/dav/calendars/me/personal/" />
+          <Field label="Where is your calendar?">
+            <Segmented v-model="service" :options="calendarServices.map((c) => ({ value: c.key, label: c.label }))" size="sm" />
+          </Field>
+          <Field v-if="service === 'other'" label="Address of the service" hint="Only the server is enough, e.g. cloud.example.com. It finds the rest." for="caldav-server">
+            <Input id="caldav-server" v-model="serverAddress" :placeholder="plans.caldavUrl || 'cloud.example.com'" autocapitalize="off" autocomplete="off" spellcheck="false" />
           </Field>
           <div class="grid gap-4 sm:grid-cols-2">
-            <Field label="User name" for="caldav-user"><Input id="caldav-user" v-model="plans.caldavUser" autocomplete="off" /></Field>
-            <Field label="App password" :hint="secretsSet['day.caldavPassword'] ? 'One is saved. Type a new one to replace it.' : 'Make an app password; don\'t use your main one.'">
+            <Field label="User name" :hint="itsService.user" for="caldav-user"><Input id="caldav-user" v-model="plans.caldavUser" autocapitalize="off" autocomplete="off" /></Field>
+            <Field label="App password" :hint="secretsSet['day.caldavPassword'] ? 'One is saved. Type a new one to replace it.' : itsService.password">
               <SecretInput v-model="plans.caldavPassword" :placeholder="secretsSet['day.caldavPassword'] ? '•••••••• (saved)' : ''" />
             </Field>
           </div>
+          <div>
+            <Button type="button" variant="secondary" :disabled="finding || !plans.caldavUser.trim() || (service === 'other' && !serverAddress.trim() && !plans.caldavUrl)" @click="findCalendars"><LoaderCircle v-if="finding" class="animate-spin" /><Search v-else /> Show my calendars</Button>
+            <ul v-if="calendars?.length" class="mt-2 divide-y overflow-hidden rounded-xl border" aria-label="Your calendars">
+              <li v-for="c in calendars" :key="c.url">
+                <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent disabled:opacity-60 disabled:hover:bg-transparent" :disabled="c.readOnly" :aria-pressed="plans.caldavUrl === c.url" @click="pickCalendar(c)">
+                  <CalendarDays class="size-4 shrink-0 text-primary" /> <span class="min-w-0 flex-1 truncate font-semibold">{{ c.name }}</span>
+                  <span class="shrink-0 text-xs text-muted-foreground">{{ c.readOnly ? 'only to look at' : plans.caldavUrl === c.url ? 'in use' : 'use this one' }}</span>
+                </button>
+              </li>
+            </ul>
+            <p v-else-if="calendars" class="mt-2 text-sm text-muted-foreground" role="status">You are signed in, but there is no calendar there that takes events.</p>
+          </div>
+          <details class="text-sm">
+            <summary class="cursor-pointer text-xs font-semibold text-muted-foreground">{{ plans.caldavUrl ? 'The address it uses now' : 'Rather type the address of one calendar?' }}</summary>
+            <Input id="caldav-url" v-model="plans.caldavUrl" class="mt-2" placeholder="https://cloud.example.com/remote.php/dav/calendars/me/personal/" aria-label="Calendar address" />
+          </details>
           <div class="flex items-center gap-3">
             <Button variant="outline" :disabled="testing || !plans.caldavUrl" @click="testCaldav"><LoaderCircle v-if="testing" class="animate-spin" /> Test the connection</Button>
             <p class="text-xs text-muted-foreground">Google Calendar has no CalDAV with app passwords; use the robot's own calendar and the link above for it.</p>

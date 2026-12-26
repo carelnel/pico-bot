@@ -938,7 +938,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     }
     case 'speedtest': {
       if (dry) return { ...look, say: await say('speedtest_start') }
-      const started = startSpeedTest(robotId)
+      const started = startSpeedTest(robotId, true, true)
       if (!started.ok) return { ...look, expression: started.why === 'busy' ? 'neutral' : 'confused', chest: 'off', say: await say(`speedtest_${started.why}`) }
       return { ...look, say: await say('speedtest_start') }
     }

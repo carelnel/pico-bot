@@ -98,9 +98,28 @@ async function automatic() {
   if (await send({ type: 'wifi_auto' })) useToast().good('From now on it joins the strongest network it knows.')
 }
 const typed = reactive({ ssid: '', password: '' })
+const { robots } = useRobots()
+const several = computed(() => (robots.value ?? []).filter((r) => !r.virtual).length > 1)
+const forAll = ref(false)
+/** The network goes to every robot that is on; the ones that miss out are named. */
+async function addToAll(ssid: string, password: string) {
+  const r = await api<{ sent: string[]; missed: { name: string; why: 'off' | 'old' }[] }>('/api/robots/wifi', { method: 'POST', body: { ssid, password } })
+  if (!r) return false
+  const off = r.missed.filter((m) => m.why === 'off').map((m) => m.name)
+  const old = r.missed.filter((m) => m.why === 'old').map((m) => m.name)
+  const missed = [off.length ? `Not sent to ${off.join(' and ')}, which ${off.length > 1 ? 'are' : 'is'} off: do this again when ${off.length > 1 ? 'they are' : 'it is'} on.` : '', old.length ? `${old.join(' and ')} need${old.length > 1 ? '' : 's'} an update first.` : ''].filter(Boolean).join(' ')
+  const done = r.sent.length ? `Sent to ${r.sent.join(', ')}.` : ''
+  if (missed) useToast().show(`${done} ${missed}`.trim())
+  else useToast().good(`${done} They will remember “${ssid}”.`)
+  return r.sent.length > 0
+}
 async function add(joinNow: boolean) {
   const ssid = typed.ssid.trim()
   if (!ssid) return
+  if (!joinNow && several.value && forAll.value) {
+    if (await addToAll(ssid, typed.password)) Object.assign(typed, { ssid: '', password: '' })
+    return
+  }
   const ok = joinNow ? await change(ssid, typed.password) : await send({ type: 'wifi', ssid, password: typed.password })
   if (!ok) return
   if (!joinNow) useToast().good(`Sent. It will remember “${ssid}” for the next place you plug it in.`)
@@ -181,6 +200,7 @@ async function add(joinNow: boolean) {
         <Input v-model="typed.ssid" maxlength="32" placeholder="Network name" aria-label="Network name" autocomplete="off" />
         <Input v-model="typed.password" type="password" maxlength="64" placeholder="Password" aria-label="Wi-Fi password" autocomplete="new-password" />
       </div>
+      <label v-if="several" class="mt-3 flex items-center gap-2 text-sm font-semibold"><Switch v-model="forAll" aria-label="Give it to every robot" /> Give it to every robot</label>
       <div class="mt-2 flex flex-wrap items-center gap-2">
         <Button type="submit" variant="secondary" size="sm" :disabled="!canManage || !typed.ssid.trim()"><Plus /> Remember for later</Button>
         <Button v-if="canPick" type="button" variant="outline" size="sm" :disabled="!ready || starting || Boolean(moving) || !typed.ssid.trim()" @click="add(true)">Join now</Button>
