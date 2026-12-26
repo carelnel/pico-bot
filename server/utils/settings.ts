@@ -9,6 +9,7 @@ import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { WAKE_PORT } from '../../shared/wake'
 import { robotButtons } from '../../shared/buttons'
 import { seasonFor } from '../../shared/seasons'
+import { robotTones } from '../../shared/tones'
 import { kvGet, now, parseJson, useDb } from './db'
 import { doorIdentity, doorPort } from './cert'
 import { remember } from './changes'
@@ -245,6 +246,8 @@ export function robotConfig(settings: Settings, live: { focus?: boolean; idleExp
     chest: { brightness: full ? Math.max(chest.brightness, 70) : live.bright ? Math.max(chest.brightness, Math.round(live.bright * 0.6)) : dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : (chest.idleAnimation === 'heartbeat' ? live.idleAnimation : undefined) ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     // `volume` is what it plays at now (0 when muted); `level` and `muted` are for a robot with a volume knob.
     voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds, listenSeconds: voice.listenSeconds, micShift: voice.micShift ?? 0 },
+    // The sounds for starting and stopping to listen, note by note.
+    tones: robotTones(voice.tones, quiet),
     presence: { enabled: presence.enabled, awayMinutes: awake ? 0 : presence.awayMinutes, wake: presence.wake },
     motion,
     buttons: robotButtons(settings.buttons, live.converses),

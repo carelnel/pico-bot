@@ -13,6 +13,10 @@ Goes with a new firmware version: the drawings on its face need it, on older rob
 - **Things you ask get one too**: a calendar for the days until Christmas, the sun on its path for sunrise and sunset, tonight's moon (the right way round for where you live), a clock for the time in Tokyo and a glass that fills up as you count your water. An alarm that goes off is a ringing alarm clock.
 - "Stop the music in 30 minutes" shows the time left for a moment, and again when you ask. It doesn't stay, because it is there to fall asleep with.
 - **Face & chest → Looks & pictures → Drawings with its answers** shows them all, and turns them off. Each robot has its own switch.
+- **You can hear when it listens**, like on a two-way radio: two rising notes when it starts, two the same when it heard you, and two falling ones when nobody spoke and it stopped. In a conversation the first one sounds after every answer, when it is your turn again. **Voice → Listening tones** has five sets of sounds, a loudness, and a switch for each of the three. Silent while the robot is muted, on do not disturb or in a quiet hour.
+- When nobody spoke, that last tone takes the place of "I didn't catch that". It still says so when it heard a voice but no words, and when you switch the tone off.
+- With the wake word on, the robot shows that it is thinking as soon as you stop talking, not only once your words have been read.
+- Robots need the new firmware for these; the virtual robot has them at once.
 
 ## 0.19.0 (2026-12-26)
 

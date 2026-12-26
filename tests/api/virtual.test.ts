@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, Server } from 'node:http'
+import { request as plainRequest } from 'node:http'
 import { request } from 'node:https'
 import { createServer } from 'node:net'
 import type { Socket } from 'node:net'
@@ -8,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { blankView, VirtualRobot } from '../../app/lib/virtual/engine'
+import { toneMoments, toneSets } from '../../shared/tones'
 import type { Credentials, Playback, VirtualSound, VirtualView } from '../../app/lib/virtual/engine'
 // @ts-expect-error -- plain scripts, no types
 import { startFakeAi } from '../../scripts/fake-ai.mjs'
@@ -116,7 +118,7 @@ describe('the virtual robot on the server', () => {
   it('takes a recording a piece at a time, and says when it has heard the end', async () => {
     speech.heard = 'what is the meaning of life?'
     const piece = (first = false) => s.api('/api/device/hear', { raw: new Uint8Array(16000).fill(1), headers: asRobot(me, { 'content-type': 'application/octet-stream', ...(first ? { 'x-first': '1' } : {}) }) })
-    expect((await piece(true)).json).toEqual({ end: false })
+    expect((await piece(true)).json).toMatchObject({ end: false })
     await piece()
     await piece()
     const end = await until(async () => ((await piece()).json.end ? true : null), 'the end of the sentence to be heard')
@@ -128,6 +130,38 @@ describe('the virtual robot on the server', () => {
     speech.heard = ''
     const again = await s.api('/api/device/converse', { raw: new Uint8Array(0), headers: asRobot(me, { 'x-heard': 'fed', 'content-type': 'application/octet-stream' }) })
     expect(again.json?.heard ?? '').toBe('')
+  })
+
+  it('tells a real robot that has tones whether it was a voice it heard, and older ones only that it is over', async () => {
+    const real = robot(s, 'pico-tones')
+    await real.pair()
+    // A recording sent while it is made, until the first sign of an answer.
+    const ask = (extra: Record<string, string>) => new Promise<{ told: number; heard: string; say: string }>((done, fail) => {
+      let told = 0
+      const req = plainRequest(`${s.url}/api/device/converse`, { method: 'POST', headers: { ...real.headers, 'content-type': 'application/octet-stream', 'x-early-stop': '2', 'x-asked': 'tap', ...extra } }, (res) => {
+        clearInterval(timer)
+        req.end()
+        let text = ''
+        res.on('data', (d) => (text += d)).on('end', () => done({ told, ...(JSON.parse(text) as { heard: string; say: string }) }))
+      })
+      const timer = setInterval(() => req.write(Buffer.alloc(9600, 1)), 60)
+      req.on('information', () => {
+        told += 1
+        clearInterval(timer)
+        req.end()
+      }).on('error', fail)
+    })
+    speech.heard = 'what is the meaning of life?'
+    expect(await ask({ 'x-tones': '1' })).toMatchObject({ told: 1, heard: 'what is the meaning of life?' })
+    speech.heard = ''
+    expect(await ask({ 'x-tones': '1' })).toMatchObject({ told: 0, heard: '', say: '' })
+    // The tone for "nothing" is switched off: in words, then. And firmware from before the tones hears what it always did.
+    for (const [headers, told] of [[{ 'x-tones': '0' }, 0], [{}, 1]] as const) {
+      const r = await ask(headers as Record<string, string>)
+      expect(r).toMatchObject({ told, heard: '' })
+      expect(r.say).not.toBe('')
+    }
+    await s.api('/api/robots/pico-tones', { method: 'DELETE' })
   })
 
   it('does not let a real robot type, or use the web page\'s wake word route', async () => {
@@ -283,7 +317,7 @@ function wakeStandIn(server: Server) {
 
 /** A microphone that hums and a speaker that swallows: enough for the engine to listen and speak. `ms`: how long it speaks for, at least. */
 function standInSound(ms = 0) {
-  const heard = { played: 0, beeps: 0, listening: 0, recorded: 0 }
+  const heard = { played: 0, beeps: 0, listening: 0, recorded: 0, tones: [] as string[] }
   const sound: VirtualSound = {
     play(body): Playback {
       let stopped = false
@@ -303,9 +337,12 @@ function standInSound(ms = 0) {
     },
     beeps: () => void (heard.beeps += 1),
     chime: () => {},
+    // (Which one it is, by its first note.)
+    notes: (notes) => void heard.tones.push(toneMoments.find((m) => toneSets[0]![m][0]!.freq === notes[0]!.freq) ?? '?'),
     mic: () => 'ok',
     // A tenth of a second of humming at a time, for as long as it is asked to go on.
-    async record(seconds, keepGoing, _onLevel, onPiece) {
+    async record(seconds, keepGoing, _onLevel, onPiece, onOpen) {
+      onOpen?.()
       let tenths = 0
       while (tenths < seconds * 10 && keepGoing()) {
         await sleep(100)
@@ -593,7 +630,7 @@ describe('the virtual robot\'s engine against the real server', () => {
     expect(ears.sockets).toBe(1)
     ears.arm('what is the meaning of life?')
     await until(() => view.mode === 'listening', 'it to hear the wake word')
-    expect(heard.beeps).toBeGreaterThan(0)
+    expect(heard.tones).toEqual(['start'])
     await until(() => view.saying.includes('forty-two'), 'the reply')
     expect(view.heard).toBe('what is the meaning of life?')
     await until(() => view.mode === 'idle' && !view.busy, 'it to finish', 30)
@@ -633,7 +670,27 @@ describe('the virtual robot\'s engine against the real server', () => {
     // The stand-in speech service calls a sentence over after a second and a half.
     expect(heard.recorded).toBeGreaterThanOrEqual(1.5)
     expect(heard.recorded).toBeLessThan(5)
+    expect(heard.tones).toEqual(['start', 'heard'])
     await until(() => view.mode === 'idle' && !view.busy, 'it to finish', 30)
+    // Nobody speaks: a tone for that, and no "I didn't catch that".
+    speech.heard = ''
+    heard.tones = []
+    view.saying = ''
+    bot.talkClick()
+    await until(() => heard.tones.includes('nothing'), 'it to give up', 20)
+    expect(heard.tones).toEqual(['start', 'nothing'])
+    expect(view.saying).toBe('')
+    // With that one switched off it says it in words again.
+    const voice = (await s.api('/api/settings')).json.voice
+    expect((await s.api('/api/settings/voice', { method: 'PUT', body: { ...voice, tones: { ...voice.tones, nothing: false } } })).status).toBe(200)
+    await until(() => !bot['cfg'].tones?.nothing.length, 'the new setting to arrive')
+    heard.tones = []
+    bot.talkClick()
+    await until(() => view.saying, 'it to say so', 20)
+    expect(heard.tones).toEqual(['start'])
+    await until(() => view.mode === 'idle' && !view.busy, 'it to finish', 30)
+    await s.api('/api/settings/voice', { method: 'PUT', body: voice })
+    await until(() => bot['cfg'].tones?.nothing.length, 'the setting to come back')
     io.sound = null
   })
 
@@ -659,6 +716,8 @@ describe('the virtual robot\'s engine against the real server', () => {
     speech.heard = ''
     await until(() => view.recording, 'it to listen once more', 20)
     await rests()
+    // Its turn, your turn: each time it listens, each time it heard you, and that nobody went on.
+    expect(heard.tones).toEqual(['start', 'heard', 'start', 'heard', 'start', 'nothing'])
     expect((await asked()).length).toBe(before + 2)
     expect(heard.played).toBeGreaterThan(1000)
     // And that was the end of it.

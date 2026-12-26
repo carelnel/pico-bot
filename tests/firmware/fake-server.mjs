@@ -34,6 +34,7 @@ export function startFakeServer() {
     // The wake word connection (the real server's port 8097): what arrived on it, and how it behaves.
     wake: { sessions: 0, open: 0, bytes: 0, listens: 0, told: [], ready: 0, pings: 0 },
     wakeCall: 0,             // set to a new number: the server "hears the wake word" and answers
+    wakeWord: {},            // more to say with "I was called" ({ word: true }: by the wake word, not a button)
     wakeHolds: false,        // true: after a "listen" it goes on listening, and answers nothing
     wakeAgain: false,        // true: once it has spoken, it is told that the conversation goes on (this once)
     wakeDead: false,         // true: it stops reading and says nothing more, without hanging up (a dead connection)
@@ -139,7 +140,7 @@ export function startFakeServer() {
       // Where the sound stops and the silence the robot fills the rest with begins.
       let sound = body.length
       while (sound >= 2 && body.readInt16LE(sound - 2) === 0) sound -= 2
-      s.converse.push({ asked: headers['x-asked'] ?? null, cut: headers['x-cut'] ?? null, early: headers['x-early-stop'] ?? null, pieces, sound, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
+      s.converse.push({ asked: headers['x-asked'] ?? null, cut: headers['x-cut'] ?? null, early: headers['x-early-stop'] ?? null, tones: headers['x-tones'] ?? null, pieces, sound, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
       const reply = s.replies.shift() ?? s.reply
       return setTimeout(() => send(sock, 200, reply), s.converseDelay)
     }
@@ -183,12 +184,12 @@ export function startFakeServer() {
           head.told = true
           // A server whose "102" gets lost on the way says nothing here: its answer is the sign.
           if (!s.loses102) sock.write('HTTP/1.1 102 Processing\r\n\r\n')
-          else setTimeout(() => !head.whole && send(sock, 200, s.reply), 300)
+          else setTimeout(() => !head.whole && send(sock, 200, s.replies.shift() ?? s.reply), 300)
         }
         if (head.whole) {
           const h = head
           head = { length: Infinity }
-          if (h.told && s.loses102) return s.converse.push({ early: h.headers['x-early-stop'] ?? null, sound: h.got, bytes: h.got, pieces: true })
+          if (h.told && s.loses102) return s.converse.push({ early: h.headers['x-early-stop'] ?? null, tones: h.headers['x-tones'] ?? null, sound: h.got, bytes: h.got, pieces: true })
           try { handle(sock, h.method, h.path, h.headers, Buffer.concat(h.pieces), true) } catch (error) { console.error('[fake server]', error); sock.destroy() }
         }
         return
@@ -219,7 +220,8 @@ export function startFakeServer() {
     let called = s.wakeCall
     const say = (o) => { if (!sock.destroyed && !s.wakeDead) sock.write(JSON.stringify(o) + '\n') }
     const answer = () => {
-      say({ event: 'wake' })
+      say({ event: 'wake', ...s.wakeWord })
+      setTimeout(() => say({ event: 'got' }), 400)
       setTimeout(() => say({ event: 'thinking' }), 600)
       setTimeout(() => say({ event: 'reply', ...s.reply }), 900)
     }

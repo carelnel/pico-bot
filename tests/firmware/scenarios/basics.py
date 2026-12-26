@@ -1,6 +1,7 @@
 # Ordinary life: starting, commands, talking, the knob and the sensor, sound.
 import asyncio
 import gc
+import json
 import time
 
 import machine
@@ -462,6 +463,80 @@ async def wake_taps(b):
     await b.wait(lambda: r.mode == 'listening', 10, 'it to listen on')
     b.finish(told=told)
 LIMITS['wake_taps'] = 90
+
+
+async def tones(b):
+    """The little sounds around listening: go ahead, got it, never mind. Each at its moment, whole, and
+    never into its own microphone."""
+    r = await up(b)
+    notes = b.ctl()['config']['tones']
+    names = {json.dumps(v): k for k, v in notes.items()}
+    r.cfg['voice']['listenSeconds'] = 3
+    s = machine.sound
+    heard = []
+    real = r.audio.notes
+
+    def noted(what, tick=None):
+        b.check(0 not in s.busy, 'a tone while the microphone is open')
+        p0 = s.played
+        t0 = time.ticks_ms()
+        real(what, tick)
+        heard.append((names[json.dumps(what)], s.played - p0, time.ticks_diff(time.ticks_ms(), t0)))
+    r.audio.notes = noted
+    empty = {'heard': '', 'say': '', 'expression': 'neutral', 'audio': None}
+    out = {}
+
+    async def ask(**ctl):
+        del heard[:]
+        b.ctl(clear=True, **ctl)
+        r.listen()
+        got = await b.wait(lambda: b.ctl()['converse'], 20, 'the recording')
+        await b.wait(lambda: r.mode == 'idle' and not r.asking and not r.busy, 20, 'it to rest')
+        out['said'] = got[0].get('tones')
+        return [h[0] for h in heard]
+    out['spoke'] = await ask(heardEnoughAt=32000)
+    out['whole'] = [h[1] for h in heard]
+    out['took'] = [h[2] for h in heard]
+    # Nobody spoke: no "102" (the server knows this robot has a tone for it), and an empty answer.
+    out['nobody'] = await ask(heardEnoughAt=32000, loses102=True, replies=[empty])
+    # Muted, or switched off: nothing, and the server is told that it won't sound.
+    r.audio.volume = 0
+    out['muted'] = await ask(heardEnoughAt=32000)
+    out['muted_says'] = out['said']
+    r.audio.volume = 70
+    r.cfg['tones'] = {'start': [], 'heard': [], 'nothing': notes['nothing']}
+    out['off'] = await ask(heardEnoughAt=32000)
+    r.cfg['tones'] = notes
+    # Through the wake word connection.
+    r.cfg['wake'] = {'enabled': True, 'port': b.ctl()['wakePort'], 'chime': True}
+    await b.wait(lambda: r.wake.connected, 20, 'the wake word connection')
+
+    async def call(n, **ctl):
+        del heard[:]
+        ready = b.ctl()['wake']['ready']
+        b.ctl(wakeCall=n, **ctl)
+        await b.wait(lambda: b.ctl()['wake']['ready'] > ready, 20, 'the answer to a call')
+        await b.asyncio.sleep(0.5)
+        return [h[0] for h in heard]
+    out['called'] = await call(1, wakeWord={'word': True})
+    r.cfg['wake']['chime'] = False
+    out['called_quietly'] = await call(2)
+    out['no_words'] = await call(3, reply=empty)
+    r.wake.inbox.append({'event': 'again', 'talk': True})
+    del heard[:]
+    await b.wait(lambda: r.mode == 'listening', 10, 'it to listen on')
+    await b.asyncio.sleep(0.5)
+    r.wake.inbox.append({'event': 'idle'})
+    await b.wait(lambda: r.mode == 'idle', 10, 'it to stop')
+    await b.asyncio.sleep(0.5)
+    out['on_and_out'] = [h[0] for h in heard]
+    # The same sound as the portal plays.
+    import audio
+    pcm = audio.render(notes['start'], 70)
+    out['samples'] = len(pcm) // 2
+    out['pcm'] = [(lambda v: v - 65536 if v > 32767 else v)(pcm[2 * i] | pcm[2 * i + 1] << 8) for i in range(0, len(pcm) // 2, 37)]
+    b.finish(**out)
+LIMITS['tones'] = 120
 
 
 async def buttons_quiet(b):

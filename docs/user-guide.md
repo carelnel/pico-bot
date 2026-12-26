@@ -49,6 +49,10 @@ There are four ways to start:
 While it listens the face shows the listening eyes and the chest a sound wave; while it thinks,
 the thinking animation. Then it answers out loud.
 
+You can hear it too, like on a two-way radio: two rising notes for "go ahead", two the same for "got it",
+and two falling ones when nobody spoke and it stopped listening. Speak after the first one. Choose
+other sounds, their loudness, or switch any of the three off under **Voice → Listening tones**.
+
 What you say is first matched against the built-in commands, which are answered at once and work
 without internet: the time, timers, reminders, lists, the weather, the volume and so on. Anything
 else goes to the AI, when you gave it a key. Without a key it can't answer those.
@@ -276,7 +280,7 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Facts are sorted into categories, with the date in each one marked and a switch for being reminded of it (a week before, the day before, on the day). Every line can be edited or deleted |
 | Things to say | The built-in commands, a box to try a phrase, what it didn't understand this week, commands of your own with several steps or a set time |
 | Face & chest (per robot) | Face theme, colours, the shape of the eyes, expressions, chest animations and editor, clock faces, whole looks, pictures, timers on its face, what's playing |
-| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, a shortlist to compare voices, how it says names and other words, your own voices |
+| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, the sounds when it starts and stops listening, robot effects, a shortlist to compare voices, how it says names and other words, your own voices |
 | Mic & speaker (per robot) | A live level, a recording to listen back to, and the right loudness for its microphone |
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
 | Wake word (per robot) | Hands-free listening, and a list of when it woke up. Give two robots in one room different words |

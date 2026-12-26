@@ -12,6 +12,8 @@ import { boot, causeAfter, fakeServer, findMicropython, has, makeRobot, programF
 import type { FakeServer, Run } from './firmware/bench'
 import { CableReader } from '../shared/cable'
 import { buildShow, showMs } from '../shared/demo'
+import { chimeMs, renderNotes } from '../shared/startup'
+import { defaultTones, fromWire, robotTones } from '../shared/tones'
 
 const mp = findMicropython()
 // The version the firmware in this repository calls itself (server/utils/firmware.ts).
@@ -166,6 +168,29 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
     it('has it through the wake word connection too', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url, { buttons: true }), 'basics:wake_taps'))
       expect(r.told).toEqual(['listen', 'talk', 'enough'])
+    })
+
+    it('sounds a tone when it listens, when it heard you and when it heard nothing', async ({ server }) => {
+      const tones = robotTones(defaultTones)
+      const board = await makeRobot(server.url)
+      server.state.config = { ...server.state.config, tones }
+      const r = passed(await run(server, board, 'basics:tones'))
+      expect(r.spoke).toEqual(['start', 'heard'])
+      // Whole, and over quickly: it doesn't listen until then.
+      const ms = (m: 'start' | 'heard') => chimeMs({ notes: fromWire(tones[m]) })
+      expect(r.whole[0]).toBeGreaterThanOrEqual(ms('start') * 32)
+      expect(r.whole[1]).toBeGreaterThanOrEqual(ms('heard') * 32)
+      expect(r.took[0]).toBeLessThan(ms('start') + 150)
+      expect(r.nobody).toEqual(['start', 'nothing'])
+      expect(r).toMatchObject({ muted: [], muted_says: '0', off: [], said: '1' })
+      expect(r.called).toEqual(['start', 'heard'])
+      // Its button makes the sound also when the wake word is to be silent.
+      expect(r.called_quietly).toEqual(['heard'])
+      expect(r.no_words).toEqual(['heard', 'nothing'])
+      expect(r.on_and_out).toEqual(['start', 'nothing'])
+      const same = renderNotes(fromWire(tones.start), 70)!
+      expect(r.samples).toBe(same.length)
+      for (const [i, v] of (r.pcm as number[]).entries()) expect(Math.abs(v - same[i * 37]! * 32768)).toBeLessThan(260)
     })
 
     it('is hushed by any button, and forgets a question it could not ask', async ({ server }) => {

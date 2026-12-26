@@ -24,6 +24,9 @@ export default defineEventHandler(async (event) => {
   // How it came to be listening: a tap, a conversation, or an answer to something it asked.
   const asked = askedOf(getHeader(event, 'x-asked'))
   const ended = talkIsOver(robot.id, asked)
+  // From 0.19 on a robot has tones for "I heard you" and "I heard nothing". It says so (X-Tones), and
+  // with '1' that the second one will sound: then that is the answer when nobody spoke.
+  const tones = getHeader(event, 'x-tones')
 
   // A virtual robot whose page has no microphone (browsers only allow one on a secure page) sends
   // what was typed instead of a recording. From there on it is the same conversation.
@@ -33,7 +36,7 @@ export default defineEventHandler(async (event) => {
     try {
       said = decodeURIComponent(typed).trim().slice(0, 500)
     } catch { /* not what the page sends: treated as nothing heard */ }
-    return replyToRobot(robot.id, said, playRate, started, { asked, hearing: { how: 'typed' } })
+    return replyToRobot(robot.id, said, playRate, started, { asked, hearing: { how: 'typed' }, letGo: !said && tones === '1' })
   }
 
   // (For "why this answer?": a press, or it was still listening after its last answer.)
@@ -42,8 +45,8 @@ export default defineEventHandler(async (event) => {
   // A virtual robot that sent its recording a piece at a time (/api/device/hear): that was it.
   const fed = getHeader(event, 'x-heard') === 'fed' && isVirtual(robot.id) ? heardFed(robot.id) : null
   if (fed) {
-    const said = (await fed).trim()
-    const reply = await replyToRobot(robot.id, said, playRate, started, { asked, hearing: { how, whisper: sttModel, pauseMs: pauseSeconds * 1000, hearMs: Date.now() - started } })
+    const said = (await fed.text).trim()
+    const reply = await replyToRobot(robot.id, said, playRate, started, { asked, hearing: { how, whisper: sttModel, pauseMs: pauseSeconds * 1000, hearMs: Date.now() - started }, letGo: tones === '1' && fed.spoke() === false })
     return { ...reply, eyes: eyesFor(reply.say) }
   }
 
@@ -64,6 +67,14 @@ export default defineEventHandler(async (event) => {
   // When the speaker was done: the silence was long enough, or else the recording was over.
   let quietAt = 0
   let overAt = 0
+  // The "102" tells a robot with tones more: that it was a voice it heard. When nobody spoke it gets
+  // none, and the (empty) answer that follows at once ends its recording.
+  let told = false
+  const heardYou = () => {
+    if (told || !early || res.headersSent || res.writableEnded) return
+    told = true
+    res.writeProcessing()
+  }
   const hearing = hearLive(event.node.req, {
     sampleRate: recordRate,
     hotwords,
@@ -71,14 +82,19 @@ export default defineEventHandler(async (event) => {
     startWithin: waitFor(robot.id, asked),
     onEnd: () => {
       quietAt = Date.now()
-      if (early && !res.headersSent && !res.writableEnded) res.writeProcessing()
+      if (tones === undefined || hearing.spoke() !== false) heardYou()
     },
   })
-  void hearing.done.then(() => { overAt = Date.now() })
+  void hearing.done.then(() => {
+    overAt = Date.now()
+    // (Its recording was ended by hand.)
+    if (tones !== undefined && hearing.spoke()) heardYou()
+  })
   const text = (await hearing.text).trim()
+  if (tones !== undefined && text) heardYou()
   const heardAt = quietAt || overAt
   touchRobot(robot.id, { mode: 'thinking' }, undefined, true)
-  const reply = await replyToRobot(robot.id, text, playRate, started, { asked, hearing: { how, whisper: sttModel, pauseMs: quietAt ? pauseSeconds * 1000 : undefined, hearMs: heardAt ? Date.now() - heardAt : undefined } })
+  const reply = await replyToRobot(robot.id, text, playRate, started, { asked, hearing: { how, whisper: sttModel, pauseMs: quietAt ? pauseSeconds * 1000 : undefined, hearMs: heardAt ? Date.now() - heardAt : undefined }, letGo: tones === '1' && hearing.spoke() === false })
   // The answer goes out once the robot has finished sending: it does not read before that. A robot
   // from 0.17 on ("2") ends its recording at the first sign of an answer, so should the "102" have
   // been lost on the way (something in between that doesn't pass it on), the answer itself is that sign.
