@@ -59,6 +59,8 @@ NODE="$PREFIX/node/bin/node"
 VENV="$PREFIX/venv"
 DATA_DIR=/var/lib/pico-bot
 SPEECH_DIR="$DATA_DIR/speech"
+# Spotify's own player and its sign-in, when somebody switched it on in the portal.
+SPOTIFY_DIR="$DATA_DIR/spotify"
 CONF_DIR=/etc/pico-bot
 ENV_FILE="$CONF_DIR/pico-bot.env"
 TOKEN_FILE="$CONF_DIR/github-token"
@@ -293,6 +295,15 @@ install_smbclient() {
   info "Installing smbclient (for backups on a network drive)"
   DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq --no-install-recommends smbclient > /dev/null 2>&1 ||
     warn "Couldn't install smbclient. Everything works without it, except copying backups to a network drive. Later: apt-get update && apt-get install smbclient"
+}
+
+# For Spotify on the robot's own speaker: Spotify's player needs a sound card, and PulseAudio stands
+# in for one. The portal starts it only when that is switched on. Nothing else needs it.
+install_pulseaudio() {
+  dpkg -s pulseaudio libatomic1 > /dev/null 2>&1 && return 0
+  info "Installing PulseAudio (for Spotify on the robot's own speaker)"
+  DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq --no-install-recommends pulseaudio libatomic1 > /dev/null 2>&1 ||
+    warn "Couldn't install PulseAudio. Everything works without it, except Spotify on the robot's own speaker. Later: apt-get update && apt-get install pulseaudio libatomic1"
 }
 
 # A private Node.js, so Pico-Bot never fights with whatever else is on the machine.
@@ -583,12 +594,13 @@ recover_interrupted() {
   rm -rf "$PREFIX/app.new" "$PREFIX/node.new"
 }
 
-# The size of the data that a backup holds (everything but the speech models), in MB.
+# The size of the data that a backup holds (everything but the speech models and Spotify's player), in MB.
 data_mb() {
-  local all speech
+  local all speech spotify
   all=$(du -sm "$DATA_DIR" 2> /dev/null | cut -f1)
   speech=$(du -sm "$SPEECH_DIR" 2> /dev/null | cut -f1)
-  echo $((${all:-0} - ${speech:-0}))
+  spotify=$(du -sm "$SPOTIFY_DIR" 2> /dev/null | cut -f1)
+  echo $((${all:-0} - ${speech:-0} - ${spotify:-0}))
 }
 
 # Stops early, with nothing changed, when the disk is too full to finish.
@@ -641,7 +653,8 @@ make_backup() {
   chmod 700 "$BACKUP_DIR"
   file="$BACKUP_DIR/pico-bot-$(date +%Y%m%d-%H%M%S)-$label.tar.gz"
   # The speech models are big and download again by themselves, so they stay out of backups.
-  tar -czf "$file.partial" --exclude="$(basename "$DATA_DIR")/speech" -C "$(dirname "$DATA_DIR")" "$(basename "$DATA_DIR")" || {
+  # So does Spotify's player: it downloads again too, and its sign-in belongs on this machine only.
+  tar -czf "$file.partial" --exclude="$(basename "$DATA_DIR")/speech" --exclude="$(basename "$DATA_DIR")/spotify" -C "$(dirname "$DATA_DIR")" "$(basename "$DATA_DIR")" || {
     rm -f "$file.partial"
     return 1
   }
@@ -649,7 +662,7 @@ make_backup() {
   echo "$file"
 }
 
-# Puts the database and settings back from a backup; the speech models are left where they are.
+# Puts the database and settings back from a backup; the speech models and Spotify's player are left where they are.
 restore_backup() {
   local file="$1" tmp name
   name=$(basename "$DATA_DIR")
@@ -659,8 +672,8 @@ restore_backup() {
     rm -rf "$tmp"
     die "$file isn't a Pico-Bot backup."
   }
-  find "$DATA_DIR" -mindepth 1 -maxdepth 1 ! -name speech -exec rm -rf {} +
-  find "$tmp/$name" -mindepth 1 -maxdepth 1 ! -name speech -exec mv -t "$DATA_DIR" {} +
+  find "$DATA_DIR" -mindepth 1 -maxdepth 1 ! -name speech ! -name spotify -exec rm -rf {} +
+  find "$tmp/$name" -mindepth 1 -maxdepth 1 ! -name speech ! -name spotify -exec mv -t "$DATA_DIR" {} +
   rm -rf "$tmp"
 }
 
@@ -720,6 +733,7 @@ cmd_install() {
 
   install_packages
   install_smbclient
+  install_pulseaudio
   mkdir -p "$PREFIX"
   install_node
   load_token
@@ -1172,6 +1186,11 @@ cmd_doctor() {
     report ok "ffmpeg is installed (radio and your own music)"
   else
     report warn "ffmpeg is missing, so radio and music files can't play on the robot" "apt-get install -y ffmpeg"
+  fi
+  if command -v pulseaudio > /dev/null; then
+    report ok "PulseAudio is installed (for Spotify on the robot's own speaker, if you switch that on)"
+  else
+    report warn "PulseAudio is missing, so Spotify can't play on the robot's own speaker" "apt-get install -y pulseaudio libatomic1"
   fi
 
   echo
