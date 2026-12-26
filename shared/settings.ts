@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { spokenWordsSchema } from './pronounce'
 import { chestKeyPattern } from './chest'
 import type { FaceLook } from './face'
 import { expressionKeys, faceTheme, faceThemeKeys } from './face'
@@ -84,6 +85,8 @@ export const voiceSettings = z.object({
   personalityVoice: z.boolean(),
   /** The same for the robot effects a personality brings. */
   personalityEffects: z.boolean(),
+  /** Words to say differently from how they are written, for every robot (shared/pronounce.ts). */
+  words: spokenWordsSchema,
 })
 
 export const aiSettings = z.object({
@@ -565,7 +568,7 @@ export const defaultSettings: Settings = {
     seasonal: 'auto',
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
-  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, effects: defaultEffects, personalityVoice: true, personalityEffects: true },
+  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },
   ai: {
     provider: 'anthropic',
     anthropicModel: 'claude-opus-5-6',

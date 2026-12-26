@@ -100,7 +100,7 @@ A phone hotspot in a meeting room is the weakest part of any demo. In demo mode:
 - The robot only uses **2.4 GHz**. On an iPhone, switch on **Maximize Compatibility** under Personal
   Hotspot, and keep that screen open while the robot joins: iPhones stop advertising the hotspot
   when nothing is connected.
-- A hotspot name with an apostrophe ("Carel's iPhone") works; the robot matches the curly and the
+- A hotspot name with an apostrophe ("Siobhan's iPhone") works; the robot matches the curly and the
   straight kind.
 - Switch the hotspot on first, then power the robot, and give it half a minute.
 - A power bank works if it does not switch itself off at low current. Many do after half a minute,

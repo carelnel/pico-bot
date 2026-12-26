@@ -137,6 +137,7 @@ export const searchEntries: SearchEntry[] = [
     ['Speaking: voice, speed and volume', 'Speaking', 'piper tts text to speech'],
     ['Robot voice effects', 'Make it sound like a robot', 'pitch warble metallic droid cute tin can retro glitch preset'],
     ['Chirps and beeps', 'Make it sound like a robot', 'r2d2 sounds'],
+    ['How it says names', 'Names and words', 'pronounce pronunciation wrong my name say it like spelling phonetic ipa afrikaans'],
     ['Upload your own voice', 'Your own voices', 'custom piper onnx'],
     ['Voices on the server', 'Choose a voice', 'pick change installed'],
   ]),
