@@ -70,6 +70,12 @@ Things that surprise people:
   the setup page's QR code), so the portal's preview and the robot draw the same thing. Where
   logic exists twice (`shared/clock.ts` and `firmware/clock.py`), they must stay arithmetically
   identical.
+- **A look is only settings.** Putting one on (`server/utils/looks.ts`) saves its values as that
+  robot's own. `lookKeys` in `shared/looks.ts` says which settings a look holds: add a new setting
+  there when it is something you see, not when it is how a robot is built or behaves.
+- **A picture or a song on the face** is a panel (`Face.show_panel()`): it has the screen whenever the
+  robot has nothing better to do, so it comes back by itself after an answer or a reaction. Robots
+  say they can do it with `capabilities.panels`.
 - **Whose settings?** Each robot has its own (`shared/robotSettings.ts` lists which values; the rest
   is shared). On the server use `settingsFor(robotId)`; plain `getSettings()` has only the shared
   part, so reading a face or a volume from it does not compile. In the portal, a page that edits a

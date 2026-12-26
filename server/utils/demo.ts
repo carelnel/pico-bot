@@ -140,7 +140,7 @@ export function tickDemo(): void {
 /** The show as set up on the Demo page. */
 export function showScore(settings: HouseSettings = getSettings(), clockFace = ''): ShowScore {
   const { demo } = settings
-  return buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, clockFace })
+  return buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, picture: demo.picture, clockFace })
 }
 
 /** Whether a robot's firmware can play the show by itself (it says so when it starts up). */
@@ -150,7 +150,7 @@ export const canShow = (robot: Pick<RobotSummary, 'capabilities'>): boolean => B
 export function showCommand(act?: string): Command {
   // One act is played from the full list, so an act that is switched off for the show can still be tried.
   const settings = getSettings()
-  const score = act ? buildShow({ acts: [act], greeting: settings.demo.greeting, message: settings.demo.message, farewell: settings.demo.farewell }) : showScore(settings)
+  const score = act ? buildShow({ acts: [act], greeting: settings.demo.greeting, message: settings.demo.message, farewell: settings.demo.farewell, picture: settings.demo.picture }) : showScore(settings)
   if (!score.length) throw createError({ statusCode: 400, statusMessage: 'There is no act called that.' })
   const problem = showProblem(score)
   if (problem) throw createError({ statusCode: 500, statusMessage: `The show can't be played: ${problem}.` })

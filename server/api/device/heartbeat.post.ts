@@ -8,6 +8,7 @@ import { POLL_MS, robotConfig, settingsFor, timeZone, updateSection } from '../.
 import { commandAudio } from '../../utils/speech'
 import { buttonPending, onButton } from '../../utils/buttons'
 import { onMusicEnd, onMusicTouch } from '../../utils/music'
+import { deliverSong } from '../../utils/songs'
 import { interruptRobot } from '../../utils/respond'
 import { robotWeatherNow } from '../../utils/weather'
 import { checkUpdate, onHealth, report, setUpdate, updateOf } from '../../utils/diagnostics'
@@ -103,7 +104,7 @@ export default defineEventHandler(async (event) => {
     returnCommands(robot.id, taken.map((c) => c.id))
     return { commands: [] }
   }
-  const commands = taken.map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null, eyes: eyesFor(c.payload.type === 'say' ? c.payload.text : '') } : {}) }))
+  const commands = taken.map((c) => ({ id: c.id, ...deliverSong(robot.id, c.payload), ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null, eyes: eyesFor(c.payload.type === 'say' ? c.payload.text : '') } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
   // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).

@@ -119,7 +119,7 @@ const shown = computed(() => {
   const s = robot.value?.state ?? {}
   const thinking = preview.thinking || s.mode === 'thinking' || s.expression === 'neural'
   return {
-    expression: preview.expression || (s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : face.value?.idleExpression || 'neutral'),
+    expression: preview.expression || faceShown(s) || face.value?.idleExpression || 'neutral',
     // Nothing reported (it is off): its resting face and chest.
     chest: preview.chest || s.chest || settings.value?.chest.idleAnimation || 'heartbeat',
     thinking,
@@ -132,8 +132,9 @@ const clockShown = computed(() => {
   const c = settings.value?.clock
   const s = robot.value?.state ?? {}
   if (!c || preview.expression || preview.thinking || !(s.expression === 'clock' || preview.clock)) return null
-  return { face: c.face, colors: clockPalette(c.face, c.matchFace, look.value), options: c, timeZone: c.timeZone, weather: liveWeather.value }
+  return { face: c.face, colors: clockPalette(c.face, c.matchFace, look.value, c.own), options: c, timeZone: c.timeZone, weather: liveWeather.value }
 })
+const panel = computed(() => (robot.value && !preview.expression && !preview.thinking && !preview.clock ? panelShown(robot.value) : { picture: null, song: null }))
 let resetPreview: ReturnType<typeof setTimeout> | undefined
 function hold() {
   clearTimeout(resetPreview)
@@ -362,6 +363,8 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
             :mono="mono"
             :offline="!robot.online"
             :clock="rescue ? null : clockShown"
+            :picture="panel.picture"
+            :song="panel.song"
             :text="rescue ? ['RESCUE', 'MODE'] : null"
           />
           <p class="text-center text-xs text-muted-foreground">

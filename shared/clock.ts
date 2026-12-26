@@ -7,7 +7,7 @@ import { mixHex } from './color'
 import type { RobotWeather } from './weather'
 import { weatherWords } from './weather'
 
-export type ClockFaceKey = 'classic' | 'skeleton' | 'chrono' | 'minimal' | 'orbit' | 'digital' | 'flip' | 'arcade' | 'peekaboo' | 'weather' | 'skyclock'
+export type ClockFaceKey = 'classic' | 'skeleton' | 'chrono' | 'minimal' | 'orbit' | 'digital' | 'flip' | 'arcade' | 'peekaboo' | 'weather' | 'skyclock' | 'own'
 
 export interface ClockPalette {
   /** Screen, hands and digits, second hand and highlights. */
@@ -37,6 +37,7 @@ export const clockFaces: ClockFace[] = [
   { key: 'peekaboo', label: 'Peekaboo', kind: 'digital', blurb: 'Sleepy eyes peeking over the time. Still him, just resting.', colors: { bg: '#0b0f18', fg: '#93e3fb', accent: '#ff6b9a' } },
   { key: 'weather', label: 'Weather', kind: 'weather', blurb: 'The sky outside right now, big and animated, with the temperature, today\'s high and low, and the time.', colors: { bg: '#0c1630', fg: '#f4f7ff', accent: '#ffc531' } },
   { key: 'skyclock', label: 'Time & weather', kind: 'weather', blurb: 'The time up top, and underneath a little sky with the temperature.', colors: { bg: '#0a1220', fg: '#e8f1ff', accent: '#7cc4ff' } },
+  { key: 'own', label: 'Your own', kind: 'analog', blurb: 'Put together by you: the dial, the hands, the numbers and what goes in the middle.', colors: { bg: '#0b0f18', fg: '#eef2f8', accent: '#ffb547' } },
 ]
 
 export const clockFaceKeys = clockFaces.map((c) => c.key) as [ClockFaceKey, ...ClockFaceKey[]]
@@ -44,6 +45,67 @@ export const clockFaceKeys = clockFaces.map((c) => c.key) as [ClockFaceKey, ...C
 export function clockFace(key: string | null | undefined): ClockFace {
   return clockFaces.find((c) => c.key === key) ?? clockFaces[0]!
 }
+
+// --- A clock face of your own --------------------------------------------------------------------
+
+export const clockDials = [
+  { key: 'ticks', label: 'Watch ticks' },
+  { key: 'bars', label: 'Twelve bars' },
+  { key: 'dots', label: 'Twelve dots' },
+  { key: 'minutes', label: 'Sixty dots' },
+  { key: 'ring', label: 'A ring' },
+  { key: 'none', label: 'Nothing' },
+] as const
+export const clockHands = [
+  { key: 'sword', label: 'Tapered' },
+  { key: 'bars', label: 'Soft bars' },
+  { key: 'slim', label: 'Slim' },
+  { key: 'breguet', label: 'With a ring' },
+  { key: 'planets', label: 'Planets' },
+  { key: 'digits', label: 'Digits instead' },
+] as const
+export const clockNumbers = [
+  { key: 'none', label: 'None' },
+  { key: 'four', label: '12, 3, 6, 9' },
+  { key: 'twelve', label: 'All twelve' },
+  { key: 'roman', label: 'Roman' },
+] as const
+export const clockSeconds = [
+  { key: 'hand', label: 'A thin hand' },
+  { key: 'dot', label: 'A dot going round' },
+  { key: 'ring', label: 'A ring filling up' },
+] as const
+export const clockSlots = [
+  { key: 'none', label: 'Nothing' },
+  { key: 'date', label: 'The date' },
+  { key: 'time', label: 'The time in digits' },
+  { key: 'weather', label: 'The weather' },
+  { key: 'words', label: 'Words of yours' },
+] as const
+type KeyOf<T extends readonly { key: string }[]> = T[number]['key']
+export const keysOf = <T extends readonly { key: string }[]>(list: T) => list.map((x) => x.key) as [KeyOf<T>, ...KeyOf<T>[]]
+
+/** What a clock face of your own is made of. */
+export interface ClockDesign {
+  dial: KeyOf<typeof clockDials>
+  hands: KeyOf<typeof clockHands>
+  numbers: KeyOf<typeof clockNumbers>
+  seconds: KeyOf<typeof clockSeconds>
+  /** What sits above the middle, and below it. */
+  above: KeyOf<typeof clockSlots>
+  below: KeyOf<typeof clockSlots>
+  /** For 'words': capitals, figures and spaces, ten at most. */
+  words: string
+  colors: ClockPalette
+}
+export const defaultDesign: ClockDesign = { dial: 'bars', hands: 'sword', numbers: 'none', seconds: 'hand', above: 'none', below: 'date', words: '', colors: { bg: '#0b0f18', fg: '#eef2f8', accent: '#ffb547' } }
+
+export const CLOCK_WORDS_MAX = 10
+/** Words as the dial's font can show them. */
+export const clockWords = (s: string): string => s.normalize('NFD').toUpperCase().replace(/[^A-Z0-9 :-]/g, '').replace(/ +/g, ' ').trimStart().slice(0, CLOCK_WORDS_MAX)
+
+/** Whether a face shows the weather, so new weather means drawing it again. */
+export const showsWeather = (key: string, design?: ClockDesign | null): boolean => clockFace(key).kind === 'weather' || (key === 'own' && (design?.above === 'weather' || design?.below === 'weather'))
 
 /** How much of the main colour the faint parts (unlit segments, the dial's small ticks) get. */
 export const DIM = 0.2
@@ -140,6 +202,16 @@ export const FONT: Record<string, string[]> = {
   ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
   ':': ['.....', '..#..', '..#..', '.....', '..#..', '..#..', '.....'],
   '-': ['.....', '.....', '.....', '#####', '.....', '.....', '.....'],
+  '.': ['.....', '.....', '.....', '.....', '.....', '.##..', '.##..'],
+  ',': ['.....', '.....', '.....', '.....', '.##..', '..#..', '.#...'],
+  '\'': ['..#..', '..#..', '.....', '.....', '.....', '.....', '.....'],
+  '!': ['..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'],
+  '?': ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'],
+  '&': ['.##..', '#..#.', '#.#..', '.#...', '#.#.#', '#..#.', '.##.#'],
+  '(': ['...#.', '..#..', '.#...', '.#...', '.#...', '..#..', '...#.'],
+  ')': ['.#...', '..#..', '...#.', '...#.', '...#.', '..#..', '.#...'],
+  '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
+  '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....'],
   '°': ['.##..', '#..#.', '#..#.', '.##..', '.....', '.....', '.....'],
 }
 
@@ -172,12 +244,14 @@ export interface ClockOptions {
   hour24: boolean
   showSeconds: boolean
   showDate: boolean
+  /** The clock face of your own, for the face 'own'. */
+  own?: ClockDesign | null
 }
 
 /** Rounds half up, the same in JavaScript and in MicroPython (whose round() rounds half to even). */
 const r = (x: number) => Math.floor(x + 0.5)
 
-function polar(cx: number, cy: number, radius: number, turn: number): [number, number] {
+export function polar(cx: number, cy: number, radius: number, turn: number): [number, number] {
   // turn: 0 is twelve o'clock, 1 is all the way round, clockwise.
   const a = turn * 2 * Math.PI
   return [r(cx + Math.sin(a) * radius), r(cy - Math.cos(a) * radius)]
@@ -193,7 +267,7 @@ export function textWidth(text: string, scale: number): number {
 }
 
 /** A line of the pixel font, centred on cx, its top at y. gap: blank pixels between blocks. */
-function text(out: ClockShape[], str: string, cx: number, y: number, scale: number, color: string, gap = 0) {
+export function text(out: ClockShape[], str: string, cx: number, y: number, scale: number, color: string, gap = 0) {
   let x = cx - Math.floor(textWidth(str, scale) / 2)
   for (const ch of str) {
     const rows = FONT[ch] ?? FONT[' ']!
@@ -421,6 +495,105 @@ function hiLo(w: RobotWeather): string {
   return w.hi === null || w.lo === null ? '' : `H${w.hi} L${w.lo}`
 }
 
+/** One thing in the middle of a clock face of your own, centred on (120, cy). */
+function slot(out: ClockShape[], what: ClockDesign['above'], cy: number, t: ClockTime, opts: ClockOptions, d: ClockDesign, colors: ClockPalette, weather: RobotWeather | null) {
+  const { bg, fg, accent } = colors
+  const soft = mixHex(bg, fg, 0.6)
+  if (what === 'date') text(out, `${WEEKDAYS[t.wd]!.toUpperCase()} ${t.d}`, 120, cy - 7, 2, accent)
+  else if (what === 'time') {
+    const [hh] = hours(t, opts.hour24)
+    text(out, `${opts.hour24 ? pad2(hh) : hh}:${pad2(t.m)}`, 120, cy - 7, 2, soft)
+  } else if (what === 'words') text(out, d.words, 120, cy - 7, 2, soft)
+  else if (what === 'weather') {
+    if (weather) {
+      sky(out, weather.icon, 98, cy, 26, opts.showSeconds ? t.s : 0, bg)
+      text(out, `${weather.temp}°`, 142, cy - 7, 2, fg)
+    } else text(out, '--', 120, cy - 7, 2, soft)
+  }
+}
+
+/** A clock face of your own. The same list, in the same order, as _own() in firmware/clock.py. */
+function ownShapes(out: ClockShape[], t: ClockTime, opts: ClockOptions, d: ClockDesign, colors: ClockPalette, weather: RobotWeather | null, hourTurn: number, minuteTurn: number) {
+  const { bg, fg, accent } = colors
+  const dim = mixHex(bg, fg, DIM)
+  const half = mixHex(bg, fg, 0.55)
+  const major = mixHex(bg, fg, 0.7)
+  const secs = opts.showSeconds
+  if (d.dial === 'ticks' || d.dial === 'minutes') {
+    for (let i = 0; i < 60; i++) {
+      const five = i % 5 === 0
+      if (five && d.dial === 'ticks') out.push(['l', [polar(120, 120, 100, i / 60), polar(120, 120, 110, i / 60)], i % 15 === 0 ? 6 : 4, i % 15 === 0 ? fg : major])
+      else {
+        const [x, y] = polar(120, 120, 107, i / 60)
+        out.push(['e', x, y, five ? 3 : 1, five ? 3 : 1, five ? fg : half])
+      }
+    }
+  } else if (d.dial === 'bars') {
+    for (let i = 0; i < 12; i++) out.push(['l', [polar(120, 120, i % 3 === 0 ? 96 : 101, i / 12), polar(120, 120, 109, i / 12)], i % 3 === 0 ? 7 : 5, i % 3 === 0 ? fg : major])
+  } else if (d.dial === 'dots') {
+    for (let i = 0; i < 12; i++) {
+      const [x, y] = polar(120, 120, 104, i / 12)
+      const rad = i % 3 === 0 ? 5 : 3
+      out.push(['e', x, y, rad, rad, i === 0 ? accent : i % 3 === 0 ? fg : half])
+    }
+  } else if (d.dial === 'ring') out.push(['e', 120, 120, 110, 110, major], ['e', 120, 120, 107, 107, bg])
+  // The numbers move out to the edge when there is no dial to stay inside of.
+  const wide = d.dial === 'none' ? 14 : 0
+  if (d.numbers === 'twelve') {
+    for (let i = 1; i <= 12; i++) {
+      const [x, y] = polar(120, 120, 84 + wide, i / 12)
+      text(out, String(i), x, y - 7, 2, i % 3 === 0 ? fg : major)
+    }
+  } else if (d.numbers !== 'none') {
+    const names = d.numbers === 'roman' ? ['XII', 'III', 'VI', 'IX'] : ['12', '3', '6', '9']
+    const scale = d.numbers === 'roman' ? 2 : 3
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = polar(120, 120, 80 + wide, i / 4)
+      text(out, names[i]!, x, y - Math.floor((7 * scale) / 2), scale, major)
+    }
+  }
+  slot(out, d.above, 82, t, opts, d, colors, weather)
+  slot(out, d.below, 158, t, opts, d, colors, weather)
+  if (d.hands === 'digits') {
+    const [hh, pm] = hours(t, opts.hour24)
+    const scale = d.numbers === 'none' ? 6 : 4
+    text(out, `${opts.hour24 ? pad2(hh) : hh}:${pad2(t.m)}`, 120, 120 - Math.floor((7 * scale) / 2), scale, fg)
+    if (!opts.hour24 && d.below === 'none') text(out, pm ? 'PM' : 'AM', 120, 151, 2, half)
+  } else if (d.hands === 'sword') {
+    hand(out, hourTurn, 56, 12, 6, 3, fg)
+    hand(out, minuteTurn, 88, 14, 5, 2, fg)
+  } else if (d.hands === 'bars') {
+    out.push(['l', [[120, 120], polar(120, 120, 52, hourTurn)], 12, fg])
+    out.push(['l', [[120, 120], polar(120, 120, 82, minuteTurn)], 8, fg])
+  } else if (d.hands === 'slim') {
+    out.push(['l', [polar(120, 120, -14, hourTurn), polar(120, 120, 58, hourTurn)], 5, fg])
+    out.push(['l', [polar(120, 120, -14, minuteTurn), polar(120, 120, 90, minuteTurn)], 3, fg])
+  } else if (d.hands === 'breguet') {
+    breguet(out, hourTurn, 56, 5, fg, bg)
+    breguet(out, minuteTurn, 88, 4, fg, bg)
+  } else {
+    const [hx, hy] = polar(120, 120, 46, hourTurn)
+    out.push(['e', hx, hy, 14, 14, bg], ['e', hx, hy, 12, 12, fg])
+    const [mx, my] = polar(120, 120, 82, minuteTurn)
+    out.push(['e', mx, my, 10, 10, bg], ['e', mx, my, 8, 8, accent])
+  }
+  const cap = d.hands !== 'digits' && d.hands !== 'planets'
+  if (secs) {
+    if (d.seconds === 'hand') {
+      // Without other hands in the middle to turn with, only its far end is drawn, so it doesn't cross the digits.
+      out.push(['l', [polar(120, 120, cap ? -20 : 88, t.s / 60), polar(120, 120, 98, t.s / 60)], 2, accent])
+    } else if (d.seconds === 'dot') {
+      const [x, y] = polar(120, 120, 107, t.s / 60)
+      out.push(['e', x, y, 7, 7, bg], ['e', x, y, 5, 5, accent])
+    } else
+      for (let i = 0; i < 60; i++) {
+        const [x, y] = polar(120, 120, 116, i / 60)
+        out.push(['e', x, y, 2, 2, i <= t.s ? accent : dim])
+      }
+  }
+  if (cap) out.push(['e', 120, 120, d.hands === 'bars' ? 9 : 6, d.hands === 'bars' ? 9 : 6, secs && d.seconds === 'hand' ? accent : fg], ['e', 120, 120, 2, 2, bg])
+}
+
 /** The shapes of a clock face at a time, background first. */
 export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, colors: ClockPalette, weather: RobotWeather | null = null): ClockShape[] {
   const { bg, fg, accent } = colors
@@ -432,7 +605,8 @@ export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, color
   const [hh, pm] = hours(t, opts.hour24)
   const face = clockFace(key).key
 
-  if (face === 'classic') {
+  if (face === 'own') ownShapes(out, t, opts, opts.own ?? defaultDesign, colors, weather, hourTurn, minuteTurn)
+  else if (face === 'classic') {
     for (let i = 0; i < 60; i++) {
       if (i % 5 === 0) out.push(['l', [polar(120, 120, 101, i / 60), polar(120, 120, 112, i / 60)], i % 15 === 0 ? 6 : 4, i % 15 === 0 ? fg : mixHex(bg, fg, 0.7)])
       else {
@@ -654,8 +828,8 @@ export function clockShapes(key: string, t: ClockTime, opts: ClockOptions, color
   return out
 }
 
-/** The colours a clock is drawn in: its own, or the face's when the person picked "match the face". */
-export function clockPalette(key: string, matchFace: boolean, look: { eyeColor: string; backgroundColor: string; accentColor: string }): ClockPalette {
-  if (!matchFace) return clockFace(key).colors
+/** The colours a clock is drawn in: its own, or the face's when the person picked "match the face". `own` is the clock face of your own, whose colours are yours too. */
+export function clockPalette(key: string, matchFace: boolean, look: { eyeColor: string; backgroundColor: string; accentColor: string }, own?: ClockDesign | null): ClockPalette {
+  if (!matchFace) return key === 'own' && own ? own.colors : clockFace(key).colors
   return { bg: look.backgroundColor, fg: look.eyeColor, accent: look.accentColor }
 }

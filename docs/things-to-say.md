@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 124 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 127 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -131,6 +131,9 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Are you up to date?"<br>"What version are you?" | Which version it runs and whether a newer one is waiting. |  |
 | "Run a speed test"<br>"How fast is the internet?"<br>"Test the Wi-Fi speed" | Measures the internet line at home (download, upload and ping) with a dial on its face, then says the result. The server does the measuring, so it is always the home line, wherever the robot is. | Speed tests switched on, on the robot's page |
 | "Update yourself"<br>"Install the update" | Fetches the newest version over Wi-Fi and restarts with it. |  |
+| "Switch to your evening look"<br>"Put on the work look"<br>"Change your look" | Puts on a whole look you saved on the Face & chest page: face, chest and clock at once. Without a name it takes the next one. | A look saved on the Face & chest page |
+| "Show the logo"<br>"Show us the picture of the beach"<br>"Keep the logo on your face" | Puts a picture you uploaded on its round screen for half a minute, or until you touch it if you ask to keep it there. | A picture added on the Face & chest page |
+| "Take the logo away"<br>"Hide the picture" | Its eyes come back. |  |
 
 ## Fun
 

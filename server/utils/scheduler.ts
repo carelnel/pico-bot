@@ -1,11 +1,12 @@
 // The server's clock: once a second it checks for reminders, alarms and timers that have come due,
 // and every quarter minute for everything slower (meetings, the weather, quirks, focus sessions).
-import { alarmMusic } from './music'
+import { alarmMusic, tickNowPlaying } from './music'
 import { spokenDuration, spokenTime } from '../../shared/commands'
 import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor } from './character'
 import { tickBirthdays, tickBriefing, tickWakeLight, tickCountdown, tickFocus, tickMeetings, tickWeather } from './day'
 import { alert, noteMissed, tickRinging, tickSound } from './notify'
+import { tickLooks } from './looks'
 import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
 import { takeDue, toWallClock } from './reminders'
@@ -77,10 +78,13 @@ async function tick(): Promise<void> {
   try {
     for (const r of takeDue()) await fire(r).catch((error) => problem('reminder', error))
     await tickRinging()
+    // (Not waited for: Spotify can take its time, and a timer can't.)
+    void tickNowPlaying().catch((error) => problem('now playing', error))
     if (ticks % 5 === 0) {
       tickDemo()
       await tickSound()
       tickWakeLight()
+      tickLooks()
       await tickBirthdays()
       await tickFocus()
       tickCountdown()
