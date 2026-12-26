@@ -281,6 +281,7 @@ const groups = [
 // A long page, so in tabs. The robot itself stays in view on all of them.
 const tabs = [
   { key: 'face', label: 'Face' },
+  { key: 'looks', label: 'Looks & pictures' },
   { key: 'alive', label: 'Coming alive' },
   { key: 'clock', label: 'Clock & weather' },
   { key: 'chest', label: 'Chest' },
@@ -371,7 +372,7 @@ const tab = usePageTabs(tabs)
 
       <!-- Settings -->
       <div class="min-w-0 space-y-6">
-        <LooksCard v-show="tab === 'face'" data-tab="face" :robot-id="robotId" :changed="Boolean(changed)" :save-all="saveAll" @worn="worn" />
+        <LooksCard v-show="tab === 'looks'" data-tab="looks" :robot-id="robotId" :changed="Boolean(changed)" :save-all="saveAll" @worn="worn" />
         <!-- Themes -->
         <Card v-show="tab === 'face'" data-tab="face" class="gap-5 px-6">
           <div class="flex items-center gap-3">
@@ -683,8 +684,8 @@ const tab = usePageTabs(tabs)
           </div>
         </Card>
 
-        <PlayingCard v-show="tab === 'face'" v-model="face" data-tab="face" :look="look" />
-        <PictureCard v-show="tab === 'face'" data-tab="face" :robot-id="robotId" />
+        <PlayingCard v-show="tab === 'looks'" v-model="face" data-tab="looks" :look="look" />
+        <PictureCard v-show="tab === 'looks'" data-tab="looks" :robot-id="robotId" />
 
         <!-- Chest -->
         <Card v-show="tab === 'chest'" data-tab="chest" class="gap-6 px-6">

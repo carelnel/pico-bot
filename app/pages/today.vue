@@ -173,9 +173,9 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
 
     <!-- Say it -->
     <Card class="mb-6 gap-4 px-6">
-      <div class="flex items-center gap-3">
-        <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><MessageCircle class="size-5" /></span>
-        <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><MessageCircle class="size-5" /></span>
+        <div class="min-w-40 flex-1">
           <h2 class="text-lg font-extrabold">Tell it something</h2>
           <p class="text-sm text-muted-foreground">Type it the way you would say it. {{ robots.length ? 'Your robot answers out loud and does it for real.' : 'With no robot paired yet, the answer just shows here.' }}</p>
         </div>

@@ -6,7 +6,7 @@ type Vars = Record<string, string>
 
 const game = { what: 'a hedgehog', count: 'twelve questions' }
 const song = { what: 'Groove Salad' }
-const versions = { what: '0.17.0', answer: '0.18.0' }
+const versions = { what: '0.18.0', answer: '0.19.0' }
 const quizAnswer = { answer: 'Venus', count: 'two' }
 const round = { count: 'two', total: 'four', duration: 'twenty-five minutes', left: 'ten minutes' }
 
@@ -59,15 +59,15 @@ export const sampleVarsFor: Record<string, Vars> = {
   focus_round_left: round,
   pick_number: { result: 'Seven' },
   guard_report: { count: 'twice', time: 'ten past two' },
-  version_current: { what: '0.18.0' },
-  version_virtual: { what: '0.18.0' },
+  version_current: { what: '0.19.0' },
+  version_virtual: { what: '0.19.0' },
   address: { what: '192 dot 168 dot 1 dot 42' },
   address_virtual: { what: '192 dot 168 dot 1 dot 20, port 8095' },
   network: { what: 'Home', summary: 'good' },
   portal: { what: '192 dot 168 dot 1 dot 20, port 8095' },
   version_behind: versions,
   version_cable: versions,
-  update_start: { answer: '0.18.0' },
+  update_start: { answer: '0.19.0' },
   chest_show: { what: 'a heart' },
   count: { what: 'down from ten' },
   convert: { what: 'Five miles', answer: 'about eight kilometres' },

@@ -5,6 +5,24 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.19.0',
+    title: 'Conversations, dates it remembers, and a face of your own',
+    note: 'Update the server first, then each robot from its page: conversations and the new things on its face need firmware 0.19.0.',
+    items: [
+      { what: 'Talk back and forth: tap the right button twice, use the wake word or say "let\'s talk", and it listens again after every answer.', to: '/ai' },
+      { what: 'It brings up birthdays and plans from its memory a week before, the day before and on the day, and answers "What happens in August?" from your own life.', to: '/memory' },
+      { what: 'Tap a reminder to change it, build your own briefing, and keep habits with streaks.', to: '/today' },
+      { what: 'Eye sliders, whole looks you can switch between, your own clock face, and a picture or the song that is playing on its face.', to: '/studio' },
+      { what: 'It knows its own version, address and Wi-Fi, and shows them in big letters.', to: '/ai' },
+      { what: 'Move or cancel events by voice, make lists with your own names, and play rain or the sea to sleep by.', to: '/today' },
+      { what: 'Reminders on your phone when you are out.', to: '/phone' },
+      { what: 'Your own commands can do several things, and run at a set time.', to: '/commands' },
+      { what: 'Several robots: rooms, announcements, updating all of them, and robots that chat with each other.', to: '/' },
+      { what: 'Undo for settings, and backups copied to a network drive or a cloud folder.', to: '/changes' },
+      { what: 'Links for guests that open Remote and nothing else.', to: '/about' },
+    ],
+  },
+  {
     version: '0.18.0',
     title: 'It listens until you stop talking',
     note: 'Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.',
