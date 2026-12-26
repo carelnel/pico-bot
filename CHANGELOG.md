@@ -3,6 +3,17 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Not released yet
+
+Goes with a new firmware version: the pictures on its face need it, on older robots everything works as before.
+
+- **The stopwatch ticks on its face.** Say "start the stopwatch" and the seconds count up on its round screen, with a hand that jumps every second and a ring that fills up each minute. "How long has it been?" says it and lets it run on. "Stop the stopwatch" leaves the time in big letters for a moment.
+- **So do timers and focus sessions.** A timer shows its name and the time left, with a ring that runs out and digits that blink in the last ten seconds. A focus session shows the round you are in, its break a steaming cup, and it says so when it is on hold. With several timers you see the one that ends first.
+- **Counting and breathing along are on its face too**, next to the ones on its chest: big numbers, and a circle that grows while you breathe in.
+- A tap on its head brings its eyes back while the timer runs on. Ask how long is left to see it again. When it has something to say its eyes come first, and then the timer is back.
+- **Face & chest → Looks & pictures → Timers and the stopwatch**: as long as they run, for a moment, or never. Each robot has its own.
+- "Good robot" and "I love you" get their own answers again, instead of the one for starting a conversation.
+
 ## 0.19.0 (2026-12-26)
 
 One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures and songs on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.

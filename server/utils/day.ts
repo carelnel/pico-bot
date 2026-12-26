@@ -332,6 +332,9 @@ export interface Focus {
   /** Which session of the set this is, and how many there are ("a pomodoro" is several, with breaks between). */
   round?: number
   rounds?: number
+  /** When it was started (ms), and how long this break is, for the picture on its face. */
+  started?: number
+  breakSeconds?: number
   /** Paused: the seconds that were left when it was. */
   pausedLeft?: number
 }
@@ -355,7 +358,7 @@ export async function startFocus(robotId: string, seconds?: number, rounds = 1):
   const length = Math.min(4 * 3600, seconds ?? settings.day.focusMinutes * 60)
   const running = focusFor(robotId)
   const before = running && (running.phase === 'break' || running.pausedLeft !== undefined) ? (settings.sound.mode === 'dnd' ? running.before : settings.sound.mode) : running?.before ?? settings.sound.mode
-  const focus: Focus = { phase: 'focus', endsAt: new Date(Date.now() + length * 1000).toISOString(), seconds: length, before, round: 1, rounds: Math.max(1, Math.min(8, Math.round(rounds))) }
+  const focus: Focus = { phase: 'focus', endsAt: new Date(Date.now() + length * 1000).toISOString(), seconds: length, before, round: 1, rounds: Math.max(1, Math.min(8, Math.round(rounds))), started: Date.now() }
   kvSet(`focus:${robotId}`, focus)
   await quietFor(robotId, length)
   return focus
@@ -391,7 +394,7 @@ export async function resumeFocus(robotId: string): Promise<Focus | null> {
 
 /** The next session of a set starts: after its break, or at once when the break is skipped. */
 async function nextRound(robotId: string, focus: Focus): Promise<Focus> {
-  const next: Focus = { phase: 'focus', endsAt: new Date(Date.now() + focus.seconds * 1000).toISOString(), seconds: focus.seconds, before: focus.before, round: (focus.round ?? 1) + 1, rounds: focus.rounds }
+  const next: Focus = { phase: 'focus', endsAt: new Date(Date.now() + focus.seconds * 1000).toISOString(), seconds: focus.seconds, before: focus.before, round: (focus.round ?? 1) + 1, rounds: focus.rounds, started: focus.started }
   kvSet(`focus:${robotId}`, next)
   await quietFor(robotId, focus.seconds)
   return next
@@ -429,7 +432,7 @@ export async function tickFocus(): Promise<void> {
         await alert({ kind: 'timer', text: await say('focus_set_done', { count: numberWords(rounds) }), scroll: 'All done!', expression: 'excited', chest: 'star', gesture: 'cheer', robotId: robot.id })
         continue
       }
-      kvSet(`focus:${robot.id}`, { ...focus, phase: 'break', endsAt: new Date(Date.now() + day.breakMinutes * 60_000).toISOString() } satisfies Focus)
+      kvSet(`focus:${robot.id}`, { ...focus, phase: 'break', breakSeconds: day.breakMinutes * 60, endsAt: new Date(Date.now() + day.breakMinutes * 60_000).toISOString() } satisfies Focus)
       const done = rounds > 1 ? await say('focus_round_done', { count: numberWords(round), total: numberWords(rounds), duration: spokenDuration(day.breakMinutes * 60) }) : await say('focus_done', { duration: spokenDuration(day.breakMinutes * 60) })
       const idea = day.breakIdeas ? ` ${await say('break_idea')}` : ''
       await alert({ kind: 'timer', text: `${done}${idea}`, scroll: `Break: ${day.breakMinutes} min`, expression: 'excited', chest: 'cup', gesture: 'cheer', robotId: robot.id })
