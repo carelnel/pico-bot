@@ -151,6 +151,7 @@ class Face:
         self.decor = None                   # a seasonal look (decor.py), while one is on
         self.dress_trouble = None           # why a seasonal look could not be put on
         self.text_lines = None
+        self.card = None
         self.overlay_until = None   # the volume ring is up until then
         self._vol = None
         self.configure(cfg)
@@ -280,6 +281,7 @@ class Face:
     def show_text(self, *lines):
         """Big text in the middle of the face, e.g. ('PAIR', '4821')."""
         self.mode = 'text'
+        self.card = None
         self.text_lines = lines
         self.d.fill(self.bg)
         y = 120 - len(lines) * 26
@@ -290,6 +292,25 @@ class Face:
             scale = max(1, min(5 if last else 3, 220 // (8 * max(1, len(line)))))
             self._big_text(line, y, scale, self.fg if last else rgb565(mix(self.fg_hex, '#000000', 0.35)))
             y += 8 * scale + 12
+
+    def show_card(self, card):
+        """Something it was asked for in big letters, with a small word above it (shared/card.ts lays
+        it out): {'title': 'ADDRESS', 'lines': ['192.168.', '1.42']}. Until set() brings the eyes back."""
+        self.mode = 'text'
+        self.card = card
+        self.text_lines = ()
+        self.d.fill(self.bg)
+        lines = [str(line)[:12] for line in card.get('lines') or ()][:3]
+        title = str(card.get('title') or '')[:10]
+        scale = max(1, min(4, 208 // (8 * max(1, max([len(line) for line in lines] or [1])))))
+        step = 8 * scale + 12
+        y = (134 if title else 126) - (len(lines) * step) // 2
+        if title:
+            self._big_text(title, y - 32, 2, self.accent)
+        for line in lines:
+            if line:
+                self._big_text(line, y, scale, self.fg)
+            y += step
 
     def show_volume(self, level, muted=False, ms=1800):
         """The volume over whatever the face was showing: a ring of dots and the number, for a moment.
@@ -335,6 +356,8 @@ class Face:
         self.d.fill(self.bg)
         if self.mode == 'clock' and self._clock:
             self._clock.drawn = None
+        elif self.mode == 'text' and self.card:
+            self.show_card(self.card)
         elif self.mode == 'text' and self.text_lines:
             self.show_text(*self.text_lines)
         elif self.mode == 'speed' and self._speed:
@@ -344,6 +367,7 @@ class Face:
     def show_qr(self, size, rows, caption=''):
         """A QR code in the middle of the face (dark on white), with a few words under it."""
         self.mode = 'text'
+        self.card = None
         self.text_lines = ()
         self.d.fill(self.bg)
         # Three dots of white all round, so a phone's camera finds it on the dark face.

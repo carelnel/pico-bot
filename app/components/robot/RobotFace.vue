@@ -5,6 +5,8 @@
 // the voice) comes from shared/life.ts, which the firmware runs too (life.py), number for number.
 // Every part is built from the few shapes framebuf can draw too: ellipses, rounded boxes, polygons,
 // thick arcs and lines.
+import type { ScreenCard } from '~~/shared/card'
+import { cardScale } from '~~/shared/card'
 import type { FaceLook, FaceThemeKey } from '~~/shared/face'
 import { defaultLook, eyeSize, faceGeometry as g, happyArch, mouthFor, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, pixelTalk, spiralPoints, starPoints } from '~~/shared/face'
 import type { EyeBox } from '~~/shared/life'
@@ -18,6 +20,7 @@ const props = withDefaults(
     look?: Partial<FaceLook> | null
     thinking?: boolean
     text?: string[] | null
+    card?: ScreenCard | null
     lookAround?: boolean
     blinkEvery?: number
     /** Freeze the animation (for small swatches in a list). */
@@ -34,7 +37,7 @@ const props = withDefaults(
     /** How slowly a new expression comes on (256 = the usual speed). */
     slow?: number
   }>(),
-  { expression: 'neutral', look: null, thinking: false, text: null, lookAround: true, blinkEvery: 4, still: false, speaking: false, level: null, hearing: null, talkingMouth: true, season: null, slow: 256 },
+  { expression: 'neutral', look: null, thinking: false, text: null, card: null, lookAround: true, blinkEvery: 4, still: false, speaking: false, level: null, hearing: null, talkingMouth: true, season: null, slow: 256 },
 )
 
 const dressed = computed(() => seasonOf(props.season))
@@ -92,11 +95,22 @@ watch(
 )
 // Back from the thinking network or a message: the eyes pop open.
 watch(
-  () => props.thinking || Boolean(props.text?.length),
+  () => props.thinking || Boolean(props.text?.length || props.card),
   (away) => {
     if (!away && !props.still) life.popIn()
   },
 )
+
+const cardRows = computed(() => {
+  if (!props.card) return null
+  const { title, lines } = props.card
+  const scale = cardScale(lines)
+  const step = 8 * scale + 12
+  const top = (title ? 134 : 126) - Math.floor((lines.length * step) / 2)
+  // The robot's letters are 8 x 8 pixels, enlarged; here the same places with the page's own font.
+  const row = (text: string, y: number, times: number, isTitle = false) => ({ text, y: y + 7.5 * times, size: 10.5 * times, width: text.length * 8 * times - times, title: isTitle })
+  return [...(title ? [row(title, top - 32, 2, true)] : []), ...lines.map((line, i) => row(line, top + i * step, scale))]
+})
 
 function stepNeural() {
   if (signals.value.length < 6 && Math.random() < 0.5) {
@@ -392,8 +406,13 @@ const signalDots = computed(() =>
     <g :clip-path="`url(#${uid}-round)`">
       <rect width="240" height="240" :fill="L.backgroundColor" />
 
+      <!-- A card: what it was asked for, laid out as firmware/face.py's show_card does -->
+      <g v-if="cardRows" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle" :filter="glowOn ? `url(#${uid}-glow)` : undefined">
+        <text v-for="(row, i) in cardRows" :key="i" x="120" :y="row.y" :font-size="row.size" :textLength="row.width" lengthAdjust="spacingAndGlyphs" :fill="row.title ? L.accentColor : L.eyeColor" class="whitespace-pre">{{ row.text }}</text>
+      </g>
+
       <!-- Big text: the pairing code, or a short message -->
-      <g v-if="text?.length" :fill="L.eyeColor" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle" :filter="glowOn ? `url(#${uid}-glow)` : undefined">
+      <g v-else-if="text?.length" :fill="L.eyeColor" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle" :filter="glowOn ? `url(#${uid}-glow)` : undefined">
         <text
           v-for="(row, i) in text"
           :key="i"

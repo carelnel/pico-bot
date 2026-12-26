@@ -342,13 +342,15 @@ class Robot:
             if self.mode == 'clock':
                 self.idle()
 
-    def idle(self):
+    def idle(self, face=True):
+        """Back to rest. `face` False leaves what is on the screen (a card stays up a little longer)."""
         self.mode = 'idle'
         self.face.speak(-1)
         self.chest.voice(None)
         self.chest.hear(None)
-        self.face.neural(False)
-        self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
+        if face:
+            self.face.neural(False)
+            self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play(self.cfg['chest'].get('idleAnimation', 'heartbeat'))
 
     def express(self, expression, seconds=None):
@@ -1084,7 +1086,7 @@ class Robot:
             elif kind == 'say' and self.interrupted:
                 ok, error = False, 'interrupted'
             elif kind == 'say':
-                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'), cmd.get('show'))
+                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'), cmd.get('show'), cmd.get('card'))
             elif kind == 'sleep':
                 self.go_to_sleep()
             elif kind == 'clock':
@@ -1103,7 +1105,10 @@ class Robot:
             elif kind == 'thinking':
                 self.thinking(cmd.get('on', True))
             elif kind == 'text':
-                self.face.show_text(cmd.get('text', '')[:12])
+                if cmd.get('card'):
+                    self.face.show_card(cmd['card'])
+                else:
+                    self.face.show_text(cmd.get('text', '')[:12])
                 self.revert_at = time.ticks_add(time.ticks_ms(), int(cmd.get('seconds', 5) * 1000))
             elif kind == 'speedtest':
                 # The server measures the internet line; the dial on the face follows along (speed.py).
@@ -1792,14 +1797,18 @@ class Robot:
             return True
         return False
 
-    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None, show=None):
+    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None, show=None, card=None):
         """Says something, looking the part. `show` is a chest drawing to wear while it speaks (a
-        scene of a story) in place of the usual talking lights."""
+        scene of a story) in place of the usual talking lights.
+        `card` is what it says in big letters (its version, its address): on the face while it speaks and
+        for some seconds after, in place of the eyes."""
         await self.stop_music()     # one thing at a time on the speaker
         self.mode = 'speaking'
         self.scene = None
         self.face.neural(False)
         self.face.set(expression or 'happy')
+        if card:
+            self.face.show_card(card)
         self.chest.hear(None)
         self.chest.play(show or 'speaking')
         self.chest.voice(0)
@@ -1818,10 +1827,14 @@ class Robot:
         if not played:
             # No speaker (or no voice): show it for about as long as it takes to say.
             await self._mime(min(8000, 400 + 60 * len(text or '')))
-        self.idle()
+        self.idle(not card)
         if chest_after and chest_after not in ('speaking', 'off'):
             self.chest.play(chest_after, 6)
-        if expression and expression != self.cfg['face'].get('idleExpression', 'neutral'):
+        if card:
+            self.revert_at = time.ticks_add(time.ticks_ms(), int(card.get('seconds', 5) * 1000))
+            if self.hold_until:
+                self.hold_until = self.revert_at        # it was resting: not back to the clock before it could be read
+        elif expression and expression != self.cfg['face'].get('idleExpression', 'neutral'):
             self.express(expression, 4)
 
     async def converse(self, keep_going=None):
@@ -1895,7 +1908,7 @@ class Robot:
             self.asking = False
             if s:
                 s.close()
-        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'))
+        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'), None, answer.get('card'))
         self.after(answer.get('after'))
 
     def after(self, what):
