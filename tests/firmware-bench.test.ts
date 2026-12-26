@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { describe, expect, it as base } from 'vitest'
 import { boot, causeAfter, fakeServer, findMicropython, has, makeRobot, programFiles, read } from './firmware/bench'
 import type { FakeServer, Run } from './firmware/bench'
+import { CableReader } from '../shared/cable'
 import { buildShow, showMs } from '../shared/demo'
 
 const mp = findMicropython()
@@ -55,7 +56,22 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
 
     it('shows its pairing code until someone pairs it', async ({ server }) => {
       server.state.paired = false
-      passed(await run(server, await makeRobot(server.url), 'nets:pairing'))
+      const r = await run(server, await makeRobot(server.url), 'nets:pairing')
+      passed(r)
+      // And the portal's USB cable page can follow every step of it by what it prints.
+      const cable = new CableReader()
+      cable.feed(r.out)
+      expect([...cable.reached]).toEqual(['start', 'wifi', 'server', 'pair'])
+      expect(cable.robotId).toBe(server.state.announces[0].id)
+      expect(cable.stuck).toBeNull()
+    })
+
+    it('lets the portal listen in on its microphone, at the loudness set there', async ({ server }) => {
+      const { mics } = passed(await run(server, await makeRobot(server.url), 'basics:mic_check'))
+      expect(mics.map((m: { bytes: number }) => m.bytes)).toEqual([64_000, 64_000])
+      expect(mics.map((m: { shift: string }) => m.shift)).toEqual(['14', '13'])
+      // One step is twice as loud.
+      expect(mics[1].peak / mics[0].peak).toBeCloseTo(2, 1)
     })
 
     it('takes new settings that arrive in pieces, as long answers do over Wi-Fi', async ({ server }) => {

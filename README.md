@@ -119,7 +119,8 @@ short:
 
 1. Solder the header pins of the board and of every part. Pins that are only pushed through
    don't connect, and everything on them stays dark.
-2. Put MicroPython (1.22 or newer) on the board with Thonny.
+2. Put MicroPython (1.22 or newer) on the board: from the portal in Chrome or Edge (**Build & flash**
+   → **Set up the board**), or with Thonny.
 3. Wire one part at a time ([wiring for every part and board](docs/wiring.md)) and run its
    **board test**: a small program you paste into Thonny that tries that one part and says what
    is wrong, down to which two wires are swapped.
@@ -389,7 +390,8 @@ nobody is at the desk and nothing is playing. You can also say "update yourself"
 version are you?".
 
 **A robot on 0.7 or earlier** (0.5.2 included). Updating over Wi-Fi arrived in 0.8, so it needs a
-cable one last time. Its card says so and walks through it: download the program files
+cable one last time. In Chrome or Edge that is one button on the **USB cable** page. Its card also
+walks through it with Thonny: download the program files
 (`/api/firmware/program`, a zip with everything except `config.py`), open Thonny, stop the robot,
 upload the files over the old ones, restart. Your `config.py` with its pins and Wi-Fi stays as it
 is, and the robot stays paired. The program fills in what an old `config.py` does not have and

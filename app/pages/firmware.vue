@@ -2,7 +2,7 @@
 import { Camera, Check, Copy, Cpu, Download, FileCode, FlaskConical, LifeBuoy, LoaderCircle, ShoppingBasket, TriangleAlert, Wrench } from '@lucide/vue'
 import { buttonKeys, buttonLabels, buttonPinTrouble, restsHighByDefault } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
-import { fittedGuides, pinName, sharesTalkButton, usedPins as partsPins } from '~~/shared/boards'
+import { firmwareRequest, fittedGuides, pinName, sharesTalkButton, usedPins as partsPins } from '~~/shared/boards'
 import type { Board, BoardKey, FirmwareRequest, PinDef } from '~~/shared/boards'
 
 interface Meta { boards: Board[]; pinDefs: PinDef[]; files: string[]; version: string; serverUrl: string }
@@ -28,7 +28,22 @@ onMounted(async () => {
   if (meta.value) form.serverUrl = meta.value.serverUrl
   const saved = localStorage.getItem('pico-bot-firmware')
   if (saved) Object.assign(form, JSON.parse(saved), { wifiPassword: '' })
+  takeAlong()
 })
+// Coming from the portal's plain address to its secure one (for the USB cable): what was filled in
+// there is in the link. Never the server's address or a password: a link can come from anybody.
+function takeAlong() {
+  if (!location.hash.startsWith('#build=')) return
+  try {
+    const given = firmwareRequest.omit({ serverUrl: true, wifiPassword: true }).partial().safeParse(JSON.parse(decodeURIComponent(location.hash.slice(7))))
+    if (given.success) {
+      form.board = given.data.board ?? form.board
+      // (Picking another board forgets the pins, a moment later.)
+      nextTick(() => Object.assign(form, given.data))
+    }
+  } catch { /* cut off somewhere on the way */ }
+  history.replaceState(history.state, '', location.pathname)
+}
 // (A new robot: the usual name, not that of one you have.)
 watch(() => settingsOf(null)?.ai.robotName, (name) => name && form.robotName === 'Pico' && (form.robotName = name), { immediate: true })
 // Remember the choices (never the Wi-Fi password) for next time.
@@ -73,13 +88,11 @@ const ready = computed(() => form.serverUrl.trim() && form.robotName.trim())
 const busy = ref(false)
 const files = ref<{ name: string; content: string }[]>([])
 const openFile = ref('config.py')
-async function body() {
-  return { ...form, pins: Object.fromEntries(Object.keys(board.value?.pins ?? {}).map((k) => [k, pinOf(k)])) }
-}
+const request = computed<FirmwareRequest>(() => ({ ...form, pins: Object.fromEntries(Object.keys(board.value?.pins ?? {}).map((k) => [k, pinOf(k)])) }))
 async function download() {
   busy.value = true
   try {
-    const blob = await $fetch<Blob>('/api/firmware', { method: 'POST', body: await body(), responseType: 'blob' })
+    const blob = await $fetch<Blob>('/api/firmware', { method: 'POST', body: request.value, responseType: 'blob' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `pico-bot-${form.robotName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip`
@@ -91,7 +104,7 @@ async function download() {
   busy.value = false
 }
 async function showFiles() {
-  files.value = (await api<typeof files.value>('/api/firmware', { method: 'POST', body: { ...(await body()), format: 'files' } })) ?? []
+  files.value = (await api<typeof files.value>('/api/firmware', { method: 'POST', body: { ...request.value, format: 'files' } })) ?? []
 }
 const copied = ref('')
 async function copy(text: string, what: string) {
@@ -245,8 +258,10 @@ const guideOptions = [
 
       <!-- Download -->
       <div class="space-y-6 xl:sticky xl:top-16 xl:self-start">
-        <Card class="hero-gradient gap-4 px-6">
-          <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">5</span> Download</h2>
+        <CableSetup id="put-it-on-the-board" :request="request" :board="board" :ready="Boolean(ready)" />
+        <Card class="gap-4 px-6">
+          <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex h-7 items-center justify-center rounded-full bg-muted px-2.5 text-sm">or</span> Download</h2>
+          <p class="text-sm text-muted-foreground">To copy the files yourself with Thonny, as in the steps below.</p>
           <p class="text-sm text-muted-foreground">Firmware {{ meta.version }} for {{ board?.short }}: {{ meta.files.length }} files, about 60 KB. Works with MicroPython 1.22 or newer.</p>
           <Button size="lg" class="h-12 rounded-xl text-base" :disabled="!ready || busy" @click="download">
             <LoaderCircle v-if="busy" class="animate-spin" /><Download v-else /> Download {{ form.robotName }}'s firmware
@@ -276,7 +291,7 @@ const guideOptions = [
           <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Wrench class="size-5" /></span>
           <div>
             <h2 class="text-lg font-extrabold">Step by step: setting up the board</h2>
-            <p class="text-sm text-muted-foreground">With Thonny, the free Python editor for microcontrollers.</p>
+            <p class="text-sm text-muted-foreground">With Thonny, the free Python editor for microcontrollers. For when "Set up the board" above can't be used, or doesn't get through.</p>
           </div>
         </div>
         <Segmented v-model="guide" :options="guideOptions" />

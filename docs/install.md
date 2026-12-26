@@ -217,7 +217,7 @@ Most settings are in the portal. The few that belong to the machine are in
 | `PUBLIC_URL=http://192.168.1.50:8095` | The address robots use to reach the server. Only needed when the automatic guess is wrong, for instance behind NAT |
 | `WAKE_PORT=8097` | Where robots stream their microphone when the wake word is on |
 | `DOOR_PORT=8098` | The robots' encrypted door, for robots away from home and for encryption at home (see [Taking the robot away from home](away.md)). `PICO_BOT_DOOR=off` closes it |
-| `SECURE_PORT=8099` | The portal's secure address (https), which only opens once it is switched on from the **Virtual robot** page; it exists so a browser will let that page use the microphone. `PICO_BOT_SECURE_PORTAL=off` means it can't be switched on |
+| `SECURE_PORT=8099` | The portal's secure address (https), which only opens once it is switched on from the **Virtual robot** page; it exists so a browser will let that page use the microphone, and Build & flash and the USB cable page use the USB cable. `PICO_BOT_SECURE_PORTAL=off` means it can't be switched on |
 | `PICO_BOT_ALLOWED_ORIGINS=https://pico.example.com` | Only behind a reverse proxy that changes the address the browser sees: the portal addresses that may change settings, separated by commas. Without a proxy, leave it out |
 | `PICO_BOT_SPEEDTEST_URL=ws://ndt.example.lan:8080` | Only to run the robot's internet speed test against your own NDT server (`ws://` or `wss://`), or another list of them (`https://`), instead of Measurement Lab's. Leave it out otherwise |
 | `ANTHROPIC_API_KEY=`, `OPENAI_API_KEY=` | AI keys, if you would rather keep them here than on the portal's Brain page |

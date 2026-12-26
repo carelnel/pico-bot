@@ -97,7 +97,7 @@ export function anyRobot(test: (settings: Settings) => boolean): boolean {
 }
 
 /** What isn't copied to another robot: what is going on right now, and how this one happens to be built. */
-const stays: { [S in RobotSection]?: string[] } = { ai: ['robotName'], sound: ['mode', 'modeUntil', 'muted'], chest: ['driver', 'rotate', 'mirror', 'serpentine'], motion: ['armRest', 'armUp'] }
+const stays: { [S in RobotSection]?: string[] } = { ai: ['robotName'], sound: ['mode', 'modeUntil', 'muted'], chest: ['driver', 'rotate', 'mirror', 'serpentine'], motion: ['armRest', 'armUp'], voice: ['micShift'] }
 
 /** Copies whole parts of one robot's settings to another: from then on they are the other one's own. With `keys`, only those values. */
 export function copySettings(from: string | null, to: string, sections: readonly RobotSection[], keys?: readonly string[]): void {
@@ -232,7 +232,7 @@ export function robotConfig(settings: Settings, live: { focus?: boolean; idleExp
     },
     chest: { brightness: full ? Math.max(chest.brightness, 70) : live.bright ? Math.max(chest.brightness, Math.round(live.bright * 0.6)) : dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : (chest.idleAnimation === 'heartbeat' ? live.idleAnimation : undefined) ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     // `volume` is what it plays at now (0 when muted); `level` and `muted` are for a robot with a volume knob.
-    voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds, listenSeconds: voice.listenSeconds },
+    voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds, listenSeconds: voice.listenSeconds, micShift: voice.micShift ?? 0 },
     presence: { enabled: presence.enabled, awayMinutes: awake ? 0 : presence.awayMinutes, wake: presence.wake },
     motion,
     buttons: robotButtons(settings.buttons),

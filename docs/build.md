@@ -11,6 +11,7 @@ server is even installed.
 - [Parts](#parts) · [Tools](#tools)
 - [1. Solder the header pins](#1-solder-the-header-pins)
 - [2. Install the server and Thonny](#2-install-the-server-and-thonny)
+- [The short way: from the browser](#the-short-way-from-the-browser)
 - [3. Put MicroPython on the board](#3-put-micropython-on-the-board)
 - [4. Wire one part, test it, wire the next](#4-wire-one-part-test-it-wire-the-next)
 - [5. Copy the robot's files](#5-copy-the-robots-files)
@@ -76,6 +77,33 @@ the amplifier, the level shifter if you use one).
 - Thonny, the free editor that talks to the board: download it from
   [thonny.org](https://thonny.org) (Windows, Mac or Linux). You need version 4.1 or newer;
   **Help → About Thonny** shows yours.
+
+## The short way: from the browser
+
+In **Chrome** or **Edge** on a computer (not a phone, Firefox or Safari) the portal does steps 3 and
+5 for you, without Thonny:
+
+1. Open **Build & flash**, pick the board, and fill in the name, the Wi-Fi and the parts you fitted.
+2. Browsers only let a secure (https) page use the USB cable. If the page says so, press **Switch it
+   on** and then **Open the secure address**. Your browser warns that the certificate was signed by
+   nobody: that is this server's own, so choose *Advanced* and go on. What you filled in comes along,
+   except the Wi-Fi password.
+3. Plug the board in with a USB **data** cable, press **Set up the board** and pick it from the
+   browser's list. A new FireBeetle is called *USB JTAG/serial debug unit*.
+4. On a new board it wipes the memory and puts the right MicroPython on. The board then restarts and
+   your computer sees it as another device, so the browser asks you to **pick it once more**.
+5. It copies the robot's files, checks each one, and starts the robot. The page follows it: Wi-Fi,
+   server, and a **Pair it** button when the code is there.
+
+If it can't reach the chip, the page asks you to hold **BOOT**, tap **RST** and let go of BOOT. A Pico
+W needs MicroPython put on by hand first (step 3); the files then go on the same way. A robot that is
+already on the board is recognised, and you choose what it keeps.
+
+You can do this before anything is wired, and again later. The **USB cable** page shows what a robot
+says while it starts, explains what holds it up, and runs the board tests and the check-up with
+buttons instead of a shell.
+
+Doesn't it work, or would you rather see every step? The rest of this page does it with Thonny.
 
 ## 3. Put MicroPython on the board
 
@@ -200,7 +228,8 @@ Wi-Fi, so that it can be updated or restarted from the portal, and Thonny can co
 ### One last check of every part
 
 With the robot's files on the board there is also a guided check-up that uses the robot's own
-program and settings. Plug it into the computer, press **Stop** in Thonny, and type in the Shell:
+program and settings. In the portal it is **USB cable → Check everything**. With Thonny: plug the
+robot into the computer, press **Stop**, and type in the Shell:
 
 ```python
 import checkup
