@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { asGuest, guestOf } from '../../../utils/guests'
 import { tellRobot } from '../../../utils/respond'
 import { getRobot } from '../../../utils/robots'
 
@@ -9,5 +10,10 @@ export default defineEventHandler(async (event) => {
   if (robot.status !== 'paired') throw createError({ statusCode: 400, statusMessage: 'Pair this robot first.' })
   const parsed = z.object({ text: z.string().trim().min(1).max(500) }).safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Type something to say to it.' })
+  const guest = guestOf(event)
+  if (guest) {
+    const { say, expression, chest, gesture, ms, silent } = await asGuest(guest, () => tellRobot(robot.id, parsed.data.text))
+    return { say, expression, chest, gesture, ms, silent }
+  }
   return tellRobot(robot.id, parsed.data.text)
 })

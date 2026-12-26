@@ -30,6 +30,7 @@ import { getSettings, timeZone, settingsFor } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
 import type { DemoState } from './demo'
 import { demoForId } from './demo'
+import { isGuestTalk } from './guests'
 
 export const actionTypes = ['reminder', 'alarm', 'timer', 'calendar_event', 'shopping_add', 'todo_add', 'remember', 'forget', 'do', 'look_up'] as const
 
@@ -234,7 +235,7 @@ function guestRules(owner: string, guests: DemoState): string {
   const kept = [guests.hide.calendar && 'calendar', guests.hide.reminders && 'reminders and alarms', guests.hide.lists && 'shopping and to-do lists', guests.hide.memory && 'what you remember about them and your diary', guests.hide.messages && 'messages from their other systems'].filter(Boolean)
   return [
     '# You have guests',
-    `Right now ${owner} is showing you to other people: colleagues, friends, an audience. Whoever is talking may be a guest and not ${owner}. Be at your most charming: curious about the people you meet, quick, funny, happy to show what you can do (your faces, your chest lights, your arms, timers, the weather, the time, jokes, games).`,
+    `${guests.why === 'guest' ? `The one you are talking to now is a guest of ${owner}, typing to you from their own phone, and not ${owner}.` : `Right now ${owner} is showing you to other people: colleagues, friends, an audience. Whoever is talking may be a guest and not ${owner}.`} Be at your most charming: curious about the people you meet, quick, funny, happy to show what you can do (your faces, your chest lights, your arms, timers, the weather, the time, jokes, games).`,
     kept.length ? `Keep ${owner}'s private life private. You don't have access to their ${kept.join(', ')} while guests are here, and you never repeat personal details about ${owner}, their home or their family, not even from the notes above. If someone asks, say cheerfully that this is between you and ${owner}, and offer something else. Don't add actions that would change those things.` : '',
     'A timer, or a reminder for a few minutes from now, is fine: guests love those.',
   ].filter(Boolean).join('\n')
@@ -940,7 +941,7 @@ export async function writeDiary(robotId: string, force = false): Promise<string
   const settings = settingsFor(robotId)
   if (!settings.chat.diary || settings.ai.provider === 'none' || writing.has(robotId)) return null
   const mark = kvGet<number>(`diary-mark:${robotId}`, 0)
-  let turns = conversations(robotId, 40).filter((c) => c.id > mark).reverse()
+  let turns = conversations(robotId, 40).filter((c) => c.id > mark && !isGuestTalk(robotId, c.id)).reverse()
   // In a demo that keeps its memory to itself, what the room says never reaches the diary: not by
   // a timer that was set before the demo began, and not by the button on the Memory page. Only
   // what was said before the demo can still get its line.

@@ -65,6 +65,9 @@ const groups = computed(() => {
   }
   return commandGroups.map((g) => [g, voiceCommands.filter((c) => c.group === g && fits(c))] as [string, VoiceCommand[]]).filter(([, list]) => list.length)
 })
+// One kind of thing to say at a time: all of them together are some thirty screens on a phone.
+const tabs = computed(() => [...commandGroups.map((g) => ({ key: g as string, label: g as string, count: voiceCommands.filter((c) => c.group === g).length })), { key: 'own', label: 'Your own', count: own.value.length }])
+const tab = usePageTabs(tabs)
 const icons: Record<string, unknown> = { Everyday: CalendarDays, 'Reminders & timers': AlarmClock, 'Your day': Sunrise, 'Lists & notes': ListChecks, 'Sound & light': Volume2, Music: Music, Focus: Target, 'The robot': Bot, Fun: PartyPopper, Chat: MessageCircle }
 const sampleFor = (c: VoiceCommand) => samples.value?.replies[c.replies[0]!]?.lines[0]
 
@@ -107,7 +110,7 @@ async function example(text: string) {
 
 <template>
   <div>
-    <PageHeader eyebrow="Character" title="Things to say" :subtitle="`${voiceCommands.length} things your robot answers straight away, without asking the AI. They work even with the AI switched off, and each personality says them its own way. Anything else you say goes to the AI.`">
+    <PageHeader eyebrow="Character" title="Things to say" :subtitle="`${voiceCommands.length} things your robot answers straight away, without asking the AI. They work even with the AI switched off, and each personality says them its own way. Anything else you say goes to the AI.`" plain>
       <Button variant="outline" size="lg" class="rounded-xl print:hidden" @click="printPage"><Printer /> Print</Button>
     </PageHeader>
 
@@ -149,14 +152,12 @@ async function example(text: string) {
     <p v-if="find && !groups.length" class="mb-6 rounded-2xl border border-dashed px-5 py-6 text-sm text-muted-foreground print:hidden">
       Nothing built in matches “{{ find }}”. You can still just say it: anything that isn't on this page goes to the AI.
     </p>
-    <nav class="mb-6 flex flex-wrap gap-2 print:hidden" aria-label="Kinds of command">
-      <a v-for="[group, commands] in groups" :key="group" :href="`#${group.replace(/\W+/g, '-')}`" class="inline-flex items-center gap-1.5 rounded-full border bg-background/40 px-3 py-1.5 text-sm font-semibold md:py-1 transition-colors hover:border-primary/60 hover:text-primary">
-        <component :is="icons[group]" class="size-3.5" /> {{ group }} <span class="text-xs text-muted-foreground">{{ commands.length }}</span>
-      </a>
-    </nav>
 
+    <PageTabs v-if="!find.trim()" v-model="tab" :tabs="tabs" />
+
+    <!-- One kind at a time; all of them for a search, and on paper. -->
     <div class="space-y-8">
-      <section v-for="[group, commands] in groups" :id="group.replace(/\W+/g, '-')" :key="group" class="scroll-mt-6">
+      <section v-for="[group, commands] in groups" :id="group.replace(/\W+/g, '-')" :key="group" :data-tab="group" class="scroll-mt-28" :class="!find.trim() && tab !== group && 'hidden print:block'">
         <h2 class="mb-3 flex items-center gap-2 text-lg font-extrabold">
           <span class="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary"><component :is="icons[group]" class="size-4" /></span>
           {{ group }}
@@ -189,7 +190,7 @@ async function example(text: string) {
       </section>
     </div>
 
-    <section id="your-own" class="mt-10 scroll-mt-6 print:hidden">
+    <section v-show="tab === 'own' && !find.trim()" id="your-own" data-tab="own" class="scroll-mt-28 print:hidden">
       <h2 class="mb-1 flex items-center gap-2 text-lg font-extrabold">
         <span class="flex size-8 items-center justify-center rounded-xl bg-primary/15 text-primary"><Wand2 class="size-4" /></span>
         Your own
@@ -245,8 +246,8 @@ async function example(text: string) {
         </button>
       </div>
       <p v-if="ownChanged" class="mt-3 text-sm text-muted-foreground">Save, then try one in the box at the top of this page.</p>
-      <SaveBar :changed="ownChanged" :save="saveOwn" :undo="() => (own = JSON.parse(ownSaved))" what="your commands" />
     </section>
+    <SaveBar :changed="ownChanged" :save="saveOwn" :undo="() => (own = JSON.parse(ownSaved))" what="your commands" />
 
     <p class="mt-8 text-sm text-muted-foreground print:hidden">
       Want different words? Every line comes from the personality's file, under “Replies”. Change them on the <NuxtLink to="/personality" class="font-semibold text-primary">Personality</NuxtLink> page.

@@ -2,6 +2,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { notifyKey, passwordSet, sameText, setPassword, signedIn } from '../utils/auth'
 import { dataDir } from '../utils/db'
+import { guestFrom, guestMay } from '../utils/guests'
 
 const resetFile = () => join(dataDir(), 'reset-password')
 
@@ -17,6 +18,13 @@ export default defineEventHandler((event) => {
   if (!path.startsWith('/api/') || !passwordSet()) return
   if (path.startsWith('/api/device/') || path === '/api/health' || path === '/api/auth' || path.startsWith('/api/auth/')) return
   if (signedIn(event)) return
+  // Somebody with a guest link: the Remote page, and nothing more.
+  const guest = guestFrom(event)
+  if (guest) {
+    if (!guestMay(guest, event.method.toUpperCase(), path)) throw createError({ statusCode: 403, statusMessage: 'A guest link does not open that.' })
+    event.context.guest = guest
+    return
+  }
   // Other systems and calendar apps can't sign in: they send the key from the System page instead.
   if (path === '/api/notify' || path === '/api/presence' || path === '/api/calendar/feed.ics') {
     const key = (getQuery(event).key as string | undefined) ?? getHeader(event, 'x-pico-key') ?? (getHeader(event, 'authorization') ?? '').replace(/^Bearer /i, '')

@@ -12,6 +12,8 @@ import { takeDue, toWallClock } from './reminders'
 import { getRobot, robotsToTell } from './robots'
 import { zonedDate } from '../../shared/clock'
 import { tickAutoBackup } from './backup'
+import { tickCopies } from './copies'
+import { tickSpeedTests } from './speedlog'
 import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './care'
 import { problem } from './diagnostics'
 import { timeZone } from './settings'
@@ -94,12 +96,14 @@ async function tick(): Promise<void> {
       await tickQuirks()
     }
     if (ticks % 600 === 30) await tickWeather()
+    if (ticks % 60 === 50) tickSpeedTests()
     if (ticks % 300 === 45) {
       const wall = zonedDate(timeZone())
       // Not in the middle of a demo: an update restarts the robot (and one of the server, the server).
       if (!anyDemo()) tickAutoUpdate()
       dropStaleUpdateRequest()
       tickAutoBackup()
+      tickCopies()
       await tickBadges()
       await tickRecap(wall.getHours(), wall.getDay())
       void checkRelease().catch(() => null)

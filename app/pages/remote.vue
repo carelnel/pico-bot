@@ -7,6 +7,8 @@ import type { Command } from '~~/shared/protocol'
 
 // A remote control for a phone: big buttons, one screen, nothing to configure.
 const { settings } = useSettings()
+const auth = useAuth()
+const guest = useIsGuest()
 const { robots, robot, robotId } = useCurrentRobot()
 usePoll(useRobots().refresh, 2500)
 
@@ -102,20 +104,21 @@ const quick = [
   { label: 'Next song', say: 'next song', icon: SkipForward },
   { label: 'Stop music', say: 'stop the music', icon: Square },
 ]
-const tricks = ['Tell me a joke', 'What\'s the weather?', 'What\'s on today?', 'Tell me a story', 'Ask me a riddle', 'Flip a coin', 'Breathe with me', 'Show me all your faces']
+const tricks = ['Tell me a joke', 'What\'s the weather?', ...(auth.value?.guest?.day === false ? [] : ['What\'s on today?']), 'Tell me a story', 'Ask me a riddle', 'Flip a coin', 'Breathe with me', 'Show me all your faces']
 </script>
 
 <template>
   <div class="mx-auto max-w-2xl">
-    <PageHeader eyebrow="Everyday" title="Remote" subtitle="Your robot from your phone: type to it, make it talk, change its face. Add this page to your home screen to keep it one tap away." />
+    <PageHeader eyebrow="Everyday" title="Remote" :subtitle="guest ? 'Type to the robot, make it talk, change its face.' : 'Your robot from your phone: type to it, make it talk, change its face. Add this page to your home screen to keep it one tap away.'" />
 
     <EmptyState v-if="robots && !robots.length" title="No robot to steer yet">
-      Once a robot is paired, this page is its remote: type to it, change its face, wave its arms.
-      <template #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
+      {{ guest ? 'Ask whoever gave you this link: the robot is gone from here.' : 'Once a robot is paired, this page is its remote: type to it, change its face, wave its arms.' }}
+      <template v-if="!guest" #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
     </EmptyState>
     <div v-else class="space-y-4">
       <div v-if="robot && live" class="sticky top-[4.25rem] z-20 flex items-center gap-3 rounded-2xl border bg-popover px-3 py-2 shadow-lg lg:top-3">
-        <NuxtLink :to="`/robots/${robot.id}`" class="shrink-0" :aria-label="`Open ${robot.name}'s page`"><RobotPreview :size="64" v-bind="live" /></NuxtLink>
+        <RobotPreview v-if="guest" :size="64" class="shrink-0" v-bind="live" />
+        <NuxtLink v-else :to="`/robots/${robot.id}`" class="shrink-0" :aria-label="`Open ${robot.name}'s page`"><RobotPreview :size="64" v-bind="live" /></NuxtLink>
         <div class="min-w-0 flex-1" aria-live="polite">
           <p class="truncate font-extrabold">{{ robot.name }}</p>
           <p class="text-xs text-muted-foreground">{{ doing }}</p>

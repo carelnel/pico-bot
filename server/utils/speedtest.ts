@@ -11,6 +11,7 @@ import { FIRMWARE_VERSION } from './firmware'
 import { findServers, measureDownload, measurePing, measureUpload } from './ndt7'
 import { getRobot, holdCommand, queueCommand } from './robots'
 import { settingsFor } from './settings'
+import { logSpeed } from './speedlog'
 import { setCommandAudio, speechForRobot } from './speech'
 
 const HISTORY = 'speedtest:history'
@@ -104,7 +105,7 @@ async function say(robotId: string, key: string, vars: Record<string, string>, e
   }
 }
 
-async function run(robotId: string | null, announce: boolean) {
+async function run(robotId: string | null, announce: boolean, auto: boolean) {
   // (A robot that was removed a moment ago must not leave the test "running" for ever.)
   let robot: ReturnType<typeof getRobot> | null = null
   try {
@@ -140,6 +141,7 @@ async function run(robotId: string | null, announce: boolean) {
         const result: SpeedResult = { at: new Date().toISOString(), down: down.mbps, up: up.mbps, ping, place: server.place, robotId }
         const earlier = speedHistory()
         kvSet(HISTORY, [result, ...earlier].slice(0, 30))
+        logSpeed(result, auto)
         tell({ running: false, phase: 'done', up: up.mbps, mbps: 0, progress: 1 })
         if (robot && announce) {
           const slow = slowerThanUsual(result, earlier)
@@ -155,6 +157,7 @@ async function run(robotId: string | null, announce: boolean) {
     throw failure
   } catch (error) {
     console.error('[speedtest]', error)
+    if (auto) logSpeed(null, auto)
     tell({ running: false, phase: 'failed', mbps: 0, error: error instanceof Error ? error.message : 'The speed test did not work.' })
     if (robot && announce) void say(robot.id, 'speedtest_failed', {}, 'sad').catch(() => {})
   } finally {
@@ -162,13 +165,13 @@ async function run(robotId: string | null, announce: boolean) {
   }
 }
 
-/** Starts a test, shown on this robot's face when one is named. `announce`: the robot says the result. */
-export function startSpeedTest(robotId: string | null, announce = true): { ok: true } | { ok: false; why: StartRefusal } {
+/** Starts a test, shown on this robot's face when one is named. `announce`: the robot says the result. `auto`: it runs by itself, on the schedule. */
+export function startSpeedTest(robotId: string | null, announce = true, auto = false): { ok: true } | { ok: false; why: StartRefusal } {
   if (!speedAgreed()) return { ok: false, why: 'setup' }
   if (now.running) return { ok: false, why: 'busy' }
   const dayAgo = Date.now() - 24 * 3600_000
   if (speedHistory().filter((r) => new Date(r.at).getTime() > dayAgo).length >= DAILY_LIMIT) return { ok: false, why: 'limit' }
   now = { ...idle(), running: true, phase: 'waiting' }
-  void run(robotId, announce)
+  void run(robotId, announce, auto)
   return { ok: true }
 }

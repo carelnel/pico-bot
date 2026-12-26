@@ -11,7 +11,7 @@ import { fromFunnel, viaDoor } from '../utils/door'
 const MB = 1024 * 1024
 /** The few places that take more than a little JSON, and how much. */
 const bigBodies: [RegExp, number][] = [
-  [/^\/api\/backup$/, 64 * MB],
+  [/^\/api\/backup(\/(look|restore))?$/, 64 * MB],
   [/^\/api\/device\/converse$/, 16 * MB],
   [/^\/api\/speech\/listen$/, 32 * MB],
   [/^\/api\/wake\/test$/, 32 * MB],

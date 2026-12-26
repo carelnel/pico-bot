@@ -204,7 +204,7 @@ describe('the portal password', () => {
     expect((await s.api('/api/settings', { headers: { cookie } })).status).toBe(200)
     // The health check and the sign-in page stay reachable, and say nothing they shouldn't.
     expect((await s.api('/api/health')).status).toBe(200)
-    expect((await s.api('/api/auth')).json).toEqual({ passwordSet: true, signedIn: false, notifyKey: null })
+    expect((await s.api('/api/auth')).json).toEqual({ passwordSet: true, signedIn: false, notifyKey: null, guest: null })
   })
 
   it('can\'t be walked around with a clever address', async () => {
