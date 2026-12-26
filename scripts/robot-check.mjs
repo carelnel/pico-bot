@@ -189,7 +189,9 @@ async function main() {
     const { api } = portal
     await api('PUT', '/api/settings/weather', { enabled: false }).catch(() => {})
     await api('PUT', '/api/settings/voice', { recordSeconds: 2 })
-    robot = powerOn(micropython, await boardFrom(portal, 'Pico'), { quiet: !process.env.DEBUG })
+    // Two networks in the air; it was built with the first.
+    const air = { BENCH_AIR: JSON.stringify({ home: ['secret', -55], attic: ['loft1234', -40] }) }
+    robot = powerOn(micropython, await boardFrom(portal, 'Pico'), { quiet: !process.env.DEBUG, env: air })
     const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 
     console.log('\nPairing')
@@ -259,6 +261,18 @@ async function main() {
     const reports = async () => (await api('GET', '/api/diagnostics').catch(() => ({ reports: [] }))).reports ?? []
     await until(async () => (await reports()).some((r) => /Self-test|Check-up/.test(r.title)), 20, 'what the self-test found').catch(() => null)
     check('testing one part reports what it found', done.status === 'done' && (await reports()).some((r) => /Self-test|Check-up/.test(r.title) && r.level === 'info'), (await reports()).find((r) => /Self-test|Check-up/.test(r.title))?.detail?.slice(0, 80) ?? 'no report')
+
+    console.log('\nAnother Wi-Fi, picked in the portal')
+    const networks = () => api('GET', `/api/robots/${id}/networks`)
+    await command({ type: 'wifi_scan' })
+    const near = (await until(async () => (await networks()).list, 15, 'the networks around it')).nets
+    check('it tells which networks are around and which it knows', near.map((n) => `${n.ssid} ${n.rssi} ${n.known}`).join(', ') === 'attic -40 false, home -55 true', near.map((n) => `${n.ssid} ${n.rssi} dBm`).join(', '))
+    done = await command({ type: 'wifi_join', ssid: 'attic', password: 'not this one' })
+    check('a wrong password: it says so and is back on the one it had', done.status === 'failed' && /password/.test(done.error) && (await me()).state.ssid === 'home', done.error ?? '')
+    done = await command({ type: 'wifi_join', ssid: 'attic', password: 'loft1234' })
+    await until(async () => (await me()).state.ssid === 'attic', 15, 'it to check in from the other network')
+    check('the right one: it moves, and keeps it as the one to try first', done.status === 'done' && (await me()).state.pick === 'attic' && (await networks()).join.status === 'done')
+    check('the password is not in the portal\'s history', !JSON.stringify([await networks(), await api('GET', `/api/robots/${id}/commands`)]).includes('loft1234'))
 
     console.log('\nUpdating over Wi-Fi (the same version again: every file fetched, checked and swapped)')
     const before = robot.restarts

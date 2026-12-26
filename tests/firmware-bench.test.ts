@@ -482,12 +482,79 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
     })
   })
 
+  describe('which Wi-Fi it is on', () => {
+    const two = { BENCH_AIR: JSON.stringify({ home: ['secret', -80], strong: ['big', -45], open: ['', -60], neighbour: ['?', -50] }) }
+    const knows = (extra = {}) => ({ files: { 'robot.json': JSON.stringify({ paired: true, lastNet: 'home', networks: [{ ssid: 'strong', password: 'big' }], ...extra }) } })
+
+    it('joins the strongest network it knows at power-on, not the one it was on last', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, knows()), 'wifi:start', two))
+      expect(r.calls).toEqual([['scan'], ['connect', 'strong']])
+    })
+
+    it('joins the strongest of several access points with one name', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'wifi:start', { BENCH_POINTS: JSON.stringify({ home: [-83, -48, -70] }) }))
+      expect(r).toMatchObject({ calls: [['scan'], ['connect', 'home', 1]], rssi: -48 })
+    })
+
+    it('joins the network picked in the portal first, however weak, and another when that one is gone', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, knows({ pick: 'home' })), 'wifi:start', two))
+      expect(r).toMatchObject({ ssid: 'home', pick: 'home' })
+      const gone = passed(await run(server, await makeRobot(server.url, knows({ pick: 'home' })), 'wifi:start', { BENCH_AIR: JSON.stringify({ strong: ['big', -45] }) }))
+      expect(gone.ssid).toBe('strong')
+    })
+
+    it('joins a network that hides its name as it did before', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'wifi:start', { BENCH_HIDE: '1' }))
+      expect(r.calls).toEqual([['scan'], ['connect', 'home']])
+    })
+
+    it('tells the portal what is around, known or not, while its face carries on', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, knows()), 'wifi:look', two))
+      expect(r.lists[0]).toEqual([['strong', -45, 1, 1, 1], ['neighbour', -50, 1, 1, 0], ['open', -60, 0, 1, 0], ['home', -80, 1, 1, 1]])
+      expect(r.lists.at(-1)[0]).toEqual(['cafe', -35, 1, 1, 0])
+      expect(r.frames).toBeGreaterThan(25)
+      expect(r.lag).toBeLessThan(500)
+      expect(r).toMatchObject({ on: 'strong', mode: 'idle' })
+    })
+
+    it('changes network when told, keeps it only when it works, and is never lost', async ({ server }) => {
+      const steps = [{ ssid: 'home' }, { ssid: 'neighbour', password: 'guess' }, { ssid: 'nowhere', password: 'x' }, { ssid: 'unknown' }, { ssid: 'open', password: '' }]
+      const r = passed(await run(server, await makeRobot(server.url, knows()), 'wifi:join', { ...two, BENCH_JOIN: JSON.stringify(steps) }, 160_000))
+      const [home, wrong, nowhere, unknown, open] = r.steps
+      expect(home).toMatchObject({ done: true, ssid: 'home', pick: 'home', told: 'home' })
+      // It goes back to what was picked before, and doesn't keep a password that didn't work.
+      expect(wrong).toMatchObject({ done: false, ssid: 'home', pick: 'home', known: ['strong'] })
+      expect(wrong.error).toContain('password is probably wrong')
+      expect(nowhere).toMatchObject({ done: false, ssid: 'home', error: 'nowhere is not in range.' })
+      expect(unknown).toMatchObject({ done: false, ssid: 'home', error: 'It does not know the password of unknown.' })
+      expect(open).toMatchObject({ done: true, ssid: 'open', pick: 'open', known: ['strong', 'open'] })
+      expect(r.mode).toBe('idle')
+    }, 170_000)
+
+    it('comes back from a network where the server is out of reach, and tries that one last from then on', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'wifi:join', { ...two, BENCH_DEAF: '["strong"]', BENCH_JOIN: JSON.stringify([{ ssid: 'strong', password: 'big' }]) }, 160_000))
+      expect(r.steps[0]).toMatchObject({ done: false, ssid: 'home', noServer: ['strong'], known: [], error: 'It joined strong, but could not reach the server from there.' })
+    }, 170_000)
+
+    it('finds the server on another network it knows when the strongest has no way to it', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, knows()), 'wifi:deaf_start', two, 120_000))
+      expect(r).toMatchObject({ ssid: 'home', noServer: ['strong'], offline: false })
+      expect(r.notes.join()).toContain('It changed to another Wi-Fi')
+    }, 130_000)
+
+    it('ends up on the strongest again when the server was simply off', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url, knows()), 'wifi:server_off', two, 140_000))
+      expect(r.ssid).toBe('strong')
+      expect(r.noServer ?? []).toEqual([])
+    }, 150_000)
+  })
+
   describe('how it runs', () => {
     it('asks the radio to join before the power-on show, and is on the Wi-Fi when the show ends', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'running:quick_join'))
-      // One request to join, no looking around first, nothing called off.
-      expect(r.calls).toEqual([['connect', 'home']])
-      expect(r.last).toBeNull()       // (the network it was built with: nothing to write down)
+      // One look around and one request to join, nothing called off.
+      expect(r.calls).toEqual([['scan'], ['connect', 'home']])
+      expect(r.last).toBe('home')
       expect(r.joined_ms).toBeLessThan(2000)   // (the show takes three seconds)
     })
 
@@ -495,7 +562,7 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       const state = JSON.stringify({ lastNet: 'office', networks: [{ ssid: 'office', password: 'x' }, { ssid: 'cafe', password: 'latte' }] })
       const dir = await makeRobot(server.url, { files: { 'robot.json': state } })
       const r = passed(await run(server, dir, 'running:quick_join', { BENCH_AIR: JSON.stringify({ cafe: ['latte', -60] }) }))
-      expect(r.calls[0]).toEqual(['connect', 'office'])
+      expect(r.calls).toEqual([['scan'], ['connect', 'cafe']])
       expect(r.on).toBe(true)
       expect(r.last).toBe('cafe')
     })
