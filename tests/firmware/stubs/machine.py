@@ -124,11 +124,17 @@ def later(ms, n, level):
 
 
 def _due():
-    now = time.ticks_ms()
-    for item in plan[:]:
-        if time.ticks_diff(now, item[0]) >= 0:
-            plan.remove(item)
-            set_pin(item[1], item[2])
+    # On a slow computer a press can come late, with its release already due as well. A finger still
+    # stays on for as long as was planned, so what follows moves along by as much. (That also keeps
+    # the press's own interrupt, which reads the pin and so comes by here, from finding the release.)
+    while plan:
+        item = min(plan, key=lambda p: time.ticks_diff(p[0], plan[0][0]))
+        late = time.ticks_diff(time.ticks_ms(), item[0])
+        if late < 0:
+            return
+        plan.remove(item)
+        plan[:] = [(time.ticks_add(at, late), n, level) for at, n, level in plan]
+        set_pin(item[1], item[2])
 
 
 def set_pin(n, level):

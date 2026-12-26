@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { Hand, LoaderCircle, MessageCircle, Moon, Music, OctagonX, Send, SkipForward, Smile, Sparkles, Square, Sun, Type, Volume1, Volume2, VolumeX } from '@lucide/vue'
+import { Hand, Image, LoaderCircle, MessageCircle, Moon, Music, OctagonX, Send, Shirt, SkipForward, Smile, Sparkles, Square, Sun, Type, Volume1, Volume2, VolumeX } from '@lucide/vue'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, gestures } from '~~/shared/face'
 import { framesToHex, marqueeFrames } from '~~/shared/marquee'
 import type { Command } from '~~/shared/protocol'
+import type { Look } from '~~/shared/looks'
+import { wears } from '~~/shared/looks'
+import { usePictures } from '~/lib/pictures'
 
 // A remote control for a phone: big buttons, one screen, nothing to configure.
 const { settings } = useSettings()
+const auth = useAuth()
+const guest = useIsGuest()
 const { robots, robot, robotId } = useCurrentRobot()
 usePoll(useRobots().refresh, 2500)
 
@@ -14,24 +19,25 @@ usePoll(useRobots().refresh, 2500)
 // sent, so a button far down the page is seen to do something.
 const { view } = useRobotView()
 const { today } = useToday()
-const sent = reactive<{ expression?: string; chest?: string; gesture?: string | null }>({})
+const sent = reactive<{ expression?: string; chest?: string; gesture?: string | null; picture?: string }>({})
 let sentTimer: ReturnType<typeof setTimeout> | undefined
 function showSent(command: Command) {
   if (!robot.value?.online) return
-  if (command.type === 'expression') sent.expression = command.name
+  if (command.type === 'expression') Object.assign(sent, { expression: command.name, picture: undefined })
+  else if (command.type === 'picture') sent.picture = command.on ? command.picture : undefined
   else if (command.type === 'chest') sent.chest = command.name
   else if (command.type === 'gesture') {
     sent.gesture = null
     nextTick(() => (sent.gesture = command.name))
   } else return
   clearTimeout(sentTimer)
-  sentTimer = setTimeout(() => Object.assign(sent, { expression: undefined, chest: undefined, gesture: undefined }), 5000)
+  sentTimer = setTimeout(() => Object.assign(sent, { expression: undefined, chest: undefined, gesture: undefined, picture: undefined }), 5000)
 }
 onBeforeUnmount(() => clearTimeout(sentTimer))
 const live = computed(() => {
   if (!robot.value) return null
   const v = view(robot.value)
-  return { ...v, expression: sent.expression ?? v.expression, chest: sent.chest ?? v.chest, gesture: sent.gesture, clock: sent.expression ? null : v.clock, thinking: !sent.expression && v.thinking }
+  return { ...v, expression: sent.expression ?? v.expression, chest: sent.chest ?? v.chest, gesture: sent.gesture, clock: sent.expression ? null : v.clock, picture: sent.picture ?? (sent.expression ? null : v.picture), song: sent.expression ? null : v.song, thinking: !sent.expression && v.thinking }
 })
 const modeWords: Record<string, string> = { idle: 'Awake', listening: 'Listening', thinking: 'Thinking', speaking: 'Talking', sleeping: 'Asleep', clock: 'Resting', rescue: 'In rescue mode' }
 const doing = computed(() => {
@@ -42,6 +48,18 @@ const doing = computed(() => {
   const quiet = sound?.muted ? 'muted' : sound?.mode === 'dnd' ? 'do not disturb' : sound?.mode === 'visual' ? 'visual only' : sound?.mode === 'soft' ? 'soft voice' : ''
   return [modeWords[r.state.mode ?? 'idle'] ?? r.state.mode, quiet].filter(Boolean).join(' · ')
 })
+
+// Whole looks and pictures, kept on the Face & chest page.
+const { looks, wear } = useLooks()
+const { pictures } = usePictures()
+const panels = computed(() => Boolean(robot.value?.capabilities?.panels))
+const wearing = (l: Look) => Boolean(settings.value && wears(settings.value, l))
+async function putOn(l: Look) {
+  if (!robotId.value) return
+  busy.value = l.name
+  if (await wear(l, robotId.value)) useToast().good(robot.value?.online ? `${l.name}, coming up` : `${l.name}: it changes when it is back`)
+  busy.value = ''
+}
 
 const busy = ref('')
 async function send(command: Command, label: string) {
@@ -102,20 +120,21 @@ const quick = [
   { label: 'Next song', say: 'next song', icon: SkipForward },
   { label: 'Stop music', say: 'stop the music', icon: Square },
 ]
-const tricks = ['Tell me a joke', 'What\'s the weather?', 'What\'s on today?', 'Tell me a story', 'Ask me a riddle', 'Flip a coin', 'Breathe with me', 'Show me all your faces']
+const tricks = ['Tell me a joke', 'What\'s the weather?', ...(auth.value?.guest?.day === false ? [] : ['What\'s on today?']), 'Tell me a story', 'Ask me a riddle', 'Flip a coin', 'Breathe with me', 'Show me all your faces']
 </script>
 
 <template>
   <div class="mx-auto max-w-2xl">
-    <PageHeader eyebrow="Everyday" title="Remote" subtitle="Your robot from your phone: type to it, make it talk, change its face. Add this page to your home screen to keep it one tap away." />
+    <PageHeader eyebrow="Everyday" title="Remote" :subtitle="guest ? 'Type to the robot, make it talk, change its face.' : 'Your robot from your phone: type to it, make it talk, change its face. Add this page to your home screen to keep it one tap away.'" />
 
     <EmptyState v-if="robots && !robots.length" title="No robot to steer yet">
-      Once a robot is paired, this page is its remote: type to it, change its face, wave its arms.
-      <template #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
+      {{ guest ? 'Ask whoever gave you this link: the robot is gone from here.' : 'Once a robot is paired, this page is its remote: type to it, change its face, wave its arms.' }}
+      <template v-if="!guest" #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
     </EmptyState>
     <div v-else class="space-y-4">
       <div v-if="robot && live" class="sticky top-[4.25rem] z-20 flex items-center gap-3 rounded-2xl border bg-popover px-3 py-2 shadow-lg lg:top-3">
-        <NuxtLink :to="`/robots/${robot.id}`" class="shrink-0" :aria-label="`Open ${robot.name}'s page`"><RobotPreview :size="64" v-bind="live" /></NuxtLink>
+        <RobotPreview v-if="guest" :size="64" class="shrink-0" v-bind="live" />
+        <NuxtLink v-else :to="`/robots/${robot.id}`" class="shrink-0" :aria-label="`Open ${robot.name}'s page`"><RobotPreview :size="64" v-bind="live" /></NuxtLink>
         <div class="min-w-0 flex-1" aria-live="polite">
           <p class="truncate font-extrabold">{{ robot.name }}</p>
           <p class="text-xs text-muted-foreground">{{ doing }}</p>
@@ -135,6 +154,8 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', 'What\'s on today?', '
         </div>
       </Card>
 
+      <AnnounceCard v-if="!guest" />
+
       <div class="grid grid-cols-3 gap-2">
         <Button v-for="q in quick" :key="q.label" variant="outline" class="h-16 flex-col gap-1 rounded-2xl text-xs font-bold" :disabled="!!busy" @click="tell(q.say)">
           <component :is="q.icon" class="size-5" /> {{ q.label }}
@@ -153,6 +174,25 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', 'What\'s on today?', '
           <Button type="submit" :disabled="!!busy || !chestWords.trim()" aria-label="Show it"><Send /></Button>
         </form>
         <p class="text-xs text-muted-foreground">Silent: the words run across the 8×8 lights twice.</p>
+      </Card>
+
+      <Card v-if="!guest && (looks?.length || (pictures?.length && panels))" class="gap-3 px-4 py-4">
+        <template v-if="looks?.length">
+          <p class="flex items-center gap-2 font-extrabold"><Shirt class="size-4 text-primary" /> Look</p>
+          <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            <Button v-for="l in looks" :key="l.id" variant="outline" size="sm" class="justify-start rounded-xl px-2 max-sm:h-10" :disabled="!!busy" :aria-pressed="wearing(l)" :class="wearing(l) && 'border-primary bg-primary/10'" @click="putOn(l)">
+              <span class="size-4 shrink-0 rounded-full border" :style="{ background: `linear-gradient(135deg, ${l.face.eyeColor} 50%, ${l.face.backgroundColor} 50%)` }" /> <span class="truncate">{{ l.name }}</span>
+            </Button>
+          </div>
+        </template>
+        <template v-if="pictures?.length && panels">
+          <p class="flex items-center gap-2 pt-1 font-extrabold"><Image class="size-4 text-primary" /> Picture on its face</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button v-for="p in pictures" :key="p.id" type="button" class="size-14 overflow-hidden rounded-full border-2 transition-colors hover:border-primary" :title="p.name" :aria-label="`Show ${p.name}`" @click="send({ type: 'picture', on: true, picture: p.id, name: p.name }, p.name)"><PictureFace :id="p.id" :label="p.name" /></button>
+            <Button variant="outline" size="sm" class="rounded-xl" @click="send({ type: 'picture', on: false }, 'Its eyes are back')">Take it away</Button>
+          </div>
+          <p class="text-xs text-muted-foreground">It stays until you take it away or touch the robot.</p>
+        </template>
       </Card>
 
       <Card class="gap-3 px-4 py-4">

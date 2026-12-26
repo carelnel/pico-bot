@@ -84,3 +84,58 @@ export function speedLine(s: Pick<SpeedState, 'phase' | 'mbps' | 'progress' | 'd
     case 'failed': return 'fail'
   }
 }
+
+// --- your line over time ------------------------------------------------------------------------------
+
+/** How many times a day it can test by itself. Measurement Lab asks for four at most from a program, at random times. */
+export const speedSchedules = [0, 1, 2, 4] as const
+
+export interface SpeedPoint { at: string; down: number | null; up: number | null; ping: number | null; auto: boolean }
+export interface SpeedLog {
+  agreed: boolean
+  perDay: number
+  /** When the next one is due, roughly. */
+  next: string | null
+  points: SpeedPoint[]
+}
+
+export const median = (values: number[]): number | null => {
+  if (!values.length) return null
+  const v = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(v.length / 2)
+  return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2
+}
+
+/** Megabytes one test takes: ten seconds each way, at full speed. */
+export const testMegabytes = (down: number, up: number): number => ((down + up) * 10) / 8
+
+export const dayParts = [
+  { key: 'night', label: 'Night', hours: [0, 6] },
+  { key: 'morning', label: 'Morning', hours: [6, 12] },
+  { key: 'afternoon', label: 'Afternoon', hours: [12, 18] },
+  { key: 'evening', label: 'Evening', hours: [18, 24] },
+] as const
+
+export interface SpeedSummary {
+  usual: { down: number; up: number } | null
+  /** The usual download in each part of the day, once there are three results in it. */
+  parts: { label: string; down: number; tests: number }[]
+  /** Well below the usual (under 60%), newest first. */
+  slow: SpeedPoint[]
+  failed: number
+}
+
+export function speedSummary(points: SpeedPoint[], hourOf: (at: string) => number): SpeedSummary {
+  const good = points.filter((p): p is SpeedPoint & { down: number; up: number } => p.down !== null && p.up !== null)
+  const down = median(good.map((p) => p.down))
+  const up = median(good.map((p) => p.up))
+  return {
+    usual: down === null || up === null ? null : { down, up },
+    parts: dayParts.flatMap((part) => {
+      const there = good.filter((p) => hourOf(p.at) >= part.hours[0] && hourOf(p.at) < part.hours[1])
+      return there.length >= 3 ? [{ label: part.label, down: median(there.map((p) => p.down))!, tests: there.length }] : []
+    }),
+    slow: down !== null && good.length >= 4 ? good.filter((p) => p.down < down * 0.6).reverse() : [],
+    failed: points.length - good.length,
+  }
+}

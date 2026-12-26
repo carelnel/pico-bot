@@ -97,6 +97,10 @@ copy that, roger, sensors show, on it, steady as she goes, commander, all system
 - Entering hyper-sleep. Night, commander.
 - Powering down to standby. Wake me if the aliens come.
 
+### talk_start
+- Channel open. What's on your mind?
+- Comms are live. What are we discussing?
+
 ### stop
 - Copy that.
 - Standing down.
@@ -209,6 +213,13 @@ copy that, roger, sensors show, on it, steady as she goes, commander, all system
 
 ### monday
 - Monday, Commander. New mission. Let's launch.
+
+### false_wake
+- False positive logged. Returning to standby.
+- Correction accepted. That signal was not for me.
+
+### false_wake_none
+- No recent activation on record.
 
 ### insult
 - Hostile transmission received, Commander. Logging it.

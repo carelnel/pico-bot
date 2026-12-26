@@ -5,7 +5,6 @@ import type { NavGroup } from '~/lib/nav'
 import { isActivePath, navGroups, navItems, ownPage, tabBar } from '~/lib/nav'
 import { soundModes } from '~~/shared/settings'
 
-const { toasts } = useToast()
 const route = useRoute()
 const { show: showSearch } = useSearch()
 const isActive = (to: string) => isActivePath(route.path, to)
@@ -49,7 +48,7 @@ const demoWhy = computed(() => {
   if (d.on) return d.until ? `Until ${new Date(d.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Until you switch it off.'
   return `${d.away.join(' and ')} ${d.away.length > 1 ? 'are' : 'is'} away from home.`
 })
-const curtain = computed(() => demoNow.value && !demoReveal.value && ['/today', '/memory'].includes(route.path))
+const curtain = computed(() => demoNow.value && !demoReveal.value && ['/today', '/memory', '/changes'].includes(route.path))
 watch(demoNow, (on) => !on && (demoReveal.value = false))
 const reveal = (on: boolean) => (demoReveal.value = on)
 usePoll(refresh, 8000)
@@ -215,7 +214,7 @@ onMounted(() => useVirtualRobot().resume())
       <div v-if="curtain" class="mx-auto mt-10 flex max-w-md flex-col items-center gap-4 rounded-3xl border bg-card p-8 text-center">
         <span class="flex size-14 items-center justify-center rounded-2xl bg-primary/15 text-primary"><EyeOff class="size-7" /></span>
         <h1 class="text-xl font-extrabold">Tucked away during the demo</h1>
-        <p class="text-sm text-pretty text-muted-foreground">This page shows your own reminders, calendar, lists and memories. While a demo is on it stays covered, in case other people can see this screen.</p>
+        <p class="text-sm text-pretty text-muted-foreground">This page is about your own things. While a demo is on it stays covered, in case other people can see this screen.</p>
         <Button @click="reveal(true)"><Eye /> Show it anyway</Button>
       </div>
       <div v-else :class="demoNow && !demoReveal && 'demo-veil'"><slot /></div>
@@ -297,32 +296,7 @@ onMounted(() => useVirtualRobot().resume())
       </button>
     </nav>
 
-    <!-- Toasts -->
-    <div class="pointer-events-none fixed inset-x-0 bottom-36 z-[70] flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:items-end lg:pr-6" role="status" aria-live="polite">
-      <TransitionGroup name="toast">
-        <div
-          v-for="t in toasts"
-          :key="t.id"
-          class="pointer-events-auto max-w-md rounded-2xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-xl"
-          :class="t.tone === 'bad' ? 'border-destructive/40 bg-popover text-destructive' : t.tone === 'good' ? 'border-good/40 bg-popover text-foreground' : 'bg-popover'"
-        >
-          <span v-if="t.tone === 'good'" class="mr-1.5 inline-block size-2 rounded-full bg-good align-middle" />{{ t.text }}
-        </div>
-      </TransitionGroup>
-    </div>
-
+    <AppToasts />
     <VirtualDock />
   </div>
 </template>
-
-<style>
-.toast-enter-active,
-.toast-leave-active {
-  transition: all 0.25s ease;
-}
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  transform: translateY(8px);
-}
-</style>

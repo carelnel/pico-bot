@@ -2,6 +2,7 @@
 // The whole robot as in the design mockups: round face in a soft square head, neck, body with the
 // 8x8 chest matrix, stubby arms and feet. The arms move for gestures, like the two servos would;
 // the head stays still (there is no head servo).
+import type { ScreenCard } from '~~/shared/card'
 import type { ChestAnimation, CustomChestAnimation } from '~~/shared/chest'
 import type { ClockOptions, ClockPalette } from '~~/shared/clock'
 import type { FaceLook } from '~~/shared/face'
@@ -12,6 +13,8 @@ import type { ArmStep } from '~~/shared/moves'
 import { armMoves, armsAfter, armsAt as armsWhen, TALK_BEAT_GAP_MS, TALK_BEAT_LEVEL, talkBeats } from '~~/shared/moves'
 import { pretendVoice } from '~~/shared/life'
 import { reaction } from '~~/shared/reactions'
+import type { PlayingCard } from '~~/shared/playing'
+import type { TickerCard } from '~~/shared/ticker'
 
 const props = withDefaults(
   defineProps<{
@@ -19,6 +22,8 @@ const props = withDefaults(
     chest?: string
     thinking?: boolean
     text?: string[] | null
+    /** Something it was asked for, in big letters in place of its eyes (shared/card.ts). */
+    card?: ScreenCard | null
     look?: Partial<FaceLook> | null
     /** The colour of the printed body: a key from shared/shell.ts. */
     shell?: string | null
@@ -63,8 +68,14 @@ const props = withDefaults(
     chestOwn?: boolean
     /** The virtual robot: the speed test's dial on its face. */
     speed?: { mbps: number; caption: string; uploading: boolean; figure?: string; result: { down: string; up: string; ping: string } | null } | null
+    /** A picture on its face instead of the eyes: its id in the library, or its dots. */
+    picture?: string | Uint8Array | null
+    /** The song on its face, and the moment it began. */
+    song?: { card: PlayingCard; began: number } | null
+    /** The stopwatch, a timer or the like on its face, and the moment it began. */
+    ticker?: { card: TickerCard; began: number } | null
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false, chestOwn: false, speed: null },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, card: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false, chestOwn: false, speed: null, picture: null, song: null, ticker: null },
 )
 const emit = defineEmits<{ startupDone: [] }>()
 
@@ -262,6 +273,9 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
               <span class="mt-1 text-[9px] tracking-widest opacity-60">{{ speed.result.ping }}</span>
             </div>
           </div>
+          <PictureFace v-else-if="picture && !booting" :id="typeof picture === 'string' ? picture : undefined" :dots="typeof picture === 'string' ? null : picture" label="The picture on its face" />
+          <TickerFace v-else-if="ticker && !booting" :card="ticker.card" :began="ticker.began" :look="look" />
+          <PlayingFace v-else-if="song && !booting" :card="song.card" :began="song.began" :look="look" />
           <ClockFace v-else-if="clock && !booting" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" :weather="clock.weather" />
           <RobotFace
             v-else
@@ -275,6 +289,7 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
             :season="season"
             :thinking="thinking && !booting"
             :text="booting ? null : text"
+            :card="booting ? null : card"
             :look="look"
             :look-around="lookAround"
             :blink-every="blinkEvery"

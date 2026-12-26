@@ -281,8 +281,8 @@ function wakeStandIn(server: Server) {
   return it
 }
 
-/** A microphone that hums and a speaker that swallows: enough for the engine to listen and speak. */
-function standInSound() {
+/** A microphone that hums and a speaker that swallows: enough for the engine to listen and speak. `ms`: how long it speaks for, at least. */
+function standInSound(ms = 0) {
   const heard = { played: 0, beeps: 0, listening: 0, recorded: 0 }
   const sound: VirtualSound = {
     play(body): Playback {
@@ -295,6 +295,7 @@ function standInSound() {
           if (part.done || stopped) break
           bytes += part.value.length
         }
+        for (let t = 0; t < ms && !stopped; t += 20) await sleep(20)
         heard.played += bytes
         return stopped
       })()
@@ -357,6 +358,22 @@ describe('the virtual robot\'s engine against the real server', () => {
     expect(view.sayingAt).toBe(1)
   })
 
+  it('shows its version in big letters when asked, then its eyes again; ordinary talk has no text', async () => {
+    const seen = new Set<string>()
+    const watch = setInterval(() => seen.add(view.screen), 20)
+    bot.type('what version of the firmware are you running right now?')
+    await until(() => view.screen === 'text' && view.card, 'the version on its face')
+    expect(view.card).toMatchObject({ title: 'VERSION', lines: [expect.stringMatching(/^\d+\.\d+\.\d+$/)] })
+    await until(() => view.mode === 'idle', 'it to have spoken')
+    expect(view.screen).toBe('text')
+    await until(() => view.screen === 'eyes', 'its eyes to come back')
+    seen.clear()
+    bot.type('what is the meaning of life?')
+    await until(() => view.saying.includes('forty-two') && view.mode === 'idle', 'the answer')
+    clearInterval(watch)
+    expect([...seen]).not.toContain('text')
+  }, 40_000)
+
   it('does what the portal sends, and reports it done', async () => {
     const sent = (await send({ type: 'expression', name: 'love', seconds: 30 })).json
     await until(() => view.expression === 'love', 'the face to change')
@@ -416,8 +433,18 @@ describe('the virtual robot\'s engine against the real server', () => {
     // Tap to talk. Without a microphone on the page it waits for something typed; another tap ends that.
     await press('right')
     await until(() => view.typeNow > 0, 'it to listen')
+    expect(view.talking).toBe(false)
+    await sleep(500)
     await press('right')
     await until(() => view.typeNow === 0, 'it to stop listening')
+    await rests()
+    // Tapped twice: the same, at once, and then a conversation. Another tap, and it is over.
+    await press('right', 2)
+    await until(() => view.typeNow > 0, 'it to listen')
+    expect(view.talking).toBe(true)
+    await sleep(500)
+    await press('right')
+    await until(() => view.typeNow === 0 && !view.talking, 'the conversation to end')
     await rests()
     // "Try it" on the Buttons page.
     const before = (await asked()).length
@@ -426,14 +453,19 @@ describe('the virtual robot\'s engine against the real server', () => {
     expect((await s.api(`/api/robots/${me.id}/button`, { body: slot('explode') })).status).toBe(400)
     await until(() => view.saying, 'the answer')
     await rests()
-  }, 60_000)
+  }, 100_000)
 
   it('says it can do what the newest firmware can, so nothing is held back from it', async () => {
-    expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true })
+    expect((await s.api(`/api/robots/${me.id}`)).json.capabilities).toMatchObject({ life: 1, show: true, speedtest: true, panels: 1, ticker: 1 })
   })
 
   it('plays a reaction when patted and when sent one, and a nod of the eyes', async () => {
     await until(() => view.mode === 'idle' && !view.busy, 'it to be free', 30)
+    // By itself it fidgets, by chance and more so at night, and says something when it is patted. Each of
+    // those takes the face, and would do so in the middle of what is sent here.
+    await s.api('/api/settings/quirks', { method: 'PUT', body: { enabled: false } })
+    await sleep(2500)
+    await until(() => view.mode === 'idle' && !view.busy, 'it to be free again', 30)
     const n = view.scene.n
     bot.pat()
     expect(view.scene).toMatchObject({ name: 'pat', n: n + 1 })
@@ -497,6 +529,47 @@ describe('the virtual robot\'s engine against the real server', () => {
     await until(() => view.mode === 'idle' && !view.busy && view.screen === 'eyes' && !view.speed, 'the eyes to come back', 40)
   }, 120_000)
 
+  it('has the stopwatch ticking on its face from "start" to "stop", with counting in between', async () => {
+    await until(() => view.mode === 'idle' && !view.busy, 'it to be free', 30)
+    bot.type('start the stopwatch')
+    await until(() => view.screen === 'ticker' && view.ticker?.card.kind === 'stopwatch', 'the stopwatch on its face', 20)
+    // It began when it was asked for, not when the words had been said.
+    const began = view.ticker!.began
+    const r = await until(async () => (await s.api(`/api/robots/${me.id}`)).json.ticker, 'the portal to know')
+    expect(Math.abs(r.began - began)).toBeLessThan(3000)
+    await send({ type: 'ticker', on: true, kind: 'count', label: '', total: 2, from: 1 })
+    await until(() => view.ticker?.card.kind === 'count', 'the counting')
+    await until(() => view.screen === 'ticker' && view.ticker?.card.kind === 'stopwatch', 'the stopwatch to be back')
+    expect(Math.abs(view.ticker!.began - began)).toBeLessThan(1500)
+    bot.type('stop the stopwatch')
+    await until(() => view.screen === 'text' && view.card?.title === 'STOPWATCH', 'the time it took', 20)
+    await until(() => view.screen === 'eyes' && !view.ticker, 'the eyes to come back', 20)
+  }, 100_000)
+
+  it('shows a picture on its face until it is taken away, and the song that is playing', async () => {
+    await until(() => view.mode === 'idle' && !view.busy && view.screen === 'eyes', 'it to be free', 40)
+    const dots = Buffer.alloc(240 * 240 * 2, 0x5a)
+    const up = await fetch(`${s.url}/api/pictures?name=Our%20logo`, { method: 'POST', body: dots, headers: { 'content-type': 'application/octet-stream', origin: s.url } })
+    expect(up.status).toBe(200)
+    const picture = await up.json() as { id: string; name: string }
+    expect(picture.name).toBe('Our logo')
+    await send({ type: 'picture', on: true, picture: picture.id })
+    await until(() => view.screen === 'picture' && view.picture, 'the picture')
+    expect(Buffer.from(view.picture!).equals(dots)).toBe(true)
+    await until(async () => (await s.api(`/api/robots/${me.id}`)).json.state.picture === picture.id, 'the portal to know')
+    await send({ type: 'picture', on: false })
+    await until(() => view.screen === 'eyes' && !view.picture, 'the eyes to come back')
+    await send({ type: 'playing', on: true, title: ['SULTANS OF SWING'], artist: ['DIRE STRAITS'], duration: 348, at: 60, sent: Date.now() })
+    await until(() => view.screen === 'playing' && view.song, 'the song')
+    expect(Math.abs(Date.now() - view.song!.began - 60_000)).toBeLessThan(6000)
+    const song = await until(async () => (await s.api(`/api/robots/${me.id}`)).json.song, 'the portal to know the song')
+    expect(song).toMatchObject({ title: ['SULTANS OF SWING'], duration: 348 })
+    // A pat takes it away.
+    bot.pat()
+    await until(() => view.screen === 'eyes' && !view.song, 'the eyes to come back', 20)
+    expect((await s.api(`/api/pictures/${picture.id}`, { method: 'DELETE' })).status).toBe(200)
+  }, 60_000)
+
   it('without arms or a chest, says so to the server and leaves them still', async () => {
     await bot.setParts({ ...bot.parts, arms: false, chest: 'none' })
     const r = await until(async () => {
@@ -530,6 +603,18 @@ describe('the virtual robot\'s engine against the real server', () => {
     expect(ears.sockets).toBe(1)
     expect(view.wake).toBe('listening')
 
+    // Called by name with conversations on: it goes on listening, without the wake word.
+    await s.api('/api/settings/wake', { method: 'PUT', body: { ...(await s.api('/api/settings')).json.wake, followUp: true } })
+    await sleep(3500)
+    await until(() => view.wake === 'listening' && ears.sockets === 2, 'it to listen with the new setting', 20)
+    ears.controls.length = 0
+    ears.arm('tell me a joke')
+    await until(() => view.talking && view.mode === 'listening', 'it to hear the wake word')
+    await until(() => ears.controls.some((c) => c.includes('"listen"')), 'it to listen on', 30)
+    await until(() => view.talking && view.mode === 'listening', 'it to show that')
+    bot.conversation()
+    await until(() => ears.controls.some((c) => c.includes('reset')) && view.mode === 'idle', 'the conversation to end')
+
     // Switched off in the portal: the microphone is let go.
     await s.api('/api/settings/wake', { method: 'PUT', body: { ...(await s.api('/api/settings')).json.wake, enabled: false } })
     await until(() => view.wake === 'off' && heard.listening === 0, 'the microphone to be let go')
@@ -551,6 +636,86 @@ describe('the virtual robot\'s engine against the real server', () => {
     await until(() => view.mode === 'idle' && !view.busy, 'it to finish', 30)
     io.sound = null
   })
+
+  const rests = () => until(() => view.mode === 'idle' && !view.busy && !view.talking && !view.recording, 'it to rest', 30)
+  const asked = async () => (await s.api(`/api/robots/${me.id}/conversations`)).json.map((c: { heard: string }) => c.heard) as string[]
+
+  it('has a conversation: a second click on Talk, and it listens after every answer until nobody speaks', async () => {
+    const { sound, heard } = standInSound(500)
+    io.sound = sound
+    await rests()
+    const before = (await asked()).length
+    speech.heard = 'what is the meaning of life?'
+    view.saying = ''
+    bot.talkClick()
+    await until(() => view.recording, 'it to record')
+    bot.talkClick()
+    expect(view).toMatchObject({ recording: true, talking: true })
+    await until(() => view.saying.includes('forty-two'), 'the first answer', 20)
+    speech.heard = 'tell me a joke'
+    await until(() => view.recording, 'it to listen again by itself', 20)
+    expect(view.talking).toBe(true)
+    await until(() => view.mode === 'speaking', 'the second answer', 20)
+    speech.heard = ''
+    await until(() => view.recording, 'it to listen once more', 20)
+    await rests()
+    expect((await asked()).length).toBe(before + 2)
+    expect(heard.played).toBeGreaterThan(1000)
+    // And that was the end of it.
+    await sleep(2500)
+    expect(view.recording).toBe(false)
+  }, 60_000)
+
+  it('ends a conversation with its button, or with a goodbye', async () => {
+    speech.heard = 'what is the meaning of life?'
+    await rests()
+    const before = (await asked()).length
+    bot.conversation()
+    await until(() => view.recording && view.talking, 'the conversation to begin')
+    bot.conversation()
+    await rests()
+    expect((await asked()).length).toBe(before)
+    bot.conversation()
+    await until(() => view.saying.includes('forty-two') || view.mode === 'speaking', 'the answer', 20)
+    speech.heard = 'that\'s all'
+    await until(async () => (await asked())[0] === 'that\'s all', 'the goodbye', 30)
+    await rests()
+    await sleep(2500)
+    expect(view.recording).toBe(false)
+  }, 60_000)
+
+  it('plays twenty questions without a press for every answer', async () => {
+    await rests()
+    const before = (await asked()).length
+    speech.heard = 'let\'s play twenty questions'
+    bot.talkClick()
+    await until(() => view.recording, 'it to record')
+    await until(() => view.mode === 'thinking' || view.mode === 'speaking', 'it to hear that', 20)
+    speech.heard = 'no'
+    await until(async () => (await asked()).length >= before + 4, 'three answers, none of them asked for with a button', 50)
+    speech.heard = 'stop'
+    await until(async () => (await asked())[0] === 'stop', 'the end of the game', 30)
+    await rests()
+  }, 100_000)
+
+  it('listens after what it is saying when the server asks for that meanwhile (a game begun in the portal)', async () => {
+    speech.heard = 'no'
+    await rests()
+    const before = (await asked()).length
+    await s.api(`/api/robots/${me.id}/play`, { body: { what: 'game', text: 'let\'s play twenty questions' } })
+    await until(async () => (await asked()).length >= before + 3, 'two answers', 50)
+    speech.heard = 'stop'
+    await until(async () => (await asked())[0] === 'stop', 'the end of the game', 30)
+    await rests()
+    // Sent while it is in the middle of a sentence.
+    speech.heard = ''
+    await send({ type: 'say', text: 'This is a rather long sentence, so that there is time to ask for something else while it is still being said.' })
+    await until(() => view.mode === 'speaking', 'it to speak')
+    bot['todo'].push({ id: 999_999, type: 'listen' } as never)
+    await until(() => view.recording, 'it to listen after that', 20)
+    await rests()
+    io.sound = null
+  }, 100_000)
 
   it('stops when another window becomes the robot', async () => {
     const other = await switchOn()

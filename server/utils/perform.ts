@@ -8,6 +8,7 @@
 // Stopping the robot (the talk button, a touch, the knob) pauses the show where it was; "carry on"
 // picks it up again from the step that was cut short.
 import type { ExpressionKey, GestureKey } from '../../shared/face'
+import { banterOnDone, banterOnHeartbeat, bantering, stopBanter } from './banter'
 import { useDb } from './db'
 import { voiceFor } from './character'
 import { soundNow } from './notify'
@@ -76,7 +77,8 @@ function current(robotId: string): Show | null {
   return show
 }
 
-export const performing = (robotId: string): boolean => current(robotId) !== null
+/** In a show, or in a chat with another robot. */
+export const performing = (robotId: string): boolean => current(robotId) !== null || bantering(robotId)
 
 /** What is on, for the portal: its title and how far along it is. */
 export function showFor(robotId: string): { kind: string; title: string; step: number; steps: number } | null {
@@ -117,6 +119,7 @@ function voice(show: Show, index: number): Promise<Clip> {
  * first step goes out when that one is done), or nothing (it starts at the next check-in).
  */
 export function startShow(robotId: string, plan: ShowPlan, after: 'reply' | number | null = null, from = 0): void {
+  stopBanter(robotId)
   paused.delete(robotId)
   if (from >= plan.steps.length) return
   const show: Show = { ...plan, robotId, at: from, waiting: after, readyAt: 0, clips: new Map(), voiced: new Set(), touched: Date.now(), busy: false }
@@ -136,10 +139,12 @@ export function resumeShow(robotId: string, after: 'reply' | number | null = nul
 /**
  * Ends the show on a robot. With `keep`, it can be carried on later from the step it had reached
  * (`back` steps earlier when the step that was playing was cut off).
+ * A chat with another robot ends for both, and can't be carried on.
  */
 export function stopShow(robotId: string, keep = true, back = 1): boolean {
+  const chatted = stopBanter(robotId)
   const show = shows.get(robotId)
-  if (!show) return false
+  if (!show) return chatted
   shows.delete(robotId)
   // A step that was queued but not picked up yet is taken back.
   if (typeof show.waiting === 'number') {
@@ -185,6 +190,7 @@ async function next(show: Show): Promise<void> {
 
 /** Every check-in of a robot: hands over the next step when the robot is ready for it. */
 export async function showOnHeartbeat(robotId: string, mode: string | null | undefined): Promise<void> {
+  await banterOnHeartbeat(robotId, mode)
   const show = current(robotId)
   if (!show) return
   if (show.waiting === 'reply') {
@@ -208,6 +214,7 @@ export async function showOnHeartbeat(robotId: string, mode: string | null | und
 
 /** A command came back from the robot: the step is over (next one, please), or it was cut short. */
 export function showOnDone(robotId: string, commandId: number, ok: boolean): void {
+  banterOnDone(robotId, commandId, ok)
   const show = shows.get(robotId)
   if (!show || show.waiting !== commandId) return
   if (!ok) {

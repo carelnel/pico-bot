@@ -16,10 +16,15 @@ talks back (Piper), and gives you a web portal to play with and configure every 
   chest, and ring again every half minute until you tap its head, talk to it or press Stop.
   Everything is kept on your own server.
 - **Your day.** A morning briefing (weather, calendar, reminders), a nudge before each meeting,
-  a warning before it rains, and "put lunch with Sam in my calendar on Friday at one": into the
-  robot's own calendar (which your calendar app can subscribe to) or a CalDAV calendar.
+  a warning before rain, strong wind or strong sun, and "put lunch with Sam in my calendar on Friday at one": into the
+  robot's own calendar (which your calendar app can subscribe to) or a CalDAV calendar. "Move it to three" and "cancel lunch with Sam" work too.
 - **Lists and notes.** "Add milk and eggs to the shopping list", "what's on my to-do list?",
+  "make a packing list",
   "remember that the spare key is in the blue pot", "what do you remember?".
+- **On your phone when you are out.** Reminders, alarms and meetings as notifications, through your
+  browser or the free ntfy app, with a button to be told again later.
+- **Something to fall asleep to.** Rain, the sea, a fan or white noise, and "stop in 30 minutes" for
+  whatever is playing.
 - **As loud as you want.** Mute, Soft, Visual only and Do not disturb, by voice ("do not disturb
   for an hour") or with one tap from any page. Muted, its answers scroll across the chest. Night
   mode dims the lights and quietens it between two times. Every kind of alert can be made quieter
@@ -51,6 +56,9 @@ talks back (Piper), and gives you a web portal to play with and configure every 
 - **More handy answers.** Unit conversions, the time in another city, the phase of the moon,
   whether you need an umbrella, how to spell a word, "choose between pizza and pasta", friends'
   birthdays, a water count, and a countdown to a day you pin.
+- **Dates.** Mention a birthday, an anniversary or a plan and it keeps it, tells you a week before,
+  the day before and on the day, and knows the answer to "what happens in August?".
+- **Habits.** It asks whether you did your exercises, counts the days in a row, and cheers.
 - **Your own commands.** Teach it a phrase: what it answers, the face and drawing that go with
   it, and a web address to call (a smart-home hook, a script).
 - **Goes where you go.** It remembers its settings and every Wi-Fi network you give it. Somewhere
@@ -119,7 +127,8 @@ short:
 
 1. Solder the header pins of the board and of every part. Pins that are only pushed through
    don't connect, and everything on them stays dark.
-2. Put MicroPython (1.22 or newer) on the board with Thonny.
+2. Put MicroPython (1.22 or newer) on the board: from the portal in Chrome or Edge (**Build & flash**
+   → **Set up the board**), or with Thonny.
 3. Wire one part at a time ([wiring for every part and board](docs/wiring.md)) and run its
    **board test**: a small program you paste into Thonny that tries that one part and says what
    is wrong, down to which two wires are swapped.
@@ -173,8 +182,8 @@ calendar, music, memory, your own commands, AI keys) is shared by all of them.
   the portal).
 - **Remote**: one screen for your phone: type to it, make it say something, run words across
   its chest, change its face. The portal can be added to a phone's home screen.
-- **Today**: running timers, reminders and alarms, the next days of your calendar, the shopping
-  and to-do lists, what it remembers, and what it told you by itself. A box at the top takes
+- **Today**: running timers, reminders and alarms, the next days of your calendar, your
+  lists, what it remembers, and what it told you by itself. A box at the top takes
   anything you would say to it, typed.
 - **Sound & alerts**: mute, the four sound modes, volume and both brightness sliders in one
   place (also one tap away from every page), a table of what it tells you about with a Try button
@@ -208,8 +217,11 @@ calendar, music, memory, your own commands, AI keys) is shared by all of them.
   feeds, so the robot can answer "what's on today?". The weather also drives the chest's Current
   weather and the weather faces. Here too: the morning briefing, meeting and rain alerts, and
   where new events go (the robot's own calendar, served at `/api/calendar/feed.ics`, or CalDAV).
+- **Earlier settings**: what was changed and when, with an undo for each change.
 - **System**: versions, a check-up of everything with a link to where each thing is fixed,
-  backup and restore, an optional portal password, clearing history, a few numbers for fun,
+  backup and restore (all of it or one part), copies of the daily backup on a network drive (SMB),
+  in a cloud folder (WebDAV) or on another disk, an optional portal password, guest links that open
+  only the Remote, clearing history, a few numbers for fun,
   what's new, and the update commands.
 
 Light, dark and five accent colours; works on a phone.
@@ -389,7 +401,8 @@ nobody is at the desk and nothing is playing. You can also say "update yourself"
 version are you?".
 
 **A robot on 0.7 or earlier** (0.5.2 included). Updating over Wi-Fi arrived in 0.8, so it needs a
-cable one last time. Its card says so and walks through it: download the program files
+cable one last time. In Chrome or Edge that is one button on the **USB cable** page. Its card also
+walks through it with Thonny: download the program files
 (`/api/firmware/program`, a zip with everything except `config.py`), open Thonny, stop the robot,
 upload the files over the old ones, restart. Your `config.py` with its pins and Wi-Fi stays as it
 is, and the robot stays paired. The program fills in what an old `config.py` does not have and

@@ -4,6 +4,7 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { kvGet, kvSet } from './db'
+import { forgetGuests, guestOut } from './guests'
 
 interface Stored { salt: string; hash: string }
 const COOKIE = 'picobot'
@@ -31,6 +32,8 @@ export function setPassword(password: string): void {
   if (!password) {
     kvSet('portal-password', null)
     kvSet('portal-sessions', null)
+    // Without a password nothing is closed, and old links should not come back to life with the next one.
+    forgetGuests()
     return
   }
   const salt = randomBytes(16)
@@ -50,6 +53,7 @@ export function signIn(event: H3Event): void {
 }
 
 export function signOut(event: H3Event): void {
+  guestOut(event)
   const tokens = [getCookie(event, COOKIE), getCookie(event, SECURE_COOKIE)].filter(Boolean)
   if (tokens.length) kvSet('portal-sessions', Object.fromEntries(Object.entries(sessions()).filter(([t]) => !tokens.includes(t))))
   deleteCookie(event, COOKIE, { path: '/' })

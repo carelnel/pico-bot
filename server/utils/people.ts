@@ -1,10 +1,8 @@
-// Other people's birthdays and the one countdown that is pinned to the chest.
+// Dates in words, and the one countdown that is pinned to the chest. (Birthdays are facts in its
+// memory: memory.ts and dates.ts.)
 import { zonedDate } from '../../shared/clock'
 import { kvGet } from './db'
 import { timeZone } from './settings'
-
-export interface Birthday { name: string; month: number; day: number }
-export const birthdays = (): Birthday[] => kvGet<Birthday[]>('birthdays', [])
 
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const monthName = (m: number): string => months[m] ?? ''
@@ -19,13 +17,6 @@ export function ordinal(n: number): string {
 export function daysUntil(at: Date): number {
   const now = zonedDate(timeZone())
   return Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000)
-}
-
-export function birthdaysToday(): Birthday[] {
-  const now = zonedDate(timeZone())
-  const leap = new Date(now.getFullYear(), 1, 29).getDate() === 29
-  // Somebody born on the 29th of February has their day on the 28th in the years without one.
-  return birthdays().filter((b) => b.month === now.getMonth() + 1 && (b.day === now.getDate() || (!leap && b.month === 2 && b.day === 29 && now.getDate() === 28)))
 }
 
 /** The pinned countdown, with the days left (null when none is pinned or it is over). */

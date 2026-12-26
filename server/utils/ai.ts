@@ -16,20 +16,28 @@ import { voiceCommands } from '../../shared/commands'
 import type { Usage } from '../../shared/cost'
 import { cheapest, costCents, noUsage } from '../../shared/cost'
 import { ReplyReader, SentenceCutter } from '../../shared/stream'
+import { dayOf, daysLabel, streakOf } from '../../shared/habits'
 import { knowsWho } from './character'
+import { allHabits } from './habits'
 import { agendaForPrompt, upcomingEvents } from './calendar'
 import { zonedDate } from '../../shared/clock'
+import { listTitle } from '../../shared/lists'
 import { spokenWhen } from '../../shared/when'
 import { kvGet, kvSet, useDb } from './db'
 import { addDiary, diaryLines, memoriesFor } from './memory'
+import { dateNote, toldToday } from './dates'
+import { topicKeys, topics } from '../../shared/facts'
 import { getPersonality, houseRules } from './personality'
 import { moodFor } from './quirks'
+import { allLists, isOwnList } from './lists'
 import { listItems, pendingReminders, toWallClock } from './reminders'
-import { conversations, getRobot } from './robots'
+import { conversations, getRobot, robotsToTell } from './robots'
 import { getSettings, timeZone, settingsFor } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
 import type { DemoState } from './demo'
 import { demoForId } from './demo'
+import { isGuestTalk } from './guests'
+import { aboutForPrompt, screenRules } from './about'
 
 export const actionTypes = ['reminder', 'alarm', 'timer', 'calendar_event', 'shopping_add', 'todo_add', 'remember', 'forget', 'do', 'look_up'] as const
 
@@ -41,6 +49,8 @@ export const actionSchema = z.object({
   when: z.string().default(''),
   /** Minutes from now (reminder, alarm, timer), or how long an event lasts. 0 when not used. */
   minutes: z.number().default(0),
+  /** For "remember": which category of its memory the fact belongs in. */
+  about: z.string().default('none').catch('none'),
 })
 export type AiAction = z.infer<typeof actionSchema>
 
@@ -49,6 +59,8 @@ export const replySchema = z.object({
   expression: z.enum(expressionKeys),
   chest: z.enum(chestKeys),
   gesture: z.enum(gestureKeys),
+  /** One of its own facts to show on its screen, by name, or a figure (server/utils/about.ts). Usually empty. */
+  screen: z.string().default(''),
   actions: z.array(actionSchema).default([]),
 })
 export type AiReply = z.infer<typeof replySchema>
@@ -58,23 +70,25 @@ export type AiReply = z.infer<typeof replySchema>
 const jsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['expression', 'gesture', 'chest', 'actions', 'say'],
+  required: ['expression', 'gesture', 'chest', 'screen', 'actions', 'say'],
   properties: {
     expression: { type: 'string', enum: [...expressionKeys], description: `The face to show while speaking: ${expressions.map((e) => `${e.key} (${e.use})`).join(', ')}.` },
     gesture: { type: 'string', enum: [...gestureKeys], description: 'A small arm movement that fits the mood: wave (hello, goodbye), flap (pleased), cheer (celebrating), dance, droop (sad, sorry, tired), shrug (not knowing), startle (a fright), stretch (waking, a yawn), giggle (something funny). Use none for plain answers.' },
     chest: { type: 'string', enum: [...chestKeys], description: `The 8x8 chest drawing to show after speaking. Pick one that fits what you said: ${chestKeys.filter((k) => !['listening', 'speaking', 'startup', 'wifi'].includes(k)).map((k) => `${k} (${(chestWhen[k] ?? '').replace(/\.$/, '').toLowerCase()})`).join('; ')}.` },
+    screen: { type: 'string', description: 'Something to show in big letters on the round screen while speaking, only as the instructions about the screen allow. Almost always empty.' },
     actions: {
       type: 'array',
       description: 'Things to actually do, only when the person asked for them. Usually empty.',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'text', 'when', 'minutes'],
+        required: ['type', 'text', 'when', 'minutes', 'about'],
         properties: {
           type: { type: 'string', enum: [...actionTypes] },
           text: { type: 'string', description: 'What to be reminded of, the timer or alarm name, the event title, the item(s) for the list, the fact to remember, a word or two of the fact to forget, for "do" the sentence to act on, or for "look_up" the question to search the web for.' },
           when: { type: 'string', description: 'Local date and time as YYYY-MM-DDTHH:MM for a reminder, alarm or event at a set time. Empty otherwise.' },
           minutes: { type: 'number', description: 'Minutes from now for a reminder or timer given as a delay; for an event, how long it lasts. 0 when not used.' },
+          about: { type: 'string', enum: [...topicKeys, 'none'], description: `For "remember", what the fact is about: ${topics.map((t) => `${t.key} (${t.about})`).join('; ')}. "none" for every other action.` },
         },
       },
     },
@@ -193,19 +207,30 @@ function ownNotes(robotId: string | null, heard: string, settings: Settings, gue
   const now = zonedDate(timeZone())
   const hide = guests.hide
   const facts = hide.memory ? [] : memoriesFor(heard)
-  if (facts.length) parts.push(`# What you know about ${known ? 'your owner' : `${settings.ai.ownerName || 'your owner'}, who may not be the one talking`} (your memory)\n${facts.map((m) => `- ${m.text}`).join('\n')}`)
+  if (facts.length) {
+    const groups = topics.flatMap((t) => {
+      const some = facts.filter((m) => m.topic === t.key)
+      return some.length ? [`## ${t.label}\n${some.map((m) => `- ${m.text}${dateNote(m)}`).join('\n')}`] : []
+    })
+    parts.push(`# What you know about ${known ? 'your owner' : `${settings.ai.ownerName || 'your owner'}, who may not be the one talking`} (your memory)\n${groups.join('\n')}`)
+    const told = toldToday(robotId)
+    if (told.length) parts.push(`# What you already reminded them of today, by yourself\n${told.map((t) => `- ${t}`).join('\n')}`)
+  }
   if (settings.chat.diary && !hide.memory) {
     const diary = diaryLines(settings.chat.diaryDays, 12).reverse()
     if (diary.length) parts.push(`# Your diary of earlier conversations (oldest first)\n${diary.map((d) => `- ${d.day}: ${d.text}`).join('\n')}`)
   }
   // In a demo it only knows of what was set during the demo itself (a timer for the people watching).
+  const habits = hide.reminders ? [] : allHabits().filter((h) => !h.paused)
+  if (habits.length) parts.push(`# Habits they keep (you ask about each, and count the days in a row)\n${habits.map((h) => `- "Did you ${h.text}?" ${daysLabel(h.days)} at ${h.at}, ${streakOf(h, now)} in a row, ${h.log[dayOf(now)] === undefined ? 'not answered today' : h.log[dayOf(now)] ? 'done today' : 'not done today'}`).join('\n')}`)
   const pending = pendingReminders().filter((r) => !r.robotId || r.robotId === robotId).filter((r) => !hide.reminders || r.kind === 'timer' || (guests.since && r.createdAt >= guests.since)).slice(0, 12)
   if (pending.length) {
     parts.push(`# Reminders, alarms and timers you are keeping\n${pending.map((r) => `- ${r.kind}${r.text ? ` "${r.text}"` : ''}: ${spokenWhen(toWallClock(new Date(r.dueAt)), now)}${r.repeat ? ` (${r.repeat})` : ''}`).join('\n')}`)
   }
-  for (const list of hide.lists ? [] : ['shopping', 'todo']) {
-    const items = listItems(list).slice(0, 25)
-    if (items.length) parts.push(`# The ${list === 'todo' ? 'to-do' : 'shopping'} list\n${items.map((i) => `- ${i.text}`).join('\n')}`)
+  for (const { id, name } of hide.lists ? [] : allLists()) {
+    const items = listItems(id).slice(0, 25)
+    if (items.length) parts.push(`# The ${listTitle(name)}\n${items.map((i) => `- ${i.text}`).join('\n')}`)
+    else if (isOwnList(id)) parts.push(`# The ${listTitle(name)}\n(empty)`)
   }
   return parts
 }
@@ -231,10 +256,10 @@ function anyoneRules(owner: string, word: string): string {
 
 /** What changes while it is being shown to other people (the Demo page). */
 function guestRules(owner: string, guests: DemoState): string {
-  const kept = [guests.hide.calendar && 'calendar', guests.hide.reminders && 'reminders and alarms', guests.hide.lists && 'shopping and to-do lists', guests.hide.memory && 'what you remember about them and your diary', guests.hide.messages && 'messages from their other systems'].filter(Boolean)
+  const kept = [guests.hide.calendar && 'calendar', guests.hide.reminders && 'reminders and alarms', guests.hide.lists && 'shopping list and other lists', guests.hide.memory && 'what you remember about them and your diary', guests.hide.messages && 'messages from their other systems'].filter(Boolean)
   return [
     '# You have guests',
-    `Right now ${owner} is showing you to other people: colleagues, friends, an audience. Whoever is talking may be a guest and not ${owner}. Be at your most charming: curious about the people you meet, quick, funny, happy to show what you can do (your faces, your chest lights, your arms, timers, the weather, the time, jokes, games).`,
+    `${guests.why === 'guest' ? `The one you are talking to now is a guest of ${owner}, typing to you from their own phone, and not ${owner}.` : `Right now ${owner} is showing you to other people: colleagues, friends, an audience. Whoever is talking may be a guest and not ${owner}.`} Be at your most charming: curious about the people you meet, quick, funny, happy to show what you can do (your faces, your chest lights, your arms, timers, the weather, the time, jokes, games).`,
     kept.length ? `Keep ${owner}'s private life private. You don't have access to their ${kept.join(', ')} while guests are here, and you never repeat personal details about ${owner}, their home or their family, not even from the notes above. If someone asks, say cheerfully that this is between you and ${owner}, and offer something else. Don't add actions that would change those things.` : '',
     'A timer, or a reminder for a few minutes from now, is fine: guests love those.',
   ].filter(Boolean).join('\n')
@@ -272,12 +297,12 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
       ? 'Now and then, when you are curious, you may end with one short question back. Not every time. When your reply ends with a question, your microphone opens again for the answer, so only end on a question you want answered.'
       : 'Don\'t end your reply with a question, unless you need the answer to do what was asked.',
     '# What you hear\nYou hear people through a microphone and a speech recogniser, so the words you get can be wrong: a name spelt oddly, a word swapped for one that sounds like it, a sentence cut short. Work out what was most likely said and answer that. If you really can\'t tell, ask in a few words. A short sentence often leans on what was just said; look at the conversation so far.',
-    '# How to answer\nReply with JSON only: "expression" (your face), "gesture" (a little movement), "chest" (your chest LEDs), "actions" and "say" (what you speak). Choose a face and a chest drawing that fit this reply; don\'t wear the same face every time.',
+    '# How to answer\nReply with JSON only: "expression" (your face), "gesture" (a little movement), "chest" (your chest LEDs), "screen" (usually empty), "actions" and "say" (what you speak). Choose a face and a chest drawing that fit this reply; don\'t wear the same face every time.',
     [
       '# What you can really do',
       'Through "actions" you can: set a reminder, an alarm or a timer; put an event in your own calendar; add to the shopping or to-do list; remember a fact; forget one.',
       'For a time of day use "when" in local time; for "in twenty minutes" use "minutes". If a time is needed and you can\'t tell which, ask instead of guessing.',
-      'There is also "do": it hands a sentence to your built-in skills, exactly as if they had said it to you. Use it when what they want is one of the skills below but they said it in a roundabout way, or to cancel or change something. Put the plain sentence in "text" ("cancel the reminder about the dentist", "play some jazz", "what\'s the weather tomorrow"). The skill says its own answer after yours, so keep "say" to a word or two, or leave it empty.',
+      'There is also "do": it hands a sentence to your built-in skills, exactly as if they had said it to you. Use it when what they want is one of the skills below but they said it in a roundabout way, or to cancel or change something. Put the plain sentence in "text" ("cancel the reminder about the dentist", "move lunch with Sam to three", "add sunscreen to the packing list", "play some jazz", "what\'s the weather tomorrow"). The skill says its own answer after yours, so keep "say" to a word or two, or leave it empty.',
       'Add an action only when it was asked for or clearly wanted, and never claim to have done something you have no action for. Leave "actions" empty otherwise.',
       ...(canSearch(settings)
         ? ['You can look things up on the web. When an answer needs facts from today\'s world that you can\'t know or may have out of date (the news, a result or a score, a price, opening hours, who holds a post now, anything recent), add one "look_up" action with the question to search for in "text", written out in full so it makes sense by itself. In "say" put only a few words to say while you look ("Let me check.", "One moment, I\'ll look that up."): the answer is found and spoken after. Don\'t guess such an answer, and don\'t look up what you already know, or the time, the weather and the calendar, which you are given.']
@@ -289,14 +314,20 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
         : chat.learn === 'auto'
         ? 'Memory: when your owner tells you something lasting about themselves (a name, a person or a pet, a like or a dislike, a plan, a date), add a "remember" action with the fact as one plain sentence, so you still know it next week. Do it quietly, without announcing it. Don\'t save passing remarks, moods or anything already in your memory.'
         : 'Memory: only add a "remember" action when your owner asks you to remember something.',
+      'A date in a fact: write it out in full with the month in words ("the 14th of August", "the 12th of March 2027" when it is a single day), never "tomorrow" or "next Friday". You bring up birthdays, anniversaries and coming events from your memory by yourself, a week before, the day before and on the day, so they need no reminder action.',
+      'When they ask about a date, a month or what is coming up ("what happens in August?"), they mean their own life. Answer from your memory first, then the calendar and the reminders, and name everything you have for those days at once, without asking which day they mean. "The 3rd of August" without a year is the coming one, or every year; a year in your memory belongs only to that one fact. Bring up history or the news only when they ask for that, and if you know of nothing, say so.',
       'If someone says something you remembered is wrong or should be forgotten, add a "forget" action with a word or two that pick it out.',
     ].join('\n'),
+    screenRules(settings),
     `# Your built-in skills (for "do")\n${skills()}`,
     ...(known ? [] : [anyoneRules(ai.ownerName || 'your owner', personality.owner)]),
     ...(guests.on ? [guestRules(ai.ownerName || personality.owner, guests)] : []),
   ].join('\n\n')
 
   const live: string[] = [`It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`]
+  live.push(aboutForPrompt(as, settings, guests.on))
+  const others = robotsToTell().filter((r) => r.id !== robotId)
+  if (others.length) live.push(`${robotId && getRobot(robotId).room ? `You are in this room: ${getRobot(robotId).room}. ` : ''}The other robots here: ${others.map((r) => `${r.name}${r.room ? ` (${r.room})` : ''}`).join(', ')}. To pass a message on, use "do" with "tell the kitchen that ...", with the room, the robot's name or "everyone".`)
   live.push(...ownNotes(robotId, heard, settings, guests, known))
   if (robotId && settings.quirks.enabled) {
     try {
@@ -352,6 +383,7 @@ export function parseReply(text: string): AiReply {
     expression: pick(loose.expression, expressionKeys, 'neutral'),
     chest: pick(loose.chest, chestKeys, 'speaking'),
     gesture: pick(loose.gesture, gestureKeys, 'none'),
+    screen: typeof loose.screen === 'string' ? loose.screen : '',
     actions,
   }
 }
@@ -610,7 +642,7 @@ export interface AskOptions {
   personality?: Personality
   notes?: string[]
   /** The face, chest and gesture, as soon as they are known (before the words). */
-  onLook?: (look: { expression?: string; chest?: string; gesture?: string }) => void
+  onLook?: (look: { expression?: string; chest?: string; gesture?: string; screen?: string }) => void
   /** Each sentence as it is finished, already tidied for speaking. */
   onSentence?: (sentence: string) => void
   /** Aborted when the robot is interrupted: the AI is told to stop writing. */
@@ -646,7 +678,7 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
     const from = guests.on && guests.hide.memory && guests.since ? Date.parse(guests.since) : 0
     const recent = conversations(robotId, ai.rememberTurns).filter((c) => Date.now() - Date.parse(c.createdAt) < 2 * 3600_000 && Date.parse(c.createdAt) >= from)
     for (const c of recent.reverse()) {
-      history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ expression: c.expression ?? 'neutral', gesture: 'none', chest: 'speaking', actions: [], say: c.reply }) })
+      history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ expression: c.expression ?? 'neutral', gesture: 'none', chest: 'speaking', screen: '', actions: [], say: c.reply }) })
     }
   }
   const personality = opts.personality ?? (await getPersonality(ai.personality))
@@ -698,10 +730,10 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
       const cents = recordUsage(raw.model, raw.usage)
       const base = { provider: target.provider, model: raw.model, via: index > 0 ? ('other' as const) : target.via, usage: raw.usage, cents, totalMs: Date.now() - started }
       if (raw.stop === 'refusal') {
-        return { ...base, firstMs: base.totalMs, say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none', actions: [] }
+        return { ...base, firstMs: base.totalMs, say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none', screen: '', actions: [] }
       }
       if (raw.stop === 'format' && !spoken.length) {
-        return { ...base, firstMs: base.totalMs, say: 'Hmm, I lost my words there. Say that again?', expression: 'confused', chest: 'warning', gesture: 'none', actions: [] }
+        return { ...base, firstMs: base.totalMs, say: 'Hmm, I lost my words there. Say that again?', expression: 'confused', chest: 'warning', gesture: 'none', screen: '', actions: [] }
       }
       // An AI that doesn't stream (or answers outside the format) arrives here in one piece.
       if (!reader.raw) onText(raw.text)
@@ -940,7 +972,7 @@ export async function writeDiary(robotId: string, force = false): Promise<string
   const settings = settingsFor(robotId)
   if (!settings.chat.diary || settings.ai.provider === 'none' || writing.has(robotId)) return null
   const mark = kvGet<number>(`diary-mark:${robotId}`, 0)
-  let turns = conversations(robotId, 40).filter((c) => c.id > mark).reverse()
+  let turns = conversations(robotId, 40).filter((c) => c.id > mark && !isGuestTalk(robotId, c.id)).reverse()
   // In a demo that keeps its memory to itself, what the room says never reaches the diary: not by
   // a timer that was set before the demo began, and not by the button on the Memory page. Only
   // what was said before the demo can still get its line.

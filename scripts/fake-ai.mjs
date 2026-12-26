@@ -32,6 +32,11 @@ export function think(heard, { system = '', json = true } = {}) {
       if (/nothing at all/.test(about)) return 'I would rather not.'
       return [`TITLE: The Tale of ${about.replace(/^(a|an|the) /, '').replace(/\b\w/g, (c) => c.toUpperCase())}`, `[happy] Once there was ${about}.`, '[surprised] One day something odd happened.', '[scared storm] It was a dark and windy night.', '[thinking] What to do?', '[excited cheer] Then it had an idea!', '[love star] And everything turned out well.'].join('\n')
     }
+    if (/conversations between two small desk robots/.test(system)) {
+      const about = /They talk about: (.+)/.exec(heard)?.[1]
+      if (!about) return 'I would rather not.'
+      return [`A: [happy wave] Hey Botje, have you heard about ${about}?`, `B: [thinking] ${about.replace(/^./, (c) => c.toUpperCase())}? Only good things.`, 'A: [excited cheer] Then we agree on something.', 'B: [surprised] That has never happened before!', 'A: [wink] Don\'t get used to it.'].join('\n')
+    }
     if (/You are playing twenty questions\. The other player/.test(system)) {
       const asked = (heard.match(/^\d+\. /gm) ?? []).length
       return asked === 0 ? 'ASK: Is it bigger than a breadbox?' : asked === 1 ? 'ASK: Does it have keys?' : 'GUESS: a piano'
@@ -46,7 +51,7 @@ export function think(heard, { system = '', json = true } = {}) {
     const topic = /interview/.test(t) ? 'was nervous about a job interview on Friday' : /holiday|trip/.test(t) ? 'is planning a trip' : 'chatted about their day'
     return `The owner ${topic}.`
   }
-  const reply = { expression: 'happy', gesture: 'none', chest: 'speaking', actions: [], say: '' }
+  const reply = { expression: 'happy', gesture: 'none', chest: 'speaking', screen: '', actions: [], say: '' }
   const knows = (word) => new RegExp(`^- .*${word}`, 'im').test(system)
   if (/my sister(?:'s| is) (?:called |named )?(\w+)/.test(t)) {
     const name = /my sister(?:'s| is) (?:called |named )?(\w+)/.exec(t)[1]
@@ -77,6 +82,14 @@ export function think(heard, { system = '', json = true } = {}) {
       reply.say = 'Let me check.'
       reply.expression = 'thinking'
     }
+  } else if (/firmware|which release/.test(t)) {
+    // Asked in a way no built-in command knows: answered from the facts it was given.
+    const v = /version (\d+\.\d+\.\d+)/.exec(system.split('# Facts about yourself')[1] ?? '')
+    reply.say = v ? `That would be ${v[1].split('.').join(' point ')}, as far as I know.` : 'No idea, sorry.'
+    reply.screen = 'version'
+  } else if (/everest/.test(t)) {
+    reply.say = 'It is eight thousand eight hundred and forty-nine metres high. Quite a climb.'
+    reply.screen = '8,849 m'
   } else if (/story|\blong\b/.test(t)) {
     reply.say = 'Once there was a very small screw who lived at the bottom of a drawer. Every day it dreamed of holding something together. One morning a hand came down and picked it up. It went into a robot, right behind the left eye, and it has been proud ever since.'
     reply.chest = 'sparkle'

@@ -17,6 +17,10 @@ export interface SpokenWhen {
   assumedTime: boolean
   /** Set when it was said as a delay ("in ten minutes"): how many seconds. */
   inSeconds?: number
+  /** A day was named, not only a time: "tomorrow at three" and "on Friday", but not "at three". */
+  dayNamed?: boolean
+  /** A time on the clock that could be morning or evening ("at three"), so half a day was guessed. */
+  vague?: boolean
 }
 
 const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
@@ -82,7 +86,9 @@ function takeClock(text: string): { clock: Clock; rest: string } | null {
  * (normalizeHeard does that).
  */
 export function parseWhen(text: string, now: Date): SpokenWhen | null {
-  let t = ` ${text.toLowerCase().replace(/[,]/g, ' ').replace(/\s+/g, ' ').trim()} `
+  // Typed with a colon ("7:15 every weekday"), it is a time, "at" or not; "05:30" is always the morning.
+  const typed = text.toLowerCase().replace(/(?:\b(?:at|by|around|about) )?\b(\d{1,2}):([0-5]\d)\b(?!:)(?!\s*[ap]\.? ?m\b)/g, (_, h: string, m: string) => ` at ${h} ${m}${/^0[1-9]$/.test(h) ? ' am' : ''} `).replace(/(\d):([0-5]\d)/g, '$1 $2')
+  let t = ` ${typed.replace(/[,]/g, ' ').replace(/\s+/g, ' ').trim()} `
   let repeat: Repeat = ''
   let weekday: number | null = null
   let dayOffset: number | null = null
@@ -152,6 +158,7 @@ export function parseWhen(text: string, now: Date): SpokenWhen | null {
 
   const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0, 0, 0)
   let assumedTime = false
+  let vague = false
   const dayNamed = dayOffset !== null || weekday !== null
   if (clock) {
     let h = clock.h
@@ -159,6 +166,7 @@ export function parseWhen(text: string, now: Date): SpokenWhen | null {
     if (ampm === 'pm' && h < 12) h += 12
     else if (ampm === 'am' && h === 12) h = 0
     else if (!ampm && !clock.exact && h <= 12) {
+      vague = true
       if ((dayNamed && dayOffset !== 0) || repeat) {
         // "tomorrow at 3" is the afternoon; "tomorrow at 8" the morning. ("Today at 8" is whichever 8 is still to come.)
         if (h >= 1 && h <= 6) h += 12
@@ -186,7 +194,7 @@ export function parseWhen(text: string, now: Date): SpokenWhen | null {
   // Already gone by today: the next time it comes round.
   if (at.getTime() <= now.getTime() && (dayOffset === null || dayOffset === 0) && weekday === null) at.setDate(at.getDate() + 1)
   if (repeat) at.setTime(nextRepeat(at, repeat, now).getTime())
-  return { at, repeat, rest: tidy(t), assumedTime }
+  return { at, repeat, rest: tidy(t), assumedTime, dayNamed, vague }
 }
 
 function tidy(rest: string): string {

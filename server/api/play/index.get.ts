@@ -1,6 +1,7 @@
 import { quizTopics } from '../../../shared/quiz'
 import { storySeconds, writeScenes } from '../../../shared/stories'
 import { things } from '../../../shared/twenty'
+import { banterFor } from '../../utils/banter'
 import { canSearch } from '../../utils/ai'
 import { focusFor } from '../../utils/day'
 import { activeGame, bestRounds, learnedThings, playTally, quizScore } from '../../utils/games'
@@ -19,7 +20,7 @@ export default defineEventHandler((event) => {
   return {
     ai: playAi(robot),
     search: canSearch(settingsFor(robot)),
-    robots: listRobots('paired').map((r) => ({ id: r.id, name: r.name, online: r.online, game: activeGame(r.id)?.kind ?? null, show: showFor(r.id), paused: pausedShow(r.id), focus: focusFor(r.id) })),
+    robots: listRobots('paired').map((r) => ({ id: r.id, name: r.name, online: r.online, game: activeGame(r.id)?.kind ?? null, show: showFor(r.id), chat: banterFor(r.id), room: r.room ?? null, paused: pausedShow(r.id), focus: focusFor(r.id) })),
     tally: playTally(),
     quiz: { today: quizScore(), best, topics: quizTopics.map((t) => ({ key: t.key, label: t.label })) },
     twenty: { knows: things.length, learned: learnedThings().map((t) => t.name) },

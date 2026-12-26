@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Try what?' })
   if (parsed.data.what === 'briefing') {
     const text = await briefingText(robot.id)
-    await alert({ kind: 'briefing', text, scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
+    await alert({ kind: 'briefing', text, scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id, phone: false })
     return { text }
   }
   await tryQuirk(robot, parsed.data.what)

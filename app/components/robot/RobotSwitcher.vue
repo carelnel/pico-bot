@@ -9,6 +9,7 @@ import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigge
 withDefaults(defineProps<{ /** Fills the width of the menu. */ wide?: boolean; /** What the page does with it: "Settings of". */ lead?: string }>(), { lead: 'Settings of' })
 const { robots, robot, robotId, name, pick } = useCurrentRobot()
 const route = useRoute()
+const guest = useIsGuest()
 
 async function choose(id: string) {
   // On a robot's own page the other one's page takes its place.
@@ -21,7 +22,7 @@ async function choose(id: string) {
 </script>
 
 <template>
-  <NuxtLink v-if="robots && !robots.length" to="/robots/add" class="inline-flex items-center gap-2.5 rounded-2xl border border-dashed bg-background/50 py-1.5 pr-3 pl-1.5 text-left transition-colors hover:border-primary/60" :class="wide && 'w-full'">
+  <NuxtLink v-if="robots && !robots.length && !guest" to="/robots/add" class="inline-flex items-center gap-2.5 rounded-2xl border border-dashed bg-background/50 py-1.5 pr-3 pl-1.5 text-left transition-colors hover:border-primary/60" :class="wide && 'w-full'">
     <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Bot class="size-5" /></span>
     <span class="min-w-0">
       <span class="block text-[11px] leading-tight font-semibold text-muted-foreground">{{ lead }}</span>
@@ -43,7 +44,7 @@ async function choose(id: string) {
     </PopoverTrigger>
     <PopoverPortal>
       <PopoverContent align="start" :side-offset="6" :collision-padding="12" class="z-50 w-72 rounded-2xl border bg-popover p-2 text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95">
-        <p class="px-2 pt-1 pb-1.5 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">Your robots</p>
+        <p class="px-2 pt-1 pb-1.5 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">{{ guest ? 'Robots' : 'Your robots' }}</p>
         <PopoverClose
           v-for="r in robots"
           :key="r.id"
@@ -59,7 +60,7 @@ async function choose(id: string) {
           </span>
           <Check v-if="r.id === robotId" class="size-4 shrink-0 text-primary" />
         </PopoverClose>
-        <PopoverClose as-child>
+        <PopoverClose v-if="!guest" as-child>
           <NuxtLink to="/robots/add" class="mt-1 flex items-center gap-3 rounded-xl border-t px-2 py-2.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
             <span class="flex size-9 items-center justify-center rounded-xl bg-muted"><Plus class="size-4" /></span> Add a robot
           </NuxtLink>

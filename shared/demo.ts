@@ -10,6 +10,7 @@ import { chestAnimations } from './chest'
 import { clockFaceKeys } from './clock'
 import { expressionKeys, gestureKeys } from './face'
 import { framesToHex, marqueeFrames } from './marquee'
+import { pictureIdPattern } from './picture'
 import type { AlertKind } from './settings'
 
 // --- The show -----------------------------------------------------------------------------------
@@ -18,6 +19,7 @@ import type { AlertKind } from './settings'
  * One step of the show. The first item says what it is:
  *  f face (an expression)         c chest animation          m chest frames (hex, ms a frame)
  *  g gesture (arms)               t words on the face        n the "thinking" network, 1 or 0
+ *  p a picture on its face (its id)
  *  k a clock face ('' = its own)  b beeps (Hz, ms, Hz, ms…)  l look (x, y)
  *  w wait (ms)
  * Steps run one after the other without a pause; only `w` takes time.
@@ -30,6 +32,7 @@ export type ShowStep =
   | ['t', ...string[]]
   | ['n', 0 | 1]
   | ['k', string]
+  | ['p', string]
   | ['b', ...number[]]
   | ['l', number, number]
   | ['w', number]
@@ -67,6 +70,8 @@ export interface ShowOptions {
   farewell?: string
   /** The clock face for the "clock" act ('' = the one it rests with). */
   clockFace?: string
+  /** A picture (a logo) it wears after it says hello, and once more at the end. */
+  picture?: string
 }
 
 /** Words for the face: capitals, at most twelve characters a line, at most two lines. */
@@ -90,6 +95,7 @@ export function buildShow(options: ShowOptions = {}): ShowScore {
   const message = (options.message ?? '').trim() || 'HELLO!'
   const scroll = marqueeFrames(message.slice(0, 28))
   const clockFace = options.clockFace && (clockFaceKeys as readonly string[]).includes(options.clockFace) ? options.clockFace : ''
+  const logo = (ms: number): ShowStep[] => (options.picture && pictureIdPattern.test(options.picture) ? [['p', options.picture], ['c', 'sparkle'], ['w', ms]] : [])
   const all: Record<ShowActKey, ShowAct> = {
     hello: {
       k: 'hello',
@@ -98,6 +104,7 @@ export function buildShow(options: ShowOptions = {}): ShowScore {
         ['f', 'surprised'], ['c', 'notification'], tune([660, 90], [990, 140]), ['w', 1000],
         ['f', 'happy'], ['c', 'happy'], ['g', 'wave'], ['w', 1900],
         ['t', ...faceWords(options.greeting, 'HI!')], ['w', 1700],
+        ...logo(3200),
         ['f', 'happy'], ['c', 'heartbeat'], ['w', 900],
       ],
     },
@@ -156,6 +163,7 @@ export function buildShow(options: ShowOptions = {}): ShowScore {
       s: [
         ['f', 'wink'], ['c', 'love'], ['g', 'wave'], ['w', 2100],
         ['t', ...faceWords(options.farewell, 'BYE!')], ['w', 1700],
+        ...logo(2600),
         ['f', 'happy'], ['c', 'heartbeat'], ['g', 'center'], ['w', 600],
       ],
     },
@@ -177,6 +185,7 @@ export function showProblem(score: ShowScore): string | null {
       if (op === 'c' && !chests.has(a)) return `${act.k}: no chest animation called ${a}`
       if (op === 'g' && !(gestureKeys as readonly string[]).includes(a)) return `${act.k}: no gesture called ${a}`
       if (op === 'k' && a !== '' && !(clockFaceKeys as readonly string[]).includes(a)) return `${act.k}: no clock face called ${a}`
+      if (op === 'p' && !pictureIdPattern.test(a)) return `${act.k}: that is not a picture`
       if (op === 'm' && !/^([0-9a-f]{16})+$/.test(a)) return `${act.k}: chest frames are not rows of hex`
       if (op === 't' && step.slice(1).some((line) => String(line).length > 12)) return `${act.k}: a line of words is too long for the face`
       if (op === 'b' && (step.length % 2 !== 1 || step.slice(1).some((n) => typeof n !== 'number' || n <= 0))) return `${act.k}: beeps are pairs of Hz and ms`
@@ -192,7 +201,7 @@ export function showProblem(score: ShowScore): string | null {
 export const privateGroups = [
   { key: 'calendar', label: 'Calendar', blurb: 'What\'s on today, your next meeting, the morning briefing, meeting alerts.' },
   { key: 'reminders', label: 'Reminders and alarms', blurb: 'The ones you set before the demo: it won\'t read them out, ring them or change them.' },
-  { key: 'lists', label: 'Shopping and to-do lists', blurb: 'It won\'t read them out, and nobody can add to them or clear them.' },
+  { key: 'lists', label: 'Your lists', blurb: 'It won\'t read them out, and nobody can add to them or clear them.' },
   { key: 'memory', label: 'Memories and diary', blurb: 'What it knows about you stays out of its answers, birthdays included, and it learns nothing new from the room.' },
   { key: 'messages', label: 'Messages from other systems', blurb: 'Home Assistant, scripts and anything else that sends it a message.' },
 ] as const
@@ -202,20 +211,23 @@ export type Hidden = Record<PrivateGroup, boolean>
 
 /** Built-in voice commands that read out, or change, something of the owner's. */
 export const privateCommands: Record<string, PrivateGroup> = {
-  agenda_today: 'calendar', agenda_tomorrow: 'calendar', next_event: 'calendar', briefing: 'calendar', event_add: 'calendar', day_summary: 'calendar',
+  agenda_today: 'calendar', agenda_tomorrow: 'calendar', next_event: 'calendar', briefing: 'calendar', event_add: 'calendar', event_cancel: 'calendar', event_move: 'calendar', event_undo: 'calendar', day_summary: 'calendar',
   remind_list: 'reminders', alarm_list: 'reminders', alarm_set: 'reminders', alarm_cancel: 'reminders', remind_cancel: 'reminders', remind_back: 'reminders', missed: 'reminders',
+  habit_new: 'reminders', habit_done: 'reminders', habit_list: 'reminders', habit_stop: 'reminders',
   list_add: 'lists', list_read: 'lists', list_remove: 'lists', list_clear: 'lists',
-  remember: 'memory', recall: 'memory', forget: 'memory', birthday_add: 'memory',
+  list_new: 'lists', list_names: 'lists', list_rename: 'lists', list_delete: 'lists', list_undo: 'lists', list_unknown: 'lists',
+  remember: 'memory', recall: 'memory', forget: 'memory', birthday_add: 'memory', dates_in: 'memory',
+  announce: 'messages',
 }
 
 /** Commands nobody in an audience should be able to give, whatever is kept private. */
-export const ownerOnlyCommands = ['update_self']
+export const ownerOnlyCommands = ['update_self', 'update_all', 'room_do', 'room_set', 'address', 'network', 'portal']
 
 /** A reminder set during a demo ("remind me in a minute to clap") is part of the fun, if it is soon. */
 export const DEMO_REMINDER_MINUTES = 60
 
 /** Whether a date somebody asks about is a person's birthday (the owner's, or one it was told), not the robot's own. */
-export const somebodysBirthday = (text?: string | null): boolean => /\bbirthday\b/i.test(text ?? '') && !/^\s*your (own )?birthday\s*$/i.test(text ?? '')
+export const somebodysBirthday = (text?: string | null): boolean => /\b(birthday|anniversary)\b/i.test(text ?? '') && !/^\s*your (own )?birthday\s*$/i.test(text ?? '')
 
 /**
  * Whether a built-in command is off limits during a demo. `soon` is, for a reminder being set, how

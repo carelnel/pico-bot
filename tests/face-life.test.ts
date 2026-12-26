@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expressionKeys, eyeSize, faceGeometry, faceThemeKeys, poses } from '../shared/face'
+import { corner, expressionKeys, eyeSize, eyeTuning, faceGeometry, faceThemeKeys, poses, sized } from '../shared/face'
 import type { EyeBox } from '../shared/life'
 import { eyeBox, eyeMoveKeys, eyeMoves, eyeStyles, Life, lifeNumbers, shrunk, squeezed } from '../shared/life'
 import { armMoves, armsAfter, armsAt, movesMs, talkBeats } from '../shared/moves'
@@ -41,7 +41,8 @@ function lifeScript(seed: number, steps: number): Op[] {
     else if (r < 50) ops.push(['blink', [0, 800, 2500, 4000, 30000][rnd(5)]!])
     else if (r < 53) ops.push(['around', rnd(2)])
     else if (r < 56) ops.push(['steady', rnd(2)])
-    else if (r < 60) talking = talking ? 0 : 20 + rnd(120)
+    else if (r < 58) ops.push(['tune', 60 + rnd(14) * 5, rnd(21) - 10])
+    else if (r < 62) talking = talking ? 0 : 20 + rnd(120)
     if (talking) {
       talking--
       ops.push(['speak', talking ? rnd(256) : -1])
@@ -60,6 +61,7 @@ function runLife(seed: number, ops: Op[]): unknown[][] {
   const L = new Life(seed)
   const box: EyeBox = { cx: 0, cy: 0, ew: 0, eh: 0, cut0: 0, cut1: 0 }
   const out: unknown[][] = []
+  let geo: typeof GEO & { size?: number } = GEO
   for (const op of ops) {
     const [what, a, b, c] = op as [string, never, never, never]
     if (what === 'step') {
@@ -70,7 +72,7 @@ function runLife(seed: number, ops: Op[]): unknown[][] {
         const size = eyeSize[theme as keyof typeof eyeSize]
         for (const side of [-1, 1]) {
           const ring = L.eyes[side < 0 ? 0 : 1]!.shape === 'ring'
-          eyeBox(L, side, GEO, size.rx, size.ry, ring ? wide : 1024, ring ? tall : 1024, cut, box)
+          eyeBox(L, side, geo, size.rx, size.ry, ring ? wide : 1024, ring ? tall : 1024, cut, box)
           row.push(box.cx, box.cy, box.ew, box.eh, box.cut0, box.cut1)
         }
       }
@@ -85,7 +87,8 @@ function runLife(seed: number, ops: Op[]): unknown[][] {
     else if (what === 'blink') L.blinkMs = a
     else if (what === 'around') L.lookAround = Boolean(a)
     else if (what === 'steady') L.steady = Boolean(a)
-    else if (what === 'sizes') out.push([squeezed(a, b, c), shrunk(a, b)])
+    else if (what === 'tune') geo = { ...GEO, size: a, eyeDX: GEO.eyeDX + b }
+    else if (what === 'sizes') out.push([squeezed(a, b, c), shrunk(a, b), sized(a, b)])
   }
   return out
 }
@@ -259,6 +262,47 @@ describe('how the face moves', () => {
       // It looks at you most of the time, and away often enough to seem to be thinking of something.
       expect(away).toBeGreaterThan(100)
       expect(home).toBeGreaterThan(away)
+    }
+  })
+
+  it('keeps eyes of any size and spacing inside their patches, and the patches on the screen and apart', () => {
+    const box: EyeBox = { cx: 0, cy: 0, ew: 0, eh: 0, cut0: 0, cut1: 0 }
+    const { size: sizes, spacing } = eyeTuning
+    for (const by of [spacing.min, spacing.max]) {
+      const half = GEO.boxW / 2
+      expect(120 - (GEO.eyeDX + by) - half).toBeGreaterThanOrEqual(0)
+      expect(2 * (GEO.eyeDX + by)).toBeGreaterThanOrEqual(GEO.boxW)
+      for (const theme of faceThemeKeys) {
+        for (const size of [sizes.min, sizes.max]) {
+          const geo = { ...GEO, eyeDX: GEO.eyeDX + by, size }
+          const L = new Life(5)
+          for (let t = 0; t < 40_000; t += 40) {
+            if (t % 2000 === 0) L.pose(expressionKeys[(t / 2000) % expressionKeys.length]!)
+            L.step(40)
+            for (const side of [-1, 1]) {
+              const e = L.eyes[side < 0 ? 0 : 1]!
+              const ring = e.shape === 'ring'
+              eyeBox(L, side, geo, eyeSize[theme].rx, eyeSize[theme].ry, ring ? eyeStyles[theme][0] : 1024, ring ? eyeStyles[theme][1] : 1024, eyeStyles[theme][2], box)
+              const w = ring || e.shape === 'open' ? box.ew : sized(32, size)
+              expect(Math.abs(box.cx - 120 - side * geo.eyeDX) + w, `${theme} ${L.shownKey} at ${size}%`).toBeLessThanOrEqual(half)
+              if (ring || e.shape === 'open') expect(Math.abs(box.cy - geo.eyeY) + box.eh, `${theme} ${L.shownKey} at ${size}%`).toBeLessThanOrEqual(GEO.boxH / 2)
+            }
+          }
+        }
+      }
+    }
+  })
+
+  it('rounds corners from square through a pill to an oval', () => {
+    expect(corner(26, 41, 0)).toEqual([0, 0])
+    expect(corner(26, 41, 75)).toEqual([26, 26])
+    expect(corner(26, 41, 100)).toEqual([26, 41])
+    expect(corner(36, 13, 100)).toEqual([36, 13])
+    let last = 0
+    for (let r = 0; r <= 100; r += 5) {
+      const [x, y] = corner(26, 41, r)
+      expect(x + y).toBeGreaterThanOrEqual(last)
+      last = x + y
     }
   })
 

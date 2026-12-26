@@ -4,17 +4,21 @@
 //   - Radio stations and your own files, on the robot's little speaker: this server turns them
 //     into the plain 16 kHz sound the robot plays, with ffmpeg, and the robot streams that.
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { spawn, spawnSync } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { basename, extname, join, relative, resolve } from 'node:path'
 import type { Readable } from 'node:stream'
 import type { Command } from '../../shared/protocol'
 import { marqueeFrames, framesToHex } from '../../shared/marquee'
+import type { NoiseKey } from '../../shared/sounds'
+import { MAX_STOP_SECONDS, noises } from '../../shared/sounds'
 import { dataDir, kvGet, kvSet } from './db'
 import { modernFirmware } from './notify'
-import { getRobot, queueCommand } from './robots'
-import { getSettings } from './settings'
+import { getRobot, hasQueued, listRobots, queueCommand } from './robots'
+import { getSettings, settingsFor } from './settings'
+import type { Song } from './songs'
+import { hasPanels, songCommand } from './songs'
 
 // --- Spotify ---------------------------------------------------------------------------------------
 
@@ -194,6 +198,10 @@ export interface Track { id: string; title: string; folder: string; path: string
 let trackCache: { at: number; folder: string; tracks: Track[] } | null = null
 const soundFiles = new Set(['.mp3', '.flac', '.ogg', '.oga', '.opus', '.m4a', '.aac', '.wav', '.wma'])
 
+export const isSoundFile = (name: string): boolean => soundFiles.has(extname(name).toLowerCase())
+/** The folder changed: look again the next time. */
+export const forgetTracks = (): void => void (trackCache = null)
+
 /** Every song in the music folder (and the folders in it), by name. */
 export function tracks(): Track[] {
   const root = musicFolder()
@@ -216,7 +224,7 @@ export function tracks(): Track[] {
         continue
       }
       if (st.isDirectory() && depth < 4) walk(full, depth + 1)
-      else if (st.isFile() && soundFiles.has(extname(name).toLowerCase())) {
+      else if (st.isFile() && isSoundFile(name)) {
         const rel = relative(root, full)
         out.push({ id: createHash('sha1').update(rel).digest('hex').slice(0, 12), title: basename(name, extname(name)).replace(/^\d+[\s._-]+/, '').replace(/_/g, ' '), folder: relative(root, dir), path: full })
       }
@@ -228,25 +236,35 @@ export function tracks(): Track[] {
 }
 
 export interface Playing {
-  source: 'spotify' | 'radio' | 'folder'
+  source: 'spotify' | 'radio' | 'folder' | 'noise'
   title: string
   where: string
   since: number
   /** For your own files: what comes next, as track ids. */
   queue?: string[]
   station?: string
+  /** For rain, sea or a fan: which. */
+  noise?: NoiseKey
   /** Started by an alarm: a tap on the robot's head stops it, wherever it plays. */
   alarm?: boolean
+  /** The robot's own speaker was needed for something else (it listened or talked) since this moment. */
+  pausedAt?: number
+  /** When it was last seen listening, thinking or talking since then: a conversation can take a while. */
+  talkedAt?: number
+  /** How many times in a row it stopped right after starting, so a station that is down isn't tried for ever. */
+  falls?: number
+  /** What a file says about itself, for the robot's face. */
+  song?: Song
 }
 const playing = new Map<string, Playing>()
 export const nowPlaying = (robotId: string): Playing | null => playing.get(robotId) ?? null
 
-const robotCanPlay = (robotId: string): string | null => {
+const robotCanPlay = (robotId: string, needsFfmpeg = true): string | null => {
   const robot = getRobot(robotId)
   if (!robot.capabilities.audio && robot.firmware !== 'sim') return 'I have no speaker yet, so I can\'t play that myself.'
   const [major = 0, minor = 0] = (robot.firmware ?? '0').split('.').map(Number)
   if (robot.firmware !== 'sim' && !(major > 0 || minor >= 8)) return 'I need the 0.8 firmware before I can play music myself.'
-  if (!hasFfmpeg()) return 'The server needs ffmpeg before I can play music myself.'
+  if (needsFfmpeg && !hasFfmpeg()) return 'The server needs ffmpeg before I can play music myself.'
   return null
 }
 
@@ -266,8 +284,20 @@ export async function holdingCommands<T>(job: () => Promise<T>): Promise<{ resul
   return { result, commands }
 }
 
-function announce(robotId: string, title: string): void {
+/**
+ * Tells what starts to play: on its face, where that is on and the robot can, or else scrolling once
+ * across its chest. `song` is left out for Spotify, which only knows a moment later which song it chose
+ * (tickNowPlaying puts it there).
+ */
+function announce(robotId: string, title: string, song?: Song): void {
   const robot = getRobot(robotId)
+  const mode = settingsFor(robotId).face.nowPlaying
+  if (mode !== 'off' && hasPanels(robot)) {
+    if (song) return send(robotId, songCommand(song, mode, { own: true }))
+    onFace.delete(robotId)
+    lookAgainAt = Date.now() + 1500
+    return
+  }
   if (modernFirmware(robot)) send(robotId, { type: 'matrix', frames: framesToHex(marqueeFrames(title).slice(0, 400)), ms: 75, loops: 1, label: `Now playing: ${title}`.slice(0, 60) })
   else send(robotId, { type: 'chest', name: 'music', seconds: 8 })
 }
@@ -275,7 +305,9 @@ function announce(robotId: string, title: string): void {
 function startOnRobot(robotId: string, path: string, now: Playing): void {
   playing.set(robotId, now)
   send(robotId, { type: 'music', path, title: now.title.slice(0, 80) })
-  announce(robotId, now.title)
+  // (No words across the chest for somebody who is trying to sleep.)
+  if (now.source === 'noise') send(robotId, { type: 'chest', name: now.noise === 'rain' ? 'rain' : 'music', seconds: 6 })
+  else announce(robotId, now.title, now.song ?? { title: now.title, artist: now.source === 'radio' ? 'Radio' : null })
 }
 
 function playStation(robotId: string, index: number): Playing {
@@ -285,22 +317,121 @@ function playStation(robotId: string, index: number): Playing {
   return now
 }
 
-function playTracks(robotId: string, list: Track[], what: string): Playing {
+/** What a sound file says about itself: its title, who it is by and how long it lasts. A file without tags is judged by its name. */
+export async function trackSong(track: Track): Promise<Song> {
+  const found = await new Promise<{ duration?: string; tags?: Record<string, string> }>((resolve) => {
+    execFile('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'format=duration:format_tags=title,artist:stream_tags=title,artist', '-of', 'json', `file:${track.path}`], { timeout: 4000, maxBuffer: 1024 * 1024 }, (error, out) => {
+      try {
+        const j = JSON.parse(out) as { format?: { duration?: string; tags?: Record<string, string> }; streams?: { tags?: Record<string, string> }[] }
+        // (Ogg files keep their tags with the sound, and some write them in capitals.)
+        resolve({ duration: j.format?.duration, tags: Object.fromEntries([...(j.streams ?? []).flatMap((s) => Object.entries(s.tags ?? {})), ...Object.entries(j.format?.tags ?? {})].map(([k, v]) => [k.toLowerCase(), v])) })
+      } catch {
+        resolve({})
+      }
+    })
+  })
+  const named = track.title.match(/^(.+?) - (.+)$/)
+  const duration = Number(found.duration)
+  return { title: found.tags?.title || named?.[2] || track.title, artist: found.tags?.artist || (found.tags?.title ? null : named?.[1]) || null, duration: Number.isFinite(duration) ? duration : null }
+}
+
+async function playTracks(robotId: string, list: Track[], what: string): Promise<Playing> {
   const now: Playing = { source: 'folder', title: list.length > 1 ? what : list[0]!.title, where: 'me', since: Date.now(), queue: list.slice(1, 200).map((t) => t.id) }
-  startOnRobot(robotId, `/api/device/music/file?id=${list[0]!.id}`, { ...now, title: list[0]!.title })
+  startOnRobot(robotId, `/api/device/music/file?id=${list[0]!.id}`, { ...now, title: list[0]!.title, song: await trackSong(list[0]!) })
   return now
+}
+
+// --- sleep and focus sounds -------------------------------------------------------------------------
+
+/** Rain, the sea, a fan or white noise on the robot's own speaker (see noise.ts), for a while or until stopped. */
+export function playNoise(robotId: string, key: NoiseKey, seconds?: number): Played {
+  const no = robotCanPlay(robotId, false)
+  if (no) throw new MusicError(no)
+  const title = noises.find((n) => n.key === key)!.label
+  const now: Playing = { source: 'noise', title, where: 'me', since: Date.now(), noise: key }
+  stopMusicIn(robotId, seconds ?? null)
+  startOnRobot(robotId, `/api/device/music/noise?kind=${key}`, now)
+  return { title, where: 'me', source: 'noise' }
+}
+
+// --- stopping after a while -------------------------------------------------------------------------
+
+/** When each robot's music stops by itself. */
+const stopsAt = new Map<string, number>()
+/** A sleep sound gets softer over its last half minute instead of breaking off. */
+export const FADE_SECONDS = 30
+
+/** "Stop in thirty minutes", for whatever is playing. Null takes it back. */
+export function stopMusicIn(robotId: string, seconds: number | null): void {
+  if (seconds === null) stopsAt.delete(robotId)
+  else stopsAt.set(robotId, Date.now() + Math.min(MAX_STOP_SECONDS, Math.max(5, seconds)) * 1000)
+}
+
+/** How many seconds until the music stops by itself, or null when it plays on. */
+export function musicStopsIn(robotId: string): number | null {
+  const at = stopsAt.get(robotId)
+  return at === undefined ? null : Math.max(0, Math.round((at - Date.now()) / 1000))
+}
+
+/** A robot has one speaker: talking or listening ends what it was playing. These have no end of their own, so they can go on after it. */
+const goesOn = (p: Playing) => p.source === 'noise' || p.source === 'radio'
+const PAUSE_MS = 90_000
+/** ... and after a long conversation nobody expects it any more. */
+const TALK_MS = 15 * 60_000
+
+/** After a question or a reminder: a sleep sound, or a station with a stop timer, goes on once the robot is quiet again. */
+function carryOn(robotId: string, was: Playing): void {
+  const robot = getRobot(robotId)
+  if (robot.online && ['listening', 'thinking', 'speaking'].includes(robot.state.mode ?? '') && Date.now() - was.pausedAt! < TALK_MS) was.talkedAt = Date.now()
+  const since = Date.now() - Math.max(was.pausedAt!, was.talkedAt ?? 0)
+  const heard = Date.parse(robot.lastSeen ?? '') >= was.pausedAt! + 2000
+  // It is playing already: something newer was started, or the end that was reported was the one before.
+  if (robot.state.music && heard) return void playing.set(robotId, { ...was, pausedAt: undefined, talkedAt: undefined })
+  if (since > PAUSE_MS || (was.source === 'radio' && !stopsAt.has(robotId) && since > 30_000)) {
+    playing.delete(robotId)
+    stopsAt.delete(robotId)
+    return
+  }
+  if (since < 4000 || !robot.online || robot.state.music || !['idle', 'clock', 'sleeping'].includes(robot.state.mode ?? 'idle')) return
+  if (!heard || hasQueued(robotId)) return
+  if (was.source === 'radio' && !stopsAt.has(robotId)) return
+  const at = was.source === 'radio' ? getSettings().music.stations.findIndex((s) => s.name === was.station) : 0
+  if (at < 0) return void playing.delete(robotId)
+  playing.set(robotId, { ...was, pausedAt: undefined, talkedAt: undefined, since: Date.now() })
+  queueCommand(robotId, { type: 'music', path: was.source === 'noise' ? `/api/device/music/noise?kind=${was.noise}` : `/api/device/music/radio?i=${at}`, title: was.title.slice(0, 80) }, 'system')
+  // (Its name was on the face the whole time it played: that comes back with it.)
+  if (was.source === 'radio' && settingsFor(robotId).face.nowPlaying === 'while') announce(robotId, was.title, { title: was.title, artist: 'Radio' })
+}
+
+/** Every second: stops the music of each robot whose time is up, and picks up what a conversation cut off. */
+export function tickMusic(): void {
+  for (const [robotId, was] of playing) {
+    if (!was.pausedAt) continue
+    try {
+      carryOn(robotId, was)
+    } catch {
+      playing.delete(robotId) // the robot was removed
+    }
+  }
+  for (const [robotId, at] of stopsAt) {
+    if (Date.now() < at) continue
+    stopsAt.delete(robotId)
+    void (async () => stopMusic(robotId))().catch(() => null)
+  }
 }
 
 const shuffled = <T>(list: T[]): T[] => list.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v)
 
 // --- one front door --------------------------------------------------------------------------------
 
-export interface Played { title: string; where: string; source: Playing['source'] }
+export interface Played { title: string; where: string; source: Playing['source']; song?: Song }
 
 /** "Play …": works out what is meant and where it can play. Throws a MusicError with a sentence the robot can say. */
 export async function playMusic(robotId: string, query = ''): Promise<Played> {
   const { music } = getSettings()
   const q = plain(query).replace(/^(some |the |a |my )/, '')
+  // Something new to play plays on, unless a time is said with it.
+  stopsAt.delete(robotId)
   const generic = !q || /^(music|something|anything|song|songs|tunes?)$/.test(q)
   const done = (p: Playing): Played => ({ title: p.title, where: p.where, source: p.source })
 
@@ -324,7 +455,7 @@ export async function playMusic(robotId: string, query = ''): Promise<Played> {
     if (loose.length) {
       const no = robotCanPlay(robotId)
       if (no) throw new MusicError(no)
-      return done(playTracks(robotId, loose, folder.length ? basename(folder[0]!.folder) : loose[0]!.title))
+      return done(await playTracks(robotId, loose, folder.length ? basename(folder[0]!.folder) : loose[0]!.title))
     }
   }
   const folderFirst = wantsFolder || (generic && (music.source === 'folder' || (music.source === 'auto' && !spotifyConnected() && all.length > 0)))
@@ -332,7 +463,7 @@ export async function playMusic(robotId: string, query = ''): Promise<Played> {
     if (!all.length) throw new MusicError('There is no music in my folder yet. Copy some songs into it; the Music page says where it is.')
     const no = robotCanPlay(robotId)
     if (no) throw new MusicError(no)
-    return done(playTracks(robotId, shuffled(all), 'your music'))
+    return done(await playTracks(robotId, shuffled(all), 'your music'))
   }
 
   if (spotifyConnected()) {
@@ -350,7 +481,9 @@ export async function playMusic(robotId: string, query = ''): Promise<Played> {
 export async function stopMusic(robotId: string): Promise<boolean> {
   const was = playing.get(robotId)
   playing.delete(robotId)
+  stopsAt.delete(robotId)
   const robot = getRobot(robotId)
+  if (onFace.delete(robotId)) queueCommand(robotId, { type: 'playing', on: false, ambient: true }, 'system')
   let stopped = false
   if (was && was.source !== 'spotify') {
     queueCommand(robotId, { type: 'music_stop' }, 'system')
@@ -374,7 +507,9 @@ export async function resumeMusic(robotId: string): Promise<Played> {
   const device = await spotifyTarget()
   await spotify('PUT', `/me/player/play?device_id=${device.id}`)
   const now = (await whatsPlaying(robotId)) ?? { title: 'music', where: device.name, source: 'spotify' as const }
-  playing.set(robotId, { ...now, since: Date.now() })
+  playing.set(robotId, { title: now.title, where: now.where, source: now.source, since: Date.now() })
+  onFace.delete(robotId)
+  lookAgainAt = 0
   return now
 }
 
@@ -387,9 +522,13 @@ export async function skipMusic(robotId: string, back = false): Promise<Played |
       await stopMusic(robotId)
       return null
     }
-    const now: Playing = { ...was, title: next.title, since: Date.now(), queue: was.queue!.slice(1) }
+    const now: Playing = { ...was, title: next.title, since: Date.now(), queue: was.queue!.slice(1), song: await trackSong(next) }
     startOnRobot(robotId, `/api/device/music/file?id=${next.id}`, now)
     return now
+  }
+  if (was?.source === 'noise') {
+    const at = noises.findIndex((n) => n.key === was.noise)
+    return playNoise(robotId, noises[(at + (back ? noises.length - 1 : 1)) % noises.length]!.key, musicStopsIn(robotId) ?? undefined)
   }
   if (was?.source === 'radio') {
     const { stations } = getSettings().music
@@ -406,8 +545,10 @@ export async function skipMusic(robotId: string, back = false): Promise<Played |
 export function onMusicTouch(robotId: string): void {
   const was = playing.get(robotId)
   if (!was) return
-  if (was.source !== 'spotify') playing.delete(robotId)
-  else if (was.alarm) void stopMusic(robotId).catch(() => null)
+  if (was.source !== 'spotify') {
+    playing.delete(robotId)
+    stopsAt.delete(robotId)
+  } else if (was.alarm) void stopMusic(robotId).catch(() => null)
 }
 
 /** A song the robot was playing itself came to its end: on to the next one in the queue. */
@@ -415,16 +556,80 @@ export function onMusicEnd(robotId: string): void {
   const was = playing.get(robotId)
   if (!was || was.source === 'spotify' || Date.now() - was.since < 3000) return
   if (was.source === 'folder' && was.queue?.length) void skipMusic(robotId).catch(() => null)
-  else playing.delete(robotId)
+  else if (goesOn(was) && (musicStopsIn(robotId) ?? 1) > 0) {
+    const falls = Date.now() - was.since < 15_000 ? (was.falls ?? 0) + 1 : 0
+    if (falls < 3) playing.set(robotId, { ...was, pausedAt: Date.now(), falls })
+    else {
+      playing.delete(robotId)
+      stopsAt.delete(robotId)
+    }
+  } else {
+    playing.delete(robotId)
+    stopsAt.delete(robotId)
+  }
 }
 
 export async function whatsPlaying(robotId: string): Promise<Played | null> {
   const was = playing.get(robotId)
-  if (was && was.source !== 'spotify') return { title: was.title, where: was.where, source: was.source }
+  if (was && was.source !== 'spotify') return { title: was.title, where: was.where, source: was.source, song: { ...(was.song ?? { title: was.title, artist: was.source === 'radio' ? 'Radio' : null }), at: Math.round((Date.now() - was.since) / 1000) } }
   if (!spotifyConnected()) return null
-  const s = await spotify<{ is_playing?: boolean; item?: SpotifyItem; device?: { name: string } }>('GET', '/me/player').catch(() => null)
+  const s = await spotifyState().catch(() => null)
   if (!s?.is_playing || !s.item) return null
-  return { title: `${s.item.name}${s.item.artists?.length ? ` by ${s.item.artists.map((a) => a.name).join(' and ')}` : ''}`, where: s.device?.name ?? 'Spotify', source: 'spotify' }
+  return { title: `${s.item.name}${s.item.artists?.length ? ` by ${s.item.artists.map((a) => a.name).join(' and ')}` : ''}`, where: s.device?.name ?? 'Spotify', source: 'spotify', song: spotifySong(s) ?? undefined }
+}
+
+interface SpotifyState { is_playing?: boolean; progress_ms?: number | null; item?: (SpotifyItem & { duration_ms?: number; show?: { name: string } }) | null; device?: { name: string } }
+const spotifyState = () => spotify<SpotifyState>('GET', '/me/player?additional_types=track,episode')
+const spotifySong = (s: SpotifyState): Song | null => (s.item ? { title: s.item.name, artist: s.item.artists?.map((a) => a.name).join(', ') || s.item.show?.name || null, duration: (s.item.duration_ms ?? 0) / 1000, at: (s.progress_ms ?? 0) / 1000 } : null)
+
+// --- what Spotify plays, on the robots' faces --------------------------------------------------------
+
+/** What each robot was last sent: which song, and when that began (ms). */
+const onFace = new Map<string, { key: string; began: number }>()
+let lookAgainAt = 0
+
+/**
+ * Follows Spotify for the robots that show what is playing: a new song goes on their face, and it goes
+ * when the music stops. A robot follows what it was asked to play; with "nowPlayingAll" on, also
+ * what was started on a phone. Called every second; asks Spotify every five while music plays.
+ */
+export async function tickNowPlaying(): Promise<void> {
+  if (Date.now() < lookAgainAt || !spotifyConnected()) return
+  const robots = listRobots('paired').flatMap((r) => {
+    if (!r.online || !hasPanels(r)) return []
+    const { nowPlaying: mode, nowPlayingAll } = settingsFor(r.id).face
+    const its = playing.get(r.id)
+    return mode !== 'off' && (its ? its.source === 'spotify' : nowPlayingAll) ? [{ id: r.id, mode }] : []
+  })
+  lookAgainAt = Date.now() + 5000
+  if (!robots.length) return
+  let state: SpotifyState | null
+  try {
+    state = await spotifyState()
+  } catch {
+    // Spotify is out of reach, or has had enough of our questions: leave it be for a while.
+    lookAgainAt = Date.now() + 60_000
+    return
+  }
+  const song = state?.is_playing ? spotifySong(state) : null
+  if (!song) lookAgainAt = Date.now() + 20_000
+  for (const { id, mode } of robots) {
+    const had = onFace.get(id)
+    if (!song) {
+      if (had) {
+        onFace.delete(id)
+        queueCommand(id, { type: 'playing', on: false, ambient: true }, 'system')
+      }
+      continue
+    }
+    const key = `${mode}:${state!.item!.uri}`
+    const began = Date.now() - song.at! * 1000
+    // Somebody skipped ahead in the song: the ring follows, if it is there to see.
+    const moved = had?.key === key && mode === 'while' && Math.abs(had.began - began) > 4000
+    if (had?.key === key && !moved) continue
+    onFace.set(id, { key, began })
+    queueCommand(id, songCommand(song, mode, { ambient: true }), 'system')
+  }
 }
 
 /** Louder or softer on Spotify. Returns the new volume, or null when Spotify isn't the one playing. */

@@ -1,8 +1,19 @@
 <script setup lang="ts">
 import { LoaderCircle, Sparkles, BarChart3, CircleAlert, CircleCheck, CircleMinus, CircleX, Download, Eraser, ExternalLink, Gift, KeyRound, RefreshCw, Server, Stethoscope, TerminalSquare, Upload } from '@lucide/vue'
 import { releases } from '~~/shared/whatsnew'
+import { NuxtLink } from '#components'
+import type { BackupSource } from '~/components/system/BackupRestore.vue'
+import type { Auth } from '~/composables/useAuth'
 
 const olderShown = ref(false)
+
+const tabs = [
+  { key: 'health', label: 'Health' },
+  { key: 'updates', label: 'Updates' },
+  { key: 'backup', label: 'Backup & history' },
+  { key: 'access', label: 'Password & guests' },
+]
+const tab = usePageTabs(tabs)
 
 const version = useRuntimeConfig().public.version
 const health = ref<{ ok: boolean; version: string; speech: boolean } | null>(null)
@@ -69,30 +80,24 @@ async function backupNow() {
 }
 const hoursOfDay = Array.from({ length: 24 }, (_, h) => h)
 
-// Backup
-const restoring = ref(false)
+// Putting a backup back, whole or in part: from a file, from this server, or from the place copies go to.
 const picker = ref<HTMLInputElement | null>(null)
-async function restore(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
+const restoring = ref<BackupSource | null>(null)
+async function pickFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
   if (!file) return
-  if (!(await confirmIt({ title: `Put back “${file.name}”?`, text: 'Your settings, robots, reminders, lists and notes are replaced by what is in the file.', yes: 'Restore', danger: true }))) return
-  restoring.value = true
   try {
-    const r = await api<{ rows: number }>('/api/backup', { method: 'POST', body: JSON.parse(await file.text()) })
-    if (r) {
-      useToast().good('Backup restored.')
-      await useSettings().load()
-      await checkUp()
-    }
+    restoring.value = { title: `“${file.name}”`, body: { data: JSON.parse(await file.text()) } }
   } catch {
     useToast().bad('That file is not a Pico-Bot backup.')
   }
-  restoring.value = false
-  if (picker.value) picker.value.value = ''
 }
+const backupDay = (madeAt: string) => new Date(madeAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 
 // Password
-const auth = ref<{ passwordSet: boolean; signedIn: boolean; notifyKey: string | null } | null>(null)
+const auth = ref<Auth | null>(null)
 const current = ref('')
 const next = ref('')
 const loadAuth = async () => (auth.value = (await api<typeof auth.value>('/api/auth')) ?? null)
@@ -102,13 +107,13 @@ async function setPassword(remove = false) {
   if (!r) return
   current.value = ''
   next.value = ''
-  useState('auth').value = null
+  useAuth().value = null
   useToast().good(r.passwordSet ? 'Password set. Other browsers will be asked for it.' : 'Password removed.')
   await loadAuth()
 }
 async function signOut() {
   await api('/api/auth/logout', { method: 'POST' })
-  useState('auth').value = null
+  useAuth().value = null
   await navigateTo('/login')
 }
 
@@ -147,9 +152,10 @@ async function clearHistory(what: 'conversations' | 'all') {
 
 <template>
   <div>
-    <PageHeader title="System" :subtitle="`Pico-Bot ${version}. Updates, a check-up of everything, backups and the portal password.`" />
+    <PageHeader title="System" :subtitle="`Pico-Bot ${version}. Updates, a check-up of everything, backups and the portal password.`" plain />
+    <PageTabs v-model="tab" :tabs="tabs" />
     <div class="grid gap-6 lg:grid-cols-2">
-      <Card class="gap-4 px-6">
+      <Card v-show="tab === 'health'" data-tab="health" class="gap-4 px-6">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><Server class="size-5 text-primary" /> Services</h2>
         <div class="flex items-center gap-3 rounded-xl bg-background/40 px-4 py-3">
           <CircleCheck class="size-5 text-good" />
@@ -161,7 +167,7 @@ async function clearHistory(what: 'conversations' | 'all') {
         </div>
         <p class="text-xs text-muted-foreground">Robots find this server on UDP port 41234 and talk to it over HTTP on the portal's port.</p>
       </Card>
-      <Card v-if="settings" class="gap-4 px-6 lg:col-span-2">
+      <Card v-if="settings" v-show="tab === 'updates'" data-tab="updates" class="gap-4 px-6 lg:col-span-2">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><Sparkles class="size-5 text-primary" /> Staying up to date</h2>
         <div class="grid gap-5 lg:grid-cols-2">
           <div class="space-y-3">
@@ -206,7 +212,7 @@ async function clearHistory(what: 'conversations' | 'all') {
         </div>
       </Card>
 
-      <Card class="gap-4 px-6">
+      <Card v-show="tab === 'updates'" data-tab="updates" class="gap-4 px-6">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><RefreshCw class="size-5 text-primary" /> On the server itself</h2>
         <p class="text-sm text-muted-foreground">On the server (your Proxmox container), as root:</p>
         <div class="space-y-2">
@@ -218,30 +224,30 @@ async function clearHistory(what: 'conversations' | 'all') {
         <a href="https://github.com/carelnel/pico-bot/releases" target="_blank" rel="noopener" class="flex items-center gap-2 text-sm font-semibold text-primary"><ExternalLink class="size-4" /> Releases on GitHub</a>
       </Card>
 
-      <Card class="gap-4 px-6">
+      <Card v-show="tab === 'health'" data-tab="health" class="gap-4 px-6">
         <div class="flex items-center justify-between gap-3">
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><Stethoscope class="size-5 text-primary" /> Check-up</h2>
           <Button variant="outline" size="sm" :disabled="checking" @click="checkUp"><RefreshCw :class="checking && 'animate-spin'" /> Check again</Button>
         </div>
         <p v-if="!checks" class="text-sm text-muted-foreground">Checking…</p>
         <div v-else class="space-y-1.5">
-          <component :is="c.to ? resolveComponent('NuxtLink') : 'div'" v-for="c in checks" :key="c.key" :to="c.to" class="flex items-start gap-3 rounded-xl bg-background/40 px-4 py-2.5" :class="c.to && 'transition hover:bg-muted/60'">
+          <component :is="c.to ? NuxtLink : 'div'" v-for="c in checks" :key="c.key" :to="c.to" class="flex items-start gap-3 rounded-xl bg-background/40 px-4 py-2.5" :class="c.to && 'transition hover:bg-muted/60'">
             <component :is="stateIcon[c.state]" class="mt-0.5 size-5 shrink-0" :class="stateTone[c.state]" />
             <div class="min-w-0"><p class="font-bold">{{ c.label }}</p><p class="text-xs text-muted-foreground">{{ c.detail }}</p></div>
           </component>
         </div>
       </Card>
 
-      <Card class="gap-4 px-6">
+      <Card v-show="tab === 'backup'" data-tab="backup" class="gap-4 px-6">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><Download class="size-5 text-primary" /> Backup</h2>
         <p class="text-sm text-muted-foreground">
           One file with your settings, your robots (so they stay paired), reminders, lists, notes, calendar and the personalities you wrote.
-          It holds your AI key, so keep it somewhere safe. History and your Spotify sign-in are left out.
+          It holds your AI key, so keep it somewhere safe. History and your Spotify sign-in are left out. You can put back all of it, or one part.
         </p>
         <div class="flex flex-wrap gap-2">
           <Button as-child class="rounded-xl"><a href="/api/backup" download><Download /> Download a backup</a></Button>
-          <Button variant="outline" class="rounded-xl" :disabled="restoring" @click="picker?.click()"><Upload /> Restore from a file</Button>
-          <input ref="picker" type="file" accept="application/json,.json" class="hidden" @change="restore" />
+          <Button variant="outline" class="rounded-xl" @click="picker?.click()"><Upload /> Restore from a file</Button>
+          <input ref="picker" type="file" accept="application/json,.json" class="hidden" @change="pickFile" />
         </div>
         <div v-if="settings" class="rounded-2xl border px-4 py-3">
           <div class="flex flex-wrap items-center gap-3">
@@ -251,8 +257,11 @@ async function clearHistory(what: 'conversations' | 'all') {
           </div>
           <ul v-if="backups.length" class="mt-3 max-h-40 space-y-1 overflow-auto text-sm">
             <li v-for="b in backups" :key="b.name" class="flex items-center justify-between gap-2 rounded-lg bg-background/40 px-3 py-1.5">
-              <span>{{ new Date(b.madeAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) }} <span class="text-xs text-muted-foreground">{{ Math.round(b.bytes / 1024) }} KB</span></span>
-              <a :href="`/api/backup/file?name=${b.name}`" download class="font-semibold text-primary">Download</a>
+              <span>{{ backupDay(b.madeAt) }} <span class="text-xs text-muted-foreground">{{ Math.round(b.bytes / 1024) }} KB</span></span>
+              <span class="flex shrink-0 gap-4">
+                <button type="button" class="py-1 font-semibold text-primary" @click="restoring = { title: `the backup of ${backupDay(b.madeAt)}`, body: { file: b.name } }">Put back…</button>
+                <a :href="`/api/backup/file?name=${b.name}`" download class="py-1 font-semibold text-primary">Download</a>
+              </span>
             </li>
           </ul>
         </div>
@@ -264,7 +273,9 @@ async function clearHistory(what: 'conversations' | 'all') {
         </div>
       </Card>
 
-      <Card class="gap-4 px-6">
+      <BackupElsewhere v-show="tab === 'backup'" id="backups-somewhere-else" data-tab="backup" @restore="(c) => (restoring = { title: `the copy of ${c.from}`, body: { copy: c.name } })" @changed="() => (loadBackups(), checkUp())" />
+
+      <Card v-show="tab === 'access'" data-tab="access" class="gap-4 px-6">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><KeyRound class="size-5 text-primary" /> Portal password</h2>
         <p class="text-sm text-muted-foreground">
           <template v-if="auth?.passwordSet">A password is set: each browser is asked for it once. Robots are never asked.</template>
@@ -285,7 +296,9 @@ async function clearHistory(what: 'conversations' | 'all') {
         </div>
       </Card>
 
-      <Card class="gap-4 px-6">
+      <GuestAccess v-show="tab === 'access'" id="guest-links" data-tab="access" :password-set="Boolean(auth?.passwordSet)" />
+
+      <Card v-show="tab === 'health'" data-tab="health" class="gap-4 px-6">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><BarChart3 class="size-5 text-primary" /> In numbers <NuxtLink to="/stats" class="ml-auto text-sm font-semibold text-primary">Charts and badges</NuxtLink></h2>
         <p v-if="!stats" class="text-sm text-muted-foreground">Counting…</p>
         <template v-else>
@@ -300,7 +313,7 @@ async function clearHistory(what: 'conversations' | 'all') {
         </template>
       </Card>
 
-      <Card class="gap-4 px-6 lg:col-span-2">
+      <Card v-show="tab === 'updates'" data-tab="updates" class="gap-4 px-6 lg:col-span-2">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><Gift class="size-5 text-primary" /> What's new</h2>
         <div class="grid gap-5 md:grid-cols-3">
           <div v-for="r in olderShown ? releases : releases.slice(0, 3)" :key="r.version" class="space-y-2">
@@ -316,5 +329,6 @@ async function clearHistory(what: 'conversations' | 'all') {
         <Button v-if="releases.length > 3" variant="outline" size="sm" class="self-start rounded-full" :aria-expanded="olderShown" @click="olderShown = !olderShown">{{ olderShown ? 'Show only the latest' : `Show ${releases.length - 3} earlier versions` }}</Button>
       </Card>
     </div>
+    <BackupRestore v-model="restoring" @restored="checkUp" />
   </div>
 </template>

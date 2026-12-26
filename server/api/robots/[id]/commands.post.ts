@@ -1,5 +1,7 @@
+import { guestCommands } from '../../../../shared/guests'
 import { commandSchema } from '../../../../shared/protocol'
 import { voiceFor } from '../../../utils/character'
+import { guestOf } from '../../../utils/guests'
 import { getRobot, queueCommand } from '../../../utils/robots'
 import { settingsFor } from '../../../utils/settings'
 import { setCommandAudio, speechForRobot } from '../../../utils/speech'
@@ -10,6 +12,7 @@ export default defineEventHandler(async (event) => {
   if (robot.status !== 'paired') throw createError({ statusCode: 400, statusMessage: 'Pair this robot first.' })
   const command = commandSchema.safeParse(await readBody(event))
   if (!command.success) throw createError({ statusCode: 400, statusMessage: command.error.issues[0]?.message ?? 'Not a command' })
+  if (guestOf(event) && !(guestCommands as readonly string[]).includes(command.data.type)) throw createError({ statusCode: 403, statusMessage: 'A guest link does not open that.' })
   // A "say" gets its voice made first, so the robot never picks it up before the sound is ready.
   let clip: Awaited<ReturnType<typeof speechForRobot>> | null = null
   if (command.data.type === 'say') {

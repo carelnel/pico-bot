@@ -3,8 +3,9 @@ import { CircleCheck, CircleX, Download, LoaderCircle, PlugZap, Sparkles } from 
 import { releases } from '~~/shared/whatsnew'
 
 // One robot's update: a button when it can fetch the new version itself, a walk-through with a
-// download when it is too old for that, and the progress while it is under way.
-const props = defineProps<{ robotId: string; always?: boolean }>()
+// download when it is too old for that, and the progress while it is under way. `brief` leaves out
+// what is new, for the second and later robots in a row.
+const props = defineProps<{ robotId: string; always?: boolean; brief?: boolean }>()
 const { updates, refresh } = useUpdates()
 usePoll(refresh, 4000)
 const r = computed(() => updates.value?.robots.find((x) => x.id === props.robotId) ?? null)
@@ -45,7 +46,7 @@ const open = ref(false)
         </div>
         <Button :disabled="!r.online || starting" @click="start"><LoaderCircle v-if="starting" class="animate-spin" /><Download v-else /> {{ r.online ? 'Update now' : 'Offline' }}</Button>
       </div>
-      <ul v-if="news.length" class="mt-3 list-disc space-y-0.5 pl-9 text-sm text-muted-foreground"><li v-for="i in news" :key="i.what">{{ i.what }}</li></ul>
+      <ul v-if="news.length && !brief" class="mt-3 list-disc space-y-0.5 pl-9 text-sm text-muted-foreground"><li v-for="i in news" :key="i.what">{{ i.what }}</li></ul>
     </div>
     <div v-else-if="r.state === 'cable'" class="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-5 py-4">
       <div class="flex flex-wrap items-center gap-3">
@@ -56,7 +57,8 @@ const open = ref(false)
         </div>
         <Button variant="outline" @click="open = !open">{{ open ? 'Hide the steps' : 'Show me how' }}</Button>
       </div>
-      <ol v-if="open" class="mt-4 list-decimal space-y-2 pl-9 text-sm">
+      <p v-if="open" class="mt-4 text-sm"><b>In Chrome or Edge on a computer:</b> plug the robot in and press <i>Update it over the cable</i> on the <NuxtLink to="/cable" class="font-semibold text-primary">USB cable</NuxtLink> page. That is all. Or with Thonny:</p>
+      <ol v-if="open" class="mt-3 list-decimal space-y-2 pl-9 text-sm">
         <li><a href="/api/firmware/program" class="font-semibold text-primary">Download the program files</a> and unzip them. They hold no settings: the robot's <code class="font-mono">config.py</code>, with its pins and Wi-Fi, stays as it is.</li>
         <li>Plug the robot into your computer with its USB cable and open Thonny. Press the red <b>Stop</b> button so the robot's program pauses.</li>
         <li>In Thonny, turn on <b>View → Files</b>. In the top half, open the unzipped folder and select every file in it.</li>

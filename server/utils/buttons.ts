@@ -14,7 +14,8 @@ import { endGame } from './games'
 import { fireHook } from './hooks'
 import { nowPlaying, stopMusic } from './music'
 import { acknowledge, soundNow } from './notify'
-import { interruptRobot, listenAgain, stopwatchKey, tellRobot } from './respond'
+import { interruptRobot, listenAgain, tellRobot } from './respond'
+import { stopwatchKey } from './ticker'
 import { getRobot, queueCommand } from './robots'
 import { getSettings, updateSection, settingsFor } from './settings'
 
@@ -106,6 +107,7 @@ export async function tryButton(robot: RobotSummary, slot: ButtonSlot): Promise<
   const settings = settingsFor(robot.id)
   switch (slot.do) {
     case 'talk': return void queueCommand(robot.id, { type: 'listen' }, 'portal')
+    case 'converse': return void queueCommand(robot.id, { type: 'listen', talk: true }, 'portal')
     case 'sleep': return void queueCommand(robot.id, robot.state.mode === 'sleeping' ? { type: 'expression', name: 'happy', seconds: 2 } : { type: 'sleep' }, 'portal')
     case 'mute': return void updateSection('sound', { muted: !settings.sound.muted }, robot.id)
     case 'louder':

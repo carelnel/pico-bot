@@ -93,6 +93,7 @@ const show = (mbps: number) => {
         <ul v-if="state.history.length > 1" class="space-y-0.5 text-xs text-muted-foreground">
           <li v-for="r in state.history.slice(1, 5)" :key="r.at" class="tabular-nums">{{ ago(r.at) }}: {{ show(r.down) }} down, {{ show(r.up) }} up</li>
         </ul>
+        <p v-if="last"><NuxtLink to="/stats#your-internet-speed" class="font-semibold text-primary">Your speed over time, and testing by itself</NuxtLink></p>
         <p class="text-xs text-muted-foreground">
           This is the internet line the Pico-Bot server is on. One connection is used, so a very fast line can read a little lower than on other speed tests.
           {{ online ? `${name} shows the dial and says the result.` : `${name} is offline, so only this page shows it.` }}

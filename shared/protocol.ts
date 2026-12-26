@@ -1,13 +1,17 @@
 // What the portal and a robot say to each other. Robots talk plain HTTP + JSON to /api/device/*,
 // asking every couple of seconds whether there is something to do (a "heartbeat"). That keeps the
 // MicroPython side small: no websockets, no open ports on the robot.
+import type { TalkTrace } from './why'
 import { z } from 'zod'
 import { chestKeyPattern } from './chest'
 import { expressionKeys, gestureKeys } from './face'
 import { clockFaceKeys } from './clock'
 import { eyeMoveKeys } from './life'
 import { buttonKeys } from './buttons'
+import { pictureIdPattern } from './picture'
 import { reaction, reactionKeys } from './reactions'
+import type { TickerCard } from './ticker'
+import { tickerKinds } from './ticker'
 
 export const PROTOCOL_VERSION = 1
 /** UDP port robots broadcast their hello on, and the server answers from. */
@@ -19,6 +23,9 @@ export const DOOR_NAME = 'pico-bot'
 
 /** Set on things the robot does by itself (a fidget, a countdown): they don't count as someone being there, so it still rests on time. */
 const ambient = z.boolean().optional()
+
+/** Big letters on its face: see shared/card.ts. Firmware that doesn't know it keeps its eyes on. */
+const cardSchema = z.object({ title: z.string().max(12), lines: z.array(z.string().min(1).max(12)).min(1).max(3), seconds: z.number().min(1).max(60) })
 
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional(), ambient }),
@@ -48,6 +55,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     gesture: z.enum(gestureKeys).optional(),
     /** A chest drawing to wear while it speaks (a scene of a story), in place of the talking lights. */
     show: z.string().regex(chestKeyPattern).optional(),
+    /** Shown on its face while it says this (shared/card.ts). */
+    card: cardSchema.optional(),
   }),
   z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys), ambient }),
   z.object({
@@ -55,9 +64,12 @@ export const commandSchema = z.discriminatedUnion('type', [
     left: z.number().min(0).max(180).optional(),
     right: z.number().min(0).max(180).optional(),
   }),
-  z.object({ type: z.literal('listen') }),
+  /** Opens the microphone: for one question, or (`talk`) for a conversation. */
+  z.object({ type: z.literal('listen'), talk: z.boolean().optional() }),
+  /** Send what the microphone hears for a few seconds, for the Mic & speaker page. Only for robots with `micCheck` among their capabilities. */
+  z.object({ type: z.literal('mic_check'), seconds: z.number().int().min(2).max(30) }),
   z.object({ type: z.literal('thinking'), on: z.boolean() }),
-  z.object({ type: z.literal('text'), text: z.string().min(1).max(40), seconds: z.number().min(1).max(60).optional() }),
+  z.object({ type: z.literal('text'), text: z.string().min(1).max(40), seconds: z.number().min(1).max(60).optional(), card: cardSchema.optional() }),
   z.object({ type: z.literal('identify') }),
   z.object({ type: z.literal('sleep') }),
   /** A clock face instead of the eyes: for some seconds, or until someone wakes it (on: false brings the eyes back). */
@@ -95,6 +107,34 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('show_stop') }),
   /** A dial on its face that follows the speed test the server is running (it reads /api/device/speedtest until the test is over). */
   z.object({ type: z.literal('speedtest') }),
+  /** A picture on its face (shared/picture.ts): for some seconds, or until it is taken away, touched or given another face. */
+  z.object({ type: z.literal('picture'), on: z.boolean(), picture: z.string().regex(pictureIdPattern).optional(), seconds: z.number().min(1).max(600).optional(), name: z.string().max(40).optional() }).refine((c) => !c.on || c.picture, 'Which picture?'),
+  /**
+   * What is playing, on its face (shared/playing.ts), `at` seconds into the song: for some seconds, or
+   * for as long as it lasts. `own`: the robot plays it itself, so it knows when it ends. `sent`: when
+   * `at` was true (ms), for the server to add the time the command waited.
+   */
+  z.object({ type: z.literal('playing'), on: z.boolean(), title: z.array(z.string().max(20)).max(3).optional(), artist: z.array(z.string().max(20)).max(2).optional(), duration: z.number().int().min(0).optional(), at: z.number().int().min(0).optional(), sent: z.number().optional(), seconds: z.number().min(1).max(600).optional(), own: z.boolean().optional(), ambient }),
+  /**
+   * Something that runs for a while, on its face (shared/ticker.ts): the stopwatch, a timer, counting.
+   * `at`: how long it has been running (ms), worked out from `began` (a moment, ms) when the robot is
+   * handed it. Off: what is running stops; `all`, counting and breathing too.
+   */
+  z.object({
+    type: z.literal('ticker'),
+    on: z.boolean(),
+    all: z.boolean().optional(),
+    kind: z.enum(tickerKinds).optional(),
+    label: z.string().max(12).optional(),
+    total: z.number().int().min(0).optional(),
+    from: z.number().int().min(0).max(999).optional(),
+    down: z.boolean().optional(),
+    paused: z.boolean().optional(),
+    began: z.number().optional(),
+    at: z.number().int().min(0).optional(),
+    seconds: z.number().min(1).max(600).optional(),
+    ambient,
+  }).refine((c) => !c.on || (c.kind && (c.kind === 'stopwatch' || c.total)), 'What is running, and for how long?'),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -109,6 +149,7 @@ export const commandLabels: Record<CommandType, string> = {
   gesture: 'Gesture',
   servo: 'Move',
   listen: 'Listen',
+  mic_check: 'Microphone',
   thinking: 'Thinking',
   text: 'Show text',
   identify: 'Identify',
@@ -131,6 +172,9 @@ export const commandLabels: Record<CommandType, string> = {
   show: 'Show',
   show_stop: 'Show',
   speedtest: 'Speed test',
+  picture: 'Picture',
+  playing: 'Music',
+  ticker: 'Timer',
 }
 
 export function describeCommand(c: Command): string {
@@ -152,7 +196,9 @@ export function describeCommand(c: Command): string {
     case 'servo':
       return `Move arms (${(['left', 'right'] as const).filter((k) => c[k] !== undefined).map((k) => `${k} ${c[k]}°`).join(', ')})`
     case 'listen':
-      return 'Start listening'
+      return c.talk ? 'Start a conversation' : 'Start listening'
+    case 'mic_check':
+      return 'Check the microphone'
     case 'thinking':
       return c.on ? 'Thinking animation on' : 'Thinking animation off'
     case 'text':
@@ -197,6 +243,12 @@ export function describeCommand(c: Command): string {
       return 'Stop the show'
     case 'speedtest':
       return 'Show the speed test'
+    case 'picture':
+      return c.on ? `Show ${c.name ? `the picture "${c.name}"` : 'a picture'}${c.seconds ? ` for ${c.seconds} s` : ''}` : 'Take the picture away'
+    case 'ticker':
+      return !c.on ? 'Take the timer off its face' : `On its face: ${c.kind === 'count' ? 'counting' : c.kind === 'breathe' ? 'breathing' : c.kind === 'focus' ? 'the focus session' : c.kind === 'break' ? 'the break' : `the ${c.kind}`}${c.kind === 'timer' && c.label ? ` (${c.label.toLowerCase()})` : ''}`
+    case 'playing':
+      return c.on ? `On its face: ${[(c.title ?? []).join(' '), (c.artist ?? []).join(' ')].filter(Boolean).join(', ')}` : 'Take the song off its face'
   }
 }
 
@@ -230,6 +282,8 @@ export const robotStateSchema = z.object({
   /** The network picked in the portal, which it tries first (0.17). Empty: it takes the strongest. */
   pick: z.string().max(40).nullish(),
   music: z.boolean().nullish(),
+  /** The picture that is on its face ('' for none). */
+  picture: z.string().max(20).nullish(),
   /** With a presence sensor: whether somebody is there. */
   present: z.boolean().nullish(),
   /** Diagnostics (0.10): storage and memory in bytes, the chip's temperature, why it last restarted,
@@ -291,8 +345,14 @@ export interface RobotSummary {
   lastActive: string | null
   state: RobotState
   capabilities: Record<string, unknown>
+  /** The room it stands in ("Kitchen"), when it was given one. */
+  room?: string | null
   /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
   again?: boolean
+  /** The song on its face, while its state says 'playing': what it says and when it began (ms). */
+  song?: { title: string[]; artist: string[]; duration: number; began: number }
+  /** What is running on its face, while its state says 'ticker', and when it began (ms). */
+  ticker?: { card: TickerCard; began: number }
   /** A robot that lives in a browser tab (the Virtual robot page), for trying things without the parts. */
   virtual?: boolean
 }
@@ -319,6 +379,8 @@ export interface ConversationRecord {
   expression: string | null
   ms: number
   createdAt: string
+  /** How the answer came to be. Missing for conversations from before this was kept. */
+  why?: TalkTrace
 }
 
 /** A robot is online while its heartbeats keep coming; it sends one every couple of seconds. */

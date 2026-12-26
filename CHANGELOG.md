@@ -3,7 +3,115 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
-## Not released yet
+## 0.19.0 (2026-12-26)
+
+One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures, songs and timers on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.
+
+### Talking with it
+
+- **Conversations: it listens again after every answer.** Tap the right button (or the virtual robot's **Talk**) twice, call the robot by its wake word, or say "let's talk", and you can go back and forth without touching it. It is over when you say nothing for 8 seconds, say "that's all", or press a button while it listens. A single tap still asks one thing, and still at once.
+- How long it waits for you is a new setting on the **Brain** page (4 to 20 seconds). Whether the wake word starts a conversation or asks one question is on the **Wake word** page.
+- **Games go on by themselves on the virtual robot.** It asked the next question, then did not listen, so twenty questions needed a click on **Talk** every time.
+- A right button left the way it came gets the double tap. One you set up yourself stays as it is.
+
+### It knows about itself
+
+- **It knows about itself.** Ask for its version, its IP address, which Wi-Fi it is on or where the portal is, in your own words. Until now only a few exact sentences about its version worked; anything else went to the AI, which knew nothing about the robot and could go and search the web for it. The AI is now given these facts with every question and told not to look them up. The virtual robot says that it is virtual and runs what the server runs.
+- **Those facts in big letters on its face.** While it says its version, address, Wi-Fi name or the portal's address, the same thing stands on its screen, and for a few seconds longer (twelve for an address, so you can type it over). Ordinary conversation never has text. **Brain (AI) → Conversation → Shows text on its face**, for each robot: never, facts about itself (as it comes), or figures too, for an answer that is one number, such as the height of a mountain or a sum. On the robot this needs the new firmware; the virtual robot has it at once.
+- In demo mode it neither says nor shows its address, its Wi-Fi's name or the portal's address.
+- In a conversation the text stays up for its time while it listens on.
+
+### Memory, dates and your day
+
+- **A memory that sorts itself.** Every fact gets a category by itself: people and pets, special dates, plans and events, likes and dislikes, work, home, and other things. The **Memory** page groups them, the AI sees them sorted, and "What do you know about my work?" reads one category back. Facts from before are sorted too, and the birthdays the robot kept apart are now facts like any other.
+- **It knows the dates in what you told it.** "What happens in August?", "Anything on the 14th?" and "Any birthdays coming up?" are answered from your own life: every birthday, anniversary and plan in its memory for those days, then your calendar and reminders. Before, the AI could take it for a question about history. The Memory page marks the date in each fact and says when it comes round next.
+- **It brings dates up by itself:** a week before, the day before and on the day. Birthdays, anniversaries and coming events are switched on automatically, history isn't, and every fact has a switch. With several robots one of them says it. It waits for do not disturb and for somebody to be there, keeps quiet in a demo, and says it once more if nobody answered. The Memory page ticks off what it told you and whether you were there for it.
+- **The first hello of the day has it all.** The morning briefing includes the dates from its memory. When your first hello comes later in the day, it tells you those dates and what is left in your calendar and reminders.
+- **Reminders from your memories** are listed under your own reminders on the **Today** page, with the same switch as on the Memory page.
+- **Tap a reminder or an alarm to change it:** its words, day, time and how often it comes back.
+- **Build your own briefing.** On **Weather & calendar**, choose what is in it and in which order, with another list for weekends if you like: weather, dates, your countdown, calendar, reminders, habits, the to-do list and headlines. What you had switched off stays off.
+- **Headlines from sites you pick.** Type a site's address and the server finds its news feed. "What's in the news?" reads the newest.
+- **Habits with streaks.** "Ask me every day at six if I did my exercises." It asks, takes a yes or a no, counts the days in a row and celebrates the big ones. The new **Habits** card on the Today page shows the last two weeks, and a tap puts a day right.
+- **Reminders follow you.** With presence sensors, reminders and meetings go off on the robot that sees you and not in empty rooms. A timer also rings where it was set, and alarms stay where they are. One switch on **Weather & calendar** turns it off.
+- **"7:15 every weekday", typed on the Today page, is 7:15.** The time was missed when it had a colon, and the alarm was set for nine.
+
+### Calendar, lists, sounds and your phone
+
+- **Move or cancel events by voice.** "Move lunch with Sam to three", "push my next meeting back half an hour", "cancel the dentist". It asks when two events fit, and "undo that" puts the last change back. Works for the robot's own calendar and for a CalDAV calendar. Calendars added as a link can only be read, and events that repeat are left alone. The **Today** page has a pencil next to events in the robot's own calendar.
+- **Lists with your own names.** "Make a packing list", or just "add sunscreen to the packing list". Rename, delete and undo by voice or on the **Today** page.
+- **Sleep and focus sounds.** Rain, the sea, a fan or white noise on the robot's own speaker, by voice or on the **Music** page. They go on after you ask it something.
+- **"Stop in 30 minutes"** for whatever is playing: sounds, radio, your own files or Spotify. "Play some jazz for an hour" and "turn the music off at eleven" work too.
+- **Reminders on your phone.** The new **Phone alerts** page sends reminders, alarms, meetings and more to your phone, when no presence sensor sees anyone or always. Through the free ntfy app, or as your browser's own notifications when the portal has an https address.
+- **Warnings about strong wind and strong sun**, next to rain, heat and frost, under **Weather & calendar → What it does with them**. Wind is on (gusts from 60 km/h), the UV index is off until you switch it on.
+- **Dates from its memory reach your phone too** when no robot is on or nobody is near one, with a **Got it** button. The robot says it once more when you are back. Habits ask on your phone with a **Yes** button.
+
+### Voices and your own commands
+
+- **A shortlist of voices.** Press the star next to a voice, on the **Voice** page or in the **Voice library**, and it joins the **Shortlist**. **Play all** lets them say the same sentence one after another, each as you kept it or all with the robot's own effects. **Keep how it sounds now** saves a voice together with its effects and speed under a name, one tap to go back to.
+- **Your own commands can do several things.** Under **Things to say → Your own** a phrase now has a list of steps, picked from a menu: brightness, volume, sound mode, an alarm, a timer, music, web addresses (more than one), anything it already knows how to answer, going to sleep. "Good night", "Good morning", "Movie time" and "Start work" are there to start from. Commands you made before keep working; their web address is now their first step.
+- **And run at a set time.** Switch on **Also by itself, at a set time** and pick the days. **Sound & alerts** has a line for how these may reach you ("Your own commands").
+- **What it didn't understand.** A new list on **Things to say**: sentences of the last seven days that nothing could answer, that the AI was lost on, or that you had to say again. **Make a command** turns one into a command of your own.
+- **When it woke up.** The **Wake word** page lists every time the wake word fired, how sure it was and what was said after it. Mark the false ones there, or say "that wasn't me", and it suggests a better sensitivity, or says so when the slider can't help. The list starts empty.
+- **Why this answer?** Under each conversation on a robot's page: what it heard, whether a command, your own command or the AI answered, and which step took the time. Conversations from before this don't have it.
+
+### Several robots
+
+- **Rooms.** Give each robot a room on its overview, picked from a list or with a name of your own. **My robots** then has a row for each room, and one for all of them, to mute, dim, play music or put to sleep. Or say it: "mute the kitchen", "play some jazz in the lounge", "you live in the study".
+- **Announcements.** "Tell the kitchen that dinner is ready", "tell everyone it's time to go", or the new **Announce** card on Remote. Each robot follows its own sound settings, so one on do not disturb stays quiet, and you see which ones said it.
+- **Update every robot with one button.** **Update all** on My robots, or "update all robots". One that is switched off does it when it is back on, within two weeks.
+- **Robots that chat with each other.** "Talk to each other", or **Let them talk to each other** on Games & stories: a short, silly exchange between two robots, each in its own voice and character, about something you pick if you like. The AI writes a new one each time; without an AI there are ten to choose from. A touch, a button or "stop" ends it.
+
+### Its face
+
+- **Fine-tune the eyes.** Sliders for size, spacing and roundness, on top of any theme, on **Face & chest**. They stay when you change theme.
+- **Whole looks.** Keep the face, chest and clock together under a name ("Work", "Evening") and change into it with a tap on **Face & chest** or **Remote**, by saying "switch to your evening look", with a touch button, or by itself at a time of day. A change you make by hand stays until the next planned one. Looks work on every robot, and leave alone how a robot is built.
+- **A clock face of your own.** **Face & chest → Clock or weather while resting → Your own**: choose the dial, the hands, the numbers, the seconds, the colours, and what stands above and below the middle (the date, the time in digits, the weather, a word of your own).
+- **A picture on its face.** Add a logo or a photo, move and zoom it inside the circle, and the robot shows it on its whole screen: until you take it away, or for a while. "Show the logo" works too. Pick one on **Demo mode** and it is part of the show, also without a connection.
+- **What's playing, on its face.** The song and who it is by, with a ring that fills up as the song goes on: when a song starts, for the whole song, or never. For music the robot plays, for Spotify it was asked to play and, if you like, for Spotify you started yourself. "What's playing?" shows it as well.
+- **The stopwatch ticks on its face.** Say "start the stopwatch" and the seconds count up on its round screen, with a hand that jumps every second and a ring that fills up each minute. "How long has it been?" says it and lets it run on. "Stop the stopwatch" leaves the time in big letters for a moment.
+- **So do timers and focus sessions.** A timer shows its name and the time left, with a ring that runs out and digits that blink in the last ten seconds. A focus session shows the round you are in, its break a steaming cup, and it says so when it is on hold. With several timers you see the one that ends first.
+- **Counting and breathing along are on its face too**, next to the ones on its chest: big numbers, and a circle that grows while you breathe in.
+- A tap on its head brings its eyes back while the timer runs on. Ask how long is left to see it again. When it has something to say its eyes come first, and then the timer is back.
+- **Face & chest → Looks & pictures → Timers and the stopwatch**: as long as they run, for a moment, or never. Each robot has its own.
+
+### Setting up a robot
+
+- **Set up a board from the browser.** On **Build & flash**, plug the board in and press **Set up the board**: the portal puts on the right MicroPython (it knows the plain one can't use the FireBeetle's big memory), copies the robot's files, checks each one, starts the robot and offers to pair it. No Thonny. It works in Chrome and Edge on a computer, over the portal's secure address, which the page helps you open. A robot that is already on the board is recognised and keeps what you choose. On a Pico the MicroPython file still goes on by hand. The steps with Thonny stay on the page.
+- **See what a robot is doing over the cable.** The new **USB cable** page shows what a robot says while it starts, how far it got (Wi-Fi, server, paired), and explains what holds it up: a wrong Wi-Fi password, a missing file, weak power, a wire on the wrong pin. The check-up and the board tests run there with buttons to answer their questions, and a robot that is too old to update over Wi-Fi gets its new program there.
+- **A microphone and speaker helper.** The new **Mic & speaker** page shows a live level while the robot listens, plays the recording back in the browser or on the robot, and sets the right loudness with one button. That number used to sit in `config.py`; the one there still counts until you set one here. The robot needs its next update for it.
+- The robot prints a line for each step between power-on and paired.
+- The address Build & flash suggests for the server is right when the portal is open on its secure address.
+
+### Less to type
+
+Where the robot or the server knows the answer, you pick it from a list.
+
+- **Pick the Wi-Fi when you build a robot, and the hotspot for a demo.** **Build & flash** and **Demo mode** list the networks a robot you already have can hear, with their strength. Typing a name still works, and is the only way for your first robot.
+- **A new Wi-Fi for every robot at once.** On a robot's page, adding a network has a switch **Give it to every robot**. Robots that are off or too old are named, so you know which to do later.
+- **Find a radio station by name** on the **Music** page, listen to it first, and add it. The search uses the free directory radio-browser.info; only the words you type are sent there.
+- **Drag songs into the Music page**, or a whole folder as an album. They never replace a file that is there, and only songs added this way can be removed there.
+- **Spotify's sign-in finishes by itself** when the portal's secure address is on. Without it, the old way of copying an address still works.
+- **Correct a misheard word where it happened.** On a robot's page, tap a sentence under **Conversations** and type what you said. It remembers just the part it got wrong.
+- **The list of AI models is asked from your own account**, so a new model is there the day you can use it. For an AI server of your own, **Look for it** finds Ollama and LM Studio on the server and on the computer you are using.
+- **Weather for where you are.** **Use where I am** asks your browser. Browsers only allow that on the portal's secure address. The place is kept to about a kilometre.
+- **Pick your calendar from a list.** Choose iCloud, Fastmail or another service, sign in with an app password, and choose the calendar new events go in.
+- **Only pins that are free.** Where a part's pin is chosen, the list leaves out pins the board needs and says what is on the others. A robot on the new firmware tells the portal which pins it uses.
+- **Plain words on the robot's page.** The Wi-Fi signal reads "strong" or "weak", and memory is only mentioned when it runs low. The exact figures are on **Diagnostics**.
+- Fixed: a speed test started in the portal was spoken out loud on do not disturb. If you ask the robot itself, it still answers.
+- Fixed: the limit of 20 speed tests a day counted only the ones that worked.
+- Fixed: **Stats** counted what an audience said during a demo.
+
+### Your portal
+
+- **Earlier settings.** A new page lists what was changed and when, from what to what, with an undo for each change. Old keys and passwords are never kept, only that they changed.
+- **Backups somewhere else.** Each day's backup is copied to a network drive, a cloud folder (WebDAV: Nextcloud, Koofr, a Synology NAS) or a disk on the server, locked with a password if you like. If copies fail for two days, Diagnostics says so.
+- **Put back only a part of a backup:** the lists, the reminders, the settings and so on, each with a tick.
+- **Guest links.** With a portal password set, a link opens Remote and nothing else, for the robots you pick and for a day, a week, a month or until you take it back. A guest gets no answers about your calendar, lists or memories unless you allow it, and can't change its look, see your pictures or reach your other settings.
+- **Your internet speed over time** on **Stats**, with tests that run by themselves up to four times a day.
+- **Shorter pages.** Face & chest, Things to say and System have tabs.
+- For copies to a network drive or a disk under `/mnt`, run `pico-bot update --force` once on the server after this update: the program that does it is installed by the new installer, and the first update still runs the old one.
+
+Tried with the real firmware on a PC, pretend robots and the virtual robot. Not tried yet: a real board (setting one up from the browser ran against a pretend chip and a real MicroPython on a PC), real presence sensors, a real network drive, a real CalDAV calendar, Spotify's sign-in over the secure address and real phone notifications.
 
 ## 0.18.0 (2026-12-26)
 

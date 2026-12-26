@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // The virtual robot, small, in the corner of every other page while it is switched on: change a
 // setting anywhere in the portal and watch what the robot makes of it.
-import { ChevronDown, Maximize2, Mic, Scaling, Square } from '@lucide/vue'
+import { ChevronDown, Maximize2, MessagesSquare, Mic, Scaling, Square, X } from '@lucide/vue'
 
 const route = useRoute()
-const { view, on, tuckedAway, mic, parts, talkClick } = useVirtualRobot()
+const { view, on, tuckedAway, mic, parts, talkClick, conversation } = useVirtualRobot()
 const shown = computed(() => on.value && route.path !== '/virtual' && route.path !== '/login')
 
 // Three sizes, remembered in this browser: small to keep out of the way, large to really look at it.
@@ -42,9 +42,12 @@ const modeWords: Record<string, string> = { idle: 'Awake', listening: 'Listening
         </div>
         <div class="flex justify-center"><VirtualStage :size="Math.min(size.robot, size.width - 26)" /></div>
         <VirtualCaption v-if="view.saying" :text="view.saying" :at="view.sayingAt" class="mt-1 rounded-xl bg-primary/10 px-2.5 py-1.5 leading-snug" :class="[size.text, size.lines]" />
-        <Button v-if="parts.audio" size="sm" :variant="view.recording || view.typeNow ? 'destructive' : 'secondary'" class="mt-2 w-full rounded-xl" :disabled="view.power !== 'on'" @click="view.typeNow ? navigateTo('/virtual') : talkClick()">
+        <div v-if="parts.audio" class="mt-2 flex gap-1.5">
+        <Button size="sm" :variant="view.recording || view.typeNow ? 'destructive' : 'secondary'" class="min-w-0 flex-1 rounded-xl" :disabled="view.power !== 'on'" @click="view.typeNow ? navigateTo('/virtual') : talkClick()">
           <component :is="view.recording ? Square : Mic" /> {{ view.recording ? 'Done' : view.typeNow ? 'Type to it' : mic === 'ok' ? 'Talk' : 'Talk (type)' }}
         </Button>
+        <Button size="sm" :variant="view.talking ? 'destructive' : 'secondary'" class="rounded-xl px-2.5" :disabled="view.power !== 'on'" :aria-pressed="view.talking" :aria-label="view.talking ? 'End the conversation' : 'Have a conversation'" :title="view.talking ? 'End the conversation' : 'Have a conversation: it keeps listening after every answer'" @click="conversation"><component :is="view.talking ? X : MessagesSquare" /></Button>
+        </div>
       </div>
     </aside>
   </Transition>

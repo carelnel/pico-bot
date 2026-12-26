@@ -37,6 +37,15 @@ The same goes for the seasonal bits (`shared/seasons.ts` and `firmware/decor.py`
 `shared/` and reach the robot as generated files (`face_data.py`, `moves_data.py`,
 `season_data.py`).
 
+The sliders for the eyes' size, spacing and roundness are sums on top of a theme, done the same way
+in `RobotFace.vue` and `firmware/face.py`. Clock faces, also one of your own, and the song that is
+playing are lists of plain shapes (`shared/clock.ts` and `firmware/clock.py`, `shared/playing.ts` and
+`firmware/playing.py`), and so are the stopwatch and timers (`shared/ticker.ts` and
+`firmware/ticker.py`); `tests/clock-parity.test.ts`, `tests/playing.test.ts` and
+`tests/ticker.test.ts` compare the lists.
+A picture needs no sums at all: the browser turns it into the screen's own 240 x 240 dots, and the
+server, the robot (`firmware/picture.py`) and the portal pass on those same bytes.
+
 Everything is timed in milliseconds, not frames. A board that manages 12 frames a second plays a
 blink in the same time as one that manages 25, in bigger steps.
 

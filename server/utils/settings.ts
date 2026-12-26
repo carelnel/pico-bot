@@ -11,6 +11,7 @@ import { robotButtons } from '../../shared/buttons'
 import { seasonFor } from '../../shared/seasons'
 import { kvGet, now, parseJson, useDb } from './db'
 import { doorIdentity, doorPort } from './cert'
+import { remember } from './changes'
 import { buildShow } from '../../shared/demo'
 import { VIRTUAL_NAME } from '../../shared/protocol'
 
@@ -33,6 +34,12 @@ export function baseSettings(): Settings {
   if (savedFace && retiredThemes.includes(String(savedFace.theme))) {
     const t = faceTheme('classic')
     Object.assign(savedFace, { theme: t.key, eyeColor: t.eyeColor, backgroundColor: t.backgroundColor, accentColor: t.accentColor })
+  }
+  // Until 0.18 the briefing was three switches in a fixed order: what was off then stays off.
+  const savedDay = saved.day
+  if (savedDay && !savedDay.briefingWeekdays && ['Weather', 'Calendar', 'Reminders'].some((k) => savedDay[`briefing${k}`] === false)) {
+    savedDay.briefingWeekdays = defaultSettings.day.briefingWeekdays.map((p) => ({ ...p, on: p.on && savedDay[`briefing${p.key.replace(/^./, (c) => c.toUpperCase())}`] !== false }))
+    savedDay.briefingWeekends = savedDay.briefingWeekdays
   }
   for (const section of settingsSections) {
     const merged = { ...defaultSettings[section], ...(saved[section] ?? {}) }
@@ -97,7 +104,7 @@ export function anyRobot(test: (settings: Settings) => boolean): boolean {
 }
 
 /** What isn't copied to another robot: what is going on right now, and how this one happens to be built. */
-const stays: { [S in RobotSection]?: string[] } = { ai: ['robotName'], sound: ['mode', 'modeUntil', 'muted'], chest: ['driver', 'rotate', 'mirror', 'serpentine'], motion: ['armRest', 'armUp'] }
+const stays: { [S in RobotSection]?: string[] } = { ai: ['robotName'], sound: ['mode', 'modeUntil', 'muted'], chest: ['driver', 'rotate', 'mirror', 'serpentine'], motion: ['armRest', 'armUp'], voice: ['micShift'] }
 
 /** Copies whole parts of one robot's settings to another: from then on they are the other one's own. With `keys`, only those values. */
 export function copySettings(from: string | null, to: string, sections: readonly RobotSection[], keys?: readonly string[]): void {
@@ -142,6 +149,10 @@ export function publicSettings(): Public {
  * Without one, it holds for every robot: what they had of their own for these values goes.
  */
 export function updateSection(section: SettingsSection, patch: Record<string, unknown>, robotId?: string | null): HouseSettings {
+  return remember(() => saveSection(section, patch, robotId))
+}
+
+function saveSection(section: SettingsSection, patch: Record<string, unknown>, robotId?: string | null): HouseSettings {
   if (!settingsSections.includes(section)) throw createError({ statusCode: 404, statusMessage: `There is no "${section}" settings section.` })
   const current = settingsFor(robotId)[section] as Record<string, unknown>
   const next = { ...current, ...patch }
@@ -196,7 +207,7 @@ export const POLL_MS = 2000
  * how night mode dims it and mute silences its own beeps: the settings it gets simply change.
  * `live` is what is going on right now (a focus session shows on the chest).
  */
-export function robotConfig(settings: Settings, live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number; special?: string; demo?: boolean } = {}) {
+export function robotConfig(settings: Settings, live: { focus?: boolean; idleExpression?: string; idleAnimation?: string; faceTheme?: string; bright?: number; special?: string; demo?: boolean; converses?: boolean } = {}) {
   const { face, chest, voice, motion, ai, wake, clock, startup, sound, presence, away, demo } = settings
   const look = faceLook(face, live.faceTheme)
   const night = sound.quietEnabled && inSpan(zonedDate(validTimeZone(clock.timeZone)), sound.quietFrom, sound.quietTo)
@@ -228,20 +239,21 @@ export function robotConfig(settings: Settings, live: { focus?: boolean; idleExp
       showDate: clock.showDate,
       whileAsleep: clock.whileAsleep,
       wakeOn: { touch: clock.wakeOnTouch, voice: clock.wakeOnVoice, command: clock.wakeOnCommand },
-      colors: clockPalette(clockFace, clock.matchFace, look),
+      colors: clockPalette(clockFace, clock.matchFace, look, clock.own),
+      own: { ...clock.own, colors: clockPalette('own', clock.matchFace, look, clock.own) },
     },
     chest: { brightness: full ? Math.max(chest.brightness, 70) : live.bright ? Math.max(chest.brightness, Math.round(live.bright * 0.6)) : dim < 1 ? Math.max(1, Math.round(chest.brightness * dim)) : chest.brightness, idleAnimation: live.focus ? 'focus' : (chest.idleAnimation === 'heartbeat' ? live.idleAnimation : undefined) ?? chest.idleAnimation, weatherTemp: chest.weatherTemp, rotate: chest.rotate, mirror: chest.mirror, serpentine: chest.serpentine, colors, custom },
     // `volume` is what it plays at now (0 when muted); `level` and `muted` are for a robot with a volume knob.
-    voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds, listenSeconds: voice.listenSeconds },
+    voice: { volume, level: voice.volume, muted: sound.muted, recordSeconds: voice.recordSeconds, listenSeconds: voice.listenSeconds, micShift: voice.micShift ?? 0 },
     presence: { enabled: presence.enabled, awayMinutes: awake ? 0 : presence.awayMinutes, wake: presence.wake },
     motion,
-    buttons: robotButtons(settings.buttons),
+    buttons: robotButtons(settings.buttons, live.converses),
     startup: quiet ? { ...startup, chime: 'off' } : startup,
     wake: { enabled: wake.enabled, port: Number(process.env.WAKE_PORT) || WAKE_PORT, chime: wake.chime && !quiet },
     link: robotLink(away),
     // The show travels with the settings while a demo is on, so the robot can play it with nobody
     // to ask: started from its own button, on a hotspot that has dropped (firmware/show.py).
-    demo: showing ? { on: true, score: buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, clockFace }) } : { on: false },
+    demo: showing ? { on: true, score: buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, picture: demo.picture, clockFace }) } : { on: false },
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)
   return { ...config, version }

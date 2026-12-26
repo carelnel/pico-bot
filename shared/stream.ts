@@ -57,6 +57,8 @@ export interface ReplyParts {
   expression?: string
   chest?: string
   gesture?: string
+  /** What to put on its screen (one of its facts, or a figure). */
+  screen?: string
   /** The "actions" array, once all of it has arrived. */
   actions?: unknown[]
 }
@@ -122,6 +124,16 @@ export class ReplyReader {
       if (this.parts[key] !== undefined) continue
       const m = new RegExp(`"${key}"\\s*:\\s*"([\\w-]*)"`).exec(this.buffer)
       if (m) this.parts[key] = m[1]
+    }
+    if (this.parts.screen === undefined) {
+      const m = /"screen"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(this.buffer)
+      if (m) {
+        try {
+          this.parts.screen = JSON.parse(m[1]!) as string
+        } catch {
+          this.parts.screen = ''
+        }
+      }
     }
     if (this.parts.actions === undefined) {
       const start = /"actions"\s*:\s*\[/.exec(this.buffer)

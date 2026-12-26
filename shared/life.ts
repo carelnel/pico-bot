@@ -8,7 +8,7 @@
 // the two versions give exactly the same answers, which a test checks step by step, and on the robot
 // nothing is left behind in memory for the tidy-up to stop and collect in the middle of a blink.
 import type { EyePose, EyeShape, ExtraKey, FaceThemeKey, MouthKey, Pose } from './face'
-import { poseFor } from './face'
+import { poseFor, sized } from './face'
 
 /** The numbers behind the movement. The firmware gets them in face_data.py. */
 export const lifeNumbers = {
@@ -456,33 +456,41 @@ export interface EyeBox {
 /**
  * Where an eye goes and how big it is, in whole pixels. `side` is -1 for the eye on the left;
  * `rx`, `ry` the theme's normal eye; `wide`, `tall` what a ring-shaped eye adds in this theme (1024 = nothing);
- * `cut` how deep a full lid cuts into the eye's height (of 1024).
+ * `cut` how deep a full lid cuts into the eye's height (of 1024). `geo.size` is the size slider (percent).
  */
-export function eyeBox(life: Life, side: number, geo: { eyeY: number; eyeDX: number; boxW: number; boxH: number }, rx: number, ry: number, wide: number, tall: number, cut: number, into: EyeBox): EyeBox {
+export function eyeBox(life: Life, side: number, geo: { eyeY: number; eyeDX: number; boxW: number; boxH: number; size?: number }, rx: number, ry: number, wide: number, tall: number, cut: number, into: EyeBox): EyeBox {
   const e = life.eyes[side < 0 ? 0 : 1]!
   const o = e.out
   let cx = 120 + side * geo.eyeDX + ((life.gx + 8) >> 4) + life.ox
   let cy = geo.eyeY + ((life.gy + o[2]! + 8) >> 4) + life.oy
-  let ew = rx
-  let eh = ry
+  const size = geo.size ?? 100
+  let ew = sized(rx, size)
+  let eh = sized(ry, size)
   if (e.shape === 'open' || e.shape === 'ring') {
-    ew = (rx * o[0]! * wide + 524288) >> 20
-    eh = (((ry * o[1]! * (o[5]! >> 2)) >> 8) * tall + 524288) >> 20
+    ew = (ew * o[0]! * wide + 524288) >> 20
+    eh = (((eh * o[1]! * (o[5]! >> 2)) >> 8) * tall + 524288) >> 20
     if (eh < 2) eh = 2
     // An eye never leaves its own patch of the screen: only that patch is redrawn.
     let room = (geo.boxH >> 1) - eh - 1
-    if (room < 0) room = 0
+    if (room < 0) {
+      eh += room
+      room = 0
+    }
     if (cy > geo.eyeY + room) cy = geo.eyeY + room
     else if (cy < geo.eyeY - room) cy = geo.eyeY - room
     room = (geo.boxW >> 1) - ew
-    if (room < 0) room = 0
+    if (room < 0) {
+      ew += room
+      room = 0
+    }
     const mid = 120 + side * geo.eyeDX
     if (cx > mid + room) cx = mid + room
     else if (cx < mid - room) cx = mid - room
   } else {
     // Arches, stars, hearts and spirals have their own widths; the widest (a happy arch) leaves this much room to glance in.
     const mid = 120 + side * geo.eyeDX
-    const room = (geo.boxW >> 1) - 36
+    let room = (geo.boxW >> 1) - sized(36, size)
+    if (room < 0) room = 0
     if (cx > mid + room) cx = mid + room
     else if (cx < mid - room) cx = mid - room
   }

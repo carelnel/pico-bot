@@ -11,11 +11,13 @@ import { fromFunnel, viaDoor } from '../utils/door'
 const MB = 1024 * 1024
 /** The few places that take more than a little JSON, and how much. */
 const bigBodies: [RegExp, number][] = [
-  [/^\/api\/backup$/, 64 * MB],
+  [/^\/api\/backup(\/(look|restore))?$/, 64 * MB],
   [/^\/api\/device\/converse$/, 16 * MB],
   [/^\/api\/speech\/listen$/, 32 * MB],
   [/^\/api\/wake\/test$/, 32 * MB],
   [/^\/api\/wake\/models\/custom$/, 24 * MB],
+  // One song at a time, written to disk as it arrives.
+  [/^\/api\/music\/files$/, 300 * MB],
   // Streamed straight through to the speech service, which stops at 400 MB itself.
   [/^\/api\/speech\/voices\/custom$/, Infinity],
 ]

@@ -132,6 +132,8 @@ const tiles = computed(() => {
         <ChartBars :points="series('awake_s', 3600)" :format="(v: number) => `${v.toFixed(1)} h`" />
       </Card>
 
+      <SpeedHistory id="your-internet-speed" class="xl:col-span-6" :days="range" />
+
       <Card class="gap-4 px-6 xl:col-span-6">
         <h2 class="flex items-center gap-2 text-lg font-extrabold"><Trophy class="size-5 text-primary" /> Badges <span class="text-sm font-semibold text-muted-foreground">{{ data.badges.filter((b) => b.got).length }} of {{ data.badges.length }}</span></h2>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

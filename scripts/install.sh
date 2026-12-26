@@ -287,6 +287,14 @@ install_packages() {
   fi
 }
 
+# For copying backups to a network drive. Nothing else needs it, so going without is fine.
+install_smbclient() {
+  dpkg -s smbclient > /dev/null 2>&1 && return 0
+  info "Installing smbclient (for backups on a network drive)"
+  DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq --no-install-recommends smbclient > /dev/null 2>&1 ||
+    warn "Couldn't install smbclient. Everything works without it, except copying backups to a network drive. Later: apt-get update && apt-get install smbclient"
+}
+
 # A private Node.js, so Pico-Bot never fights with whatever else is on the machine.
 install_node() {
   if [ -x "$NODE" ] && [[ "$("$NODE" -v 2> /dev/null)" == "v$NODE_MAJOR."* ]]; then return; fi
@@ -410,7 +418,7 @@ port_busy() {
 # systemd's sandboxing for the two services. Left out on a machine that doesn't allow it.
 sandbox() {
   if [ "${PICO_BOT_SANDBOX:-}" = off ] || [ -f "$NO_SANDBOX" ]; then return 0; fi
-  printf 'NoNewPrivileges=true\nProtectSystem=strict\nProtectHome=true\nPrivateTmp=true\nReadWritePaths=%s\n' "$1"
+  printf 'NoNewPrivileges=true\nProtectSystem=strict\nProtectHome=true\nPrivateTmp=true\nReadWritePaths=%s\n' "$*"
 }
 
 write_units() {
@@ -431,7 +439,7 @@ Restart=on-failure
 RestartSec=5
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
-$(sandbox "$DATA_DIR")
+$(sandbox "$DATA_DIR" -/mnt -/media)
 
 [Install]
 WantedBy=multi-user.target
@@ -711,6 +719,7 @@ cmd_install() {
   check_space $updating
 
   install_packages
+  install_smbclient
   mkdir -p "$PREFIX"
   install_node
   load_token

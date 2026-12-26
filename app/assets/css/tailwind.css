@@ -191,7 +191,7 @@
     border-radius: 0.5rem;
   }
   /* A heading a link or the search jumped to stops below the sticky bars, not under them. */
-  main :where(h2, [data-section]) {
+  main :where(h2, [data-section], [data-slot="card"][id]) {
     scroll-margin-top: 6.5rem;
   }
   ::selection {

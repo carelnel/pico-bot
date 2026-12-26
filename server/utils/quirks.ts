@@ -20,7 +20,8 @@ import type { AlertKind, QuirkKey, Settings } from '../../shared/settings'
 import { deliveryFor, inSpan, minutesOf, quirkOn } from '../../shared/settings'
 import { baseVars, knowsWho, line, personalityFor, pick } from './character'
 import type { Vars } from './character'
-import { briefingText, doneToday, firstToday, focusFor } from './day'
+import { briefingText, doneToday, firstToday, focusFor, restOfDay } from './day'
+import { willTell } from './follow'
 import { kvGet, kvSet, useDb } from './db'
 import { acknowledge, alert, isNight, isRinging, modernFirmware, soundNow, drawing, firmware08 } from './notify'
 import { listRobots, queueCommand } from './robots'
@@ -434,10 +435,17 @@ export async function greet(robot: RobotSummary, settings = settingsFor(robot.id
   if (hour >= 5 && !doneToday(`${robot.id}:greeted`)) {
     firstToday(`${robot.id}:greeted`)
     if (settings.day.briefing === 'hello' && hour < 12 && firstToday('briefing')) {
-      await alert({ kind: 'briefing', text: await briefingText(robot.id), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
-    } else {
-      await say(robot, 'greeting_first', 'chatter', { expression: 'happy', chest: 'heartbeat', gesture: 'wave', scroll: 'Hello!' })
+      await alert({ kind: 'briefing', text: await briefingText(robot.id, undefined, willTell(robot, 'briefing') ? { heard: true } : undefined), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
+      return true
     }
+    // Too late for the briefing: what today still holds comes with the hello, if there is anything.
+    const rest = willTell(robot, 'reminder') ? await restOfDay(robot.id) : ''
+    if (rest) {
+      const p = await personalityFor(robot.id)
+      const hello = speechify(await line(p, 'greeting_first', baseVars(p, robot.id))).text
+      lastSaid.set(robot.id, Date.now())
+      await alert({ kind: 'reminder', text: `${hello} ${speechify(rest, { maxSentences: 10 }).text}`, scroll: 'Hello!', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id }, 'quirk')
+    } else await say(robot, 'greeting_first', 'chatter', { expression: 'happy', chest: 'heartbeat', gesture: 'wave', scroll: 'Hello!' })
     return true
   }
   if (away >= 4) {

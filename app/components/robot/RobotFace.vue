@@ -5,8 +5,10 @@
 // the voice) comes from shared/life.ts, which the firmware runs too (life.py), number for number.
 // Every part is built from the few shapes framebuf can draw too: ellipses, rounded boxes, polygons,
 // thick arcs and lines.
+import type { ScreenCard } from '~~/shared/card'
+import { cardScale } from '~~/shared/card'
 import type { FaceLook, FaceThemeKey } from '~~/shared/face'
-import { defaultLook, eyeSize, faceGeometry as g, happyArch, mouthFor, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelEyes, pixelMouths, pixelTalk, spiralPoints, starPoints } from '~~/shared/face'
+import { corner, defaultLook, eyeSize, faceGeometry as g, happyArch, mouthFor, PIXEL_EYE_BLOCK, PIXEL_MOUTH_BLOCK, pixelCut, pixelEyes, pixelMouths, pixelTalk, sized, spiralPoints, starPoints } from '~~/shared/face'
 import type { EyeBox } from '~~/shared/life'
 import { eyeBox, eyeStyles, Life, pretendVoice, shrunk, squeezed } from '~~/shared/life'
 import { bitAt, season as seasonOf } from '~~/shared/seasons'
@@ -18,6 +20,7 @@ const props = withDefaults(
     look?: Partial<FaceLook> | null
     thinking?: boolean
     text?: string[] | null
+    card?: ScreenCard | null
     lookAround?: boolean
     blinkEvery?: number
     /** Freeze the animation (for small swatches in a list). */
@@ -34,11 +37,11 @@ const props = withDefaults(
     /** How slowly a new expression comes on (256 = the usual speed). */
     slow?: number
   }>(),
-  { expression: 'neutral', look: null, thinking: false, text: null, lookAround: true, blinkEvery: 4, still: false, speaking: false, level: null, hearing: null, talkingMouth: true, season: null, slow: 256 },
+  { expression: 'neutral', look: null, thinking: false, text: null, card: null, lookAround: true, blinkEvery: 4, still: false, speaking: false, level: null, hearing: null, talkingMouth: true, season: null, slow: 256 },
 )
 
 const dressed = computed(() => seasonOf(props.season))
-const L = computed<FaceLook>(() => ({ ...defaultLook, ...Object.fromEntries(Object.entries(props.look ?? {}).filter(([, v]) => v)), ...(dressed.value?.colors?.eye ? { eyeColor: dressed.value.colors.eye } : {}), ...(dressed.value?.colors?.accent ? { accentColor: dressed.value.colors.accent } : {}) }))
+const L = computed<FaceLook>(() => ({ ...defaultLook, ...Object.fromEntries(Object.entries(props.look ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')), ...(dressed.value?.colors?.eye ? { eyeColor: dressed.value.colors.eye } : {}), ...(dressed.value?.colors?.accent ? { accentColor: dressed.value.colors.accent } : {}) }))
 const theme = computed<FaceThemeKey>(() => L.value.theme)
 const uid = useId()
 
@@ -92,11 +95,22 @@ watch(
 )
 // Back from the thinking network or a message: the eyes pop open.
 watch(
-  () => props.thinking || Boolean(props.text?.length),
+  () => props.thinking || Boolean(props.text?.length || props.card),
   (away) => {
     if (!away && !props.still) life.popIn()
   },
 )
+
+const cardRows = computed(() => {
+  if (!props.card) return null
+  const { title, lines } = props.card
+  const scale = cardScale(lines)
+  const step = 8 * scale + 12
+  const top = (title ? 134 : 126) - Math.floor((lines.length * step) / 2)
+  // The robot's letters are 8 x 8 pixels, enlarged; here the same places with the page's own font.
+  const row = (text: string, y: number, times: number, isTitle = false) => ({ text, y: y + 7.5 * times, size: 10.5 * times, width: text.length * 8 * times - times, title: isTitle })
+  return [...(title ? [row(title, top - 32, 2, true)] : []), ...lines.map((line, i) => row(line, top + i * step, scale))]
+})
 
 function stepNeural() {
   if (signals.value.length < 6 && Math.random() < 0.5) {
@@ -173,7 +187,13 @@ function heart(cx: number, cy: number, s: number, fill: string): Shape[] {
   ]
 }
 
-const GEO = { eyeY: g.eyeY, eyeDX: g.eyeDX, boxW: g.eyeBox.w, boxH: g.eyeBox.h }
+/** A box of half sizes with corners as round as the slider says (firmware: Canvas.block). */
+function block(cx: number, cy: number, ew: number, eh: number, roundness: number, fill: string): Shape {
+  const [rx, ry] = corner(ew, eh, roundness)
+  return { tag: 'rect', attrs: { x: cx - ew, y: cy - eh, width: Math.max(1, 2 * ew), height: Math.max(1, 2 * eh), rx, ry, fill } }
+}
+
+const GEO = computed(() => ({ eyeY: g.eyeY, eyeDX: g.eyeDX + (L.value.eyeSpacing ?? 0), boxW: g.eyeBox.w, boxH: g.eyeBox.h, size: L.value.eyeSize ?? 100 }))
 const box: EyeBox = { cx: 0, cy: 0, ew: 0, eh: 0, cut0: 0, cut1: 0 }
 
 function eye(side: number): Shape[] {
@@ -184,23 +204,27 @@ function eye(side: number): Shape[] {
   const ring = shape === 'ring'
   const size = eyeSize[t]
   const style = eyeStyles[t]
-  eyeBox(life, side, GEO, size.rx, size.ry, ring ? style[0] : 1024, ring ? style[1] : 1024, style[2], box)
+  eyeBox(life, side, GEO.value, size.rx, size.ry, ring ? style[0] : 1024, ring ? style[1] : 1024, style[2], box)
   const { cx, cy, ew, eh, cut0, cut1 } = box
   const w = e.out[0]!
   const op = e.out[5]!
   const f = life.frame
+  const z = GEO.value.size
+  const round = L.value.eyeRoundness ?? null
   const out: Shape[] = []
 
   if (t === 'pixel') {
-    const B = PIXEL_EYE_BLOCK
+    const B = sized(PIXEL_EYE_BLOCK, z)
     if (shape === 'open' || ring) {
       const cols = Math.floor((ew * 2 + B / 2) / B)
       const rows = Math.max(1, Math.floor((eh * 2 + B / 2) / B))
       const x0 = cx - Math.floor((cols * B) / 2)
       const y0 = cy - Math.floor((rows * B) / 2)
       const span = cols * B
+      const cut = cols < 4 || rows < 4 ? 0 : pixelCut(round)
       for (let r = 0; r < rows; r++)
         for (let c = 0; c < cols; c++) {
+          if (cut && Math.min(r, rows - 1 - r) + Math.min(c, cols - 1 - c) < cut) continue
           if (ring && r > 0 && r < rows - 1 && c > 0 && c < cols - 1) continue
           // A block whose middle is under the lid is left out.
           if ((cut0 || cut1) && r * B + B / 2 < cut0 + Math.floor(((cut1 - cut0) * (c * B + B / 2)) / span)) continue
@@ -214,19 +238,25 @@ function eye(side: number): Shape[] {
   }
 
   if (shape === 'happy') {
-    if (t === 'scanner') return arc(cx, cy + 8, (34 * w) >> 10, squeezed(16, op, 3), 8, true, fg)
-    return arc(cx, cy + happyArch.dy, (happyArch.rx * w) >> 10, squeezed(happyArch.ry, op, 3), happyArch.t, true, fg)
+    if (t === 'scanner') return arc(cx, cy + sized(8, z), (sized(34, z) * w) >> 10, squeezed(sized(16, z), op, 3), sized(8, z), true, fg)
+    return arc(cx, cy + sized(happyArch.dy, z), (sized(happyArch.rx, z) * w) >> 10, squeezed(sized(happyArch.ry, z), op, 3), sized(happyArch.t, z), true, fg)
   }
-  if (shape === 'closed') return t === 'scanner' ? arc(cx, cy + 2, (34 * w) >> 10, squeezed(10, op, 2), 6, false, fg) : arc(cx, cy + 4, (26 * w) >> 10, squeezed(12, op, 2), 7, false, fg)
-  if (shape === 'heart') return heart(cx, cy, shrunk(22 + (Math.floor(f / 5) % 4 === 0 ? 3 : 0), op), accent)
-  if (shape === 'star') return [poly(starPoints(shrunk((31 * w) >> 10, op)).map(([x, y]) => [cx + x, cy + y]), fg)]
+  if (shape === 'closed') return t === 'scanner' ? arc(cx, cy + 2, (sized(34, z) * w) >> 10, squeezed(sized(10, z), op, 2), sized(6, z), false, fg) : arc(cx, cy + 4, (sized(26, z) * w) >> 10, squeezed(sized(12, z), op, 2), sized(7, z), false, fg)
+  if (shape === 'heart') return heart(cx, cy, shrunk(sized(22, z) + (Math.floor(f / 5) % 4 === 0 ? 3 : 0), op), accent)
+  if (shape === 'star') return [poly(starPoints(shrunk((sized(31, z) * w) >> 10, op)).map(([x, y]) => [cx + x, cy + y]), fg)]
   if (shape === 'spiral') {
     const turn = ((Math.floor(f / 3) % 4096) * 0.75 * side) % (Math.PI * 2)
-    return [line(spiralPoints(turn, shrunk(26, op)).map(([x, y]) => [cx + x, cy + y]), fg, 5)]
+    return [line(spiralPoints(turn, shrunk(sized(26, z), op)).map(([x, y]) => [cx + x, cy + y]), fg, 5)]
   }
 
   // Open eyes (and the wide "ring" eyes of surprise), drawn in the theme's own style.
-  if (t === 'classic') {
+  if (round !== null) {
+    // Corners as round as the slider says, in the theme's own style.
+    out.push(block(cx, cy, ew, eh, round, fg))
+    if (t === 'scanner') {
+      if (eh > 6) out.push(block(cx, cy, ew - 5, Math.max(1, eh - 7), round, mixHex(fg, '#ffffff', 0.55)))
+    } else if (t !== 'anime' && ring && eh > 14) out.push(block(cx, cy, ew - 10, eh - 10, round, bg))
+  } else if (t === 'classic') {
     out.push(ellipse(cx, cy, ew, eh, fg))
     if (ring && eh > 14) out.push(ellipse(cx, cy, ew - 10, eh - 10, bg))
   } else if (t === 'soft') {
@@ -235,8 +265,9 @@ function eye(side: number): Shape[] {
   } else if (t === 'scanner') {
     out.push(rrect(cx, cy, ew * 2, eh * 2, 10, fg))
     if (eh > 6) out.push(rrect(cx, cy, ew * 2 - 10, Math.max(2, eh * 2 - 14), 6, mixHex(fg, '#ffffff', 0.55)))
-  } else if (t === 'anime') {
-    out.push(ellipse(cx, cy, ew, eh, fg))
+  }
+  if (t === 'anime') {
+    if (round === null) out.push(ellipse(cx, cy, ew, eh, fg))
     if (eh > 10) {
       out.push(ellipse(cx, cy + ((eh * 31 + 128) >> 8), (ew * 154 + 128) >> 8, (eh * 169 + 128) >> 8, mixHex(fg, '#000000', 0.5)))
       out.push(ellipse(cx - ((ew * 77 + 128) >> 8), cy - ((eh * 90 + 128) >> 8), ring ? 9 : 7, ring ? 9 : 7, '#ffffff'))
@@ -254,7 +285,7 @@ function eye(side: number): Shape[] {
 function cheeks(): Shape[] {
   const { accentColor: accent } = L.value
   return [-1, 1].map((side) => {
-    const cx = 120 + side * g.eyeDX + side * 22
+    const cx = 120 + side * (GEO.value.eyeDX + 22)
     const cy = g.eyeY + 42
     return theme.value === 'pixel' ? rrect(cx, cy, 16, 6, 0, accent) : ellipse(cx, cy, 11, 6, accent)
   })
@@ -392,8 +423,13 @@ const signalDots = computed(() =>
     <g :clip-path="`url(#${uid}-round)`">
       <rect width="240" height="240" :fill="L.backgroundColor" />
 
+      <!-- A card: what it was asked for, laid out as firmware/face.py's show_card does -->
+      <g v-if="cardRows" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle" :filter="glowOn ? `url(#${uid}-glow)` : undefined">
+        <text v-for="(row, i) in cardRows" :key="i" x="120" :y="row.y" :font-size="row.size" :textLength="row.width" lengthAdjust="spacingAndGlyphs" :fill="row.title ? L.accentColor : L.eyeColor" class="whitespace-pre">{{ row.text }}</text>
+      </g>
+
       <!-- Big text: the pairing code, or a short message -->
-      <g v-if="text?.length" :fill="L.eyeColor" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle" :filter="glowOn ? `url(#${uid}-glow)` : undefined">
+      <g v-else-if="text?.length" :fill="L.eyeColor" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle" :filter="glowOn ? `url(#${uid}-glow)` : undefined">
         <text
           v-for="(row, i) in text"
           :key="i"

@@ -20,6 +20,6 @@ export default defineEventHandler(async (event) => {
   const parsed = z.object({ kind: z.enum(alertKindKeys), robotId: z.string().optional() }).safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Which kind of alert?' })
   const s = samples[parsed.data.kind]!
-  const delivered = await alert({ kind: parsed.data.kind, text: s.text, scroll: s.scroll, chest: s.chest, expression: s.expression, robotId: parsed.data.robotId ?? null })
+  const delivered = await alert({ kind: parsed.data.kind, text: s.text, scroll: s.scroll, chest: s.chest, expression: s.expression, robotId: parsed.data.robotId ?? null, phone: false })
   return { delivered }
 })

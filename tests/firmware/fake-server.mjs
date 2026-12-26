@@ -22,6 +22,7 @@ export function startFakeServer() {
     noHash: false,
     audio: Buffer.alloc(16000),   // half a second of quiet
     reply: { say: 'Hello there', expression: 'happy', audio: { id: 'a1' } },
+    replies: [],             // answers to give first, one each, before `reply`
     converseDelay: 200,
     heardEnoughAt: 0,        // bytes of a recording after which the server says it has heard enough
     loses102: false,         // true: that word never arrives (something in between drops it); the answer itself comes instead
@@ -31,8 +32,10 @@ export function startFakeServer() {
     told: [],                // paths of the requests that carried the robot's secret
     heartbeats: [], announces: [], reports: [], done: [], events: [], fetched: [], converse: [],
     // The wake word connection (the real server's port 8097): what arrived on it, and how it behaves.
-    wake: { sessions: 0, open: 0, bytes: 0, listens: 0, ready: 0, pings: 0 },
+    wake: { sessions: 0, open: 0, bytes: 0, listens: 0, told: [], ready: 0, pings: 0 },
     wakeCall: 0,             // set to a new number: the server "hears the wake word" and answers
+    wakeHolds: false,        // true: after a "listen" it goes on listening, and answers nothing
+    wakeAgain: false,        // true: once it has spoken, it is told that the conversation goes on (this once)
     wakeDead: false,         // true: it stops reading and says nothing more, without hanging up (a dead connection)
   }
   const sockets = new Set()
@@ -63,7 +66,7 @@ export function startFakeServer() {
       if (c.clear) { for (const k of ['heartbeats', 'announces', 'reports', 'done', 'events', 'fetched', 'converse', 'told']) s[k] = []; delete c.clear }
       Object.assign(s, c)
       const last = s.heartbeats.at(-1)
-      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0, told: s.told, wake: s.wake, wakePort: s.wakePort })
+      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0, told: s.told, wake: s.wake, wakePort: s.wakePort, mics: s.mics ?? [] })
     }
     if (s.mode === 'hang') return
     if (s.mode === 'refuse') return sock.destroy()
@@ -111,6 +114,14 @@ export function startFakeServer() {
       return sock.write(s.audio.subarray(0, s.audioStall))
     }
     if (path.startsWith('/api/device/audio/') || path.startsWith('/api/device/music/')) return send(sock, 200, s.audio)
+    if (path.startsWith('/api/device/picture')) {
+      // A picture for the round screen: every id has its own, but the one of only noughts isn't there.
+      const id = path.split('id=')[1]
+      s.fetched.push(id)
+      if (/^0*$/.test(id)) return send(sock, 404, { statusMessage: 'no such picture' })
+      const dots = Buffer.from(Array.from({ length: 240 * 240 * 2 }, (_, i) => (i * 31 + id.charCodeAt(i % id.length)) & 255))
+      return s.pictureCut ? send(sock, 200, dots.subarray(0, s.pictureCut), { 'content-length': dots.length }) : send(sock, 200, dots)
+    }
     if (path === '/api/device/speedtest') {
       // The speed test as the real server tells it: one line at a time down a connection that stays open.
       const lines = s.speedLines ?? ['wait', 'find', 'ping -1', 'ping 12', 'down 12.5 20', 'down 180.2 60', 'down 245.3 100', 'up 20.1 30', 'up 38.1 100', 'done 245.3 38.1 12']
@@ -128,8 +139,13 @@ export function startFakeServer() {
       // Where the sound stops and the silence the robot fills the rest with begins.
       let sound = body.length
       while (sound >= 2 && body.readInt16LE(sound - 2) === 0) sound -= 2
-      s.converse.push({ cut: headers['x-cut'] ?? null, early: headers['x-early-stop'] ?? null, pieces, sound, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
-      return setTimeout(() => send(sock, 200, s.reply), s.converseDelay)
+      s.converse.push({ asked: headers['x-asked'] ?? null, cut: headers['x-cut'] ?? null, early: headers['x-early-stop'] ?? null, pieces, sound, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
+      const reply = s.replies.shift() ?? s.reply
+      return setTimeout(() => send(sock, 200, reply), s.converseDelay)
+    }
+    if (path === '/api/device/mic') {
+      s.mics = [...(s.mics ?? []), { shift: headers['x-mic-shift'] ?? null, bytes: body.length, peak: Math.max(...Array.from({ length: body.length >> 1 }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) }]
+      return send(sock, 200, { ok: true })
     }
     send(sock, 404, { statusMessage: 'not found' })
   }
@@ -228,7 +244,10 @@ export function startFakeServer() {
         if (buf[0] === 0x41) s.wake.bytes += n
         else {
           const word = JSON.parse(buf.subarray(3, 3 + n).toString())
-          if (word.type === 'listen') { s.wake.listens++; answer() }
+          if (word.type === 'listen') { s.wake.listens++; if (s.wakeHolds) say({ event: 'wake' }); else answer() }
+          if (word.type === 'listen' || word.type === 'talk' || word.type === 'enough') s.wake.told.push(word.talk ? 'listen+talk' : word.type)
+          if (word.type === 'enough') say({ event: 'idle' })
+          if (word.type === 'ready' && s.wakeAgain) { s.wakeAgain = false; say({ event: 'again', talk: true }) }
           if (word.type === 'ready') s.wake.ready++
           if (word.type === 'ping') s.wake.pings++
         }

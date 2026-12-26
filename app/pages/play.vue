@@ -5,7 +5,7 @@ import { storyKinds } from '~~/shared/stories'
 import type { StoryKind } from '~~/shared/stories'
 import { clone } from '~/lib/utils'
 
-interface PlayRobot { id: string; name: string; online: boolean; game: string | null; show: { kind: string; title: string; step: number; steps: number } | null; paused: { title: string; kind: string; left: number } | null }
+interface PlayRobot { id: string; name: string; online: boolean; room: string | null; chat: { with: string; withName: string; title: string; line: number; lines: number } | null; game: string | null; show: { kind: string; title: string; step: number; steps: number } | null; paused: { title: string; kind: string; left: number } | null }
 interface PlayStory { id: string; title: string; kind: StoryKind; own: boolean; scenes: number; seconds: number; text?: string; first: string }
 interface PlayData {
   ai: boolean
@@ -44,6 +44,7 @@ const gameNames: Record<string, string> = { quiz: 'a quiz', guess: 'guess the nu
 const doing = computed(() => {
   const r = robot.value
   if (!r) return ''
+  if (r.chat) return `Chatting with ${r.chat.withName}`
   if (r.show) return r.show.kind === 'story' ? `Telling “${r.show.title}”, part ${Math.max(1, r.show.step)} of ${r.show.steps}` : `Leading a stretch, step ${Math.max(1, r.show.step)} of ${r.show.steps}`
   if (r.game) return `Playing ${gameNames[r.game] ?? 'a game'}`
   if (r.paused) return `Stopped part way through “${r.paused.title}”`
@@ -116,7 +117,7 @@ async function forget(name: string) {
             <p class="text-sm text-muted-foreground">{{ doing || (robot?.online ? 'It asks out loud and listens for your answer.' : `${robot?.name ?? 'It'} is switched off or out of reach.`) }}</p>
           </div>
           <Button v-if="robot?.paused && !robot.show" variant="outline" size="sm" class="rounded-full" @click="start('resume', {}, 'Carrying on.')"><Play /> Carry on</Button>
-          <Button v-if="robot?.show || robot?.game" variant="outline" size="sm" class="rounded-full" @click="start('stop', {}, robot?.show ? 'It stops after this sentence.' : 'Game over.')"><Square /> Stop</Button>
+          <Button v-if="robot?.show || robot?.game || robot?.chat" variant="outline" size="sm" class="rounded-full" @click="start('stop', {}, robot?.show || robot?.chat ? 'It stops after this sentence.' : 'Game over.')"><Square /> Stop</Button>
         </div>
         <div class="grid gap-3 md:grid-cols-3">
           <div v-for="g in games" :key="g.key" class="flex flex-col gap-2 rounded-2xl border bg-background/40 p-4">
@@ -148,6 +149,8 @@ async function forget(name: string) {
           <Button variant="outline" size="sm" class="rounded-full" :disabled="!robot?.online || busy === 'stretch:'" @click="start('stretch')"><Play /> Lead a stretch</Button>
         </div>
       </Card>
+
+      <BanterCard v-if="robot" :robot="robot" :robots="data.robots" :ai="data.ai" @changed="load" />
 
       <div class="grid gap-6 xl:grid-cols-5">
         <!-- Stories -->

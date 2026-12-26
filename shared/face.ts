@@ -162,6 +162,10 @@ export interface FaceLook {
   neuralColor: string
   /** Steady eyes (the face setting): no leaning, no breathing. */
   steady?: boolean
+  /** Fine-tuning on top of the theme (see eyeTuning below): percent of the theme's size, pixels further apart, 0 (square) to 100 (oval). */
+  eyeSize?: number
+  eyeSpacing?: number
+  eyeRoundness?: number | null
 }
 
 export const defaultLook: FaceLook = { theme: 'classic', eyeColor: '#93e3fb', backgroundColor: '#0b0f18', accentColor: '#ff6b9a', neuralColor: '#ab77ff' }
@@ -176,6 +180,42 @@ export const eyeSize: Record<FaceThemeKey, { rx: number; ry: number }> = {
   scanner: { rx: 36, ry: 13 },
   pixel: { rx: 20, ry: 32 },
 }
+
+// --- Fine-tuning the eyes ------------------------------------------------------------------------
+// Sliders on top of any theme. The sums here are done in face.py and life.py too, whole number for
+// whole number, so the preview is what the screen shows.
+
+export const eyeTuning = {
+  /** Percent of the theme's own eye. */
+  size: { min: 60, max: 125, step: 5, normal: 100 },
+  /** Pixels each eye sits further out (+) or in (-). Any closer and the two eyes' patches of the screen would overlap. */
+  spacing: { min: -10, max: 10, step: 1, normal: 0 },
+  /** 0 has square corners, 75 is a pill, 100 an oval. Null leaves it to the theme. */
+  roundness: { min: 0, max: 100, step: 5 },
+} as const
+
+/** Where the roundness slider stands for a theme that has not been touched: about what it draws by itself. */
+export const themeRoundness: Record<FaceThemeKey, number> = { classic: 100, soft: 60, anime: 100, scanner: 60, pixel: 0 }
+
+/** A size in pixels at `percent` of what it was. */
+export const sized = (n: number, percent: number): number => Math.floor((n * percent + 50) / 100)
+
+/**
+ * The corner of a box `ew` by `eh` (half sizes): how far it curves along the width and along the
+ * height. Up to 75 the corners are round, and grow until the box is a pill; from there they stretch
+ * until the box is an oval.
+ */
+export function corner(ew: number, eh: number, roundness: number): [number, number] {
+  const m = Math.min(ew, eh)
+  if (roundness <= 75) {
+    const r = Math.floor((m * roundness) / 75)
+    return [r, r]
+  }
+  return [m + Math.floor(((ew - m) * (roundness - 75)) / 25), m + Math.floor(((eh - m) * (roundness - 75)) / 25)]
+}
+
+/** The Pixel theme has no curves to give: its eyes lose blocks at the corners, one from a third of the way up the slider, three from two thirds. */
+export const pixelCut = (roundness: number | null | undefined): number => ((roundness ?? 0) >= 67 ? 2 : (roundness ?? 0) >= 34 ? 1 : 0)
 
 // --- Pixel theme sprites ----------------------------------------------------------------------
 // '#' is a block. Eyes use 8 px blocks, mouths 6 px, drawn centred in their place.

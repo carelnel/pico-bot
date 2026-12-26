@@ -5,6 +5,7 @@
 # A step is a list; its first item says what it is:
 #   f face             c chest animation       m chest frames (hex, ms a frame)
 #   g gesture (arms)   t words on the face     n the "thinking" network, 1 or 0
+#   p a picture (its id), kept on the robot beforehand
 #   k a clock face     b beeps (Hz, ms, ...)   l look (x, y)        w wait (ms)
 # Only `w` takes time. Parts that are not fitted are skipped, and so is a step this version does
 # not know (a newer portal may send more).
@@ -70,6 +71,10 @@ def step(robot, s, gentle=False):
             if s[1]:
                 c['face'] = s[1]
             robot.face.show_clock(c)
+    elif op == 'p':
+        import picture
+        if picture.kept(s[1]):
+            robot.face.show_panel(picture.Picture(robot.face, s[1]))
     elif op == 'l':
         robot.face.look(int(s[1]), int(s[2]))
     elif op == 'b':
@@ -81,6 +86,13 @@ async def play(robot, score, act=None, gentle=False):
     """Plays the acts in order. Stops early when `robot.show_stop` is set (a tap, the button, the
     portal). Returns how many acts were played to the end."""
     done = 0
+    try:
+        import picture
+        for pid in picture.wanted(acts_of(score, act)):
+            if not robot.alone():
+                await picture.fetch(robot, pid)
+    except Exception as e:
+        print('show: without its picture:', e)
     for a in acts_of(score, act):
         if a.get('n') == 'clock' and not robot.clock_ready():
             continue        # no time from the server yet: the clock act would have nothing to show

@@ -13,19 +13,21 @@ import { settingsSchema } from './settings'
 
 /** The keys of each section that are a robot's own. A section that is not here is shared entirely. */
 export const robotKeys = {
-  face: ['theme', 'eyeColor', 'backgroundColor', 'idleExpression', 'blinkEverySeconds', 'lookAround', 'steadyEyes', 'thinkingStyle', 'neuralColor', 'accentColor', 'shell', 'brightness', 'sleepAfterMinutes', 'talkingMouth', 'lipSyncMs', 'seasonal'],
+  face: ['theme', 'eyeColor', 'backgroundColor', 'idleExpression', 'blinkEverySeconds', 'lookAround', 'steadyEyes', 'eyeSize', 'eyeSpacing', 'eyeRoundness', 'thinkingStyle', 'neuralColor', 'accentColor', 'shell', 'brightness', 'sleepAfterMinutes', 'talkingMouth', 'lipSyncMs', 'seasonal', 'nowPlaying', 'nowPlayingAll', 'ticker'],
   // (Drawings of your own are a library: draw one once, use it on any robot.)
   chest: ['driver', 'brightness', 'idleAnimation', 'weatherTemp', 'rotate', 'mirror', 'serpentine', 'colors'],
   // (One Whisper model listens for every robot: each one takes a good part of the server's memory. How a name is said is the same whoever says it.)
-  voice: ['language', 'ttsVoice', 'speaker', 'speed', 'volume', 'recordSeconds', 'listenSeconds', 'pauseSeconds', 'effects', 'personalityVoice', 'personalityEffects'],
+  voice: ['language', 'ttsVoice', 'speaker', 'speed', 'volume', 'recordSeconds', 'listenSeconds', 'pauseSeconds', 'micShift', 'effects', 'personalityVoice', 'personalityEffects'],
   // (The keys and your own name are shared.)
   ai: ['provider', 'anthropicModel', 'openaiModel', 'robotName', 'callByName', 'personality', 'persona', 'rememberTurns', 'useWeather', 'useCalendar'],
-  chat: ['replyLength', 'sentenceBySentence', 'listenAfterQuestion', 'askBack', 'webSearch'],
+  chat: ['replyLength', 'sentenceBySentence', 'listenAfterQuestion', 'answerSeconds', 'askBack', 'webSearch', 'onScreen'],
   motion: ['gestureWithMood', 'talkWithArms', 'armRest', 'armUp'],
   wake: ['enabled', 'engine', 'model', 'phrase', 'sensitivity', 'chime', 'followUp', 'maxCommandSeconds'],
   // (The time zone is where you live.)
-  clock: ['enabled', 'face', 'afterMinutes', 'hour24', 'showSeconds', 'showDate', 'matchFace', 'whileAsleep', 'wakeOnTouch', 'wakeOnVoice', 'wakeOnCommand'],
+  clock: ['enabled', 'face', 'own', 'afterMinutes', 'hour24', 'showSeconds', 'showDate', 'matchFace', 'whileAsleep', 'wakeOnTouch', 'wakeOnVoice', 'wakeOnCommand'],
   startup: ['enabled', 'chime'],
+  // (The looks themselves are a library; when to change into one is the robot's.)
+  looks: ['plan'],
   sound: ['mode', 'muted', 'modeUntil', 'softVolume', 'alertChime', 'alarmTune', 'scrollText', 'repeatUrgent', 'catchUp', 'kinds', 'quietEnabled', 'quietFrom', 'quietTo', 'quietMode', 'quietDim', 'quietBrightness'],
   // (What it shows for a timer or an alarm is the robot's; what you want to hear about is yours.)
   day: ['timerOnChest', 'wakeLight', 'wakeLightMinutes'],

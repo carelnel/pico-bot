@@ -3,6 +3,19 @@ import { clockPalette } from '~~/shared/clock'
 import { seasonFor } from '~~/shared/seasons'
 import { faceLook } from '~~/shared/settings'
 
+/** What it says in `expression` when the screen holds something else than a face. */
+const noFace = ['neural', 'text', 'clock', 'picture', 'playing', 'ticker']
+
+/** The face a robot says it has, '' when its screen shows something else. */
+export const faceShown = (s: RobotSummary['state']) => (s.expression && !noFace.includes(s.expression) ? s.expression : '')
+
+/** The picture, the timer or the song that is on its face, as props for its picture (RobotPreview). */
+export const panelShown = (r: RobotSummary) => ({
+  picture: r.online && r.state.expression === 'picture' ? r.state.picture || null : null,
+  song: r.online && r.state.expression === 'playing' && r.song ? { card: r.song, began: r.song.began } : null,
+  ticker: r.online && r.state.expression === 'ticker' && r.ticker ? r.ticker : null,
+})
+
 /**
  * What a robot on a desk is showing right now, as the props for its picture (RobotPreview). One
  * place for it, so a robot's card on the home page, the remote and its own page cannot disagree
@@ -27,7 +40,7 @@ export function useRobotView() {
       shell: face?.shell,
       mono: (caps.matrix ?? own?.chest.driver) === 'max7219',
       offline: !r.online,
-      expression: s.expression && !['neural', 'text', 'clock'].includes(s.expression) ? s.expression : face?.idleExpression || 'neutral',
+      expression: faceShown(s) || face?.idleExpression || 'neutral',
       thinking: s.mode === 'thinking' || s.expression === 'neural',
       chestWeatherTemp: own?.chest.weatherTemp,
       chest: s.chest || own?.chest.idleAnimation || 'heartbeat',
@@ -37,7 +50,8 @@ export function useRobotView() {
       talkWithArms: Boolean(caps.servos) && own?.motion.talkWithArms,
       // Seasonal looks are drawn by the robot itself, so only by firmware that knows how.
       season: caps.life && face ? seasonFor(face.seasonal, now.getMonth() + 1, now.getDate()) : null,
-      clock: !rescue && r.online && s.expression === 'clock' && clock ? { face: clock.face, colors: clockPalette(clock.face, clock.matchFace, look), options: clock, timeZone: clock.timeZone, weather: weather.value } : null,
+      clock: !rescue && r.online && s.expression === 'clock' && clock ? { face: clock.face, colors: clockPalette(clock.face, clock.matchFace, look, clock.own), options: clock, timeZone: clock.timeZone, weather: weather.value } : null,
+      ...panelShown(r),
       text: rescue ? ['RESCUE', 'MODE'] : null,
     }
   }

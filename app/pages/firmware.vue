@@ -2,7 +2,7 @@
 import { Camera, Check, Copy, Cpu, Download, FileCode, FlaskConical, LifeBuoy, LoaderCircle, ShoppingBasket, TriangleAlert, Wrench } from '@lucide/vue'
 import { buttonKeys, buttonLabels, buttonPinTrouble, restsHighByDefault } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
-import { fittedGuides, pinName, sharesTalkButton, usedPins as partsPins } from '~~/shared/boards'
+import { firmwareRequest, fittedGuides, pinName, pinOwner, sharesTalkButton, usedPins as partsPins } from '~~/shared/boards'
 import type { Board, BoardKey, FirmwareRequest, PinDef } from '~~/shared/boards'
 
 interface Meta { boards: Board[]; pinDefs: PinDef[]; files: string[]; version: string; serverUrl: string }
@@ -28,7 +28,22 @@ onMounted(async () => {
   if (meta.value) form.serverUrl = meta.value.serverUrl
   const saved = localStorage.getItem('pico-bot-firmware')
   if (saved) Object.assign(form, JSON.parse(saved), { wifiPassword: '' })
+  takeAlong()
 })
+// Coming from the portal's plain address to its secure one (for the USB cable): what was filled in
+// there is in the link. Never the server's address or a password: a link can come from anybody.
+function takeAlong() {
+  if (!location.hash.startsWith('#build=')) return
+  try {
+    const given = firmwareRequest.omit({ serverUrl: true, wifiPassword: true }).partial().safeParse(JSON.parse(decodeURIComponent(location.hash.slice(7))))
+    if (given.success) {
+      form.board = given.data.board ?? form.board
+      // (Picking another board forgets the pins, a moment later.)
+      nextTick(() => Object.assign(form, given.data))
+    }
+  } catch { /* cut off somewhere on the way */ }
+  history.replaceState(history.state, '', location.pathname)
+}
 // (A new robot: the usual name, not that of one you have.)
 watch(() => settingsOf(null)?.ai.robotName, (name) => name && form.robotName === 'Pico' && (form.robotName = name), { immediate: true })
 // Remember the choices (never the Wi-Fi password) for next time.
@@ -37,10 +52,9 @@ watch(form, () => localStorage.setItem('pico-bot-firmware', JSON.stringify({ ...
 const board = computed(() => meta.value?.boards.find((b) => b.key === form.board))
 watch(() => form.board, () => ((form.pins = {}), (form.buttonsHigh = undefined)))
 const pinOf = (key: string) => form.pins[key] ?? board.value?.pins[key] ?? -1
-function setPin(key: string, value: string) {
-  const n = Number(value)
-  if (Number.isInteger(n)) form.pins = { ...form.pins, [key]: n }
-}
+const setPin = (key: string, n: number) => (form.pins = { ...form.pins, [key]: n })
+/** What the other fitted parts have on which pin. */
+const othersOn = (key: string) => Object.fromEntries(usedPins.value.filter((p) => p.key !== key && pinOf(p.key) >= 0).map((p) => [pinOf(p.key), pinOwner(p.key)]))
 // Which touch buttons rest high: the one on IO0 has to, the others don't, until somebody says otherwise.
 const buttonPins = computed(() => Object.fromEntries(buttonKeys.map((k) => [`btn_${k}`, pinOf(`btn_${k}`)])))
 const restsHigh = computed(() => form.buttonsHigh ?? restsHighByDefault(buttonPins.value))
@@ -73,13 +87,11 @@ const ready = computed(() => form.serverUrl.trim() && form.robotName.trim())
 const busy = ref(false)
 const files = ref<{ name: string; content: string }[]>([])
 const openFile = ref('config.py')
-async function body() {
-  return { ...form, pins: Object.fromEntries(Object.keys(board.value?.pins ?? {}).map((k) => [k, pinOf(k)])) }
-}
+const request = computed<FirmwareRequest>(() => ({ ...form, pins: Object.fromEntries(Object.keys(board.value?.pins ?? {}).map((k) => [k, pinOf(k)])) }))
 async function download() {
   busy.value = true
   try {
-    const blob = await $fetch<Blob>('/api/firmware', { method: 'POST', body: await body(), responseType: 'blob' })
+    const blob = await $fetch<Blob>('/api/firmware', { method: 'POST', body: request.value, responseType: 'blob' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `pico-bot-${form.robotName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip`
@@ -91,7 +103,7 @@ async function download() {
   busy.value = false
 }
 async function showFiles() {
-  files.value = (await api<typeof files.value>('/api/firmware', { method: 'POST', body: { ...(await body()), format: 'files' } })) ?? []
+  files.value = (await api<typeof files.value>('/api/firmware', { method: 'POST', body: { ...request.value, format: 'files' } })) ?? []
 }
 const copied = ref('')
 async function copy(text: string, what: string) {
@@ -114,7 +126,7 @@ const guideOptions = [
 
 <template>
   <div>
-    <PageHeader title="Build & flash" subtitle="Get your robot's brain onto the board. Pick your board, type your Wi-Fi, download. Everything the robot needs is in one zip: no libraries to hunt down." />
+    <PageHeader title="Build & flash" subtitle="Get your robot's brain onto the board. Pick your board and your Wi-Fi, then download. Everything the robot needs is in one zip: no libraries to hunt down." />
 
     <div v-if="meta" class="grid gap-6 xl:grid-cols-[1fr_minmax(0,420px)]">
       <div class="min-w-0 space-y-6">
@@ -155,7 +167,7 @@ const guideOptions = [
             <Field label="Server address" hint="Where the robot finds this portal. Must be reachable from your Wi-Fi.">
               <Input v-model="form.serverUrl" placeholder="http://192.168.1.20:8095" />
             </Field>
-            <Field label="Wi-Fi name (SSID)" hint="2.4 GHz only: these boards can't use 5 GHz Wi-Fi. Or leave it empty: the robot then opens a hotspot called Pico-Bot-Setup and you give it the Wi-Fi from your phone."><Input v-model="form.wifiSsid" autocomplete="off" /></Field>
+            <Field label="Wi-Fi name (SSID)" hint="2.4 GHz only: these boards can't use 5 GHz Wi-Fi. Or leave it empty: the robot then opens a hotspot called Pico-Bot-Setup and you give it the Wi-Fi from your phone."><NetworkPicker v-model="form.wifiSsid" placeholder="Network name" /></Field>
             <Field label="Wi-Fi password" hint="Goes into config.py on the robot. Not saved on this server.">
               <SecretInput v-model="form.wifiPassword" />
             </Field>
@@ -189,13 +201,13 @@ const guideOptions = [
         <!-- 4. Wiring -->
         <Card class="gap-4 px-6">
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">4</span> Wiring</h2>
-          <p class="text-sm text-muted-foreground">Connect each part's pin to the board pin shown. Change a number if you wired it differently; it goes into config.py.</p>
+          <p class="text-sm text-muted-foreground">Connect each part's pin to the board pin shown. Pick another pin if you wired it differently; it goes into config.py.</p>
           <!-- At a phone's width the pin names would be a few pixels tall: there the picture keeps a readable size and slides sideways. -->
           <div v-if="board?.header" class="overflow-x-auto rounded-2xl border bg-background/40 px-2 py-4" tabindex="0" role="group" aria-label="Wiring picture">
             <div class="mx-auto flex w-[540px] justify-center sm:w-auto"><BoardWiring :board="board" :used="usedPins" :pin-of="pinOf" /></div>
           </div>
           <p v-if="board?.header" class="-mt-2 text-xs text-muted-foreground sm:hidden">Slide the picture sideways to see both rows of pins.</p>
-          <p v-if="ownButton" class="text-xs text-muted-foreground"><b class="text-foreground">Talk button:</b> the board's own {{ board?.buttonName }} does it, so there's nothing to wire. Want a bigger button? Wire it from any free pin to GND and type that pin below.</p>
+          <p v-if="ownButton" class="text-xs text-muted-foreground"><b class="text-foreground">Talk button:</b> the board's own {{ board?.buttonName }} does it, so there's nothing to wire. Want a bigger button? Wire it from any free pin to GND and pick that pin below.</p>
           <div v-for="c in clashes" :key="c.pin" class="flex gap-3 rounded-2xl bg-destructive/15 px-4 py-3 text-sm">
             <TriangleAlert class="size-5 shrink-0 text-destructive" />
             <p><b>{{ c.pin }} is used twice:</b> {{ c.parts.join(' and ') }}. Give one of them another pin.</p>
@@ -213,11 +225,9 @@ const guideOptions = [
                 <tr v-for="p in usedPins" :key="p.key" class="border-t">
                   <td class="px-2 py-2 font-semibold sm:px-3">{{ p.part }}</td>
                   <td class="px-2 py-2 sm:px-3">{{ p.label }}</td>
-                  <!-- The pin's name and the box to change it share a cell, so the box is never off the side of a phone. -->
                   <td class="px-2 py-2 sm:px-3">
                     <div class="flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
-                      <span class="font-mono font-bold whitespace-nowrap text-primary sm:min-w-16">{{ pinLabel(pinOf(p.key), p.key) }}</span>
-                      <input :value="pinOf(p.key)" type="number" inputmode="numeric" min="-1" max="48" class="h-9 w-16 rounded-md border bg-transparent px-2 text-right font-mono text-base sm:h-7 sm:text-xs" :aria-label="`${p.part} ${p.label} pin`" @change="setPin(p.key, ($event.target as HTMLInputElement).value)" />
+                      <PinPicker v-if="board" :model-value="pinOf(p.key)" :board="board" :used="othersOn(p.key)" :none="p.key === 'talk_button' ? `${board.buttonName}` : 'No pin'" :aria-label="`${p.part} ${p.label} pin`" @update:model-value="setPin(p.key, $event)" />
                       <span v-if="p.note && board?.family === 'rp2'" class="text-[11px] text-muted-foreground">{{ p.note }}</span>
                     </div>
                   </td>
@@ -245,8 +255,10 @@ const guideOptions = [
 
       <!-- Download -->
       <div class="space-y-6 xl:sticky xl:top-16 xl:self-start">
-        <Card class="hero-gradient gap-4 px-6">
-          <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">5</span> Download</h2>
+        <CableSetup id="put-it-on-the-board" :request="request" :board="board" :ready="Boolean(ready)" />
+        <Card class="gap-4 px-6">
+          <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex h-7 items-center justify-center rounded-full bg-muted px-2.5 text-sm">or</span> Download</h2>
+          <p class="text-sm text-muted-foreground">To copy the files yourself with Thonny, as in the steps below.</p>
           <p class="text-sm text-muted-foreground">Firmware {{ meta.version }} for {{ board?.short }}: {{ meta.files.length }} files, about 60 KB. Works with MicroPython 1.22 or newer.</p>
           <Button size="lg" class="h-12 rounded-xl text-base" :disabled="!ready || busy" @click="download">
             <LoaderCircle v-if="busy" class="animate-spin" /><Download v-else /> Download {{ form.robotName }}'s firmware
@@ -276,7 +288,7 @@ const guideOptions = [
           <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Wrench class="size-5" /></span>
           <div>
             <h2 class="text-lg font-extrabold">Step by step: setting up the board</h2>
-            <p class="text-sm text-muted-foreground">With Thonny, the free Python editor for microcontrollers.</p>
+            <p class="text-sm text-muted-foreground">With Thonny, the free Python editor for microcontrollers. For when "Set up the board" above can't be used, or doesn't get through.</p>
           </div>
         </div>
         <Segmented v-model="guide" :options="guideOptions" />

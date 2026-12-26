@@ -105,6 +105,10 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 - Finally. Night, boss.
 - Sleep. Now that's a command I can get behind.
 
+### talk_start
+- Fine. Talk. What is it?
+- I suppose I have the time. What's on your mind?
+
 ### stop
 - Fine.
 - Right. Stopped.
@@ -218,6 +222,13 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 
 ### monday
 - Monday. Again. Who keeps ordering these?
+
+### false_wake
+- Typical. Woken up for nothing.
+- Fine. I'll pretend I never heard it.
+
+### false_wake_none
+- I didn't wake up by myself just now. For once.
 
 ### insult
 - Charming. And after everything I do around here!

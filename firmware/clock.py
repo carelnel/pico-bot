@@ -244,6 +244,116 @@ def _hi_lo(w):
     return 'H' + str(w['hi']) + ' L' + str(w['lo'])
 
 
+def _slot(out, what, cy, t, opts, d, colors, weather):
+    """One thing in the middle of a clock face of your own, centred on (120, cy)."""
+    bg, fg, accent = colors['bg'], colors['fg'], colors['accent']
+    soft = mix(bg, fg, 0.6)
+    if what == 'date':
+        _text(out, WEEKDAYS[t[6]] + ' ' + str(t[2]), 120, cy - 7, 2, accent)
+    elif what == 'time':
+        hour24 = opts.get('hour24', True)
+        hh, _ = _hours(t, hour24)
+        _text(out, (_pad2(hh) if hour24 else str(hh)) + ':' + _pad2(t[4]), 120, cy - 7, 2, soft)
+    elif what == 'words':
+        _text(out, d.get('words', ''), 120, cy - 7, 2, soft)
+    elif what == 'weather':
+        if weather:
+            _sky(out, weather['icon'], 98, cy, 26, t[5] if opts.get('showSeconds', True) else 0, bg)
+            _text(out, str(weather['temp']) + '\u00b0', 142, cy - 7, 2, fg)
+        else:
+            _text(out, '--', 120, cy - 7, 2, soft)
+
+
+def _own(out, t, opts, d, colors, weather, hour_turn, minute_turn):
+    """A clock face of your own: the same list, in the same order, as ownShapes() in shared/clock.ts."""
+    bg, fg, accent = colors['bg'], colors['fg'], colors['accent']
+    dim = mix(bg, fg, DIM)
+    half = mix(bg, fg, 0.55)
+    major = mix(bg, fg, 0.7)
+    secs = opts.get('showSeconds', True)
+    s = t[5]
+    dial, hands, numbers = d.get('dial'), d.get('hands'), d.get('numbers')
+    if dial == 'ticks' or dial == 'minutes':
+        for i in range(60):
+            five = i % 5 == 0
+            if five and dial == 'ticks':
+                q = i % 15 == 0
+                out.append(('l', [_polar(120, 120, 100, i / 60), _polar(120, 120, 110, i / 60)], 6 if q else 4, fg if q else major))
+            else:
+                x, y = _polar(120, 120, 107, i / 60)
+                out.append(('e', x, y, 3 if five else 1, 3 if five else 1, fg if five else half))
+    elif dial == 'bars':
+        for i in range(12):
+            q = i % 3 == 0
+            out.append(('l', [_polar(120, 120, 96 if q else 101, i / 12), _polar(120, 120, 109, i / 12)], 7 if q else 5, fg if q else major))
+    elif dial == 'dots':
+        for i in range(12):
+            x, y = _polar(120, 120, 104, i / 12)
+            q = i % 3 == 0
+            out.append(('e', x, y, 5 if q else 3, 5 if q else 3, accent if i == 0 else fg if q else half))
+    elif dial == 'ring':
+        out.append(('e', 120, 120, 110, 110, major))
+        out.append(('e', 120, 120, 107, 107, bg))
+    # The numbers move out to the edge when there is no dial to stay inside of.
+    wide = 14 if dial == 'none' else 0
+    if numbers == 'twelve':
+        for i in range(1, 13):
+            x, y = _polar(120, 120, 84 + wide, i / 12)
+            _text(out, str(i), x, y - 7, 2, fg if i % 3 == 0 else major)
+    elif numbers == 'four' or numbers == 'roman':
+        roman = numbers == 'roman'
+        scale = 2 if roman else 3
+        for i, name in enumerate(('XII', 'III', 'VI', 'IX') if roman else ('12', '3', '6', '9')):
+            x, y = _polar(120, 120, 80 + wide, i / 4)
+            _text(out, name, x, y - 7 * scale // 2, scale, major)
+    _slot(out, d.get('above'), 82, t, opts, d, colors, weather)
+    _slot(out, d.get('below'), 158, t, opts, d, colors, weather)
+    if hands == 'digits':
+        hour24 = opts.get('hour24', True)
+        hh, pm = _hours(t, hour24)
+        scale = 6 if numbers == 'none' else 4
+        _text(out, (_pad2(hh) if hour24 else str(hh)) + ':' + _pad2(t[4]), 120, 120 - 7 * scale // 2, scale, fg)
+        if not hour24 and d.get('below') == 'none':
+            _text(out, 'PM' if pm else 'AM', 120, 151, 2, half)
+    elif hands == 'bars':
+        out.append(('l', [[120, 120], _polar(120, 120, 52, hour_turn)], 12, fg))
+        out.append(('l', [[120, 120], _polar(120, 120, 82, minute_turn)], 8, fg))
+    elif hands == 'slim':
+        out.append(('l', [_polar(120, 120, -14, hour_turn), _polar(120, 120, 58, hour_turn)], 5, fg))
+        out.append(('l', [_polar(120, 120, -14, minute_turn), _polar(120, 120, 90, minute_turn)], 3, fg))
+    elif hands == 'breguet':
+        _breguet(out, hour_turn, 56, 5, fg, bg)
+        _breguet(out, minute_turn, 88, 4, fg, bg)
+    elif hands == 'planets':
+        x, y = _polar(120, 120, 46, hour_turn)
+        out.append(('e', x, y, 14, 14, bg))
+        out.append(('e', x, y, 12, 12, fg))
+        x, y = _polar(120, 120, 82, minute_turn)
+        out.append(('e', x, y, 10, 10, bg))
+        out.append(('e', x, y, 8, 8, accent))
+    else:
+        _hand(out, hour_turn, 56, 12, 6, 3, fg)
+        _hand(out, minute_turn, 88, 14, 5, 2, fg)
+    cap = hands != 'digits' and hands != 'planets'
+    seconds = d.get('seconds')
+    if secs:
+        if seconds == 'hand':
+            # Without other hands in the middle to turn with, only its far end is drawn, so it doesn't cross the digits.
+            out.append(('l', [_polar(120, 120, -20 if cap else 88, s / 60), _polar(120, 120, 98, s / 60)], 2, accent))
+        elif seconds == 'dot':
+            x, y = _polar(120, 120, 107, s / 60)
+            out.append(('e', x, y, 7, 7, bg))
+            out.append(('e', x, y, 5, 5, accent))
+        else:
+            for i in range(60):
+                x, y = _polar(120, 120, 116, i / 60)
+                out.append(('e', x, y, 2, 2, accent if i <= s else dim))
+    if cap:
+        k = 9 if hands == 'bars' else 6
+        out.append(('e', 120, 120, k, k, accent if secs and seconds == 'hand' else fg))
+        out.append(('e', 120, 120, 2, 2, bg))
+
+
 def shapes(key, t, opts, colors, weather=None):
     """t is time.localtime(): (year, month, day, hour, minute, second, weekday 0=Monday, ...).
     weather: what the server sent ({icon, temp, hi, lo}), for the weather faces; None until it has."""
@@ -258,7 +368,9 @@ def shapes(key, t, opts, colors, weather=None):
     minute_turn = (m + (s / 60 if secs else 0)) / 60
     hh, pm = _hours(t, hour24)
 
-    if key == 'skeleton':
+    if key == 'own':
+        _own(out, t, opts, opts.get('own') or {}, colors, weather, hour_turn, minute_turn)
+    elif key == 'skeleton':
         brass = mix(bg, accent, 0.8)
         dark = mix(bg, accent, 0.3)
         t1 = (s if secs else m) / 36
@@ -518,12 +630,18 @@ class Clock:
         or new weather on a weather face)."""
         secs = cfg.get('showSeconds', True)
         face = cfg.get('face', 'classic')
+        colors = cfg['colors']
         w = weather if face in ('weather', 'skyclock') else None
+        if face == 'own':
+            # Its colours travel with it, for when it is shown for a moment while another face is the resting one.
+            own = cfg.get('own') or {}
+            colors = own.get('colors') or colors
+            w = weather if 'weather' in (own.get('above'), own.get('below')) else None
         sky = (w['icon'], w['temp'], w.get('hi'), w.get('lo')) if w else None
         state = (face, t[3], t[4], t[5] if secs else -1, t[2], sky)
         if state == self.drawn:
             return False
-        self.draw(shapes(face, t, cfg, cfg['colors'], w))
+        self.draw(shapes(face, t, cfg, colors, w))
         self.drawn = state
         return True
 

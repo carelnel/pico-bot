@@ -1,8 +1,12 @@
 // What the robot says back to someone: a built-in voice command when the words are one (fast, no AI),
 // otherwise the AI, in character. Both robots and the portal's "Talk to it" box come through here.
-import { matchOwn, runOwn } from './own'
+import { matchOwn } from './own'
+import { routineNote, runRoutine } from './routines'
+import type { TalkTrace } from '../../shared/why'
+import { notMe } from './wakeLog'
 import { sampleVarsFor } from './samples'
 import type { CommandMatch } from '../../shared/commands'
+import { movedTo, pickEvents } from '../../shared/events'
 import type { LastCommand } from '../../shared/understand'
 import { understand } from '../../shared/understand'
 import { applyCorrections, fixName } from '../../shared/hearing'
@@ -11,6 +15,9 @@ import { spokenPieces } from '../../shared/stream'
 import { allReplyKeys, faceNames, matchCommand, normalizeHeard, numberIn as numberOf, nextDate, numberWords, samePersonality, splitItems, spokenDuration, spokenTime, voiceCommands } from '../../shared/commands'
 import { allChestAnimations } from '../../shared/chest'
 import type { Command } from '../../shared/protocol'
+import type { ScreenCard } from '../../shared/card'
+import { figureCard, makeCard } from '../../shared/card'
+import { tickerTime } from '../../shared/ticker'
 import { zonedDate } from '../../shared/clock'
 import { sunTimes } from '../../shared/sun'
 import { cityZones, moonFrame, moonOn, riddles } from '../../shared/extras'
@@ -18,9 +25,16 @@ import { activeGame, endGame, givesUp, riddleRight, startGuess, startRiddle } fr
 import type { PlayOutcome } from './play'
 import { playAnswer, runPlay } from './play'
 import { pausedShow, performing, resumeShow, startShow, stopShow } from './perform'
-import { birthdays, daysUntil, monthName, ordinal } from './people'
-import { holdingCommands, MusicError, nowPlaying, playMusic, resumeMusic, skipMusic, spotifyVolume, stopMusic, whatsPlaying } from './music'
+import { daysUntil, monthName, ordinal } from './people'
+import { datesFor, datesOn, savedLine } from './dates'
+import { noises } from '../../shared/sounds'
+import { holdingCommands, MusicError, musicStopsIn, nowPlaying, playMusic, playNoise, resumeMusic, skipMusic, spotifyVolume, stopMusic, stopMusicIn, whatsPlaying } from './music'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
+import type { RoomAction } from '../../shared/rooms'
+import { placeWords } from '../../shared/rooms'
+import { announceTo, doInRoom, doneWords, placesFor, robotsIn, toldOverall } from './rooms'
+import type { BanterPlan } from './banter'
+import { banterPartner, startBanter } from './banter'
 import { expressions, gestureKeys } from '../../shared/face'
 import { framesToHex, marqueeFrames, numberFrame } from '../../shared/marquee'
 import type { Personality } from '../../shared/personality'
@@ -30,26 +44,41 @@ import type { Repeat } from '../../shared/when'
 import { repeatWords, spokenWhen } from '../../shared/when'
 import type { AiAction, AiAnswer } from './ai'
 import { AiDown, askAi, canSearch, diaryLater, downMessage, lookUp, writeDiary } from './ai'
-import { keepMemory } from './memory'
-import { addLocalEvent, removeLocalEvent, upcomingEvents } from './calendar'
+import { allMemories, birthdayFact, findDated, keepMemory } from './memory'
+import { isTopic, spokenDay } from '../../shared/facts'
+import { daysLabel, habitIn, parseHabit, yesOrNo } from '../../shared/habits'
+import { briefingFor } from '../../shared/settings'
+import { addHabit, afterYes, allHabits, answerHabit, askedHabit, doneAsking, habitSaid, habitsLeft, removeHabit, streakWords } from './habits'
+import { headlineWords } from './news'
+import type { CalendarEvent } from './calendar'
+import { addLocalEvent, changeableEvents, changeEvent, eventTitles, undoEventChange, upcomingEvents } from './calendar'
 import type { Vars } from './character'
 import { baseVars, knowsWho, line, listWords, personalityFor, pick, voiceFor } from './character'
-import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, weatherSentence } from './day'
+import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, restOfDay, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, weatherSentence } from './day'
 import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSoundMode, soundNow } from './notify'
 import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
 import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling, presenceOf } from './quirks'
-import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
-import { getRobot, holdCommand, queueCommand, saveConversation, shortenConversation } from './robots'
+import { addListItems, addReminder, cancelMatching, cancelReminder, forgetMemories, fromWallClock, lastFired, listItems, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
+import { allLists, isList, isOwnList, listLabel, ListError, makeList, ownLists, renameList, unwipeList, wipeList } from './lists'
+import { getRobot, holdCommand, queueCommand, saveConversation, shortenConversation, updateRobot } from './robots'
 import { timeZone, updateSection, settingsFor } from './settings'
 import { demoForId, showCommand, canShow } from './demo'
+import { guestAsking, guestMayNot } from './guests'
+import { hasPanels, songCommand } from './songs'
+import { findPicture, listPictures } from './pictures'
+import { listLooks, nextLook, wearLook } from './looks'
+import type { Look } from '../../shared/looks'
+import { findLook } from '../../shared/looks'
 import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../shared/demo'
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
 import { FIRMWARE_VERSION } from './firmware'
+import { hasTicker, showTicker, stopwatchKey } from './ticker'
+import { aboutRobot, cardAsked, factCard, sayAddress } from './about'
 import { startSpeedTest } from './speedtest'
 import { charts } from './stats'
-import { startUpdate, updateState } from './updates'
+import { startUpdate, updateEveryRobot, updateState } from './updates'
 import { setCommandAudio, speakLive, speechForRobot } from './speech'
 
 export interface RobotReply {
@@ -64,8 +93,19 @@ export interface RobotReply {
   personality: string
   /** Something to do after speaking: sleep, or show the clock or the weather for a bit. */
   after?: 'sleep' | 'clock' | 'weather'
+  /** Shown in big letters on its face while it says this (its version, its address). */
+  card?: ScreenCard
   /** It asked something (or a game is on): the microphone opens again for the answer. */
   listen?: boolean
+  /**
+   * For a robot that says how it was asked (`Asked`): what to do after speaking. "talk": go on
+   * listening, this is a conversation; "answer": listen once more, it asked something.
+   */
+  again?: Again
+  /** A command of your own did something that ends a conversation (music, do not disturb). */
+  closes?: boolean
+  /** Nothing in this reply ends a conversation, should the robot be in one. */
+  open?: boolean
   /** How a built-in command was recognised: said exactly, respelled, by its sound, or as a follow-up. */
   via?: string
   /** When the AI answered: which one, how long it took and what it cost. */
@@ -74,13 +114,17 @@ export interface RobotReply {
   problem?: string
   /** How many times it searched the web for this answer. */
   searches?: number
+  /** The first phrase of the command of your own that answered. */
+  own?: string
+  /** The sentence after your corrections, when they changed it. */
+  understoodAs?: string
 }
 
 /** Called while a reply is being made, so its voice can start before the whole reply is known. */
 export interface ReplyHooks {
   /** Without a robot (the portal's own chat): answer as this one would, with its settings. */
   as?: string | null
-  onLook?: (look: { expression?: string; chest?: string; gesture?: string }) => void
+  onLook?: (look: { expression?: string; chest?: string; gesture?: string; card?: ScreenCard }) => void
   onSentence?: (sentence: string) => void
   /** Aborted when the robot is interrupted while it answers. */
   signal?: AbortSignal
@@ -95,7 +139,7 @@ type Outcome = Omit<RobotReply, 'heard' | 'source' | 'personality'> & {
   /** The reminder, alarm or event this made, so "cancel that" and "make it four" find it. */
   created?: number
   /** Something to perform once the words are said: a story, a stretch. */
-  show?: PlayOutcome['show']
+  show?: PlayOutcome['show'] | BanterPlan
 }
 /** A command and how many seconds after the words it should start. */
 type Later = [number, Command]
@@ -129,8 +173,6 @@ function breathFrames(): number[][] {
   return sizes.map(square)
 }
 
-export const stopwatchKey = (robotId: string | null) => `stopwatch:${robotId ?? 'portal'}`
-
 interface Ctx {
   robotId: string | null
   /** Whose settings count when it isn't said to a robot (the portal's chat, "try it"). */
@@ -157,6 +199,8 @@ const safeRobot = (id: string) => {
     return null
   }
 }
+/** The owner's own lists and what is in their calendar, by name, so that a sentence can name them. */
+export const known = (robotId: string | null) => ({ lists: ownLists(), events: eventTitles(), places: placesFor(robotId) })
 const countOf = (n: number, one: string, many = `${one}s`) => (n === 1 ? `one ${one}` : `${numberWords(n)} ${many}`)
 const percentWords = (n: number) => numberWords(Math.round(n))
 
@@ -166,21 +210,30 @@ function whenWords(at: Date, repeat: Repeat = ''): string {
   return spokenWhen(at, wallNow())
 }
 
+/** The same for something in the calendar: an all-day event has a day and no time. */
+function eventWhen(at: Date, allDay: boolean): string {
+  const words = spokenWhen(at, wallNow())
+  return allDay ? words.replace(/ at .*$/, '').replace(/^at .*$/, 'today') : words
+}
+
 function timerLabel(r: { text: string; dueAt: string }): string {
   const left = spokenDuration(Math.max(0, (Date.parse(r.dueAt) - Date.now()) / 1000))
   return r.text ? `${r.text}, ${left} left` : `${left} left`
 }
 
+/** The entry on the list of things to say that a match belongs to. ("Undo that" is part of the command it undoes.) */
+const commandFor = (key: string) => voiceCommands.find((c) => c.key === key) ?? voiceCommands.find((c) => c.replies.includes(key))
+
 // --- the commands ---------------------------------------------------------------------------------
 
-async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise<Outcome> {
+export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise<Outcome> {
   const { robotId, p, dry } = ctx
   /** Whose settings this reads and changes. Nobody's in particular: every robot's. */
   const who = robotId ?? ctx.as ?? null
   // "Make it four" and "cancel that" are about the very thing that was just made.
   const made = ctx.last?.created
   // An answer in a game has no entry of its own in the list of things to say.
-  const found = voiceCommands.find((c) => c.key === match.key)
+  const found = commandFor(match.key)
   const def = found!
   const look = { expression: found?.expression ?? ('happy' as ExpressionKey), chest: found?.chest ?? 'off', gesture: found?.gesture ?? ('none' as GestureKey) }
   const vars: Vars = baseVars(p, robotId, who)
@@ -195,10 +248,74 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
   const guests = dry ? null : demoForId(robotId, settings)
   if (guests?.on) {
     const minutes = match.key === 'remind_set' && match.when ? (whenToDate(match.when).getTime() - Date.now()) / 60_000 : null
-    if (privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
+    if (guestMayNot(match.key) || privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
   }
 
+  /** An answer that is a number, for its screen when the settings say it may show those. */
+  const figure = (n: number) => (settings.chat.onScreen === 'answers' ? figureCard(new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(n)) ?? undefined : undefined)
+
+  /** Does what runs for a while (a timer, counting) show on this robot's face? */
+  const ticks = Boolean(robotId) && settings.face.ticker !== 'off' && hasTicker(safeRobot(robotId!))
+
+  // Lines about a place start with it now and then: "the kitchen" gets its capital back.
+  const sayPlace = async (key: string, extra: Vars = {}) => (await say(key, extra)).replace(/(^|[.!?] )(\p{Ll})/gu, (_, before: string, c: string) => `${before}${c.toUpperCase()}`)
+  const place = match.places ? placeWords(match.places) : ''
+
   switch (match.key) {
+    // --- other rooms and other robots ---
+    case 'announce': {
+      const at = match.places ?? []
+      const to = dry ? [] : robotsIn(at, robotId)
+      if (dry) return { ...look, say: await sayPlace('announce_sent', { place }) }
+      if (!to.length) return { ...look, expression: 'confused', chest: 'off', gesture: 'none', say: await sayPlace(at.some((x) => x.kind === 'room') && robotsIn([{ kind: 'everyone', id: '', name: '' }], robotId).length ? 'announce_nowhere' : 'announce_alone', { place }) }
+      const { told } = announceTo(to, match.text ?? '', robotId)
+      const how = toldOverall(told)
+      if (how === 'said') return { ...look, say: await sayPlace('announce_sent', { place }) }
+      if (how === 'shown') return { ...look, say: await sayPlace('announce_shown', { place }) }
+      return { ...look, expression: 'thinking', gesture: 'none', say: await sayPlace(how === 'off' ? 'announce_off' : 'announce_held', { place }) }
+    }
+    case 'room_do': {
+      const action = match.target as RoomAction
+      const n = match.numbers?.[0]
+      if (dry) return { ...look, say: action === 'play' ? await sayPlace('room_playing', { place, what: match.text || 'some music' }) : await sayPlace('room_done', { place, what: doneWords[action].replace('{n}', percentWords(n ?? 50)) }) }
+      const to = robotsIn(match.places ?? [])
+      if (!to.length) return { ...look, expression: 'confused', chest: 'off', say: await sayPlace('room_nowhere', { place }) }
+      try {
+        const done = await doInRoom(to, action, { value: n, query: match.text }, robotId)
+        if (!done.robots.length) return { ...look, expression: 'confused', chest: 'off', say: await sayPlace('room_off', { place }) }
+        const then = done.later.map((c): Later => [0.3, c])
+        // It listens on after an answer in a conversation, but not with music on, asleep or muted.
+        const closes = Boolean(robotId && done.robots.includes(robotId) && ['play', 'sleep', 'mute'].includes(action))
+        if (action === 'play') return { ...look, chest: 'music', gesture: 'dance', say: await sayPlace('room_playing', { place, what: done.title }), then, closes }
+        return { ...look, say: await sayPlace('room_done', { place, what: doneWords[action].replace('{n}', percentWords(n ?? 50)) }), then, closes }
+      } catch (error) {
+        if (!(error instanceof MusicError)) console.error('[room]', error)
+        return { ...look, expression: 'confused', chest: 'off', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong there.' }) }
+      }
+    }
+    case 'room_which': {
+      const room = robotId ? safeRobot(robotId)?.room : null
+      return room || dry ? { ...look, say: await sayPlace('room_which', { place: room ? placeWords([{ kind: 'room', id: room, name: room }]) : 'the study' }) } : { ...look, say: await say('room_unknown') }
+    }
+    case 'room_set': {
+      if (!dry && robotId) updateRobot(robotId, { room: match.places?.[0]?.name })
+      return { ...look, say: await sayPlace('room_set', { place }) }
+    }
+    case 'update_all': {
+      if (dry) return { ...look, say: await say('update_all', { count: 'Two robots are' }) }
+      // After the words, like its own update: that takes the robot's whole attention.
+      const { robots } = updateEveryRobot({ after: robotId ? { [robotId]: 7000 } : {} })
+      const going = robots.filter((r) => r.how === 'started' || r.how === 'waiting').length
+      if (!going) return { ...look, expression: 'happy', chest: 'check', say: await say('update_all_current') }
+      return { ...look, say: await say('update_all', { count: going === 1 ? 'One robot is' : `${numberWords(going).replace(/^./, (c) => c.toUpperCase())} robots are` }) }
+    }
+    case 'banter': {
+      if (dry || !robotId) return { ...look, say: await say('banter_start') }
+      const partner = banterPartner(robotId, match.places)
+      if (!partner.robot) return { ...look, expression: 'sad', chest: 'off', gesture: 'none', say: await sayPlace(`banter_${partner.why}`, { place: partner.name ?? 'the other one' }) }
+      return { ...look, say: await say('banter_start'), show: { banterWith: partner.robot.id, topic: match.text ?? '' } }
+    }
+
     // --- everyday ---
     case 'weather':
     case 'weather_tomorrow':
@@ -229,12 +346,14 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const timers = robotId ? pendingReminders({ robotId, kind: 'timer' }) : []
       const named = match.text ? timers.find((t) => t.text && (t.text.includes(match.text!) || match.text!.includes(t.text))) : undefined
       const t = named ?? timers[0]
+      if (!dry) showTicker(robotId, t ? 'timer' : 'focus')
       if (t) return { ...look, say: await say('timer_left', { left: spokenDuration(Math.max(0, (Date.parse(t.dueAt) - Date.now()) / 1000)) }) }
       const focus = robotId ? focusFor(robotId) : null
       if (focus) return { ...look, chest: 'focus', say: await say(focus.phase === 'break' ? 'break_left' : 'focus_left', { left: spokenDuration(focusLeft(focus)) }) }
       return { ...look, say: await say('timer_none') }
     }
     case 'timer_list': {
+      if (!dry) showTicker(robotId, 'timer')
       const timers = robotId ? pendingReminders({ robotId, kind: 'timer' }) : []
       if (!timers.length) return { ...look, say: await say('timer_none') }
       return { ...look, say: await say('timer_list', { items: listWords(timers.map(timerLabel)) }) }
@@ -267,9 +386,10 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     }
     case 'remind_list': {
       const list = pendingReminders({ robotId, kind: 'reminder' })
-      if (!list.length) return { ...look, say: await say('remind_none') }
+      const dates = guests?.hide.memory ? '' : await datesFor({ from: wallNow(), to: new Date(Date.now() + 30 * 86_400_000), label: 'And from what I remember' }, robotId, { calendar: true, reminders: true })
+      if (!list.length) return { ...look, say: `${await say('remind_none')} ${dates}`.trim() }
       const items = listWords(list.slice(0, 5).map((r) => `${r.text} ${whenWords(toWallClock(new Date(r.dueAt)), r.repeat)}`))
-      return { ...look, say: await say('remind_list', { count: countOf(list.length, 'reminder'), items }) }
+      return { ...look, say: `${await say('remind_list', { count: countOf(list.length, 'reminder'), items })} ${dates}`.trim() }
     }
     case 'remind_cancel': {
       const pending = pendingReminders({ robotId, kind: 'reminder' })
@@ -320,25 +440,68 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     case 'agenda_tomorrow': {
       const offset = match.key === 'agenda_today' ? 0 : 1
       const events = eventsOn((await upcomingEvents()).events, offset)
+      const dates = guests?.hide.memory ? [] : datesOn(offset, robotId)
+      if (dates.length) return { ...look, say: `${events.length ? await say('agenda', { when: offset ? 'Tomorrow' : 'Today', events: agendaWords(events) }) : ''} ${dates.join(' ')}`.trim() }
       if (!events.length) return { ...look, say: await say('agenda_none', { when: offset ? 'tomorrow' : 'today' }) }
       return { ...look, say: await say('agenda', { when: offset ? 'Tomorrow' : 'Today', events: agendaWords(events) }) }
     }
     case 'next_event': {
       const next = nextEvent((await upcomingEvents()).events)
       if (!next) return { ...look, say: await say('next_none') }
-      return { ...look, say: await say('next_event', { event: nextEventPhrase(next) }) }
+      // "Push it back an hour", straight after this, is about that one.
+      match.text = next.title
+      return { ...look, created: next.localId, say: await say('next_event', { event: nextEventPhrase(next) }) }
     }
     case 'briefing':
-      return { ...look, say: await briefingText(robotId, p), after: settings.clock.enabled && settings.weather.enabled ? 'weather' : undefined }
+      return { ...look, say: await briefingText(robotId, p, dry ? undefined : { heard: true }), after: settings.clock.enabled && settings.weather.enabled ? 'weather' : undefined }
     case 'event_add': {
       if (!match.when) return { ...look, expression: 'confused', chest: 'off', say: await say('event_when') }
       const what = match.text || 'something'
-      const when = match.when.assumedTime ? spokenWhen(match.when.at, wallNow()).replace(/ at .*$/, '').replace(/^at .*$/, 'today') : spokenWhen(match.when.at, wallNow())
+      const when = eventWhen(match.when.at, match.when.assumedTime)
       if (dry) return { ...look, say: await say('event_add', { what, when }) }
-      if (match.target === 'replace' && made && ctx.last?.match.key === 'event_add') removeLocalEvent(made)
       const result = await addLocalEvent({ title: what.replace(/^./, (c) => c.toUpperCase()), start: whenToDate(match.when), allDay: match.when.assumedTime })
       if (result.caldav !== 'off' && result.caldav !== 'ok') return { ...look, expression: 'confused', chest: 'warning', say: await say('event_failed', { what, when }) }
       return { ...look, created: result.event.localId, say: await say('event_add', { what, when }) }
+    }
+    case 'event_cancel':
+    case 'event_move': {
+      const wall = (iso: string) => toWallClock(new Date(iso))
+      const all = (await changeableEvents()).map((e) => ({ e, title: e.title, start: wall(e.start), end: wall(e.end), allDay: e.allDay }))
+      // "Move it to Friday": the very one that was just put in or read out, else the one that is called that.
+      const that = match.target === 'that' ? all.find((x) => x.e.localId !== undefined && x.e.localId === made) ?? all.find((x) => x.title === match.text) : undefined
+      const hits = that ? [that] : pickEvents(all, match, wallNow())
+      if (!hits.length) return { ...look, expression: 'confused', chest: 'off', gesture: 'none', say: await say('event_none', { what: match.text && !/^(?:next )?(?:event|meeting|appointment|booking)s?$/.test(match.text) ? match.text : 'anything like that' }) }
+      if (hits.length > 1) {
+        match.asked = 'which'
+        return { ...look, expression: 'thinking', chest: 'calendar', gesture: 'none', say: await say('event_which', { items: listWords(hits.slice(0, 4).map((x) => (x.allDay ? `${x.title} ${eventWhen(x.start, true)}` : nextEventPhrase(x.e)))) }) }
+      }
+      const hit = hits[0]!
+      const what = hit.title
+      if (match.key === 'event_move' && !match.when && match.seconds === undefined) {
+        match.asked = 'when'
+        return { ...look, expression: 'thinking', gesture: 'none', say: await say('event_move_when', { what }) }
+      }
+      const to = match.key === 'event_move' ? movedTo(hit, match) : null
+      const when = eventWhen((to ?? hit).start, (to ?? hit).allDay)
+      const event: CalendarEvent = hit.e
+      const result = dry ? 'ok' : await changeEvent(event, to && { start: fromWallClock(to.start), end: fromWallClock(to.end), allDay: to.allDay })
+      const bad = { ...look, expression: 'confused' as const, chest: 'warning', gesture: 'none' as const }
+      if (result === 'readonly') return { ...bad, chest: 'calendar', say: await say('event_readonly', { what, where: event.calendar }) }
+      if (result === 'repeats') return { ...bad, chest: 'calendar', say: await say('event_repeats', { what }) }
+      if (result === 'failed') return { ...bad, say: await say('event_change_failed', { what }) }
+      // From here on "it" is this event, whatever words found it.
+      Object.assign(match, { text: what, from: undefined, target: 'that' })
+      return result === 'half' ? { ...bad, created: event.localId, say: await say('event_half', { what }) } : { ...look, created: event.localId, say: await say(match.key, { what, when }) }
+    }
+    case 'event_undo': {
+      const back = dry ? { title: 'Lunch', result: 'ok' as const } : await undoEventChange()
+      if (!back) return { ...look, expression: 'confused', chest: 'off', say: await say('event_undo_none') }
+      if (back.result !== 'ok') return { ...look, expression: 'confused', chest: 'warning', say: await say(back.result === 'half' ? 'event_half' : 'event_change_failed', { what: back.title }) }
+      return { ...look, say: await say('event_undo', { what: back.title }) }
+    }
+    case 'false_wake': {
+      const marked = robotId ? notMe(robotId, heard, dry) : dry
+      return marked ? { ...look, say: await say('false_wake') } : { ...look, expression: 'confused', say: await say('false_wake_none') }
     }
     case 'mode_status': {
       const now = soundNow(settings)
@@ -354,40 +517,96 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
 
     // --- lists and notes ---
     case 'list_add': {
-      const list = match.list ?? 'shopping'
       const items = splitItems(match.text ?? '')
+      let list = match.list ?? 'shopping'
+      // A list that isn't there yet is started with this on it.
+      let made = false
+      if (list.startsWith('new:')) {
+        const name = list.slice(4)
+        if (dry) return { ...look, say: await say('list_started', { what: listWords(items), list: listLabel(list) }) }
+        try {
+          const start = makeList(name)
+          list = start.list.id
+          made = start.made
+        } catch (error) {
+          return { ...look, expression: 'confused', chest: 'off', say: error instanceof ListError ? error.message : 'I couldn\'t make that list.' }
+        }
+      }
       if (!dry) addListItems(list, items)
-      return { ...look, say: await say('list_add', { what: listWords(items), list: listNames[list] }) }
+      match.list = list
+      return { ...look, say: await say(made ? 'list_started' : 'list_add', { what: listWords(items), list: listLabel(list) }) }
     }
     case 'list_read': {
       const list = match.list ?? 'shopping'
       const items = listItems(list)
-      if (!items.length) return { ...look, say: await say('list_empty', { list: listNames[list] }) }
-      return { ...look, say: await say('list_read', { list: listNames[list], items: listWords(items.slice(0, 12).map((i) => i.text)), count: countOf(items.length, 'thing') }) }
+      if (!items.length) return { ...look, say: await say('list_empty', { list: listLabel(list) }) }
+      return { ...look, say: await say('list_read', { list: listLabel(list), items: listWords(items.slice(0, 12).map((i) => i.text)), count: countOf(items.length, 'thing') }) }
     }
     case 'list_remove': {
-      const lists = match.list ? [match.list] : ['shopping', 'todo']
+      const lists = match.list ? [match.list] : allLists().map((l) => l.id)
       for (const list of lists) {
         const hit = matchListItems(listItems(list), match.text ?? '')
         if (!hit.length) continue
         if (!dry) removeFromList(list, match.text ?? '')
-        // The last thing ticked off a to-do list is worth a little party.
-        if (list === 'todo' && listItems(list).length === (dry ? hit.length : 0)) return { ...look, expression: 'excited', chest: 'check', gesture: 'cheer', say: await say('list_done', { what: listWords(hit.map((i) => i.text)), list: listNames[list] }) }
-        return { ...look, say: await say('list_remove', { what: listWords(hit.map((i) => i.text)), list: listNames[list] }) }
+        const words = { what: listWords(hit.map((i) => i.text)), list: listLabel(list) }
+        // The last thing ticked off a list (other than the shopping) is worth a little party.
+        if (list !== 'shopping' && listItems(list).length === (dry ? hit.length : 0)) return { ...look, expression: 'excited', chest: 'check', gesture: 'cheer', say: await say('list_done', words) }
+        return { ...look, say: await say('list_remove', words) }
       }
-      return { ...look, expression: 'confused', chest: 'off', say: await say('list_remove_none', { list: listNames[lists[0]!] }) }
+      return { ...look, expression: 'confused', chest: 'off', say: await say('list_remove_none', { list: listLabel(lists[0]!) }) }
     }
     case 'list_clear': {
       const list = match.list ?? 'shopping'
-      if (!dry) clearList(list)
-      return { ...look, say: await say('list_clear', { list: listNames[list] }) }
+      if (!dry) wipeList(list, false)
+      return { ...look, say: await say('list_clear', { list: listLabel(list) }) }
     }
+    case 'list_new': {
+      const name = match.text ?? ''
+      if (dry) return { ...look, say: await say('list_new', { list: listLabel(name) }) }
+      try {
+        const { list, made } = makeList(name)
+        return { ...look, say: await say(made ? 'list_new' : 'list_there', { list: listLabel(list.id) }) }
+      } catch (error) {
+        return { ...look, expression: 'confused', chest: 'off', say: error instanceof ListError ? error.message : 'I couldn\'t make that list.' }
+      }
+    }
+    case 'list_rename': {
+      const old = listLabel(match.list ?? '')
+      try {
+        if (!dry) renameList(match.list ?? '', match.text ?? '')
+        return { ...look, say: await say('list_rename', { what: old, list: dry ? `${match.text} list` : listLabel(match.list!) }) }
+      } catch (error) {
+        return { ...look, expression: 'confused', chest: 'off', say: error instanceof ListError ? error.message : 'I couldn\'t change that.' }
+      }
+    }
+    case 'list_delete': {
+      const list = match.list ?? ''
+      if (!isOwnList(list)) return { ...look, expression: 'confused', chest: 'off', say: await say('list_unknown', { list: listLabel(list), items: listWords(allLists().map((l) => l.name)) }) }
+      const label = listLabel(list)
+      const count = listItems(list).length
+      if (!dry) wipeList(list, true)
+      return { ...look, say: await say('list_delete', { list: label, count: count ? countOf(count, 'thing') : 'nothing' }) }
+    }
+    case 'list_names': {
+      const lists = allLists()
+      return { ...look, say: await say('list_names', { count: countOf(lists.length, 'list'), items: listWords(lists.map((l) => { const n = listItems(l.id).length; return `${l.name} with ${n ? countOf(n, 'thing') : 'nothing'}` })) }) }
+    }
+    case 'list_undo': {
+      const back = dry ? { id: 'shopping' } : unwipeList()
+      return back && isList(back.id) ? { ...look, say: await say('list_undo', { list: listLabel(back.id) }) } : { ...look, expression: 'confused', chest: 'off', say: await say('list_undo_none') }
+    }
+    case 'list_unknown':
+      return { ...look, expression: 'confused', chest: 'off', say: await say('list_unknown', { list: listLabel(match.text ?? ''), items: listWords(allLists().map((l) => l.name)) }) }
     case 'remember':
-      if (!dry) addMemory(match.text ?? '')
-      return { ...look, say: await say('remember', { what: match.text }) }
+      return { ...look, say: (dry ? null : await savedLine(p, robotId, keepMemory(match.text ?? ''))) ?? await say('remember', { what: match.text }) }
     case 'games':
       return { ...look, say: await say('games') }
     case 'recall': {
+      if (match.topic) {
+        const some = allMemories().filter((m) => m.topic === match.topic).slice(-8)
+        if (!some.length) return { ...look, expression: 'thinking', chest: 'off', say: await say('recall_topic_none') }
+        return { ...look, say: await say('recall_topic', { items: some.map((m) => m.text.replace(/[.!?]+$/, '')).join('. ') }) }
+      }
       const all = memories()
       if (!all.length) return { ...look, say: await say('recall_none') }
       return { ...look, say: await say('recall', { items: all.slice(-6).map((m) => m.text.replace(/[.!?]+$/, '')).join('. '), count: countOf(all.length, 'thing') }) }
@@ -488,6 +707,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       return more ? { ...look, say: await say('focus_skip', { count: numberWords((focus.round ?? 1) + 1), total: numberWords(focus.rounds ?? 1) }) } : { ...look, expression: 'happy', chest: 'check', say: await say('focus_skip_end') }
     }
     case 'focus_status': {
+      if (!dry) showTicker(robotId, 'focus')
       const focus = robotId ? focusFor(robotId) : null
       if (!focus) return { ...look, chest: 'off', say: await say('focus_none') }
       const left = spokenDuration(focusLeft(focus))
@@ -499,7 +719,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     // --- the robot ---
     case 'sleep': {
       let text = await say('sleep')
-      if (settings.day.briefingCalendar) {
+      if (briefingFor(settings.day, wallNow().getDay()).includes('calendar')) {
         const first = eventsOn((await upcomingEvents().catch(() => ({ events: [] }))).events, 1).find((e) => !e.allDay)
         if (first) text += ` Tomorrow starts with ${first.title} at ${spokenTime(toWallClock(new Date(first.start)))}.`
       }
@@ -543,6 +763,8 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (robotId && !dry) setFeeling(robotId, null)
       return { ...look, expression: was === 'sulky' ? 'happy' : look.expression, say: await say('forgive') }
     }
+    case 'talk_start':
+      return { ...look, say: await say('talk_start') }
     case 'praise':
     case 'love':
     case 'thanks':
@@ -552,6 +774,24 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       return { ...look, say: await say('goodbye'), after: 'clock' }
 
     // --- showing off ---
+    case 'look_wear': {
+      const looks = dry ? [{ name: 'Evening' }, { name: 'Work' }] : listLooks()
+      if (!looks.length) return { ...look, expression: 'confused', chest: 'off', say: await say('look_none') }
+      const found = match.target ? findLook(looks, match.target) : dry ? looks[0]! : nextLook(who)
+      if (!found) return { ...look, expression: 'confused', chest: 'off', say: await say('look_unknown', { items: listWords(looks.map((l) => l.name)) }) }
+      if (!dry) wearLook(found as Look, who)
+      return { ...look, say: await say('look_on', { what: found.name }) }
+    }
+    case 'picture_show': {
+      const robot = robotId ? safeRobot(robotId) : null
+      const all = dry ? [] : listPictures()
+      const found = dry ? null : findPicture(match.target ?? '')
+      if (!dry && !found) return { ...look, expression: 'confused', chest: 'off', say: all.length ? await say('picture_unknown', { items: listWords(all.slice(0, 5).map((x) => x.name)) }) : await say('picture_none') }
+      if (!dry && !hasPanels(robot)) return { ...look, expression: 'sad', chest: 'off', say: 'I need an update before I can show pictures.' }
+      return { ...look, say: await say('picture_show'), then: found ? [[0, { type: 'picture', on: true, picture: found.id, name: found.name, ...(match.text === 'keep' ? {} : { seconds: 30 }) }]] : undefined }
+    }
+    case 'picture_hide':
+      return { ...look, say: await say('picture_hide'), then: !dry && robotId && hasPanels(safeRobot(robotId)) ? [[0, { type: 'picture', on: false }]] : undefined }
     case 'show_face': {
       if (match.target === 'all') {
         // One face every heartbeat or so, so none is skipped.
@@ -584,11 +824,12 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const down = match.target === 'down'
       const list = Array.from({ length: n + (down ? 1 : 0) }, (_, i) => (down ? n - i : i + 1))
       const then: Later[] = [[0, { type: 'matrix', frames: framesToHex(list.map((v) => numberFrame(v))), ms: 1000, loops: 1, label: down ? `Counting down from ${n}` : `Counting to ${n}` }]]
+      if (ticks) then.push([0, { type: 'ticker', on: true, kind: 'count', label: '', total: list.length, from: list[0], down }])
       then.push([list.length + 0.5, { type: 'expression', name: 'excited', seconds: 4 }], [list.length + 0.5, { type: 'chest', name: 'sparkle', seconds: 4 } as Command])
       return { ...look, say: await say('count', { what: down ? `down from ${numberWords(n)}` : `to ${numberWords(n)}` }), then }
     }
     case 'breathe':
-      return { ...look, say: await say('breathe'), then: [[0, { type: 'matrix', frames: framesToHex(breathFrames()), ms: 500, loops: 7, label: 'Breathing' }], [0, { type: 'expression', name: 'sleepy', seconds: 56 }], [57, { type: 'expression', name: 'happy', seconds: 4 }], [57, { type: 'chest', name: 'check', seconds: 4 } as Command]] }
+      return { ...look, say: await say('breathe'), then: [[0, { type: 'matrix', frames: framesToHex(breathFrames()), ms: 500, loops: 7, label: 'Breathing' }], ticks ? [0, { type: 'ticker', on: true, kind: 'breathe', label: '', total: 56 }] : [0, { type: 'expression', name: 'sleepy', seconds: 56 }], [57, { type: 'expression', name: 'happy', seconds: 4 }], [57, { type: 'chest', name: 'check', seconds: 4 } as Command]] }
 
     // --- stopwatch, dates, sums ---
     case 'stopwatch_start':
@@ -599,14 +840,15 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (!since) return { ...look, expression: 'confused', chest: 'off', say: await say('stopwatch_none') }
       const checking = /^(how|what|check|read)/i.test(heard.trim().replace(/^(hey|ok|okay|please)\s+/i, ''))
       if (!checking && !dry) kvSet(stopwatchKey(robotId), null)
+      if (checking && !dry) showTicker(robotId, 'stopwatch')
       const seconds = Math.max(1, Math.round((Date.now() - since) / 1000))
-      return { ...look, chest: checking ? 'timer' : look.chest, say: await say(checking ? 'stopwatch_check' : 'stopwatch_stop', { duration: spokenDuration(seconds) }) }
+      return { ...look, chest: checking ? 'timer' : look.chest, card: !checking && settings.face.ticker !== 'off' ? makeCard('STOPWATCH', tickerTime(seconds), 8) ?? undefined : undefined, say: await say(checking ? 'stopwatch_check' : 'stopwatch_stop', { duration: spokenDuration(seconds) }) }
     }
     // --- handy answers ---
     case 'convert': {
       const c = JSON.parse(match.text ?? '{}') as { value: number; from: string; result: number; to: string }
       const whole = Number.isInteger(c.result) && c.result >= 0 && c.result <= 99
-      return { ...look, chest: whole ? 'off' : look.chest, say: await say('convert', { what: `${sayNumber(c.value) ?? c.value} ${c.from}`, answer: `${sayNumber(c.result) ?? c.result} ${c.to}` }), then: whole ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(c.result)]), ms: 1000, loops: 0, seconds: 8, label: `${c.result} ${c.to}`.slice(0, 60) }]] : undefined }
+      return { ...look, chest: whole ? 'off' : look.chest, card: figure(c.result), say: await say('convert', { what: `${sayNumber(c.value) ?? c.value} ${c.from}`, answer: `${sayNumber(c.result) ?? c.result} ${c.to}` }), then: whole ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(c.result)]), ms: 1000, loops: 0, seconds: 8, label: `${c.result} ${c.to}`.slice(0, 60) }]] : undefined }
     }
     case 'time_in': {
       const place = (match.target ?? '').replace(/^the /, 'the ')
@@ -705,10 +947,51 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     // --- birthdays, water, a pinned countdown ---
     case 'birthday_add': {
       if (!match.when) return { ...look, expression: 'confused', chest: 'off', say: await say('birthday_bad') }
-      const name = (match.text ?? '').replace(/(^|[ -])\w/g, (c) => c.toUpperCase())
+      const name = /^my /i.test(match.text ?? '') ? match.text! : (match.text ?? '').replace(/(^|[ -])\w/g, (c) => c.toUpperCase())
       const at = match.when.at
-      if (!dry) kvSet('birthdays', [...birthdays().filter((b) => b.name.toLowerCase() !== name.toLowerCase()), { name, month: at.getMonth() + 1, day: at.getDate() }].slice(-60))
-      return { ...look, say: await say('birthday_add', { what: name, day: `the ${ordinal(at.getDate())} of ${monthName(at.getMonth())}` }) }
+      // One fact in its memory: from there it is listed, looked up and brought up when the day comes.
+      if (!dry) keepMemory(birthdayFact(name, at.getMonth() + 1, at.getDate()), 'told')
+      return { ...look, say: await say('birthday_add', { what: name.replace(/^my /i, 'your '), day: `the ${ordinal(at.getDate())} of ${monthName(at.getMonth())}` }) }
+    }
+    case 'habit_new': {
+      const habit = parseHabit(match.text ?? '', wallNow())
+      if (!habit) return { ...look, expression: 'confused', chest: 'off', say: await say('habit_what') }
+      const [h, m] = habit.at.split(':').map(Number)
+      const at = new Date(2027, 0, 1, h, m)
+      if (!dry && !addHabit(habit)) return { ...look, expression: 'confused', chest: 'off', say: await say('habit_full') }
+      const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+      const days = habit.days.length === 1 ? `every ${names[habit.days[0]!]}` : daysLabel(habit.days).replace('weekdays', 'every weekday').replace('weekends', 'at weekends')
+      return { ...look, say: await say('habit_new', { what: habit.text, when: `${days} at ${spokenTime(at)}` }) }
+    }
+    case 'habit_done': {
+      const habit = allHabits().find((h) => h.id === match.target)
+      if (!habit) return { ...look, expression: 'confused', chest: 'off', say: await say('habit_unknown') }
+      const yes = match.result !== 0
+      const kept = dry ? habit : answerHabit(habit.id, yes, match.text) ?? habit
+      if (!dry) doneAsking(robotId)
+      if (!yes) return { ...look, chest: 'heartbeat', say: await say('habit_no') }
+      const { streak, party } = afterYes(kept)
+      if (party) return { ...look, expression: 'excited', chest: 'firework', gesture: 'cheer', say: await say('habit_party', { count: streakWords(streak) }) }
+      return { ...look, say: await say(streak > 1 ? 'habit_yes' : 'habit_first', { count: streakWords(streak) }) }
+    }
+    case 'habit_list': {
+      const habits = allHabits().filter((h) => !h.paused)
+      if (!habits.length) return { ...look, chest: 'off', say: await say('habit_none') }
+      const open = habitsLeft()
+      const bits = habits.slice(0, 6).map((h) => `${h.text.replace(/^./, (c) => c.toUpperCase())}: ${afterYes(h).streak ? `${streakWords(afterYes(h).streak)} in a row` : 'no streak yet'}.`)
+      if (open.length) bits.push(`Still open today: ${listWords(open.slice(0, 6).map((h) => h.text))}.`)
+      return { ...look, say: await say('habit_list', { items: bits.join(' ') }) }
+    }
+    case 'habit_stop': {
+      const habit = habitIn(match.text ?? '', allHabits())
+      if (!habit) return { ...look, expression: 'confused', chest: 'off', say: await say('habit_unknown') }
+      if (!dry) removeHabit(habit.id)
+      return { ...look, say: await say('habit_stop') }
+    }
+    case 'headlines': {
+      if (!settings.day.newsFeeds.length) return { ...look, expression: 'confused', chest: 'off', say: await say('headlines_none') }
+      const items = dry ? '' : await headlineWords(5)
+      return items ? { ...look, say: await say('headlines', { items }) } : { ...look, expression: 'confused', chest: 'off', say: await say('headlines_failed') }
     }
     case 'water_add': {
       const key = `water:${todayKey()}`
@@ -725,17 +1008,13 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       }
       let at = match.when?.at ?? null
       const raw = (match.text ?? '').trim()
-      const person = /^(.+?)(?:'s|s') birthday$/.exec(raw)
-      if (!at && person) {
-        const b = birthdays().find((x) => x.name.toLowerCase() === person[1]!.toLowerCase())
-        if (b) at = nextDate(b.month, b.day, wallNow())
-      }
+      if (!at && !guests?.hide.memory) at = findDated(raw)?.next ?? null
       if (!at && raw === 'my birthday' && settings.quirks.ownerBirthday) {
         const [mo, d] = settings.quirks.ownerBirthday.split('-').map(Number)
         at = nextDate(mo!, d!, wallNow())
       }
-      // In a shared room "my birthday" is still the owner's: the only one it knows. It says whose it is.
-      const what = (at && raw === 'my birthday' && !knowsWho(who, settings) ? `${vars.owner}'s birthday` : raw.replace(/^my /, 'your ')).replace(/^./, (c) => c.toUpperCase())
+      // In a shared room "my birthday" is still the owner's, the only one it knows. It says whose it is.
+      const what = (at && !knowsWho(who, settings) ? raw.replace(/^my /, `${vars.owner}'s `) : raw.replace(/^my /, 'your ')).replace(/^./, (c) => c.toUpperCase())
       if (!at) return { ...look, expression: 'confused', chest: 'off', say: await say('days_until_unknown', { what: raw.replace(/^my /, 'your ') }) }
       const days = daysUntil(at)
       if (!dry) kvSet('countdown', { label: what, date: `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` })
@@ -747,11 +1026,37 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (dry || !robotId) return { ...look, say: await say('music_play', { what: match.text || 'your liked songs', where: 'the kitchen speaker' }) }
       try {
         const { result: p, commands } = await holdingCommands(() => playMusic(robotId, match.text ?? ''))
-        return { ...look, gesture: 'dance', say: await say(p.where === 'me' ? 'music_play_here' : 'music_play', { what: p.title, where: p.where }), then: commands.map((c) => [0.3, c]) }
+        const said = await say(p.where === 'me' ? 'music_play_here' : 'music_play', { what: p.title, where: p.where })
+        if (match.seconds) stopMusicIn(robotId, match.seconds)
+        return { ...look, gesture: 'dance', say: match.seconds ? `${said} ${await say('music_timer', { duration: spokenDuration(match.seconds) })}` : said, then: commands.map((c) => [0.3, c]) }
       } catch (error) {
         if (!(error instanceof MusicError)) console.error('[music]', error)
         return { ...look, expression: 'confused', chest: 'off', gesture: 'none', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong with the music.' }) }
       }
+    }
+    case 'noise_play': {
+      const noise = noises.find((n) => n.key === match.target) ?? noises[0]
+      const timed = match.seconds ? ` ${await say('music_timer', { duration: spokenDuration(match.seconds) })}` : ''
+      const said = `${await say('noise_play', { what: noise.title })}${timed}`
+      if (dry || !robotId) return { ...look, say: said }
+      try {
+        const { commands } = await holdingCommands(async () => playNoise(robotId, noise.key, match.seconds))
+        return { ...look, chest: noise.key === 'rain' ? 'rain' : look.chest, say: said, then: commands.map((c) => [0.3, c]) }
+      } catch (error) {
+        return { ...look, expression: 'confused', chest: 'off', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong with the sound.' }) }
+      }
+    }
+    case 'music_timer': {
+      if (dry || !robotId) return { ...look, say: await say(match.target === 'left' ? 'music_timer_left' : match.target === 'off' ? 'music_timer_off' : 'music_timer', { duration: spokenDuration(match.seconds ?? 1800), left: 'twenty minutes' }) }
+      const left = musicStopsIn(robotId)
+      if (match.target === 'left') return left === null ? { ...look, say: await say(await whatsPlaying(robotId).catch(() => null) ? 'music_timer_none' : 'music_none') } : { ...look, say: await say('music_timer_left', { left: spokenDuration(left < 90 ? left : Math.round(left / 60) * 60) }) }
+      if (match.target === 'off') {
+        stopMusicIn(robotId, null)
+        return { ...look, say: await say(left === null ? 'music_timer_none' : 'music_timer_off') }
+      }
+      if (!nowPlaying(robotId) && !safeRobot(robotId)?.state.music && !(await whatsPlaying(robotId).catch(() => null))) return { ...look, chest: 'off', say: await say('music_none') }
+      stopMusicIn(robotId, match.seconds ?? 1800)
+      return { ...look, say: await say('music_timer', { duration: spokenDuration(match.seconds ?? 1800) }) }
     }
     case 'music_stop':
       return (dry || !robotId || (await stopMusic(robotId).catch(() => false))) ? { ...look, say: await say('music_stop') } : { ...look, chest: 'off', say: await say('music_none') }
@@ -769,6 +1074,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const p = dry || !robotId ? { title: 'Sultans of Swing by Dire Straits' } : await whatsPlaying(robotId).catch(() => null)
       if (!p) return { ...look, chest: 'off', say: await say('music_none') }
       const robot = robotId ? safeRobot(robotId) : null
+      if (hasPanels(robot) && 'song' in p && p.song) return { ...look, say: await say('music_what', { what: p.title }), then: [[0, songCommand(p.song, settingsFor(robotId!).face.nowPlaying === 'while' ? 'while' : 'moment', { own: p.source !== 'spotify' })]] }
       return { ...look, say: await say('music_what', { what: p.title }), then: robot && modernFirmware(robot) ? [[0, { type: 'matrix', frames: framesToHex(marqueeFrames(p.title).slice(0, 400)), ms: 75, loops: 1, label: `Now playing: ${p.title}`.slice(0, 60) }]] : undefined }
     }
     case 'music_volume': {
@@ -810,23 +1116,31 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
         const born = toWallClock(new Date(getRobot(robotId).firstSeen))
         at = nextDate(born.getMonth() + 1, born.getDate(), wallNow())
       }
-      const theirs = /^(.+?)(?:'s|s') birthday$/.exec(raw)
-      const known = theirs && birthdays().find((b) => b.name.toLowerCase() === theirs[1]!.toLowerCase())
-      if (!at && known) at = nextDate(known.month, known.day, wallNow())
+      // A date in its memory: "my aunt's birthday", "the school play".
+      if (!at && !guests?.hide.memory) at = findDated(raw)?.next
       if (!at) return { ...look, expression: 'confused', chest: 'off', say: await say(raw === 'my birthday' ? 'birthday_unknown' : 'days_until_unknown', { what: what.replace(/^my /, 'your ') }) }
       const today = wallNow()
       const days = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400_000)
       if (days <= 0) return { ...look, expression: 'excited', chest: 'sparkle', say: await say('days_until_today') }
       const count = days === 1 ? 'one day' : days % 7 === 0 && days >= 14 ? `${numberWords(days / 7)} weeks` : `${numberWords(days)} days`
       const then: Later[] = days <= 99 ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(days)]), ms: 1000, loops: 0, seconds: 6, label: `${days} days` }]] : []
-      return { ...look, expression: days <= 7 ? 'excited' : look.expression, say: await say('days_until', { count, what: raw === 'my birthday' && !knowsWho(who, settings) ? `${vars.owner}'s birthday` : what.replace(/^my /, 'your ').replace(/^your birthday$/, robotId ? 'my birthday' : 'your birthday') }), then }
+      // In a shared room "my aunt" is still the owner's, the only one it knows. It says whose she is.
+      const whose = what.replace(/^my /, knowsWho(who, settings) ? 'your ' : `${vars.owner}'s `)
+      // "When is Sam's birthday?" wants the date, not only how long it is.
+      if (match.target === 'date') return { ...look, chest: 'cake', say: await say('date_known', { what: /^your birthday$/.test(raw) && robotId ? 'My birthday' : whose.replace(/^./, (c) => c.toUpperCase()), day: spokenDay(at.getMonth() + 1, at.getDate()), count }), then }
+      return { ...look, expression: days <= 7 ? 'excited' : look.expression, say: await say('days_until', { count, what: /^your birthday$/.test(raw) && robotId ? 'my birthday' : whose }), then }
+    }
+    case 'dates_in': {
+      const items = await datesFor(match.dates!, robotId, guests?.hide)
+      if (!items) return { ...look, expression: 'thinking', chest: 'calendar', say: await say('dates_none') }
+      return { ...look, say: await say('dates_in', { items }) }
     }
     case 'sum': {
       const answer = sayNumber(match.result ?? NaN)
       if (!answer) return { ...look, expression: 'dizzy', chest: 'warning', say: await say('sum_unknown') }
       const n = match.result!
       const then: Later[] = Number.isInteger(n) && n >= 0 && n <= 99 ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(n)]), ms: 1000, loops: 0, seconds: 6, label: `= ${n}` }]] : []
-      return { ...look, expression: 'happy', say: await say('sum', { answer }), then }
+      return { ...look, expression: 'happy', card: figure(n), say: await say('sum', { answer }), then }
     }
     case 'day_summary': {
       const t = wallNow()
@@ -854,12 +1168,15 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     // --- fun and chat ---
     case 'hello': {
       // The first hello of the morning can bring the day's briefing with it.
-      if (robotId && !dry && greetedNow(robotId) && settings.day.briefing === 'hello' && wallNow().getHours() >= 5 && wallNow().getHours() < 12 && firstToday('briefing')) {
-        return { ...look, chest: 'calendar', say: await briefingText(robotId, p) }
+      const first = robotId && !dry && greetedNow(robotId)
+      if (first && settings.day.briefing === 'hello' && wallNow().getHours() >= 5 && wallNow().getHours() < 12 && firstToday('briefing')) {
+        return { ...look, chest: 'calendar', say: await briefingText(robotId, p, { heard: true }) }
       }
       // Still cross about being called names: a hello gets a huff until someone says sorry (or it wears off).
       if (robotId && feelingOf(robotId) === 'sulky') return { ...look, expression: 'angry', chest: 'sad', say: await say('sulking') }
-      return { ...look, say: await say('hello') }
+      // The first hello later in the day comes with what today still holds.
+      const rest = first ? await restOfDay(robotId) : ''
+      return { ...look, ...(rest ? { chest: 'calendar' } : {}), say: `${await say('hello')} ${rest}`.trim() }
     }
     case 'coin':
       return { ...look, say: await say('coin', { result: Math.random() < 0.5 ? 'heads' : 'tails' }) }
@@ -938,7 +1255,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     }
     case 'speedtest': {
       if (dry) return { ...look, say: await say('speedtest_start') }
-      const started = startSpeedTest(robotId)
+      const started = startSpeedTest(robotId, true, { asked: true })
       if (!started.ok) return { ...look, expression: started.why === 'busy' ? 'neutral' : 'confused', chest: 'off', say: await say(`speedtest_${started.why}`) }
       return { ...look, say: await say('speedtest_start') }
     }
@@ -947,15 +1264,33 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const robot = robotId ? safeRobot(robotId) : null
       // "0.10.0" is said "0 point 10".
       const spoken = (v: string) => v.replace(/\.0$/, '').split('.').join(' point ')
-      const what = spoken(robot?.firmware && /^\d/.test(robot.firmware) ? robot.firmware : FIRMWARE_VERSION)
+      const about = aboutRobot(robotId)
+      const what = spoken(about.version)
+      const card = match.key === 'version' ? factCard('version', about, settings) ?? undefined : undefined
+      if (about.virtual) return { ...look, expression: 'happy', card, say: await say('version_virtual', { what }) }
       const answer = spoken(FIRMWARE_VERSION)
       const state = robot ? updateState(robot) : 'current'
-      if (state === 'cable') return { ...look, expression: 'sad', chest: 'warning', say: await say('version_cable', { what, answer }) }
-      if (state !== 'wifi') return { ...look, expression: 'happy', say: await say('version_current', { what }) }
-      if (match.key === 'version') return { ...look, say: await say('version_behind', { what, answer }) }
+      if (state === 'cable') return { ...look, expression: 'sad', chest: 'warning', card, say: await say('version_cable', { what, answer }) }
+      if (state !== 'wifi') return { ...look, expression: 'happy', card, say: await say('version_current', { what }) }
+      if (match.key === 'version') return { ...look, card, say: await say('version_behind', { what, answer }) }
       // After the words: the update takes the robot's whole attention.
       if (robot && !dry) setTimeout(() => { try { startUpdate(getRobot(robot.id)) } catch (error) { problem('update', error) } }, 7000)
       return { ...look, say: await say('update_start', { answer }) }
+    }
+    case 'address':
+    case 'portal': {
+      const about = aboutRobot(who)
+      // The virtual robot has no address of its own, but its server has.
+      const fact = match.key === 'portal' || about.virtual ? 'portal' : 'address'
+      const value = about[fact]
+      if (!value) return { ...look, expression: 'confused', chest: 'warning', say: await say('address_unknown') }
+      return { ...look, card: factCard(fact, about, settings) ?? undefined, say: await say(match.key === 'portal' ? 'portal' : about.virtual ? 'address_virtual' : 'address', { what: sayAddress(value) }) }
+    }
+    case 'network': {
+      const about = aboutRobot(who)
+      if (about.virtual) return { ...look, chest: 'off', say: await say('network_virtual') }
+      if (!about.wifi) return { ...look, expression: 'confused', chest: 'warning', say: await say('network_unknown') }
+      return { ...look, card: factCard('wifi', about, settings) ?? undefined, say: await say('network', { what: about.wifi, summary: signalWords(safeRobot(who!)?.state.rssi).label }) }
     }
     case 'days_together':
       return { ...look, say: await say('days_together', { days: daysWords(robotId ? daysTogether(getRobot(robotId)) : 0) }) }
@@ -992,11 +1327,11 @@ async function runActions(robotId: string | null, actions: AiAction[], heard: st
       else if (a.type === 'shopping_add' && a.text) addListItems('shopping', splitItems(a.text))
       else if (a.type === 'todo_add' && a.text) addListItems('todo', [a.text])
       // Something it was asked to keep is "told"; something it picked up by itself is "learned".
-      else if (a.type === 'remember' && a.text) keepMemory(a.text, /\b(remember|don'?t forget|note that|keep in mind|make a note)\b/i.test(heard) ? 'told' : 'learned')
+      else if (a.type === 'remember' && a.text) keepMemory(a.text, /\b(remember|don'?t forget|note that|keep in mind|make a note)\b/i.test(heard) ? 'told' : 'learned', isTopic(a.about) ? a.about : undefined)
       else if (a.type === 'forget' && a.text) forgetMemories(a.text, false, true)
       else if (a.type === 'do' && a.text) {
         // One of its own skills, asked for in the AI's plain words.
-        const u = understand(a.text, { robotName: settings.ai.robotName, personalityNames: (await listPersonalities()).map((x) => x.name), now: wallNow(), clock: Date.now(), musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false })
+        const u = understand(a.text, { robotName: settings.ai.robotName, personalityNames: (await listPersonalities()).map((x) => x.name), now: wallNow(), clock: Date.now(), musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false, known: known(robotId) })
         for (const match of (u?.matches ?? []).slice(0, 2)) {
           // The AI is the one answering; a skill that would hand back to it has nothing to add.
           if ((match.key === 'remind_set' || match.key === 'event_add') && !match.when) continue
@@ -1014,7 +1349,7 @@ async function runActions(robotId: string | null, actions: AiAction[], heard: st
 }
 
 /** What follows the words waits until they have been said (about 70 ms a letter, plus the time to make the voice). */
-function queueLater(robotId: string | null, then: Later[] | undefined, said: string) {
+export function queueLater(robotId: string | null, then: Later[] | undefined, said: string) {
   if (!robotId || !then?.length) return
   const robot = getRobot(robotId)
   const wait = 2000 + said.length * 70
@@ -1051,24 +1386,26 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     return reply
   }
   // A command of your own comes first, so you can replace a built-in one.
-  const own = activeGame(robotId) ? null : matchOwn(heard, settings.ai.robotName)
+  const own = activeGame(robotId) || guestAsking()?.own === false ? null : matchOwn(heard, settings.ai.robotName)
   if (own) {
-    const r = await runOwn(own)
-    const spoken = speechify(r.say, { gestures: gestureKeys, maxSentences: 6 })
+    const r = await runRoutine(own, { robotId, as: hooks.as, p })
+    const spoken = speechify(r.say, { gestures: gestureKeys, maxSentences: 12 })
     lasts.delete(lastKey(robotId))
-    return deliver({ heard, say: spoken.text, expression: r.expression, chest: r.chest, gesture: r.gesture, source: 'command', command: 'own', personality: p.id })
+    queueLater(robotId, r.then, spoken.text)
+    if (robotId && r.show) waitingShows.set(robotId, r.show)
+    return deliver({ heard, say: spoken.text, expression: r.expression, chest: r.chest, gesture: r.gesture, source: 'command', command: 'own', own: own.phrases[0], personality: p.id, after: r.after, card: r.card, closes: r.closes })
   }
   const last = lasts.get(lastKey(robotId)) ?? null
   const game = activeGame(robotId)
   // In a game the answers are short and odd ("B", "fifty", "a piano"), so only exact commands count there.
   const understood = game
     ? null
-    : understand(heard, { robotName: settings.ai.robotName, personalityNames: names, now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, last, musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false })
+    : understand(heard, { robotName: settings.ai.robotName, personalityNames: names, now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, last, musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false, known: known(robotId) })
   // What the AI gets if it comes to that: the sentence with the owner's corrections and the name put right.
   const text = understood?.text ?? fixName(applyCorrections(heard.trim(), settings.chat.corrections), settings.ai.robotName)
   let matches: CommandMatch[] = understood?.matches ?? []
   if (game) {
-    const exact = matchCommand(heard, settings.ai.robotName, names, wallNow())
+    const exact = matchCommand(heard, settings.ai.robotName, names, wallNow(), known(robotId))
     matches = exact ? [exact] : []
   }
   // "I'm back" to a robot on guard ends the watch (and gets the report), whatever else it could mean.
@@ -1086,8 +1423,21 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     else if (game.kind === 'riddle' && (!match || match.key === 'repeat') && (givesUp(said) || said.split(' ').length <= 6)) match = match?.key === 'repeat' ? match : { key: 'game_answer', text: said, target: givesUp(said) ? 'give_up' : undefined }
     matches = match ? [match] : []
   }
+  // "Yes" to "did you do your exercises?", or "I took my pills" by itself.
+  if (!game) {
+    const habit = habitAnswer(heard, robotId, settings.ai.robotName)
+    if (habit) matches = [habit]
+  }
   // "Remind me to call mum when I'm back from lunch": no time the fixed rules understand, so the AI gets a go.
   if (settings.ai.provider !== 'none' && matches.some((m) => (m.key === 'remind_set' || m.key === 'event_add') && !m.when)) matches = []
+  // "What happened on the 3rd of August?" with nothing of its own on that day: the AI may know something.
+  if (settings.ai.provider !== 'none' && matches.length === 1 && matches[0]!.dates && !matches[0]!.dates.only) {
+    const { hide } = demoForId(robotId, settings)
+    if (!hide.memory && !(await datesFor(matches[0]!.dates, robotId, hide))) matches = []
+  }
+
+  // No news sites picked, but an AI that can look on the web: that one, then.
+  if (matches.length === 1 && matches[0]!.key === 'headlines' && !settings.day.newsFeeds.length && settings.ai.provider !== 'none' && canSearch(settings)) matches = []
 
   if (matches.length) {
     const done: { match: CommandMatch; r: Outcome }[] = []
@@ -1099,8 +1449,8 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     }
     // "Make it four" keeps pointing at the thing that was made, not at the change to it.
     lasts.set(lastKey(robotId), ctxLast!)
-    const longOnes = ['briefing', 'story', 'hello', 'quiz_start', 'game_answer', 'stretch', 'twenty_guess', 'twenty_think']
-    const parts = done.map(({ match, r }) => speechify(r.say, { gestures: gestureKeys, maxSentences: match.key === 'story' || match.key === 'stretch' ? 60 : longOnes.includes(match.key) ? 10 : 6 }))
+    const longOnes = ['habit_list', 'story', 'hello', 'quiz_start', 'game_answer', 'stretch', 'twenty_guess', 'twenty_think']
+    const parts = done.map(({ match, r }) => speechify(r.say, { gestures: gestureKeys, maxSentences: match.key === 'story' || match.key === 'stretch' ? 60 : match.key === 'briefing' || match.key === 'headlines' ? 18 : longOnes.includes(match.key) ? 10 : 6 }))
     const say = parts.map((s) => s.text).filter(Boolean).join(' ')
     queueLater(robotId, done.flatMap(({ r }) => r.then ?? []), say)
     // The look of the last thing done; a gesture from any of them.
@@ -1108,6 +1458,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     const gesture = done.map(({ r: x }, i) => (x.gesture !== 'none' ? x.gesture : parts[i]!.gesture ?? 'none')).find((g) => g !== 'none') ?? 'none'
     const after = done.map(({ r: x }) => x.after).find(Boolean)
     const show = done.map(({ r: x }) => x.show).find(Boolean)
+    const card = done.map(({ r: x }) => x.card).find(Boolean)
     if (robotId && show) waitingShows.set(robotId, show)
     return deliver({
       heard,
@@ -1119,7 +1470,10 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
       command: done.map(({ match }) => match.key).join('+'),
       personality: r.personality ?? p.id,
       after,
+      card,
+      closes: done.some(({ r: x }) => x.closes) || undefined,
       via: game ? 'exact' : understood?.via,
+      understoodAs: text !== heard.trim() ? text : undefined,
       listen: settings.chat.listenAfterQuestion && after !== 'sleep' && !show && (asks(say) || Boolean(activeGame(robotId))),
     })
   }
@@ -1129,8 +1483,9 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   const notes = [settings.ai.persona]
   try {
     // A conversation that ended before a restart still gets its diary line.
-    if (robotId && !(demoForId(robotId, settings).on && settings.demo.hide.memory)) void writeDiary(robotId).catch(() => {})
-    const { actions, ...answer } = await askAi(robotId, text, { personality: p, notes, onLook: hooks.onLook, onSentence: hooks.onSentence, signal: hooks.signal })
+    if (robotId && !(demoForId(robotId, settings).on && demoForId(robotId, settings).hide.memory)) void writeDiary(robotId).catch(() => {})
+    const asked = (screen?: string) => cardAsked(screen, who, settings, demoForId(robotId, settings).on) ?? undefined
+    const { actions, screen, ...answer } = await askAi(robotId, text, { personality: p, notes, onLook: (l) => hooks.onLook?.({ expression: l.expression, chest: l.chest, gesture: l.gesture, card: asked(l.screen) }), onSentence: hooks.onSentence, signal: hooks.signal })
     // With guests around, the AI can't be talked into touching the owner's things either.
     const guests = demoForId(robotId, settings)
     const allowed = guests.on ? actions.filter((a) => !(privateActions[a.type] && guests.hide[privateActions[a.type]!]) && !(a.type === 'reminder' && guests.hide.reminders && !(a.minutes > 0 && a.minutes <= DEMO_REMINDER_MINUTES) && !(a.when && new Date(a.when).getTime() - wallNow().getTime() <= DEMO_REMINDER_MINUTES * 60_000))) : actions
@@ -1196,9 +1551,12 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
       say,
       ...look,
       source: 'ai',
+      understoodAs: text !== heard.trim() ? text : undefined,
       command: [...did.matches.map((m) => m.key), ...(searched ? ['look_up'] : [])].join('+') || undefined,
       personality: p.id,
       after,
+      closes: did.outcomes.some((r) => r.closes) || undefined,
+      card: did.outcomes.map((r) => r.card).find(Boolean) ?? asked(screen),
       listen: settings.chat.listenAfterQuestion && after !== 'sleep' && asks(say),
       ai: { provider: answer.provider, model: answer.model, via: answer.via, cents: searched?.cents != null || answer.cents != null ? (answer.cents ?? 0) + (searched?.cents ?? 0) : null, firstMs: answer.firstMs, totalMs: answer.totalMs, usage: answer.usage },
       searches: searched?.searches || undefined,
@@ -1216,7 +1574,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
 }
 
 // A story or a stretch that a reply promised, kept until the reply itself is on its way to the robot.
-const waitingShows = new Map<string, NonNullable<PlayOutcome['show']>>()
+const waitingShows = new Map<string, NonNullable<Outcome['show']>>()
 // Counts the things said to each robot, so a story that took a while to write isn't told over something newer.
 const showTurn = new Map<string, number>()
 
@@ -1235,7 +1593,8 @@ function armShow(robotId: string, after: 'reply' | number): void {
       // Someone said something else while it was being written: let it go.
       if (plan && showTurn.get(robotId) === turn && !performing(robotId)) startShow(robotId, plan, 'reply')
     }).catch((error) => problem('story', error))
-  } else startShow(robotId, show, after)
+  } else if ('banterWith' in show) startBanter(robotId, show.banterWith, { topic: show.topic, after })
+  else startShow(robotId, show, after)
 }
 
 /** "Didn't catch that", in character. */
@@ -1333,10 +1692,22 @@ export function interruptRobot(robotId: string, playedBytes?: number): boolean {
   waitingShows.delete(robotId)
   const showed = stopShow(robotId)
   listenRuns.delete(robotId)
+  over.delete(robotId)
   // What goes with the reply goes too: the microphone opening again, chatter, things typed in the
   // portal. A reminder, a timer or an alarm that is waiting its turn is still said.
   const dropped = useDb().prepare("UPDATE commands SET status = 'expired', error = 'Interrupted' WHERE robot_id = ? AND status = 'queued' AND (type = 'listen' OR (type = 'say' AND source != 'system'))").run(robotId).changes
   return Boolean(now) || showed || Number(dropped) > 0
+}
+
+/** "Yes" after it asked about a habit, or "I did my exercises" out of the blue. */
+function habitAnswer(heard: string, robotId: string | null, robotName: string): CommandMatch | null {
+  const said = normalizeHeard(heard, robotName)
+  const asked = askedHabit(robotId)
+  const yes = asked ? yesOrNo(said) : null
+  if (asked && yes !== null) return { key: 'habit_done', target: asked.habit.id, text: asked.on, result: Number(yes) }
+  const own = /^(?:yes |yeah |no |yep )?i(?:'ve| have)? (?:just |already |also )?((?:didn'?t|did not|haven'?t|have not|forgot to|skipped) )?((?:did|do|done|had|have|took|take|taken|went|go|gone|drank|drink|ate|eat|read|wrote|write|ran|run|made|make|got|get|slept|practi[sc]\w+|\w+ed) ?.*)$/.exec(said)
+  const habit = own && habitSaid(own[2]!)
+  return habit ? { key: 'habit_done', target: habit.id, result: own[1] ? 0 : 1 } : null
 }
 
 // How many times in a row a robot has listened again by itself, so an empty room can't keep it going.
@@ -1344,18 +1715,61 @@ const listenRuns = new Map<string, number>()
 // When the server last opened a robot's microphone by itself, after asking something.
 const askedToListen = new Map<string, number>()
 /** Opens the microphone again after a question, unless this has gone on too long. */
-export function listenAgain(robotId: string, reply: RobotReply, heard: string): boolean {
+export function listenAgain(robotId: string, reply: RobotReply, heard: string, queue = true): boolean {
   const run = listenRuns.get(robotId) ?? 0
   // Nothing heard ends it at once; a game may go on longer than a chat.
   const most = activeGame(robotId) ? 30 : 4
-  if (!reply.listen || !heard || run >= most) {
+  const talk = startsTalk(reply)
+  if ((!reply.listen && !talk) || !heard || run >= most) {
     listenRuns.delete(robotId)
     return false
   }
   listenRuns.set(robotId, run + 1)
   askedToListen.set(robotId, Date.now())
-  queueCommand(robotId, { type: 'listen' }, 'system')
+  if (!queue) return true
+  queueCommand(robotId, talk ? { type: 'listen', talk: true } : { type: 'listen' }, 'system')
   return true
+}
+
+// --- conversations ----------------------------------------------------------------------------------
+
+/**
+ * How a robot came to be listening: someone tapped it for one question, began a conversation, went
+ * on with one, or answered something it had asked. Robots from before conversations don't say.
+ */
+export const askedWays = ['tap', 'talk', 'more', 'answer'] as const
+export type Asked = (typeof askedWays)[number]
+export type Again = 'talk' | 'answer' | null
+
+/** A television can keep a conversation going too: this many turns and it is over. */
+const MOST_TURNS = 60
+const turns = new Map<string, number>()
+/** Conversations that ended with a reply the robot was already speaking: it hears so when it next listens. */
+const over = new Set<string>()
+
+/** What closes a conversation: being told so, going to sleep, and things that need its speaker or its peace. */
+const closing = new Set(['stop', 'false_wake', 'sleep', 'goodbye', 'mute', 'mode_visual', 'mode_dnd', 'focus_start', 'story', 'story_continue', 'stretch', 'show_off', 'breathe', 'count', 'speedtest', 'update_self', 'update_all', 'banter', 'guard_start', 'noise_play', 'music_play', 'music_resume', 'music_next'])
+export const closesTalk = (key: string): boolean => closing.has(key)
+const keysOf = (reply: Pick<RobotReply, 'command'>) => (reply.command ?? '').split('+')
+const startsTalk = (reply: Pick<RobotReply, 'command'>) => keysOf(reply).includes('talk_start')
+const staysOpen = (robotId: string, reply: RobotReply): boolean => !reply.closes && reply.after !== 'sleep' && !waitingShows.has(robotId) && !keysOf(reply).some((k) => closing.has(k))
+
+/** Whether the microphone opens again once this has been said, and what for. */
+function whatNext(robotId: string, reply: RobotReply, heard: string, asked: Asked): Again {
+  const talking = asked === 'talk' || asked === 'more' || startsTalk(reply)
+  if (heard && talking && staysOpen(robotId, reply)) {
+    const n = asked === 'more' ? (turns.get(robotId) ?? 0) + 1 : 1
+    turns.set(robotId, n)
+    if (n < MOST_TURNS) return 'talk'
+  }
+  turns.delete(robotId)
+  return !talking && listenAgain(robotId, reply, heard, false) ? 'answer' : null
+}
+
+/** The conversation this robot is going on with has ended meanwhile: whatever it is recording isn't meant for it. */
+export function talkIsOver(robotId: string, asked: Asked | undefined): boolean {
+  const ended = over.delete(robotId)
+  return ended && asked === 'more'
 }
 
 function scrollWhenSilent(robotId: string, say: string) {
@@ -1371,36 +1785,97 @@ function scrollWhenSilent(robotId: string, say: string) {
  * With "sentence by sentence" on, the robot is answered as soon as the first sentence has a voice;
  * the rest of the reply is added to the same sound while it plays.
  */
+export interface ReplyTo {
+  /** How the robot came to be listening, when it says so. It then listens again by itself (`again`). */
+  asked?: Asked
+  /** What comes after the words, called when that is known: possibly while the robot is speaking. */
+  onNext?: (again: Again) => void
+  /** How the question came in, for "why this answer?". */
+  hearing?: Hearing
+}
+
+/** Puts a card on its face by itself. Firmware from before cards shows the text when it is one short line. */
+function showCard(robotId: string, card: ScreenCard) {
+  queueCommand(robotId, { type: 'text', text: card.lines.join(''), seconds: card.seconds, card }, 'system')
+}
+
+/** What is known about a sentence before it is answered: how it was heard, and how long that took. */
+export type Hearing = Pick<TalkTrace, 'how' | 'pauseMs' | 'hearMs' | 'whisper'>
+
+/** Follows a reply while it is made, for "why did it say that?" under the conversation. */
+function follow(hearing: Hearing = {}) {
+  const began = Date.now()
+  let sentence = 0
+  let voice = 0
+  return {
+    /** The first words of the answer are known. */
+    words: () => { sentence ||= Date.now() },
+    /** They have a voice. */
+    voiced: () => { voice ||= Date.now() },
+    trace: (r: RobotReply): TalkTrace => ({
+      ...hearing,
+      by: r.command === 'own' ? 'own' : r.source,
+      commands: r.command && r.command !== 'own' ? r.command.split('+') : undefined,
+      via: r.via,
+      own: r.own,
+      understoodAs: r.understoodAs,
+      confused: (r.source === 'command' && r.command !== 'own' && r.expression === 'confused') || undefined,
+      thinkMs: sentence ? sentence - began : undefined,
+      voiceMs: voice && sentence ? voice - sentence : undefined,
+      ai: r.ai ? { provider: r.ai.provider, model: r.ai.model, cents: r.ai.cents, instead: r.ai.via === 'other' || undefined } : undefined,
+      searches: r.searches,
+      problem: r.problem,
+    }),
+  }
+}
+
 export interface SpokenAnswer extends RobotReply {
   audio: { id: string; bytes: number; sampleRate: number; live?: boolean } | null
 }
 
-export async function replyToRobot(robotId: string, heard: string, playRate = 16000, started = Date.now(), opts: { noListen?: boolean } = {}): Promise<SpokenAnswer> {
+export async function replyToRobot(robotId: string, heard: string, playRate = 16000, started = Date.now(), opts: ReplyTo = {}): Promise<SpokenAnswer> {
+  const { asked: how } = opts
+  /** What comes after the words, now that all of the reply is known. */
+  const next = (reply: RobotReply): Pick<RobotReply, 'again' | 'open'> => {
+    if (!how) {
+      listenAgain(robotId, reply, heard)
+      return {}
+    }
+    const again = whatNext(robotId, reply, heard, how)
+    opts.onNext?.(again)
+    return { again, open: Boolean(heard) && staysOpen(robotId, reply) }
+  }
   const settings = settingsFor(robotId)
   const wasMuted = settings.sound.muted
   // It opened the microphone itself after a question and nobody answered: the room may be empty,
   // so it lets the matter rest instead of saying "I didn't catch that" to nobody.
   const asked = askedToListen.get(robotId)
   askedToListen.delete(robotId)
-  if (!heard && asked && Date.now() - asked < 45_000) {
+  if (!heard && ((asked && Date.now() - asked < 45_000) || (how && how !== 'tap'))) {
     listenRuns.delete(robotId)
+    turns.delete(robotId)
+    opts.onNext?.(null)
     return { heard: '', say: '', expression: 'neutral', chest: 'off', gesture: 'none', source: 'system', personality: (await personalityFor(robotId)).id, audio: null }
   }
+  const steps = follow({ ...opts.hearing, ...(asked && Date.now() - asked < 45_000 ? { how: 'followup' as const } : {}) })
   if (!heard || wasMuted || !settings.chat.sentenceBySentence) {
     const reply = heard ? await respond(robotId, heard) : await didntCatch(robotId)
+    steps.words()
     // "Mute" is still answered out loud, and so is "unmute".
     const silent = wasMuted && settingsFor(robotId).sound.muted
     const audio = silent ? null : await speechForRobot(reply.say, await voiceFor(robotId), playRate).catch(() => null)
-    if (heard) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
+    if (audio) steps.voiced()
+    if (heard) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai', steps.trace(reply))
     if (silent) scrollWhenSilent(robotId, reply.say)
-    if (!opts.noListen) listenAgain(robotId, reply, heard)
+    const then = next(reply)
     armShow(robotId, 'reply')
-    return { ...reply, audio }
+    return { ...reply, ...then, ...(then.again === 'talk' ? { after: undefined } : {}), audio }
   }
 
   const speaker = speakLive(await voiceFor(robotId), playRate)
+  void speaker.first.then((ok) => ok && steps.voiced())
   const abort = new AbortController()
-  let look: { expression?: string; chest?: string; gesture?: string } = {}
+  let look: { expression?: string; chest?: string; gesture?: string; card?: ScreenCard } = {}
   const sentences: string[] = []
   // A reply is usually written long before it has been spoken, so being cut short has to work
   // after the history has its line too: the line is then shortened to what was actually said.
@@ -1421,6 +1896,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
     onLook: (l) => { look = { ...l } },
     onSentence: (s) => {
       if (abort.signal.aborted) return
+      steps.words()
       sentences.push(s)
       speaker.say(s)
     },
@@ -1435,34 +1911,44 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
     // The first sentence can be played and the AI is still talking: answer the robot now.
     const firstMs = Date.now() - started
     const p = await personalityFor(robotId)
+    const inTalk = how === 'talk' || how === 'more'
+    const shown = look.card
     void pending.then(async (reply) => {
       await closed
       // Cut short: what it got to say is what was said, and nothing follows.
       if (abort.signal.aborted) {
-        if (sentences.length) saveConversation(robotId, heard, said || sentences.join(' '), reply.expression, firstMs, reply.command ?? 'ai')
+        if (sentences.length) saveConversation(robotId, heard, said || sentences.join(' '), reply.expression, firstMs, reply.command ?? 'ai', steps.trace(reply))
         waitingShows.delete(robotId)
         return
       }
-      saveConversation(robotId, heard, reply.say, reply.expression, firstMs, reply.command ?? 'ai')
+      saveConversation(robotId, heard, reply.say, reply.expression, firstMs, reply.command ?? 'ai', steps.trace(reply))
       whole = reply.say
-      // The robot already has its answer, so what comes after the words is sent as commands.
+      // The robot already has its answer, so what comes after the words is sent as commands. In a
+      // conversation it was told to go on listening before the reply was known to its end.
+      const again = how ? whatNext(robotId, reply, heard, how) : undefined
+      if (inTalk && again !== 'talk') over.add(robotId)
+      opts.onNext?.(again ?? null)
+      // A skill the AI called on had something for the screen, after the robot was given its answer.
+      if (reply.card && !shown) showCard(robotId, reply.card)
+      if (again === 'talk') return void armShow(robotId, 'reply')
       if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
       else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
       else if (reply.after === 'weather' && modernFirmware(getRobot(robotId))) queueCommand(robotId, { type: 'clock', on: true, seconds: 12, face: 'weather' }, 'system')
-      if (!opts.noListen) listenAgain(robotId, reply, heard)
+      if (!how) listenAgain(robotId, reply, heard)
+      else if (again === 'answer' && !opts.onNext) queueCommand(robotId, { type: 'listen' }, 'system')
       armShow(robotId, 'reply')
     }).catch((error) => problem('reply', error))
-    return { heard, say: sentences.join(' '), ...lookFor(sentences[0] ?? '', look), source: 'ai', personality: p.id, audio: audioOf() }
+    return { heard, say: sentences.join(' '), ...lookFor(sentences[0] ?? '', look), card: shown, source: 'ai', personality: p.id, ...(how ? { again: inTalk ? 'talk' as const : null, open: true } : {}), audio: audioOf() }
   }
 
   const reply = await pending
   // The whole reply is known (a built-in command answers at once); its voice may still be in the making.
   const voiced = winner === 'no-voice' ? false : await speaker.first
-  if (reply.say) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
-  if (!opts.noListen && !abort.signal.aborted) listenAgain(robotId, reply, heard)
+  if (reply.say) saveConversation(robotId, heard, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai', steps.trace(reply))
+  const then = abort.signal.aborted ? {} : next(reply)
   if (abort.signal.aborted) waitingShows.delete(robotId)
   else armShow(robotId, 'reply')
-  return { ...reply, audio: voiced ? audioOf() : null }
+  return { ...reply, ...then, ...(then.again === 'talk' ? { after: undefined } : {}), audio: voiced ? audioOf() : null }
 }
 
 /** What the robot would say to a phrase, without doing anything (the cheat sheet's "try it" box). */
@@ -1471,10 +1957,10 @@ export async function previewReply(text: string, personalityId?: string, robotId
   const p = await getPersonality(personalityId || settings.ai.personality)
   const all = await listPersonalities()
   const own = matchOwn(text, settings.ai.robotName)
-  if (own) return { command: 'own', title: `Your own: “${own.phrases[0]}”`, heard: text, say: (await runOwn(own, true)).say, personality: p.name }
-  const understood = understand(text, { robotName: settings.ai.robotName, personalityNames: all.map((x) => x.name), now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections })
+  if (own) return { command: 'own', title: `Your own: “${own.phrases[0]}”`, heard: text, say: speechify((await runRoutine(own, { robotId: null, as: robotId, p, dry: true })).say).text, personality: p.name, note: routineNote(own) || undefined }
+  const understood = understand(text, { robotName: settings.ai.robotName, personalityNames: all.map((x) => x.name), now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, known: known(robotId) })
   if (!understood) return { command: null, heard: text, say: null, note: 'Not a built-in command, so the AI answers this one, in character.' }
-  const defs = understood.matches.map((m) => voiceCommands.find((c) => c.key === m.key)!)
+  const defs = understood.matches.map((m) => commandFor(m.key)!)
   if (settings.ai.provider !== 'none' && understood.matches.some((m) => (m.key === 'remind_set' || m.key === 'event_add') && !m.when)) {
     return { command: null, heard: text, say: null, note: `Sounds like "${defs[0]!.title}", but without a time I understand, so the AI works out the rest.` }
   }
@@ -1494,10 +1980,15 @@ export async function tellRobot(robotId: string, text: string) {
   const wasMuted = settings.sound.muted
   // The voice is made while the AI is still writing, so it is ready sooner.
   const speaker = wasMuted ? null : speakLive(await voiceFor(robotId))
-  const reply = await respond(robotId, text, speaker ? { onSentence: (s) => speaker.say(s) } : {}).finally(() => void speaker?.finish())
+  const steps = follow({ how: 'typed' })
+  void speaker?.first.then((ok) => ok && steps.voiced())
+  const reply = await respond(robotId, text, { onSentence: (s) => {
+    steps.words()
+    speaker?.say(s)
+  } }).finally(() => void speaker?.finish())
   const silent = wasMuted && settingsFor(robotId).sound.muted
   const robot = getRobot(robotId)
-  const say = queueCommand(robotId, { type: 'say', text: reply.say.slice(0, 1000) || '...', expression: reply.expression as ExpressionKey, chest: reply.chest, gesture: reply.gesture as GestureKey }, 'portal')
+  const say = queueCommand(robotId, { type: 'say', text: reply.say.slice(0, 1000) || '...', expression: reply.expression as ExpressionKey, chest: reply.chest, gesture: reply.gesture as GestureKey, ...(reply.card ? { card: reply.card } : {}) }, 'portal')
   // The robot is not handed the words before their voice is there.
   const release = holdCommand(say.id)
   try {
@@ -1515,6 +2006,6 @@ export async function tellRobot(robotId: string, text: string) {
   if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
   else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
   else if (reply.after === 'weather' && modernFirmware(robot)) queueCommand(robotId, { type: 'clock', on: true, seconds: 12, face: 'weather' }, 'system')
-  saveConversation(robotId, text, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai')
+  saveConversation(robotId, text, reply.say, reply.expression, Date.now() - started, reply.command ?? 'ai', steps.trace(reply))
   return { ...reply, ms: Date.now() - started, silent }
 }

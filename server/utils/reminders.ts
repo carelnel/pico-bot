@@ -119,6 +119,20 @@ export function updateReminder(id: number, patch: { text?: string; dueAt?: Date;
 }
 
 /**
+ * A reminder or alarm changed by hand. `wall`: the date and time as the robots' clocks show them. One
+ * that repeats goes to the first such day from there on. Null when that moment has passed.
+ */
+export function editReminder(id: number, patch: { text?: string; wall?: Date; repeat?: Repeat }): Reminder | null {
+  const r = getReminder(id)
+  if (!r) return null
+  const repeat = patch.repeat ?? r.repeat
+  const wall = nextRepeat(patch.wall ?? toWallClock(new Date(r.dueAt)), repeat, toWallClock(new Date()))
+  const dueAt = fromWallClock(wall)
+  if (dueAt.getTime() <= Date.now()) return null
+  return updateReminder(id, { text: patch.text, dueAt, repeat }) ?? null
+}
+
+/**
  * Everything that has come due. Each is marked done, or moved on to its next time when it repeats,
  * before it is handed back, so nothing goes off twice.
  */
@@ -148,8 +162,6 @@ export function lastFired(robotId: string | null, withinMs = 15 * 60_000): Remin
 export interface ListItem { id: number; list: string; text: string; done: boolean; createdAt: string }
 interface ListRow { id: number; list: string; text: string; done: number; created_at: string }
 const item = (r: ListRow): ListItem => ({ id: r.id, list: r.list, text: r.text, done: Boolean(r.done), createdAt: r.created_at })
-
-export const listNames: Record<string, string> = { shopping: 'shopping list', todo: 'to-do list' }
 
 export function listItems(list?: string, includeDone = false): ListItem[] {
   const rows = (list ? useDb().prepare('SELECT * FROM list_items WHERE list = ? ORDER BY id').all(list) : useDb().prepare('SELECT * FROM list_items ORDER BY id').all()) as unknown as ListRow[]
@@ -191,10 +203,6 @@ export function matchListItems<T extends { text: string }>(items: T[], said: str
   const has = (i: T, w: string) => new RegExp(`\\b${w.replace(/[^\w'-]/g, '')}`).test(i.text.toLowerCase())
   const all = items.filter((i) => words.every((w) => has(i, w)))
   return all.length ? all : items.filter((i) => words.some((w) => w.length > 2 && has(i, w)))
-}
-
-export function clearList(list: string): number {
-  return Number(useDb().prepare('DELETE FROM list_items WHERE list = ?').run(list).changes)
 }
 
 // --- things to remember ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { releases } from '~~/shared/whatsnew'
 import { boardName } from '~~/shared/boards'
-import { Activity, AlarmClock, ArrowRight, Check, ChevronDown, Circle, CircleCheck, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, Gift, Hand, Heart, ListChecks, MessageCircle, Mic, MonitorPlay, PartyPopper, Plug, Plus, ScanFace, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
+import { Activity, AlarmClock, ArrowRight, Check, ChevronDown, Circle, CircleCheck, Bell, BellRing, CalendarDays, Clock, CloudSun, Cpu, DoorOpen, Gift, Hand, Heart, ListChecks, MessageCircle, Mic, MonitorPlay, PartyPopper, Plug, Plus, ScanFace, Smile, Target, Timer, Volume2, VolumeX, Wifi } from '@lucide/vue'
 import type { Command, RobotSummary } from '~~/shared/protocol'
 import { ago } from '~/lib/time'
 import { faceLook, soundModes } from '~~/shared/settings'
@@ -13,6 +13,9 @@ usePoll(refreshRobots, 3000)
 const robots = computed(() => all.value?.filter((r) => !r.virtual) ?? null)
 // The virtual robot lives in a browser window, not on a desk: it gets its own small card and is not counted.
 const virtual = computed(() => all.value?.find((r) => r.virtual) ?? null)
+
+// By room, the virtual one counts too while its window is open: it can be told things and muted like the rest.
+const inRooms = computed(() => (all.value ?? []).filter((r) => !r.virtual || r.online))
 
 useHead({ title: 'My robots · Pico-Bot' })
 
@@ -214,7 +217,7 @@ function dismissSetup() {
 
     <!-- A robot that is behind on firmware, or catching up right now -->
     <div v-if="rescued.length" class="mb-6 space-y-3"><RobotRescueCard v-for="r in rescued" :key="r.id" :robot-id="r.id" :name="r.name" /></div>
-    <div v-if="behind.length" class="mb-6 space-y-3"><RobotUpdateCard v-for="b in behind" :key="b.id" :robot-id="b.id" /></div>
+    <div v-if="behind.length" class="mb-6 space-y-3"><UpdateAllCard /><RobotUpdateCard v-for="(b, i) in behind" :key="b.id" :robot-id="b.id" :brief="i > 0" /></div>
 
     <!-- Robots -->
     <div v-if="robots === null" class="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading your robots">
@@ -227,6 +230,7 @@ function dismissSetup() {
             <div class="min-w-0">
               <h2 class="truncate text-lg font-extrabold" data-no-section>{{ r.name }}</h2>
               <p class="truncate text-xs text-muted-foreground">{{ boardName(r.board) ?? 'Unknown board' }} · {{ version(r.firmware) }}<template v-if="r.online"> · {{ modeLabel[r.state.mode ?? 'idle'] ?? r.state.mode }}</template></p>
+              <p v-if="r.room" class="mt-0.5 flex items-center gap-1 truncate text-xs font-semibold"><DoorOpen class="size-3.5 text-primary" /> {{ r.room }}</p>
             </div>
             <StatusPill :online="r.online" />
           </div>
@@ -239,6 +243,8 @@ function dismissSetup() {
               :chest="flash.get(r.id)?.chest ?? view(r).chest"
               :gesture="flash.get(r.id)?.gesture"
               :clock="flash.has(r.id) ? null : view(r).clock"
+              :picture="flash.has(r.id) ? null : view(r).picture"
+              :song="flash.has(r.id) ? null : view(r).song"
             />
           </div>
           <div class="flex justify-center gap-1.5 px-5">
@@ -299,6 +305,8 @@ function dismissSetup() {
         <span class="max-w-52 text-xs">Switch it on and it turns up here with a code on its face.</span>
       </NuxtLink>
     </div>
+
+    <RoomsCard v-if="inRooms.length > 1 || inRooms.some((r) => r.room)" :robots="inRooms" class="mb-8" />
 
     <!-- Today, at a glance -->
     <div v-if="today" class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

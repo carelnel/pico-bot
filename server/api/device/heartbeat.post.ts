@@ -8,6 +8,8 @@ import { POLL_MS, robotConfig, settingsFor, timeZone, updateSection } from '../.
 import { commandAudio } from '../../utils/speech'
 import { buttonPending, onButton } from '../../utils/buttons'
 import { onMusicEnd, onMusicTouch } from '../../utils/music'
+import { deliverSong } from '../../utils/songs'
+import { deliverTicker } from '../../utils/ticker'
 import { interruptRobot } from '../../utils/respond'
 import { robotWeatherNow } from '../../utils/weather'
 import { checkUpdate, onHealth, report, setUpdate, updateOf } from '../../utils/diagnostics'
@@ -15,6 +17,7 @@ import { countHeartbeat, tally } from '../../utils/stats'
 import { onEventHook } from '../../utils/hooks'
 import { viaDoor } from '../../utils/door'
 import { SHOW_POLL_MS, performing, showOnDone, showOnHeartbeat } from '../../utils/perform'
+import { stopBanter } from '../../utils/banter'
 import { demoFor, noteAway, noteDemo } from '../../utils/demo'
 import { writeDiary } from '../../utils/ai'
 import { isVirtual, virtualSessionOk } from '../../utils/virtual'
@@ -49,6 +52,8 @@ export default defineEventHandler(async (event) => {
     checkUpdate(robot, state?.firmware)
   }
   for (const e of events ?? []) logEvent(robot.id, e.type, e.detail ?? undefined)
+  // A tap on either one ends the chat two robots are having.
+  if (events?.some((e) => e.type === 'touch' || e.type === 'press')) stopBanter(robot.id)
   // A tap or the talk button stops whatever is ringing, and may get a hello out of it.
   // (A touch button on its base has its own say in that: it silences what rings, or does what it is set to.)
   for (const e of events ?? []) {
@@ -93,7 +98,7 @@ export default defineEventHandler(async (event) => {
   noteAway(robot.id, link)
   // What was said before the demo still gets its diary line; what is said during it never does.
   if (noteDemo(seenNow, settings) === 'began' && settings.demo.hide.memory) void writeDiary(robot.id, true).catch(() => null)
-  const config = robotConfig(settings, { demo: demoFor(seenNow, settings).on, focus: focusing(robot.id), ...restingLook(robot), bright: wakeLightFor(robot.id) })
+  const config = robotConfig(settings, { demo: demoFor(seenNow, settings).on, focus: focusing(robot.id), ...restingLook(robot), bright: wakeLightFor(robot.id), converses: Boolean(robot.capabilities.talk) })
   // A story or a stretch in progress hands over its next step here.
   await showOnHeartbeat(robot.id, state?.mode).catch((error) => console.error('[show]', error))
   const taken = takeCommands(robot.id, demoFor(seenNow, settings).on)
@@ -103,7 +108,7 @@ export default defineEventHandler(async (event) => {
     returnCommands(robot.id, taken.map((c) => c.id))
     return { commands: [] }
   }
-  const commands = taken.map((c) => ({ id: c.id, ...c.payload, ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null, eyes: eyesFor(c.payload.type === 'say' ? c.payload.text : '') } : {}) }))
+  const commands = taken.map((c) => ({ id: c.id, ...deliverTicker(robot.id, deliverSong(robot.id, c.payload)), ...(c.type === 'say' ? { audio: commandAudio(c.id) ?? null, eyes: eyesFor(c.payload.type === 'say' ? c.payload.text : '') } : {}) }))
   // The wall clock, for the clock faces: [year, month, day, hour, minute, second, weekday (0 = Monday)].
   const t = clockTime(timeZone())
   // The weather, for the chest's "Current weather" and the weather faces (null: none set up yet).

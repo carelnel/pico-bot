@@ -181,7 +181,7 @@ describe('AI replies', () => {
   it('still says something when the reply is not clean JSON', async () => {
     const { parseReply } = await import('../server/utils/ai')
     expect(parseReply('{"say":"Hi!","expression":"happy","chest":"heartbeat","gesture":"wave"}').expression).toBe('happy')
-    expect(parseReply('{"say":"Hi!","expression":"ecstatic","chest":"nope","gesture":"wave"}')).toEqual({ say: 'Hi!', expression: 'neutral', chest: 'speaking', gesture: 'wave', actions: [] })
+    expect(parseReply('{"say":"Hi!","expression":"ecstatic","chest":"nope","gesture":"wave"}')).toEqual({ say: 'Hi!', expression: 'neutral', chest: 'speaking', gesture: 'wave', screen: '', actions: [] })
     expect(parseReply('Just words, no JSON').say).toBe('Just words, no JSON')
   })
 })

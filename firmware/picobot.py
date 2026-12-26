@@ -31,7 +31,7 @@ GENTLE = False      # main.py sets it when the board keeps losing power just aft
 
 
 # What the touch buttons do until the server has said (shared/buttons.ts: 'ask' is anything it does).
-BUTTONS = {'left': {}, 'center': {}, 'right': {'tap': 'talk', 'hold': 'mute'}}
+BUTTONS = {'left': {}, 'center': {}, 'right': {'tap': 'talk', 'double': 'converse', 'hold': 'mute'}}
 
 
 def _talk_button():
@@ -78,7 +78,7 @@ class Robot:
         if config.AUDIO:
             try:
                 from audio import Audio
-                self.audio = Audio(P, config.MIC_SHIFT)
+                self.audio = Audio(P, self.cfg['voice'].get('micShift') or config.MIC_SHIFT)
                 self.audio.volume = self.cfg['voice'].get('volume', 70)
                 self.audio.lip_ms = self.cfg['face'].get('lipSyncMs', 250)
             except Exception as e:
@@ -112,13 +112,19 @@ class Robot:
         self.presence = None
         self.knob = None
         self.buttons = []
+        self.pins = {}              # what is on which pin, for the portal to offer only free ones
         self.hurry = False          # something was just asked with a button: check in now, not in two seconds
         self.asking = False         # a question is being recorded or answered
+        self.talking = False        # in a conversation: after each answer it listens again
+        self.cuts = 0               # times somebody cut in while it spoke
+        self.talk_cut = None        # when that last happened in a conversation
+        self.tapped_at = 0          # when a button that talks was last tapped
         try:
             import inputs
             # Pins that came from the portal are checked first: one the board needs for itself
             # (its memory, its USB port, the screen) would stop the board dead at every start.
             taken = inputs.pins_in_use(config)
+            self.pins = {str(n): what for n, what in taken.items()}
             if parts.get('presence_pin', -1) >= 0:
                 why = inputs.pin_trouble(parts['presence_pin'], taken, config.BOARD)
                 if why:
@@ -207,6 +213,9 @@ class Robot:
         self.alone_start = False            # started in a demo with no Wi-Fi in reach: carrying on alone
         self.fidget_at = None               # in a demo without the server: when it next does something by itself
         self.speed = None                   # the task showing the speed test's dial, while one runs
+        self.picture = None                 # a picture on its face (picture.py), while there is one
+        self.playing = None                 # what is playing, on its face (playing.py)
+        self.ticker = None                  # the stopwatch, a timer or the like, on its face (ticker.py)
         try:
             # The version travels with the program files; config.py only knows what it was built with.
             from version import VERSION
@@ -275,6 +284,8 @@ class Robot:
             self.note('The show stopped early', repr(e))
         finally:
             sys.modules.pop('show', None)
+            if not self.picture:
+                sys.modules.pop('picture', None)
             self.show = None
             self.show_act = None
             self.show_stop = False
@@ -286,6 +297,48 @@ class Robot:
                     self.motion.gesture('center')
             self.last_active = time.ticks_ms()
             gc.collect()
+
+    # --- a picture, a timer, or what is playing, instead of its eyes -------------------------
+
+    def drop_panels(self, *which):
+        """Takes the picture, the ticker or the song off its face for good (all of them, or the ones named)."""
+        for name in which or ('picture', 'ticker', 'playing'):
+            p = getattr(self, name)
+            if not p:
+                continue
+            setattr(self, name, None)
+            if self.face.mode == p.name and self.mode == 'idle':
+                self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
+            self.face.drop_panel(p)
+            if not self.show:
+                sys.modules.pop(p.name, None)
+
+    def use_panels(self, now):
+        """They have the face whenever it has nothing better to do: an answer, a pat or a reaction comes
+        first, and then they are back. A picture for a moment goes first, then what is running (a timer),
+        then a picture that stays, then the song."""
+        for p in (self.picture, self.ticker, self.playing):
+            if p and (p.over(now) or (p is self.playing and p.own and not self.music) or (p is self.ticker and p.passing and self.mode == 'listening')):
+                if p.broken:
+                    self.note('Its face could not show the %s' % {'picture': 'picture', 'playing': 'song'}.get(p.name, 'timer'), p.broken)
+                under = p.under if p is self.ticker and not p.broken else None
+                if under and not under.over(now):
+                    # The counting is done: the timer it covered is back.
+                    self.show_ticker(under)
+                else:
+                    self.drop_panels(p.name)
+        p = self.picture
+        if self.ticker and not (p and p.seconds):
+            p = self.ticker
+        p = p or self.playing
+        if p and self.mode == 'idle' and self.face.mode != p.name and self.face.mode in ('eyes', 'picture', 'playing', 'ticker') and not (self.busy or self.show or self.speed or self.scene or self.revert_at):
+            self.face.show_panel(p)
+
+    def show_ticker(self, ticker):
+        """Something starts running, or the one that runs changes: without its eyes popping up in between."""
+        self.ticker = ticker
+        if self.face.mode == 'ticker':
+            self.face.show_panel(ticker)
 
     def alone_fidget(self, now):
         """In a demo with the server out of reach, nothing arrives to liven it up: it does a little
@@ -342,14 +395,28 @@ class Robot:
             if self.mode == 'clock':
                 self.idle()
 
-    def idle(self):
+    def idle(self, face=True):
+        """Back to rest. `face` False leaves what is on the screen (a card stays up a little longer)."""
         self.mode = 'idle'
         self.face.speak(-1)
         self.chest.voice(None)
         self.chest.hear(None)
-        self.face.neural(False)
-        self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
+        if face:
+            self.face.neural(False)
+            self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play(self.cfg['chest'].get('idleAnimation', 'heartbeat'))
+
+    def reading(self):
+        """There is a card on the face that hasn't had its seconds yet."""
+        return bool(self.face.mode == 'text' and self.face.card and self.revert_at and time.ticks_diff(self.revert_at, time.ticks_ms()) > 0)
+
+    def look_listening(self, on=False):
+        """Listening, for all to see. When it listens on after an answer (`on`), a card that came with
+        that answer stays up for its time: an address is there to be typed over."""
+        self.mode = 'listening'
+        if not (on and self.reading()):
+            self.face.set('listening')
+        self.chest.play('listening')
 
     def express(self, expression, seconds=None):
         self.scene = None
@@ -468,13 +535,18 @@ class Robot:
         self.clock_until = None
         self.display.brightness(max(5, self.cfg['face'].get('brightness', 80) // 4))
 
-    def listen(self, keep_going=None):
-        """Talk button, long touch or the portal: through the wake word stream when it's running."""
+    def listen(self, keep_going=None, talk=False):
+        """Talk button, long touch or the portal: through the wake word stream when it's running.
+        `talk`: not for one question but for a conversation."""
         self.stop_show()
+        # "Wait, I meant...": cutting in on an answer in a conversation goes on with that conversation.
+        cut, self.talk_cut = self.talk_cut, None
+        if cut is not None and 0 <= time.ticks_diff(time.ticks_ms(), cut) < 3000:
+            talk = True
         if self.wake and self.wake.connected:
-            self.wake.request_listen()
+            self.wake.request_listen(talk)
         else:
-            asyncio.create_task(self.converse(keep_going))
+            asyncio.create_task(self.converse(keep_going, talk))
 
     def apply_config(self, cfg):
         """New settings from the server. They are only kept (and saved for the next start) once
@@ -504,6 +576,8 @@ class Robot:
         self.chest.configure(cfg['chest'])
         if self.audio:
             self.audio.lip_ms = cfg['face'].get('lipSyncMs', 250)
+            # How loud the microphone is taken: set on the portal's Mic & speaker page, else as config.py says.
+            self.audio.mic_shift = cfg['voice'].get('micShift') or config.MIC_SHIFT
         self.cfg = cfg
         self.config_version = cfg.get('version')
         # Just after the knob was turned, the server may still be sending the volume from before.
@@ -519,6 +593,8 @@ class Robot:
         self._keep_startup(cfg.get('startup'))
         if self.mode == 'idle' and self.speed and self.face.mode == 'speed':
             pass    # a speed test is on its face and chest: they stay, and the new look comes when it ends
+        elif self.mode == 'idle' and self.face.mode in ('picture', 'playing', 'ticker'):
+            self.chest.play(self.cfg['chest'].get('idleAnimation', 'heartbeat'))
         elif self.mode == 'idle':
             self.idle()
         elif self.face.mode == 'clock':
@@ -547,17 +623,24 @@ class Robot:
         self.face.set('sleepy' if quiet else self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play('wifi')
         rounds = 0
+        # (The lines printed from here to "paired" are what the portal's Cable page follows: shared/cable.ts.)
         if not net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD):
             # Built without a network: straight to the hotspot, where a phone tells it one.
             self.wifi_setup()
         while True:
+            known = [n['ssid'] for n in net.known_networks(config.WIFI_SSID, config.WIFI_PASSWORD)]
+            if known:
+                print('Wi-Fi: looking for', ' or '.join(known))
             try:
                 self.wlan = net.join_known(config.WIFI_SSID, config.WIFI_PASSWORD, config.ROBOT_NAME, self.tick)
             except Exception as e:
                 print('wifi:', e)
                 self.wlan = None
             if self.wlan:
+                print('Wi-Fi: joined %s, address %s' % (self._ssid(), net.address(self.wlan)))
                 return
+            if known:
+                print('Wi-Fi: could not join %s (%s)' % (' or '.join(known), net.why))
             rounds += 1
             if self.in_demo() and net.load_state().get('paired'):
                 # Switched on at a demo before the hotspot is up: no "WI-FI ?" and no setup page on
@@ -597,6 +680,7 @@ class Robot:
                 self.wlan = None
             return bool(self.wlan)
         saved = False
+        print('Wi-Fi: my own hotspot is open: Pico-Bot-Setup')
         try:
             saved = setup.run(config.ROBOT_NAME, net.load_state(), config.SERVER_URL, net.save_state, self.chest.tick, again)
         except Exception as e:
@@ -626,17 +710,24 @@ class Robot:
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
                              'presence': bool(self.presence), 'knob': bool(self.knob),
                              # Which pin each touch button is on, and which of them rest high.
+                             'pins': self.pins,
                              'buttons': {b.name: b.pin_no for b in self.buttons} or False, 'buttonsHigh': [b.name for b in self.buttons if b.rest],
-                             # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial.
-                             'life': 1, 'show': True, 'speedtest': True},
+                             # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial; pictures and songs on its face; a microphone check.
+                             'life': 1, 'show': True, 'speedtest': True, 'panels': 1, 'micCheck': True,
+                             # The stopwatch, timers and the like on its face.
+                             'ticker': 1,
+                             # Conversations: it listens again by itself after an answer.
+                             'talk': 1},
         }
         shown = None
         failures = 0
+        print('Server: asking', self.server.url)
         while True:
             try:
                 answer = await self.server.request('POST', '/api/device/announce', hello)
                 failures = 0
                 if answer.get('status') == 'paired':
+                    print('Server: paired, all is well')
                     if shown:
                         self.face.set('happy')
                     if not state.get('paired'):
@@ -646,6 +737,7 @@ class Robot:
                     return
                 code = answer.get('code')
                 if code and code != shown:
+                    print('Pairing code: %s for %s' % (code, me['id']))
                     self.face.show_text('PAIR', code)
                     self.chest.play('notification')
                     shown = code
@@ -782,6 +874,8 @@ class Robot:
                 self.revert_at = None
                 if self.mode == 'idle':
                     self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
+                elif self.mode == 'listening' and self.face.mode == 'text':
+                    self.face.set('listening')      # the card has been up long enough
             if self.clock_until and time.ticks_diff(now, self.clock_until) > 0:
                 # The clock was only shown for a moment ("what time is it?").
                 self.clock_until = None
@@ -800,15 +894,19 @@ class Robot:
                 pres = self.cfg.get('presence') or {}
                 watching = self.presence and pres.get('enabled', True)
                 away = self.presence.away_ms() if watching else 0
+                # (A picture, a timer or a song on its face stays up: it neither dozes off nor turns into a clock.)
+                shows = self.picture or self.playing or (self.ticker and self.ticker.awake(now))
                 if watching and pres.get('awayMinutes') and away > pres['awayMinutes'] * 60000 and self.mode != 'sleeping':
                     # Nobody has been there for a while: it nods off, and wakes when someone comes back.
                     self.go_to_sleep()
                     self.away_sleep = True
-                elif sleep_after and quiet > sleep_after * 60000 and not (watching and self.presence.present):
+                elif sleep_after and quiet > sleep_after * 60000 and not shows and not (watching and self.presence.present):
                     self.go_to_sleep()
                     self.away_sleep = bool(watching)
-                elif self.mode == 'idle' and c.get('enabled') and quiet > c.get('afterMinutes', 5) * 60000:
+                elif self.mode == 'idle' and c.get('enabled') and not shows and quiet > c.get('afterMinutes', 5) * 60000:
                     self.show_clock()
+            if self.picture or self.playing or self.ticker:
+                self.use_panels(now)
             if self.presence:
                 seen = self.presence.poll()
                 if seen:
@@ -820,7 +918,7 @@ class Robot:
                         self.poke()
                         self.react('wake')
             demo = self.in_demo()
-            if demo and self.alone() and self.mode == 'idle' and not self.show and not self.busy:
+            if demo and self.alone() and self.mode == 'idle' and not self.show and not self.busy and not self.picture and not self.ticker:
                 self.alone_fidget(now)
             else:
                 self.fidget_at = None
@@ -835,6 +933,7 @@ class Robot:
                     self.note('Its touch sensor is not answering', 'Nothing answers on the touch wires, so it only looks there every two seconds. Fine if the touch screen is not fitted yet; otherwise check the SDA and SCL wires.')
                 if t == 'tap':
                     self.event('touch')
+                    self.drop_panels()              # a picture, a timer or a song goes away
                     if self.music:
                         self.music_stop = True      # a tap on the head stops the music
                     if self.show:
@@ -883,6 +982,7 @@ class Robot:
             free, total = self._storage
             body = {
                 'state': {'expression': self.face.expression if self.face.mode in ('eyes', 'speed') else self.face.mode,
+                          'picture': self.picture.id if self.picture else '',
                           'chest': self.chest.key, 'mode': self.mode, 'uptime': self._up_ms // 1000,
                           'freeMemory': gc.mem_free(), 'rssi': net.signal(self.wlan),
                           'ip': net.address(self.wlan), 'firmware': self.version,
@@ -934,6 +1034,7 @@ class Robot:
                 if answer.get('config'):
                     self.apply_config(answer['config'])
                     await self.use_link(answer['config'].get('link'))
+                    await self.keep_pictures()
                 if answer.get('time'):
                     self.set_time(answer['time'])
                 if 'weather' in answer:
@@ -1022,12 +1123,19 @@ class Robot:
         # "Ambient" commands are the robot's own little fidgets (the Quirks page). They don't count as
         # company: a resting robot keeps resting, and a sleeping one isn't bothered at all.
         ambient = cmd.get('ambient')
-        if ambient and (self.mode == 'sleeping' or self.busy or self.speed or self.mode not in ('idle', 'clock')):
+        # (A song for its face waits its turn there, so only sleep turns that away. A timer goes on while it
+        # sleeps. And while one is on its face its eyes stay off it, but its chest may do as it likes.)
+        if ambient and kind != 'ticker' and (self.mode == 'sleeping' or (kind != 'playing' and (
+                self.busy or self.speed or self.picture or self.playing or (self.ticker and kind not in ('matrix', 'chest')) or self.mode not in ('idle', 'clock')))):
             self.done.append({'id': cmd['id'], 'ok': True})
             return
         if not ambient and kind not in ('thinking', 'sleep', 'clock', 'wifi_scan'):
             self.poke('command')
-        if self.show and kind in ('say', 'listen', 'sleep', 'music', 'selftest', 'update', 'reboot', 'parts', 'identify', 'wifi_join'):
+        if not ambient and kind in ('expression', 'clock', 'sleep') and (kind != 'clock' or cmd.get('on', True)) and not cmd.get('seconds'):
+            # Something else was picked for its face, and not just for a moment. (Asleep or as a clock it
+            # keeps its timer in mind: that is back when it wakes.)
+            self.drop_panels(*(() if kind == 'expression' else ('picture', 'playing')))
+        if self.show and kind in ('picture', 'say', 'listen', 'sleep', 'music', 'selftest', 'mic_check', 'update', 'reboot', 'parts', 'identify', 'wifi_join'):
             self.stop_show()            # one thing at a time
             for _ in range(20):
                 if not self.show:
@@ -1084,7 +1192,7 @@ class Robot:
             elif kind == 'say' and self.interrupted:
                 ok, error = False, 'interrupted'
             elif kind == 'say':
-                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'), cmd.get('show'))
+                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'), cmd.get('show'), cmd.get('card'))
             elif kind == 'sleep':
                 self.go_to_sleep()
             elif kind == 'clock':
@@ -1096,15 +1204,62 @@ class Robot:
                 elif not self.show_clock(cmd.get('seconds'), cmd.get('face')):
                     ok, error = False, 'no time from the server yet'
             elif kind == 'listen':
-                if self.audio and not self.busy:
-                    self.listen()
+                if self.audio and not self.busy and not self.asking and not self.talking:
+                    self.listen(None, bool(cmd.get('talk')))
                 else:
                     ok, error = False, 'no microphone fitted' if not self.audio else 'busy'
+            elif kind == 'mic_check':
+                if not self.audio:
+                    ok, error = False, 'no microphone fitted'
+                elif self.busy or self.asking or self.talking:
+                    ok, error = False, 'busy'
+                else:
+                    await self.mic_check(cmd.get('seconds') or 6)
             elif kind == 'thinking':
                 self.thinking(cmd.get('on', True))
             elif kind == 'text':
-                self.face.show_text(cmd.get('text', '')[:12])
+                if cmd.get('card'):
+                    self.face.show_card(cmd['card'])
+                else:
+                    self.face.show_text(cmd.get('text', '')[:12])
                 self.revert_at = time.ticks_add(time.ticks_ms(), int(cmd.get('seconds', 5) * 1000))
+            elif kind == 'picture':
+                if not cmd.get('on', True):
+                    self.drop_panels('picture')
+                else:
+                    import picture
+                    await picture.fetch(self, cmd.get('picture'))
+                    self.drop_panels('picture')
+                    self.picture = picture.Picture(self.face, cmd['picture'], cmd.get('seconds') or 0)
+                    self.revert_at = None
+                    self.scene = None
+                    if self.mode == 'idle':
+                        self.idle()
+            elif kind == 'playing':
+                self.drop_panels('playing')
+                if cmd.get('on', True):
+                    if self.mode == 'clock':
+                        self.mode = 'idle'      # (the clock is back by itself once the song is off its face)
+                        self.idle()
+                    import playing
+                    self.playing = playing.Playing(self.face, cmd, cmd.get('at') or 0, cmd.get('seconds') or 0, bool(cmd.get('own')))
+            elif kind == 'ticker':
+                if not cmd.get('on', True):
+                    # One that was covered for a moment is taken away underneath.
+                    if self.ticker and self.ticker.under and not cmd.get('all'):
+                        self.ticker.under = None
+                    elif self.ticker and (not self.ticker.passing or cmd.get('all')):
+                        self.drop_panels('ticker')
+                else:
+                    import ticker
+                    new = ticker.Ticker(self.face, cmd, cmd.get('at') or 0, cmd.get('seconds') or 0, self.ticker and (self.ticker.under if self.ticker.passing else self.ticker))
+                    if self.ticker and self.ticker.passing and not new.passing:
+                        self.ticker.under = new     # (after the counting)
+                    else:
+                        if self.mode == 'clock':
+                            self.mode = 'idle'
+                            self.idle()
+                        self.show_ticker(new)
             elif kind == 'speedtest':
                 # The server measures the internet line; the dial on the face follows along (speed.py).
                 if not self.speed:
@@ -1210,6 +1365,21 @@ class Robot:
         except Exception as e:
             ok, error = False, str(e)[:180]
         self.done.append({'id': cmd['id'], 'ok': ok, 'error': error} if error else {'id': cmd['id'], 'ok': ok})
+
+    async def keep_pictures(self):
+        """The show's picture is fetched along with its settings: by the time it plays, on a hotspot that
+        may have dropped, it is on the robot."""
+        score = (self.cfg.get('demo') or {}).get('score')
+        if not score:
+            return
+        try:
+            import picture
+            for pid in picture.wanted(score):
+                await picture.fetch(self, pid)
+        except Exception as e:
+            print('no picture for the show:', e)
+        if not self.picture and not self.show:
+            sys.modules.pop('picture', None)
 
     def _ssid(self):
         try:
@@ -1447,12 +1617,18 @@ class Robot:
     def use_buttons(self):
         cfg = self.cfg.get('buttons') or BUTTONS
         for b in self.buttons:
-            what = b.poll(self.button_plan(b), cfg.get('gap', 350), cfg.get('hold', 700))
+            plan = self.button_plan(b)
+            what = b.poll(plan, cfg.get('gap', 350), cfg.get('hold', 700), self.talks_on(plan))
             if b.stuck:
                 b.stuck = False     # (said once)
                 self.note('Its %s button seems to be pressed all the time' % b.name, 'Either something is touching it, or it rests the other way: change "rests high" for it on the robot\'s page in the portal, under Wi-Fi & update.')
             if what:
                 self.press(b, what)
+
+    def talks_on(self, plan):
+        """Tap to talk, double tap for a conversation. It doesn't wait to see which it is: it listens
+        at the first tap, and a second one makes a conversation of what it is already listening to."""
+        return plan.get('tap') == 'talk' and plan.get('double') == 'converse' and 'triple' not in plan
 
     def press(self, b, what):
         """A button was tapped once, twice or three times, or held. A few things it does itself, at
@@ -1462,22 +1638,35 @@ class Robot:
             self.stop_show()        # any button ends the show, and does nothing else
             self.event('press', '%s,%s,show' % (b.name, what))
             return
+        now = time.ticks_ms()
+        since = time.ticks_diff(now, self.tapped_at)
+        if act in ('talk', 'converse') and not self.busy and not self.asking and self.wake and self.wake.connected:
+            # Through the wake word connection the taps after the first arrive here.
+            if act == 'talk' and self.talks_on(self.button_plan(b)) and 0 <= since < (self.cfg.get('buttons') or BUTTONS).get('gap', 350) + 300:
+                self.tapped_at = time.ticks_add(now, -10000)
+                self.event('press', '%s,double,converse' % b.name)
+                self.wake.tell('talk')
+                return
+            if self.mode == 'listening':
+                self.wake.tell('enough')
+                return
         if self.busy or self.asking or self.mode == 'listening':
             return
-        if act in ('ask', 'talk') and self.in_demo() and self.alone():
+        if act in ('ask', 'talk', 'converse') and self.in_demo() and self.alone():
             self.start_show()       # nobody to ask, in front of people: the show, as with its talk button
             return
         if act == 'ask' and self.alone():
             self.cannot_ask()
             return
-        if act == 'talk' and not self.audio:
+        if act in ('talk', 'converse') and not self.audio:
             self.express('confused', 3)
             return
         self.event('press', '%s,%s,%s' % (b.name, what, act))
         self.hurry = True
-        if act == 'talk':
+        if act in ('talk', 'converse'):
+            self.tapped_at = now
             # Held, it listens for as long as the finger stays; tapped, until you stop talking or tap again.
-            self.listen(b.down if what == 'hold' else self._until_tapped(b))
+            self.listen(b.down if what == 'hold' and act == 'talk' else self._until_tapped(b), act == 'converse')
         elif act == 'mute':
             self.set_volume(0, True)
         elif act in ('louder', 'quieter'):
@@ -1489,6 +1678,7 @@ class Robot:
                 self.go_to_sleep()
         elif act == 'stop':
             self.music_stop = bool(self.music)
+            self.drop_panels()
             self.poke()
             if self.mode == 'idle':
                 self.idle()
@@ -1506,11 +1696,22 @@ class Robot:
         self.chest.play('wifi', 3)
 
     def _until_tapped(self, b):
-        """For a recording that began with a tap: goes on until the button is tapped again."""
+        """For a recording that began with a tap: goes on until the button is tapped again. A second tap
+        straight after the first makes it a conversation instead."""
         began = time.ticks_ms()
         lifted = [False]
+        gap = (self.cfg.get('buttons') or BUTTONS).get('gap', 350)
+        more = self.talks_on(self.button_plan(b))
 
         def going():
+            nonlocal began, more
+            if more and not self.talking and b.tapped_again(gap):
+                more = False
+                began = time.ticks_ms()
+                b.swallow()
+                self.talking = True
+                self.event('press', '%s,double,converse' % b.name)
+                return True
             if time.ticks_diff(time.ticks_ms(), began) < 700:
                 return True         # (somebody who double-taps out of habit isn't finished yet)
             if not b.down():
@@ -1518,6 +1719,23 @@ class Robot:
             elif lifted[0]:
                 b.swallow()         # this tap was "that's all", not another question
                 return False
+            return True
+        return going
+
+    def _until_any(self):
+        """For the turns of a conversation after the first, which no button began: any button ends it."""
+        pressed = [self.talk] + [b.down for b in self.buttons]
+        # (One that is still down from before isn't "that's all".)
+        lifted = [not p() for p in pressed]
+
+        def going():
+            for i in range(len(pressed)):
+                if not pressed[i]():
+                    lifted[i] = True
+                elif lifted[i]:
+                    for b in self.buttons:
+                        b.swallow()
+                    return False
             return True
         return going
 
@@ -1542,6 +1760,8 @@ class Robot:
         self.face.show_text('UPDATE', '0%')
         self.chest.play('scan')
         await self.stop_music()
+        self.drop_panels()
+        self._no_pictures()
         self.busy = True
         try:
             # One file at a time, with a breath in between for the reports that say how far it is.
@@ -1568,6 +1788,15 @@ class Robot:
             raise
         self.busy = False
         self.face.show_text('UPDATE', 'DONE')
+
+    def _no_pictures(self):
+        """An update needs the room more: a picture is fetched again when it is asked for."""
+        try:
+            import picture
+            picture.tidy()
+            sys.modules.pop('picture', None)
+        except Exception:
+            pass
 
     async def stop_music(self):
         if self.music:
@@ -1632,6 +1861,8 @@ class Robot:
             self.music = None
             self.music_stop = False
             self.event('music_end')
+            if self.playing and self.playing.own:
+                self.drop_panels('playing')
             if self.mode == 'idle':
                 self.idle()
 
@@ -1717,6 +1948,7 @@ class Robot:
                 # Cut short by a person. The server hears of it, and whatever else it had
                 # lined up to say in this go is dropped.
                 self.interrupted = True
+                self.cuts += 1
                 self.event('interrupt', str(getattr(self.audio, 'cut_at', 0)))
             elif waits.stalled:
                 self.note('Its voice was cut short', 'The sound stopped arriving in the middle of a sentence. The Wi-Fi is probably weak where the robot stands.')
@@ -1744,6 +1976,7 @@ class Robot:
     def _hushed(self):
         """Told to be quiet before the first word was out: as good as said, and the rest is dropped."""
         self.interrupted = True
+        self.cuts += 1
         self.event('interrupt', '0')
         return True
 
@@ -1756,9 +1989,39 @@ class Robot:
 
     def _listen_tick(self):
         """While it records: the mouth and the chest show that it hears something."""
+        if self.revert_at and time.ticks_diff(time.ticks_ms(), self.revert_at) > 0:
+            self.revert_at = None       # (the input loop, which does this otherwise, has no turn now)
+            if self.face.mode == 'text':
+                self.face.set('listening')
         self.face.hear(self.audio.heard)
         self.chest.hear(self.face.life.heard)
         self.tick()
+
+    async def mic_check(self, seconds):
+        """Sends what the microphone hears to the portal's Mic & speaker page, while it hears it: for
+        setting how loud it is taken. Nobody works out what was said."""
+        await self.stop_music()
+        self.busy = True
+        s = None
+        try:
+            if self.wake:
+                await asyncio.sleep_ms(400)     # the wake word lets go of the microphone when it sees "busy"
+            self.face.neural(False)
+            seconds = max(2, min(30, int(seconds)))
+            s = self.server.open_stream('POST', '/api/device/mic', seconds * 32000, 'Content-Type: application/octet-stream\r\nX-Mic-Shift: %d\r\n' % self.audio.mic_shift)
+            self.mode = 'listening'
+            self.face.set('listening')
+            self.chest.play('listening')
+            self.audio.record_to(s, seconds, None, self._listen_tick)
+            s.settimeout(10)
+            status, _ = net.read_head_blocking(s)
+            if status != 200:
+                raise net.HttpError(status)
+        finally:
+            if s:
+                s.close()
+            self.busy = False
+            self.idle()
 
     async def _mime(self, ms):
         """Nothing to hear (no speaker, or its sound is off): the mouth moves to a made-up voice for
@@ -1781,7 +2044,7 @@ class Robot:
             return True         # (and the input loop then starts listening: "wait, I meant...")
         for b in self.buttons:
             if b.pressed():
-                if self.button_plan(b).get('tap') != 'talk':
+                if self.button_plan(b).get('tap') not in ('talk', 'converse'):
                     b.swallow()     # this press was "be quiet" (the one that talks goes on to listen)
                 return True
         if self.knob and self.knob.sw and self.knob.sw.value() == 0:
@@ -1792,14 +2055,18 @@ class Robot:
             return True
         return False
 
-    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None, show=None):
+    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None, show=None, card=None):
         """Says something, looking the part. `show` is a chest drawing to wear while it speaks (a
-        scene of a story) in place of the usual talking lights."""
+        scene of a story) in place of the usual talking lights.
+        `card` is what it says in big letters (its version, its address): on the face while it speaks and
+        for some seconds after, in place of the eyes."""
         await self.stop_music()     # one thing at a time on the speaker
         self.mode = 'speaking'
         self.scene = None
         self.face.neural(False)
         self.face.set(expression or 'happy')
+        if card:
+            self.face.show_card(card)
         self.chest.hear(None)
         self.chest.play(show or 'speaking')
         self.chest.voice(0)
@@ -1818,29 +2085,48 @@ class Robot:
         if not played:
             # No speaker (or no voice): show it for about as long as it takes to say.
             await self._mime(min(8000, 400 + 60 * len(text or '')))
-        self.idle()
+        self.idle(not card)
         if chest_after and chest_after not in ('speaking', 'off'):
             self.chest.play(chest_after, 6)
-        if expression and expression != self.cfg['face'].get('idleExpression', 'neutral'):
+        if card:
+            self.revert_at = time.ticks_add(time.ticks_ms(), int(card.get('seconds', 5) * 1000))
+            if self.hold_until:
+                self.hold_until = self.revert_at        # it was resting: not back to the clock before it could be read
+        elif expression and expression != self.cfg['face'].get('idleExpression', 'neutral'):
             self.express(expression, 4)
 
-    async def converse(self, keep_going=None):
-        """Listens, sends the recording to the server, and says the answer."""
-        if self.busy:
+    async def converse(self, keep_going=None, talk=False):
+        """Listens, sends the recording to the server, and says the answer. In a conversation (`talk`,
+        or a second tap on the way) it goes on listening after each answer, until nobody says
+        anything, a button is pressed or the server says that was a goodbye. After a question of its
+        own it listens once more."""
+        if self.busy or self.asking:
             return
+        self.talking = talk
+        how = 'talk' if talk else 'tap'
+        try:
+            while how:
+                how = await self._exchange(how, keep_going)
+                keep_going = self._until_any()
+        finally:
+            self.talking = False
+            self.hurry = True       # whatever the server lined up to come after this needn't wait
+
+    async def _exchange(self, how, keep_going):
+        """One question and its answer. Returns how it should listen on: 'more' (the conversation goes
+        on), 'answer' (it asked something) or None."""
         await self.stop_music()
         self.poke('voice')
         self.face.neural(False)
+        on = how in ('more', 'answer')
         if not self.server.tls:
-            self.mode = 'listening'
-            self.face.set('listening')
-            self.chest.play('listening')
+            self.look_listening(on)
         # The longest it listens. Normally it stops long before: the server hears the recording
         # while it arrives and answers (first with an interim "102") once the speaker has finished,
         # and the recording ends at the first sign of an answer. X-Early-Stop: 2 says so: the body
         # comes in pieces and ends when it ends, and the answer need not wait for all of it.
         seconds = self.cfg['voice'].get('listenSeconds') or self.cfg['voice'].get('recordSeconds', 5)
-        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 2\r\n'
+        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 2\r\nX-Asked: %s\r\n' % how
         # Cut short a moment ago to say this: the server hears of it with the recording, not from a
         # check-in that could arrive while it is already working on the new answer.
         cut = [e for e in self.events if e['type'] == 'interrupt']
@@ -1855,9 +2141,7 @@ class Robot:
             # looks like it is listening once it really is: what is said before would be lost.
             s = self.server.open_stream('POST', '/api/device/converse', None, headers, True)
             if self.server.tls:
-                self.mode = 'listening'
-                self.face.set('listening')
-                self.chest.play('listening')
+                self.look_listening(on)
             self.busy = True
             begun = net.answering(s)
             self.audio.record_to(s, seconds, keep_going, self._listen_tick, begun, True)
@@ -1895,8 +2179,29 @@ class Robot:
             self.asking = False
             if s:
                 s.close()
-        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'))
+        again = answer.get('again')
+        if again == 'talk':
+            self.talking = True     # ("let's talk")
+        on = self.talking and answer.get('open')
+        if not answer.get('heard') and not answer.get('say'):
+            # Nobody said anything: that was it, without a word or a sound.
+            if kept:
+                kept.close()
+            self.idle(not self.reading())
+            return None
+        cuts = self.cuts
+        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'), None, answer.get('card'))
+        if self.cuts != cuts:
+            # Somebody cut in. With a button that talks they are about to be listened to (press).
+            self.talk_cut = time.ticks_ms() if self.talking else None
+            return None
+        if on:
+            return 'more'
+        self.talking = False
+        if again == 'answer':
+            return 'answer'
         self.after(answer.get('after'))
+        return None
 
     def after(self, what):
         """Something to do once a reply is said: go to sleep, or show the clock for a bit."""

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { LoaderCircle, Play, Plus, Power, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
+import { LoaderCircle, Play, Plus, Power, Search, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
 import { money } from '~~/shared/cost'
 import type { Settings } from '~~/shared/settings'
 import type { Personality } from '~~/shared/personality'
@@ -25,6 +25,7 @@ const talk = ref<Settings['chat'] | null>(null)
 watch(settings, (s) => { if (s && !talk.value) talk.value = clone(s.chat) }, { immediate: true })
 const talkChanged = computed(() => Boolean(settings.value && talk.value && JSON.stringify(settings.value.chat) !== JSON.stringify(talk.value)))
 const limitOn = computed({ get: () => (talk.value?.dailyCents ?? 0) > 0, set: (on: boolean) => { if (talk.value) talk.value.dailyCents = on ? 50 : 0 } })
+const onScreen = [{ value: 'off' as const, label: 'Never' }, { value: 'facts' as const, label: 'Facts about itself' }, { value: 'answers' as const, label: 'Figures too' }]
 const lengths = [{ value: 'short' as const, label: 'Short' }, { value: 'normal' as const, label: 'Normal' }, { value: 'chatty' as const, label: 'Chatty' }]
 const openaiModels = [
   { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', note: 'Quick, good value' },
@@ -107,6 +108,15 @@ function undo() {
   if (ai.value.persona === defaultPersona) ai.value.persona = ''
   talk.value = clone(settings.value.chat)
   resetNameSay()
+}
+
+// An AI server of your own: looked for where Ollama and LM Studio usually are.
+const ownFound = ref<{ url: string; name: string; models: number }[] | null>(null)
+const findingOwn = ref(false)
+async function findOwn() {
+  findingOwn.value = true
+  ownFound.value = (await api<NonNullable<typeof ownFound.value>>('/api/ai/servers')) ?? null
+  findingOwn.value = false
 }
 
 const providers = [
@@ -201,14 +211,15 @@ async function ask() {
                   <p class="text-xs text-muted-foreground">{{ m.note }}</p>
                 </button>
               </div>
+              <ModelSelect v-model="ai.anthropicModel" provider="anthropic" :key-saved="keySet['ai.anthropicKey']" class="mt-2" />
             </Field>
             <Field label="Claude API key" shared :hint="keySet['ai.anthropicKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at console.anthropic.com → API keys. Stored on your server only.'">
               <SecretInput v-model="ai.anthropicKey" :placeholder="keySet['ai.anthropicKey'] ? '•••••••••••• (saved)' : 'sk-ant-…'" />
             </Field>
           </template>
           <template v-else-if="ai.provider === 'openai'">
-            <Field label="Model" hint="Pick one, or type any model name from your account (or from your own server, below).">
-              <div class="mb-2 grid gap-2 sm:grid-cols-4">
+            <Field label="Model">
+              <div v-if="!talk?.openaiBaseUrl.trim()" class="mb-2 grid gap-2 sm:grid-cols-4">
                 <button
                   v-for="m in openaiModels"
                   :key="m.id"
@@ -221,13 +232,20 @@ async function ask() {
                   <p class="text-xs text-muted-foreground">{{ m.note }}</p>
                 </button>
               </div>
-              <Input v-model="ai.openaiModel" placeholder="gpt-6.1-terra" />
+              <ModelSelect v-model="ai.openaiModel" provider="openai" :own="talk?.openaiBaseUrl.trim()" :key-saved="keySet['ai.openaiKey']" />
             </Field>
             <Field label="OpenAI API key" shared :hint="keySet['ai.openaiKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at platform.openai.com → API keys. Stored on your server only.'">
               <SecretInput v-model="ai.openaiKey" :placeholder="keySet['ai.openaiKey'] ? '•••••••••••• (saved)' : 'sk-…'" />
             </Field>
             <Field v-if="talk" label="Your own AI server (optional)" shared hint="For Ollama, LM Studio and other OpenAI-compatible servers on your network, e.g. http://192.168.1.20:11434. Leave empty for OpenAI itself. No key needed.">
-              <Input v-model="talk.openaiBaseUrl" placeholder="http://192.168.1.20:11434" />
+              <div class="flex gap-2">
+                <Input v-model="talk.openaiBaseUrl" placeholder="http://192.168.1.20:11434" class="flex-1" />
+                <Button type="button" variant="secondary" :disabled="findingOwn" @click="findOwn"><LoaderCircle v-if="findingOwn" class="animate-spin" /><Search v-else /> Look for it</Button>
+              </div>
+              <ul v-if="ownFound?.length" class="mt-2 divide-y overflow-hidden rounded-xl border" aria-label="AI servers found">
+                <li v-for="o in ownFound" :key="o.url"><button type="button" class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent" @click="(talk.openaiBaseUrl = o.url), (ownFound = null)"><span><b>{{ o.name }}</b> at {{ o.url }}</span><span class="shrink-0 text-xs text-muted-foreground">{{ o.models }} model{{ o.models === 1 ? '' : 's' }}</span></button></li>
+              </ul>
+              <p v-else-if="ownFound" class="mt-2 text-xs text-pretty text-muted-foreground" role="status">Nothing answered on this server or on the computer you are using. If it runs elsewhere, type its address. Ollama and LM Studio only answer other computers after you allow that in their settings.</p>
             </Field>
           </template>
           <Field v-if="talk && ai.provider !== 'none'" label="If it can't be reached, try the other AI" shared hint="Only when the other one has a key saved too." inline><Switch v-model="talk.useOtherAi" /></Field>
@@ -241,7 +259,13 @@ async function ask() {
           <Field label="Starts talking at the first sentence" hint="It speaks while the AI is still writing the rest, so you wait less. Off: it waits for the whole answer." inline><Switch v-model="talk.sentenceBySentence" /></Field>
           <Field label="May ask you things back" hint="Off: it answers and leaves it there." inline><Switch v-model="talk.askBack" /></Field>
           <Field label="Listens again after a question" hint="When it asks something (or a game is on), the microphone opens by itself for your answer." inline><Switch v-model="talk.listenAfterQuestion" /></Field>
+          <Field :label="`In a conversation it waits ${talk.answerSeconds} s for you`" hint="A double tap on the talk button, its wake word or “let's talk” starts a conversation: it listens again after every answer. Say nothing for this long, or “that's all”, and it is over.">
+            <input v-model.number="talk.answerSeconds" type="range" min="4" max="20" class="w-full" aria-label="Seconds it waits for you in a conversation" />
+          </Field>
           <Field label="Looks things up on the web" :hint="ai.provider === 'openai' && talk.openaiBaseUrl ? 'Not with an AI server of your own: only Claude and OpenAI can search.' : 'For today\'s news, scores, prices and opening hours it says “let me check”, searches, and tells you what it found. Each search costs about a cent on top of the answer.'" inline><Switch v-model="talk.webSearch" :disabled="ai.provider === 'none'" aria-label="Looks things up on the web" /></Field>
+          <Field label="Shows text on its face" hint="Its eyes make way for big letters while it says the same thing, and come back by themselves a few seconds later. Ordinary conversation never has text. “Facts about itself”: its version, its address, its Wi-Fi and where the portal is, when you ask for them. “Figures too”: also when the answer is one number, like the height of a mountain or a sum.">
+            <Segmented v-model="talk.onScreen" :options="onScreen" />
+          </Field>
 
           <div>
             <p class="flex flex-wrap items-center gap-2 text-sm font-bold">Words it keeps mishearing <SharedMark /></p>

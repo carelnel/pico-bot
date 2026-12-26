@@ -1,7 +1,7 @@
-// Commands people make up themselves on the "Things to say" page: a phrase, what the robot answers,
-// how it looks, and optionally a web address to call (a smart-home hook, a script on another machine).
+// Commands people make up themselves on the "Things to say" page: finding the one that was said, and
+// calling web addresses for it (a smart-home hook, a script on another machine). What else a command
+// does is in routines.ts.
 
-import type { ExpressionKey, GestureKey } from '../../shared/face'
 import { normalizeHeard } from '../../shared/commands'
 import type { OwnCommand } from '../../shared/settings'
 import { getSettings } from './settings'
@@ -23,8 +23,8 @@ export function matchOwn(heard: string, robotName: string): OwnCommand | null {
   return best?.command ?? null
 }
 
-/** Calls the command's address. What came back (the first line or so) can be used in the reply as {result}. */
-export async function callOwn(command: OwnCommand): Promise<{ ok: boolean; result: string }> {
+/** Calls an address. What came back (the first line or so) can be used in the reply as {result}. */
+export async function callOwn(command: Pick<OwnCommand, 'url' | 'method' | 'body'>): Promise<{ ok: boolean; result: string }> {
   if (!command.url) return { ok: true, result: '' }
   try {
     const json = command.body.trim().startsWith('{') || command.body.trim().startsWith('[')
@@ -58,14 +58,4 @@ function readable(text: string): string {
   }
   if (trimmed.startsWith('<')) return ''
   return (trimmed.split('\n')[0] ?? '').slice(0, 200)
-}
-
-export interface OwnOutcome { say: string; expression: ExpressionKey; chest: string; gesture: GestureKey | 'none' }
-
-/** What the robot says and shows for one of your own commands. `dry` leaves the address alone. */
-export async function runOwn(command: OwnCommand, dry = false): Promise<OwnOutcome> {
-  const called = dry ? { ok: true, result: 'the answer' } : await callOwn(command)
-  if (!called.ok) return { say: command.failed || 'That didn\'t work. I couldn\'t reach it.', expression: 'confused', chest: 'warning', gesture: 'none' }
-  const say = command.reply.replace(/\{result\}/g, called.result || 'nothing').trim()
-  return { say: say || 'Done.', expression: command.expression as ExpressionKey, chest: command.chest, gesture: command.gesture as GestureKey | 'none' }
 }

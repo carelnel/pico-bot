@@ -1,5 +1,6 @@
 import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
-import { feedHearing } from '../../utils/hearing'
+import { askedOf, feedHearing } from '../../utils/hearing'
+import { talkIsOver } from '../../utils/respond'
 import { isVirtual } from '../../utils/virtual'
 
 // The virtual robot's recording, a piece at a time (X-First on the first). The answer says whether
@@ -10,9 +11,12 @@ export default defineEventHandler(async (event) => {
   if (!isVirtual(robot.id)) throw createError({ statusCode: 404, statusMessage: 'Robots send their recording to /api/device/converse.' })
   const piece = (await readRawBody(event, false)) ?? Buffer.alloc(0)
   const first = getHeader(event, 'x-first') !== undefined
+  const asked = askedOf(getHeader(event, 'x-asked'))
   if (first) {
+    // The conversation ended while it was still speaking: there is nothing to listen for.
+    if (talkIsOver(robot.id, asked)) return { end: true }
     touchRobot(robot.id, { mode: 'listening' }, undefined, true)
     markActive(robot.id)
   }
-  return { end: await feedHearing(robot.id, piece, first) }
+  return { end: await feedHearing(robot.id, piece, first, asked) }
 })
