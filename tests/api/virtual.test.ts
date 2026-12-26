@@ -320,7 +320,10 @@ describe('the virtual robot\'s engine against the real server', () => {
     await until(() => view.mode === 'thinking' || view.saying, 'it to think')
     await until(() => view.saying.includes('forty-two'), 'the reply')
     expect(view.heard).toBe('what is the meaning of life?')
+    // The caption follows the voice: part of the way through while it speaks, at the end when done.
+    await until(() => view.sayingAt > 0 && view.sayingAt < 1, 'the caption to move along')
     await until(() => view.mode === 'idle' && !view.busy, 'it to finish', 30)
+    expect(view.sayingAt).toBe(1)
   })
 
   it('does what the portal sends, and reports it done', async () => {
