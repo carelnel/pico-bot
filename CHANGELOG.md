@@ -3,6 +3,14 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.20.1 (2026-12-26)
+
+Only the server changes. Robots keep firmware 0.20.0.
+
+- **Scroll back through everything you and the robot said, next to the robot.** **What was said before** under its face opens the conversation as a chat: beside the robot on a computer, under its face on a phone. It is on **Virtual robot**, on a robot's own page and on **Remote**; on the small virtual robot in the corner it is the clock button. With the virtual robot, what is being said appears in it at once.
+- Scroll up and it fetches earlier ones, as far back as they are kept (the last 500). Before, **Activity → Conversations** stopped at 50. Searching, putting a misheard sentence right and "Why this answer?" work in all of these places.
+- On **Virtual robot**, the Talk button and the box to type in stay in view on a laptop screen while you scroll the rest of the page.
+
 ## 0.20.0 (2026-12-26)
 
 Update the server first, then each robot from its page: the listening tones and the drawings on its face need firmware 0.20.0. Everything else works at once, and the virtual robot has all of it.

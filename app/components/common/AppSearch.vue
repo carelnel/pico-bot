@@ -54,7 +54,7 @@ const robotCorners: [title: string, to: string, words: string][] = [
   ['Wi-Fi networks and firmware update', '?tab=wifi', 'ota version new network ssid password self-test parts pins presence knob add'],
   ['Make it say something', '?tab=speak', 'speak talk text words'],
   ['Move its arms', '?tab=move', 'servo gesture wave flap dance'],
-  ['Activity and conversations', '#activity', 'history commands log what it did said heard'],
+  ['Activity and conversations', '#activity', 'chat history commands log what it did said heard before'],
   ['Remove this robot', '#remove-this-robot', 'delete unpair forget'],
 ]
 

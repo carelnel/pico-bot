@@ -34,6 +34,17 @@ describe('why it answered that way', () => {
   })
 })
 
+describe('scrolling back through what was said', () => {
+  it('goes on from the oldest one you have, also in a search', () => {
+    for (let i = 1; i <= 7; i++) saveConversation('pb-one', `question ${i}`, i % 2 ? 'odd' : 'even', null, 10)
+    const heard = (list: { heard: string }[]) => list.map((c) => c.heard)
+    const first = conversations('pb-one', 3)
+    expect(heard(first)).toEqual(['question 7', 'question 6', 'question 5'])
+    expect(heard(conversations('pb-one', 3, '', first.at(-1)!.id))).toEqual(['question 4', 'question 3', 'question 2'])
+    expect(heard(conversations('pb-one', 2, 'odd', first.at(-1)!.id))).toEqual(['question 3', 'question 1'])
+  })
+})
+
 describe('what it didn\'t understand', () => {
   it('lists what nothing could answer, counted, until there is a command for it', async () => {
     await replyToRobot('pb-one', 'flombinate the grobbles')
