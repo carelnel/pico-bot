@@ -289,6 +289,65 @@ export function usedPins(parts: FittedParts): PinDef[] {
   })
 }
 
+/** Every pin of a board that a part can go on: on its edge, and not needed by the board itself. */
+export function boardPins(b: Board): number[] {
+  const edge = b.header ? [...b.header.left, ...b.header.right].flatMap((p) => (p.gpio === undefined ? [] : [p.gpio])) : null
+  const all = edge ?? Array.from({ length: 49 }, (_, n) => n)
+  // The same pins firmware/inputs.py refuses: the Pico's Wi-Fi chip, the ESP32-S3's memory and USB port.
+  // (GPIO 22 to 25 don't exist on an ESP32-S3; 45 and 46 decide how it starts.)
+  const own = b.family === 'rp2' ? [23, 24, 25, 29] : [19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 45, 46]
+  return all.filter((n) => !own.includes(n) && (b.family !== 'rp2' || n <= 28)).sort((x, y) => x - y)
+}
+
+/** The words for what is on a pin: "Microphone (INMP441) SD" is "the microphone". */
+export function pinOwner(key: string): string {
+  if (key.startsWith('lcd_')) return 'the screen'
+  if (key.startsWith('mx_') || key === 'np_pin') return 'the chest lights'
+  if (key.startsWith('mic_')) return 'the microphone'
+  if (key.startsWith('amp_')) return 'the speaker'
+  if (key.startsWith('servo_')) return 'the arms'
+  if (key.startsWith('touch_')) return 'the touch sensor'
+  if (key === 'talk_button') return 'the talk button'
+  if (key === 'presence_pin') return 'the presence sensor'
+  if (key.startsWith('enc_')) return 'the volume knob'
+  if (key.startsWith('btn_')) return `the ${key.slice(4)} touch button`
+  return 'another part'
+}
+
+/**
+ * What a running robot has on which pin: what it says itself (firmware 0.19 and later), or else the
+ * usual pins of its board for the parts it has. Without the parts that are moved on its page (the
+ * sensor, the knob, the buttons): those are free to be moved. `sure`: the robot said so itself.
+ */
+export function pinsTaken(boardKey: string | null | undefined, capabilities: Record<string, unknown>): { taken: Record<number, string>; sure: boolean } {
+  const told = capabilities.pins
+  if (told && typeof told === 'object' && !Array.isArray(told)) {
+    const taken: Record<number, string> = {}
+    for (const [pin, what] of Object.entries(told)) if (/^\d{1,2}$/.test(pin) && typeof what === 'string') taken[Number(pin)] = what.slice(0, 40)
+    return { taken, sure: true }
+  }
+  const b = boards.find((x) => x.key === boardKey)
+  if (!b) return { taken: {}, sure: false }
+  const matrix = capabilities.matrix === 'ws2812' || capabilities.matrix === 'none' ? capabilities.matrix : 'max7219'
+  const touch = capabilities.touch === 'pad' || capabilities.touch === 'cst816s' ? capabilities.touch : 'none'
+  const taken: Record<number, string> = {}
+  for (const p of usedPins({ matrix, touch, audio: Boolean(capabilities.audio), servos: Boolean(capabilities.servos) })) {
+    const n = b.pins[p.key] ?? -1
+    if (n >= 0) taken[n] = pinOwner(p.key)
+  }
+  // (The board's own button talks, with or without a microphone.)
+  if ((b.pins.talk_button ?? -1) >= 0) taken[b.pins.talk_button!] ??= 'the talk button'
+  return { taken, sure: false }
+}
+
+/** Why a part can't go on this pin of a running robot, or null. A touch button may take over the talk button's pin. */
+export function pinTrouble(b: Board, n: number, taken: Record<number, string>, button = false): string | null {
+  if (n < 0) return null
+  if (taken[n] && !(button && taken[n] === 'the talk button')) return `${pinName(b, n)} is already used by ${taken[n]}.`
+  if (!boardPins(b).includes(n)) return `${pinName(b, n)} can't be used on a ${b.label}.`
+  return null
+}
+
 /** A button may sit on the talk button's own pin: it takes over from it, and both then do the same thing. */
 export const sharesTalkButton = (keys: string[]): boolean => keys.every((k) => k === 'talk_button' || k.startsWith('btn_')) && keys.filter((k) => k !== 'talk_button').length === 1
 

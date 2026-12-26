@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { LoaderCircle, Play, Plus, Power, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
+import { LoaderCircle, Play, Plus, Power, Search, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
 import { money } from '~~/shared/cost'
 import type { Settings } from '~~/shared/settings'
 import type { Personality } from '~~/shared/personality'
@@ -109,6 +109,15 @@ function undo() {
   resetNameSay()
 }
 
+// An AI server of your own: looked for where Ollama and LM Studio usually are.
+const ownFound = ref<{ url: string; name: string; models: number }[] | null>(null)
+const findingOwn = ref(false)
+async function findOwn() {
+  findingOwn.value = true
+  ownFound.value = (await api<NonNullable<typeof ownFound.value>>('/api/ai/servers')) ?? null
+  findingOwn.value = false
+}
+
 const providers = [
   { value: 'anthropic' as const, label: 'Claude', by: 'Anthropic', note: 'Warm, clever conversation. Needs an API key from console.anthropic.com.' },
   { value: 'openai' as const, label: 'ChatGPT', by: 'OpenAI', note: 'Needs an API key from platform.openai.com.' },
@@ -201,14 +210,15 @@ async function ask() {
                   <p class="text-xs text-muted-foreground">{{ m.note }}</p>
                 </button>
               </div>
+              <ModelSelect v-model="ai.anthropicModel" provider="anthropic" :key-saved="keySet['ai.anthropicKey']" class="mt-2" />
             </Field>
             <Field label="Claude API key" shared :hint="keySet['ai.anthropicKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at console.anthropic.com → API keys. Stored on your server only.'">
               <SecretInput v-model="ai.anthropicKey" :placeholder="keySet['ai.anthropicKey'] ? '•••••••••••• (saved)' : 'sk-ant-…'" />
             </Field>
           </template>
           <template v-else-if="ai.provider === 'openai'">
-            <Field label="Model" hint="Pick one, or type any model name from your account (or from your own server, below).">
-              <div class="mb-2 grid gap-2 sm:grid-cols-4">
+            <Field label="Model">
+              <div v-if="!talk?.openaiBaseUrl.trim()" class="mb-2 grid gap-2 sm:grid-cols-4">
                 <button
                   v-for="m in openaiModels"
                   :key="m.id"
@@ -221,13 +231,20 @@ async function ask() {
                   <p class="text-xs text-muted-foreground">{{ m.note }}</p>
                 </button>
               </div>
-              <Input v-model="ai.openaiModel" placeholder="gpt-6.1-terra" />
+              <ModelSelect v-model="ai.openaiModel" provider="openai" :own="talk?.openaiBaseUrl.trim()" :key-saved="keySet['ai.openaiKey']" />
             </Field>
             <Field label="OpenAI API key" shared :hint="keySet['ai.openaiKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at platform.openai.com → API keys. Stored on your server only.'">
               <SecretInput v-model="ai.openaiKey" :placeholder="keySet['ai.openaiKey'] ? '•••••••••••• (saved)' : 'sk-…'" />
             </Field>
             <Field v-if="talk" label="Your own AI server (optional)" shared hint="For Ollama, LM Studio and other OpenAI-compatible servers on your network, e.g. http://192.168.1.20:11434. Leave empty for OpenAI itself. No key needed.">
-              <Input v-model="talk.openaiBaseUrl" placeholder="http://192.168.1.20:11434" />
+              <div class="flex gap-2">
+                <Input v-model="talk.openaiBaseUrl" placeholder="http://192.168.1.20:11434" class="flex-1" />
+                <Button type="button" variant="secondary" :disabled="findingOwn" @click="findOwn"><LoaderCircle v-if="findingOwn" class="animate-spin" /><Search v-else /> Look for it</Button>
+              </div>
+              <ul v-if="ownFound?.length" class="mt-2 divide-y overflow-hidden rounded-xl border" aria-label="AI servers found">
+                <li v-for="o in ownFound" :key="o.url"><button type="button" class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent" @click="(talk.openaiBaseUrl = o.url), (ownFound = null)"><span><b>{{ o.name }}</b> at {{ o.url }}</span><span class="shrink-0 text-xs text-muted-foreground">{{ o.models }} model{{ o.models === 1 ? '' : 's' }}</span></button></li>
+              </ul>
+              <p v-else-if="ownFound" class="mt-2 text-xs text-pretty text-muted-foreground" role="status">Nothing answered on this server or on the computer you are using. If it runs elsewhere, type its address. Ollama and LM Studio only answer other computers after you allow that in their settings.</p>
             </Field>
           </template>
           <Field v-if="talk && ai.provider !== 'none'" label="If it can't be reached, try the other AI" shared hint="Only when the other one has a key saved too." inline><Switch v-model="talk.useOtherAi" /></Field>

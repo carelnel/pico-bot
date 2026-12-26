@@ -194,6 +194,10 @@ export interface Track { id: string; title: string; folder: string; path: string
 let trackCache: { at: number; folder: string; tracks: Track[] } | null = null
 const soundFiles = new Set(['.mp3', '.flac', '.ogg', '.oga', '.opus', '.m4a', '.aac', '.wav', '.wma'])
 
+export const isSoundFile = (name: string): boolean => soundFiles.has(extname(name).toLowerCase())
+/** The folder changed: look again the next time. */
+export const forgetTracks = (): void => void (trackCache = null)
+
 /** Every song in the music folder (and the folders in it), by name. */
 export function tracks(): Track[] {
   const root = musicFolder()
@@ -216,7 +220,7 @@ export function tracks(): Track[] {
         continue
       }
       if (st.isDirectory() && depth < 4) walk(full, depth + 1)
-      else if (st.isFile() && soundFiles.has(extname(name).toLowerCase())) {
+      else if (st.isFile() && isSoundFile(name)) {
         const rel = relative(root, full)
         out.push({ id: createHash('sha1').update(rel).digest('hex').slice(0, 12), title: basename(name, extname(name)).replace(/^\d+[\s._-]+/, '').replace(/_/g, ' '), folder: relative(root, dir), path: full })
       }

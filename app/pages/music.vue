@@ -10,6 +10,7 @@ interface MusicInfo {
   folder: string
   tracks: number
   albums: string[]
+  added: string[]
   sample: string[]
   robots: { id: string; name: string; online: boolean; playing: Played | null; own: string | null }[]
 }
@@ -31,8 +32,13 @@ async function load() {
 }
 usePoll(load, 8000)
 
-// Spotify sends people back to an address on "this computer" (it only allows https or 127.0.0.1).
-const redirectUri = computed(() => (import.meta.client ? `http://127.0.0.1:${location.port || '80'}/music` : ''))
+// Spotify only sends people back to an https address, or to 127.0.0.1. With the portal's secure
+// address on, they land back in the portal and it finishes by itself; without it they land on
+// "this computer", where nothing answers, and have to paste where they ended up.
+const { origin: secureOrigin, here, canOpen, opening, open: openSecure } = useSecureAddress()
+const onLoopback = computed(() => here.value.host === '127.0.0.1')
+const byItself = computed(() => Boolean(secureOrigin.value) || onLoopback.value)
+const redirectUri = computed(() => (secureOrigin.value ? `${secureOrigin.value}/music` : import.meta.client ? `http://127.0.0.1:${location.port || '80'}/music` : ''))
 const pasted = ref('')
 const connecting = ref(false)
 const waiting = ref(false)
@@ -60,10 +66,13 @@ async function disconnect() {
   await api('/api/music/spotify', { method: 'DELETE' })
   await load()
 }
-// When the portal itself is open on 127.0.0.1, Spotify lands right here with the code.
+// Coming back from Spotify, on the secure address or on 127.0.0.1: the code is in the address.
 onMounted(async () => {
   const q = useRoute().query
-  if (typeof q.code === 'string') {
+  if (typeof q.error === 'string') {
+    useToast().show('Spotify wasn\'t connected. Press Connect to try again.')
+    await navigateTo('/music', { replace: true })
+  } else if (typeof q.code === 'string') {
     await finish(location.href)
     await navigateTo('/music', { replace: true })
   }
@@ -157,6 +166,10 @@ const playingNow = computed(() => info.value?.robots.find((r) => r.playing))
                 <Input :model-value="redirectUri" readonly class="flex-1 font-mono text-xs" aria-label="Redirect URI" @focus="($event.target as HTMLInputElement).select()" />
                 <Button variant="outline" @click="copy(redirectUri)"><Copy /> Copy</Button>
               </div>
+              <div v-if="canOpen && !onLoopback" class="mt-2 rounded-xl bg-muted/50 px-3 py-2.5 text-xs text-pretty">
+                <p class="text-muted-foreground">With the portal's secure address on, Spotify brings you straight back here. Without it, you copy an address over by hand in the last step.</p>
+                <Button type="button" variant="secondary" size="sm" class="mt-2" :disabled="opening" @click="openSecure"><LoaderCircle v-if="opening" class="animate-spin" /> Switch it on</Button>
+              </div>
             </li>
             <li>
               Copy the app's <strong>Client ID</strong> into here:
@@ -166,7 +179,11 @@ const playingNow = computed(() => info.value?.robots.find((r) => r.playing))
               <Button :disabled="!music.spotifyClientId.trim() || connecting" @click="connect"><LoaderCircle v-if="connecting" class="animate-spin" /> Connect to Spotify</Button>
               <p class="mt-1 text-xs text-muted-foreground">Spotify opens in a new tab and asks whether this may control your music.</p>
             </li>
-            <li v-if="waiting">
+            <li v-if="waiting && byItself">
+              Agree in the new tab. It brings you back to the portal and finishes by itself, and this page follows.
+              <span v-if="!here.https && !onLoopback" class="mt-1 block text-xs text-muted-foreground">The first time, your browser warns about that address, because this server made its own certificate. Choose <b>Advanced</b>, then <b>Continue</b>.</span>
+            </li>
+            <li v-else-if="waiting">
               After you agree, the tab goes to an address starting with <code>127.0.0.1</code> and probably says it can't be reached. That is fine: copy that whole address from the address bar and paste it here.
               <form class="mt-2 flex gap-2" @submit.prevent="finish()">
                 <Input v-model="pasted" class="flex-1 font-mono text-xs" placeholder="http://127.0.0.1…/music?code=…" aria-label="The address Spotify sent you to" />
@@ -216,19 +233,25 @@ const playingNow = computed(() => info.value?.robots.find((r) => r.playing))
               <Button variant="ghost" size="sm" :aria-label="`Remove ${s.name}`" @click="music.stations.splice(i, 1)"><Trash2 /></Button>
             </li>
           </ul>
+          <StationSearch class="mt-2" :have="music.stations.map((s) => s.url)" :full="music.stations.length >= 30" @add="(s) => music!.stations.push(s)" />
+          <details class="mt-3 text-sm">
+            <summary class="cursor-pointer text-xs font-semibold text-muted-foreground">Not in the list? Type its address</summary>
           <form class="mt-2 grid gap-2 sm:grid-cols-[1fr_2fr_auto]" @submit.prevent="addStation">
             <Input v-model="station.name" maxlength="40" placeholder="Name" aria-label="Station name" />
             <Input v-model="station.url" placeholder="Stream address (https://…mp3 or …aac)" aria-label="Stream address" />
             <Button type="submit" variant="secondary" :disabled="!station.name.trim() || !/^https?:\/\//.test(station.url.trim())"><Plus /> Add</Button>
           </form>
-          <p class="mt-1.5 text-xs text-muted-foreground">Most stations publish a direct stream address; search for the station's name and “stream URL”.</p>
+          </details>
         </div>
         <div>
           <p class="mb-2 text-sm font-bold"><FolderOpen class="mr-1 inline size-4" />Your own music</p>
-          <p class="text-sm text-muted-foreground">
-            {{ info.tracks ? `${info.tracks} song${info.tracks === 1 ? '' : 's'} found.` : 'No songs yet.' }} Copy MP3, FLAC, OGG or M4A files into this folder on the server (folders inside it work as albums: “play” and the folder's name):
-          </p>
-          <Input v-model="music.folder" class="mt-2 font-mono text-xs" :placeholder="info.folder" aria-label="Music folder" />
+          <p class="mb-2 text-sm text-muted-foreground">{{ info.tracks ? `${info.tracks} song${info.tracks === 1 ? '' : 's'} found.` : 'No songs yet.' }}</p>
+          <SongDrop :added="info.added" @changed="load" />
+          <details class="mt-3 text-sm">
+            <summary class="cursor-pointer text-xs font-semibold text-muted-foreground">Use another folder on the server</summary>
+            <p class="mt-2 text-xs text-muted-foreground">For music that is on the server already. Folders inside it work as albums. Songs you add above go here too.</p>
+            <Input v-model="music.folder" class="mt-2 font-mono text-xs" :placeholder="info.folder" aria-label="Music folder" />
+          </details>
           <div v-if="info.albums.length" class="mt-2 flex flex-wrap gap-1.5">
             <Button v-for="a in info.albums.slice(0, 16)" :key="a" variant="outline" size="sm" class="rounded-full" :disabled="busy" @click="act('play', a.split('/').pop())">{{ a }}</Button>
           </div>
