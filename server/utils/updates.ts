@@ -28,7 +28,7 @@ export function updateState(robot: Pick<RobotSummary, 'firmware' | 'online'>): '
 }
 
 /** Whether an update was started on this robot and is still under way. */
-function updateRunning(robotId: string): boolean {
+export function updateRunning(robotId: string): boolean {
   const u = updateOf(robotId)
   return Boolean(u && (u.state === 'sent' || u.state === 'fetching' || u.state === 'restarting') && Date.now() - Date.parse(u.startedAt) < 10 * 60_000)
 }
