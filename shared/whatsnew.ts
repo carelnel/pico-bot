@@ -13,6 +13,7 @@ export const releases: Release[] = [
       { what: 'It brings up birthdays and plans from its memory a week before, the day before and on the day, and answers "What happens in August?" from your own life.', to: '/memory' },
       { what: 'Tap a reminder to change it, build your own briefing, and keep habits with streaks.', to: '/today' },
       { what: 'Eye sliders, whole looks you can switch between, your own clock face, and a picture or the song that is playing on its face.', to: '/studio' },
+      { what: 'The stopwatch, timers, focus sessions, counting and breathing tick on its face.', to: '/studio' },
       { what: 'It knows its own version, address and Wi-Fi, and shows them in big letters.', to: '/ai' },
       { what: 'Move or cancel events by voice, make lists with your own names, and play rain or the sea to sleep by.', to: '/today' },
       { what: 'Reminders on your phone when you are out.', to: '/phone' },
