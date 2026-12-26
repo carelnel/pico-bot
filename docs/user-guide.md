@@ -208,6 +208,25 @@ real spelling in **Your name** itself: that is what the AI reads.
 The list is the same for every robot and works with every voice (a few, such as the Chinese and
 Japanese ones, only take the first way). Captions, memory and the AI keep the real spelling.
 
+## Teaching it something new
+
+On **Things to say**, under **Your own**, give it a phrase and pick what it does: an answer, a face,
+and up to ten steps, such as setting an alarm, playing music or calling the lights. **Also by itself,
+at a set time** runs the same thing on the days you choose. A web address step is a call the server
+makes, for example to a Home Assistant webhook.
+
+**What it didn't understand**, on the same page, lists the sentences of this week that went wrong.
+**Make a command** starts a command of your own from one.
+
+To see why it answered the way it did, open the robot's page, then **Activity → Conversations → Why
+this answer?** It shows what was heard, who answered, and which step took the time.
+
+## When it wakes up for nothing
+
+Say "that wasn't me", or mark it under **When it woke up** on the **Wake word** page. After two
+false ones and three real ones it suggests a sensitivity that stops the first and keeps the second.
+When both sound alike to it, a longer or more unusual wake word helps more, and it says that.
+
 ## Where things are in the portal
 
 With more than one robot, each has settings of its own: another face, another voice, another wake
@@ -225,11 +244,11 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |
 | Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot, whether it calls you by name. The keys, your name and the spending limit are shared |
 | Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Facts are sorted into categories, with the date in each one marked and a switch for being reminded of it (a week before, the day before, on the day). Every line can be edited or deleted |
-| Things to say | The built-in commands, a box to try a phrase, commands of your own |
+| Things to say | The built-in commands, a box to try a phrase, what it didn't understand this week, commands of your own with several steps or a set time |
 | Face & chest (per robot) | Face theme, colours, expressions, chest animations and editor, clock faces |
-| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, how it says names and other words, your own voices |
+| Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, a shortlist to compare voices, how it says names and other words, your own voices |
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
-| Wake word (per robot) | Hands-free listening. Give two robots in one room different words |
+| Wake word (per robot) | Hands-free listening, and a list of when it woke up. Give two robots in one room different words |
 | Buttons (per robot) | What each press of the touch buttons does |
 | Weather & calendar | Place, calendar feeds, briefing, links to other systems |
 | Phone alerts | Reminders and warnings on your phone when you are out |

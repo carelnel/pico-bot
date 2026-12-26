@@ -16,6 +16,7 @@ import { replyToRobot } from './respond'
 import { logEvent, markActive, touchRobot } from './robots'
 import { settingsFor } from './settings'
 import { speechUrl } from './speech'
+import { noteWake, wakeHeard, wakePeak } from './wakeLog'
 
 export const wakePort = () => Number(process.env.WAKE_PORT) || WAKE_PORT
 
@@ -64,6 +65,8 @@ class WakeSession {
   private asked: Asked = 'tap'
   /** What to do once the robot has spoken. Known by then, also for a reply it began before its end was. */
   private next: Again = null
+  /** The wake-up (wakeLog.ts) that what is said now belongs to. */
+  private woke: number | null = null
   private buffer: Buffer = Buffer.alloc(0)
   private timer: ReturnType<typeof setInterval>
 
@@ -149,9 +152,18 @@ class WakeSession {
         markActive(this.robotId)
         touchRobot(this.robotId, { mode: 'listening' }, undefined, true)
         logEvent(this.robotId, 'wake', m.heard ? String(m.heard) : `score ${m.score}`)
+        {
+          const { wake } = settingsFor(this.robotId)
+          this.woke = noteWake({ robotId: this.robotId, engine: wake.engine, word: wake.engine === 'whisper' ? wake.phrase : wake.model, score: typeof m.score === 'number' ? m.score : null, heardWord: m.heard ? String(m.heard) : null })
+        }
         this.send({ event: 'wake', talk: this.asked === 'talk' })
         break
+      case 'peak':
+        if (this.woke !== null && typeof m.score === 'number') wakePeak(this.woke, m.score)
+        break
       case 'nothing':
+        if (this.woke !== null) wakeHeard(this.woke, '')
+        this.woke = null
         this.send({ event: 'idle' })
         this.toUpstream(JSON.stringify({ type: 'reset' }))
         break
@@ -159,10 +171,15 @@ class WakeSession {
         const heard = String(m.text ?? '').trim()
         this.info.lastHeard = heard
         this.state = 'busy'
+        const word = this.woke !== null
+        if (this.woke !== null) wakeHeard(this.woke, heard)
+        this.woke = null
         this.send({ event: 'thinking', heard })
+        const { voice } = settingsFor(this.robotId)
+        const hearing = { how: word ? 'word' as const : this.asked === 'more' || this.asked === 'answer' ? 'followup' as const : 'button' as const, whisper: voice.sttModel, pauseMs: voice.pauseSeconds * 1000, hearMs: typeof m.seconds === 'number' ? m.seconds * 1000 : undefined }
         try {
           this.next = null
-          const reply = await replyToRobot(this.robotId, heard, undefined, undefined, { asked: this.asked, onNext: (next) => { this.next = next } })
+          const reply = await replyToRobot(this.robotId, heard, undefined, undefined, { asked: this.asked, hearing, onNext: (next) => { this.next = next } })
           this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, eyes: eyesFor(reply.say), audio: reply.audio, after: reply.after ?? null, card: reply.card ?? null })
         } catch (error) {
           console.error('[wake] reply failed', error)
@@ -195,6 +212,7 @@ class WakeSession {
       // The talk button: record a command without the wake word.
       this.state = 'listening'
       this.next = null
+      this.woke = null
       this.asked = c.talk ? 'talk' : 'tap'
       this.toUpstream(JSON.stringify({ type: 'listen', timeout: c.talk ? settingsFor(this.robotId).chat.answerSeconds : 5 }))
       this.send({ event: 'wake', talk: this.asked === 'talk' })
@@ -204,6 +222,8 @@ class WakeSession {
     } else if (c.type === 'enough' && this.state === 'listening') {
       // Tapped while it listens: that's all.
       this.asked = 'tap'
+      if (this.woke !== null) wakeHeard(this.woke, '')
+      this.woke = null
       this.toUpstream(JSON.stringify({ type: 'reset' }))
       this.send({ event: 'idle' })
     }

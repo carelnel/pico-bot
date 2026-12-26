@@ -213,6 +213,8 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
           <Field label="Start a conversation" hint="Called by its name, it listens again after every answer, without the wake word, until you say nothing or “that's all”. Off: one question each time." inline><Switch v-model="wake.followUp" /></Field>
         </Card>
 
+        <WakeLog v-if="robotId" :robot-id="robotId" :name="name" :wake="wake" @sensitivity="(value) => wake && (wake.sensitivity = value)" />
+
         <!-- Robots -->
         <Card v-if="info?.sessions.length" class="gap-3 px-6">
           <h2 class="text-lg font-extrabold">Robots listening now</h2>

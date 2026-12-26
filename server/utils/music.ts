@@ -243,6 +243,8 @@ export interface Playing {
   alarm?: boolean
   /** The robot's own speaker was needed for something else (it listened or talked) since this moment. */
   pausedAt?: number
+  /** When it was last seen listening, thinking or talking since then: a conversation can take a while. */
+  talkedAt?: number
   /** How many times in a row it stopped right after starting, so a station that is down isn't tried for ever. */
   falls?: number
 }
@@ -336,14 +338,17 @@ export function musicStopsIn(robotId: string): number | null {
 /** A robot has one speaker: talking or listening ends what it was playing. These have no end of their own, so they can go on after it. */
 const goesOn = (p: Playing) => p.source === 'noise' || p.source === 'radio'
 const PAUSE_MS = 90_000
+/** ... and after a long conversation nobody expects it any more. */
+const TALK_MS = 15 * 60_000
 
 /** After a question or a reminder: a sleep sound, or a station with a stop timer, goes on once the robot is quiet again. */
 function carryOn(robotId: string, was: Playing): void {
-  const since = Date.now() - was.pausedAt!
   const robot = getRobot(robotId)
+  if (robot.online && ['listening', 'thinking', 'speaking'].includes(robot.state.mode ?? '') && Date.now() - was.pausedAt! < TALK_MS) was.talkedAt = Date.now()
+  const since = Date.now() - Math.max(was.pausedAt!, was.talkedAt ?? 0)
   const heard = Date.parse(robot.lastSeen ?? '') >= was.pausedAt! + 2000
   // It is playing already: something newer was started, or the end that was reported was the one before.
-  if (robot.state.music && heard) return void playing.set(robotId, { ...was, pausedAt: undefined })
+  if (robot.state.music && heard) return void playing.set(robotId, { ...was, pausedAt: undefined, talkedAt: undefined })
   if (since > PAUSE_MS || (was.source === 'radio' && !stopsAt.has(robotId) && since > 30_000)) {
     playing.delete(robotId)
     stopsAt.delete(robotId)
@@ -354,7 +359,7 @@ function carryOn(robotId: string, was: Playing): void {
   if (was.source === 'radio' && !stopsAt.has(robotId)) return
   const at = was.source === 'radio' ? getSettings().music.stations.findIndex((s) => s.name === was.station) : 0
   if (at < 0) return void playing.delete(robotId)
-  playing.set(robotId, { ...was, pausedAt: undefined, since: Date.now() })
+  playing.set(robotId, { ...was, pausedAt: undefined, talkedAt: undefined, since: Date.now() })
   queueCommand(robotId, { type: 'music', path: was.source === 'noise' ? `/api/device/music/noise?kind=${was.noise}` : `/api/device/music/radio?i=${at}`, title: was.title.slice(0, 80) }, 'system')
 }
 

@@ -3,6 +3,7 @@ import { interruptRobot, replyToRobot, talkIsOver } from '../../utils/respond'
 import { hearLive } from '../../utils/speech'
 import { askedOf, heardFed, likelyWords, waitFor } from '../../utils/hearing'
 import { eyesFor } from '../../../shared/look'
+import { settingsFor } from '../../utils/settings'
 import { isVirtual } from '../../utils/virtual'
 
 // The robot heard someone: it sends what its microphone recorded (raw 16-bit mono samples), and gets
@@ -32,13 +33,17 @@ export default defineEventHandler(async (event) => {
     try {
       said = decodeURIComponent(typed).trim().slice(0, 500)
     } catch { /* not what the page sends: treated as nothing heard */ }
-    return replyToRobot(robot.id, said, playRate, started, { asked })
+    return replyToRobot(robot.id, said, playRate, started, { asked, hearing: { how: 'typed' } })
   }
 
+  // (For "why this answer?": a press, or it was still listening after its last answer.)
+  const how = asked === 'more' || asked === 'answer' ? 'followup' as const : 'button' as const
+  const { sttModel, pauseSeconds } = settingsFor(robot.id).voice
   // A virtual robot that sent its recording a piece at a time (/api/device/hear): that was it.
   const fed = getHeader(event, 'x-heard') === 'fed' && isVirtual(robot.id) ? heardFed(robot.id) : null
   if (fed) {
-    const reply = await replyToRobot(robot.id, (await fed).trim(), playRate, started, { asked })
+    const said = (await fed).trim()
+    const reply = await replyToRobot(robot.id, said, playRate, started, { asked, hearing: { how, whisper: sttModel, pauseMs: pauseSeconds * 1000, hearMs: Date.now() - started } })
     return { ...reply, eyes: eyesFor(reply.say) }
   }
 
@@ -56,18 +61,24 @@ export default defineEventHandler(async (event) => {
   const stops = getHeader(event, 'x-early-stop')
   const early = stops !== undefined
   const res = event.node.res
+  // When the speaker was done: the silence was long enough, or else the recording was over.
+  let quietAt = 0
+  let overAt = 0
   const hearing = hearLive(event.node.req, {
     sampleRate: recordRate,
     hotwords,
     robotId: robot.id,
     startWithin: waitFor(robot.id, asked),
     onEnd: () => {
+      quietAt = Date.now()
       if (early && !res.headersSent && !res.writableEnded) res.writeProcessing()
     },
   })
+  void hearing.done.then(() => { overAt = Date.now() })
   const text = (await hearing.text).trim()
+  const heardAt = quietAt || overAt
   touchRobot(robot.id, { mode: 'thinking' }, undefined, true)
-  const reply = await replyToRobot(robot.id, text, playRate, started, { asked })
+  const reply = await replyToRobot(robot.id, text, playRate, started, { asked, hearing: { how, whisper: sttModel, pauseMs: quietAt ? pauseSeconds * 1000 : undefined, hearMs: heardAt ? Date.now() - heardAt : undefined } })
   // The answer goes out once the robot has finished sending: it does not read before that. A robot
   // from 0.17 on ("2") ends its recording at the first sign of an answer, so should the "102" have
   // been lost on the way (something in between that doesn't pass it on), the answer itself is that sign.

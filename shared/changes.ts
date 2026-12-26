@@ -32,7 +32,7 @@ export interface SettingChange {
 export const sectionPages: Record<SettingsSection, string> = {
   face: 'Face', chest: 'Chest', voice: 'Voice', ai: 'Brain', weather: 'Weather', calendar: 'Calendar', motion: 'Arms', wake: 'Wake word', clock: 'Clock',
   startup: 'Power-on show', sound: 'Sound & alerts', day: 'Your day', quirks: 'Quirks & habits', music: 'Music', own: 'Your own commands', presence: 'Presence sensor',
-  system: 'System', hooks: 'Other systems', play: 'Games & stories', away: 'Away from home', chat: 'Conversation', demo: 'Demo mode', buttons: 'Buttons', phone: 'Phone alerts',
+  system: 'System', hooks: 'Other systems', play: 'Games & stories', away: 'Away from home', chat: 'Conversation', demo: 'Demo mode', buttons: 'Buttons', phone: 'Phone alerts', voices: 'Voice shortlist',
 }
 
 /** Settings whose name in the code says too little. Everything else is read out of that name. */
