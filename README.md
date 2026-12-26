@@ -51,7 +51,8 @@ talks back (Piper), and gives you a web portal to play with and configure every 
 - **Music.** "Play some jazz", "play my road trip playlist", "next song", "what's playing?".
   With Spotify Premium it is a voice remote for your speakers, phone or computer; radio stations
   and your own music files play on the robot's own little speaker. Alarms can wake you with
-  music, and it bobs along while something plays.
+  music, and it bobs along while something plays. Or let Spotify play on the robot itself: pick it
+  in the Spotify app like any other speaker.
 - **Games and stories.** A quiz that keeps score, riddles, guess the number, and short stories.
 - **More handy answers.** Unit conversions, the time in another city, the phase of the moon,
   whether you need an umbrella, how to spell a word, "choose between pizza and pasta", friends'
@@ -317,8 +318,14 @@ with Thonny; see **Keeping up to date** below.
 - **Spotify** (`server/utils/music.ts`): the portal signs in with your own Spotify app's Client ID
   (Authorization Code with PKCE, no secret). Spotify's rules for personal apps apply: the account
   needs Premium, and the robot is a *remote*: the music plays on a Spotify device (a speaker,
-  phone or computer with Spotify open), not through the robot. Search, playlists by name, liked
+  phone or computer with Spotify open, or the robot itself with the next one switched on). Search, playlists by name, liked
   songs, pause, skip, volume and "what's playing" work by voice.
+- **Spotify on the robot's own speaker** (`server/utils/soloist.ts`), off until you switch it on:
+  the server runs [Spotify Soloist](https://developer.spotify.com/documentation/soloist), Spotify's
+  own player for home-made devices, and the robot is a device in the Spotify app. You need Premium
+  and a free personal key from Spotify. Soloist is not part of Pico-Bot: your server downloads it
+  from Spotify when you switch it on, and renews it because each build stops after 90 days. It
+  plays into a private PulseAudio, and the server passes that on to the robot.
 - **Radio and your own files** play on the robot's speaker: the server turns the stream or file
   into 16 kHz mono sound with `ffmpeg` and the robot plays it as it arrives. It is a small
   speaker on a slow Wi-Fi chip: fine for a radio in the background, not hi-fi. Files go in the

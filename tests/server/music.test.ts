@@ -3,10 +3,11 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { holdingCommands, MusicError, pcmStream, playMusic, stopMusic, tickNowPlaying } from '../../server/utils/music'
+import { holdingCommands, MusicError, nowPlaying, pcmStream, playMusic, stopMusic, tickNowPlaying } from '../../server/utils/music'
 import { kvSet } from '../../server/utils/db'
 import { announce, pair, takeCommands, touchRobot } from '../../server/utils/robots'
 import { updateSection } from '../../server/utils/settings'
+import { buildDate, speakerName } from '../../server/utils/soloist'
 
 // A stand-in for ffmpeg, so these run where it isn't installed: it prints its arguments.
 const bin = mkdtempSync(join(tmpdir(), 'pico-bot-bin-'))
@@ -125,5 +126,40 @@ describe('what is playing, on its face', () => {
     expect(await look(54)).toEqual([expect.objectContaining({ on: false })])
     expect(await look(80)).toEqual([])
     expect(songs('pb-two')).toEqual([])
+  })
+})
+
+describe('Spotify on the robot\'s own speaker', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asked by voice for something, only the robot that is the speaker plays it, once it has answered', async () => {
+    kvSet('spotify-tokens', { access: 'a', refresh: 'r', expiresAt: Date.now() + 3600_000, name: 'someone' })
+    kvSet('spotify-speaker', { on: true, robotId: 'pb-one' })
+    updateSection('music', { spotifyDevice: speakerName()! })
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      asked.push(`${init?.method} ${new URL(url).pathname}`)
+      if (url.endsWith('/devices')) return new Response(JSON.stringify({ devices: [{ id: 'tv', name: 'TV', type: 'TV', is_active: true }, { id: 'robot', name: speakerName(), type: 'Speaker', is_active: false }] }))
+      if (url.includes('/me/tracks')) return new Response(JSON.stringify({ items: [{ track: { uri: 'spotify:track:1', name: 'One' } }] }))
+      return new Response(null, { status: 204 })
+    }))
+    const one = await holdingCommands(() => playMusic('pb-one', 'my liked songs'))
+    expect(one.result).toMatchObject({ source: 'speaker', where: 'me', title: 'your liked songs' })
+    expect(asked).toContain('PUT /v1/me/player/play')
+    // Its sound starts when Spotify's player says so, not over the robot's own answer.
+    expect(one.commands).toEqual([])
+    expect(takeCommands('pb-one')).toEqual([])
+    expect(nowPlaying('pb-one')?.source).toBe('speaker')
+    // Another robot can start it too, and says where it plays.
+    expect(await playMusic('pb-two', 'my liked songs')).toMatchObject({ where: speakerName() })
+    expect(nowPlaying('pb-two')).toBeNull()
+    await stopMusic('pb-one')
+    expect(nowPlaying('pb-one')).toBeNull()
+  })
+
+  it('knows when a build was made, and does not guess', () => {
+    expect(buildDate('soloist 1.3.7.345 build 1787077868 (20260818) (gb24005ef46) (linux/aarch64)')).toBe(1787077868000)
+    expect(buildDate('soloist 2.0')).toBeNull()
+    expect(buildDate('soloist 2.0 build 123456789')).toBeNull()
   })
 })

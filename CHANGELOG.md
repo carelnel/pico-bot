@@ -3,6 +3,10 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Not released yet
+
+- **Spotify on the robot's own speaker.** Your robot can now be in the Spotify app's list of devices: pick it there and the music comes out of it. The server runs Spotify's own player for home-made devices (Spotify Soloist) for this. It needs Premium and a free personal key from Spotify, and it is off until you set it up on the **Music** page. The song waits while you talk to the robot. Works with the firmware the robot has.
+
 ## 0.19.0 (2026-12-26)
 
 One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures and songs on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.
