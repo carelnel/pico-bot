@@ -4,7 +4,7 @@ import type { HomeKind } from '~~/shared/home'
 import { homeKinds } from '~~/shared/home'
 import { ago } from '~/lib/time'
 
-interface Device { id: string; name: string; aliases: string[]; kind: HomeKind; room: string | null; careful: boolean; on: boolean }
+interface Device { id: string; name: string; aliases: string[]; kind: HomeKind; room: string | null; careful: boolean; dims: boolean; on: boolean }
 interface Overview {
   connected: boolean
   url: string
@@ -106,7 +106,7 @@ async function allow(devices: Device[], on: boolean) {
   if (!home.value) return
   const careful = devices.filter((d) => d.careful && on && !d.on)
   if (careful.length && !(await confirmIt({
-    title: careful.length === 1 ? `Let your robots work the ${careful[0]!.name}?` : `Let your robots work these ${careful.length} too?`,
+    title: careful.length === 1 ? `Let your robots work the ${inside(careful[0]!.name)}?` : `Let your robots work these ${careful.length} too?`,
     text: 'Anybody within earshot of a robot can then ask for it, also through an open window. A robot doesn\'t know who is talking.',
     yes: 'Allow it',
   }))) return
@@ -142,7 +142,9 @@ const examples = computed(() => {
   const light = list.filter((d) => d.kind === 'light')
   const room = home.value?.rooms.find((r) => light.filter((d) => d.room === r).length > 1) ?? home.value?.rooms.find((r) => light.some((d) => d.room === r))
   if (room) out.push(`Turn on the ${inside(room)} lights`)
-  if (light[0]) out.push(`Turn off the ${inside(light[0].name)}`, `Dim the ${inside(light.at(-1)!.name)} to 30 percent`)
+  if (light[0]) out.push(`Turn off the ${inside(light[0].name)}`)
+  const dims = light.findLast((d) => d.dims)
+  if (dims) out.push(`Dim the ${inside(dims.name)} to 30 percent`)
   const other = list.find((d) => d.kind === 'switch' || d.kind === 'fan')
   if (other) out.push(isIt(other.name, 'on'))
   const cover = home.value?.devices.find((d) => d.kind === 'cover')
@@ -254,7 +256,7 @@ const examples = computed(() => {
             <section v-for="g in groups" :key="g.name" class="mb-4 break-inside-avoid rounded-2xl border bg-background/40 px-4 py-3" :class="g.devices.length > LONG && 'mt-4 [column-span:all]'">
               <div class="flex items-center justify-between gap-2">
                 <h3 class="font-extrabold">{{ g.name }}</h3>
-                <button type="button" class="py-1 text-xs font-bold text-primary" :aria-label="`${g.devices.some((d) => d.on) ? 'Switch off' : 'Switch on'}: everything under ${g.name}`" @click="allow(g.devices.some((d) => d.on) ? g.devices : g.devices.filter((d) => !d.careful), !g.devices.some((d) => d.on))">{{ g.devices.some((d) => d.on) ? 'All off' : 'All on' }}</button>
+                <button v-if="g.devices.some((d) => d.on || !d.careful)" type="button" class="py-1 text-xs font-bold text-primary" :aria-label="`${g.devices.some((d) => d.on) ? 'Switch off' : 'Switch on'}: everything under ${g.name}`" @click="allow(g.devices.some((d) => d.on) ? g.devices : g.devices.filter((d) => !d.careful), !g.devices.some((d) => d.on))">{{ g.devices.some((d) => d.on) ? 'All off' : 'All on' }}</button>
               </div>
               <p v-if="g.name === NO_ROOM" class="text-xs text-muted-foreground">Give these a room (an "area") in Home Assistant, and "the lights in the kitchen" includes them.</p>
               <ul :class="g.devices.length > LONG ? 'gap-8 md:columns-2 xl:columns-3' : 'divide-y'">

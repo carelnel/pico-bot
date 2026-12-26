@@ -460,7 +460,7 @@ export function homeOverview() {
     at: known?.at ?? null,
     trouble,
     /** What can be switched. Sensors are only counted: there is nothing to choose about them. */
-    devices: (known?.devices ?? []).filter((d) => !d.asked).map((d) => ({ id: d.id, name: d.name, aliases: d.aliases, kind: d.kind, room: room(d), careful: d.careful, on: mayUseDevice(d, devices) })),
+    devices: (known?.devices ?? []).filter((d) => !d.asked).map((d) => ({ id: d.id, name: d.name, aliases: d.aliases, kind: d.kind, room: room(d), careful: d.careful, dims: Boolean(d.can.dim), on: mayUseDevice(d, devices) })),
     sensors: (known?.devices ?? []).filter((d) => d.asked).length,
     rooms: known?.areas.map((a) => a.name) ?? [],
   }
