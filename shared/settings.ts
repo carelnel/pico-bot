@@ -72,7 +72,12 @@ export const voiceSettings = z.object({
   /** Piper's length scale: above 1 is slower, below 1 faster. */
   speed: z.number().min(0.5).max(2),
   volume: z.number().min(0).max(100),
+  /** From before 0.17: the fixed length of a recording. Still sent to robots on older firmware. */
   recordSeconds: z.number().min(2).max(10),
+  /** The longest it listens after the talk button or the wake word. Silence ends it long before. */
+  listenSeconds: z.number().min(10).max(120),
+  /** How long a silence must last before the robot takes it that the speaker has finished. */
+  pauseSeconds: z.number().min(0.6).max(3),
   /** Robot effects on top of the Piper voice: pitch, metallic ring, chirps (shared/effects.ts). */
   effects: effectsSchema,
   /** A personality can bring a voice of its own (Grumble sounds like Grumble). Off: always the voice chosen here. */
@@ -560,7 +565,7 @@ export const defaultSettings: Settings = {
     seasonal: 'auto',
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
-  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, effects: defaultEffects, personalityVoice: true, personalityEffects: true },
+  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, effects: defaultEffects, personalityVoice: true, personalityEffects: true },
   ai: {
     provider: 'anthropic',
     anthropicModel: 'claude-opus-5-6',

@@ -8,10 +8,10 @@ import { hearLive } from '../../server/utils/speech'
 
 // A stand-in speech service: /hear says "end" once it has had `endAfter` bytes of sound, and then
 // the words; /stt (the old way: the whole recording at once) answers with what it was given.
-interface StandIn { url: string; heardBytes: number; sttCalls: number; close: () => void }
+interface StandIn { url: string; asked: string; heardBytes: number; sttCalls: number; close: () => void }
 const open: StandIn[] = []
 async function speech(opts: { hear?: boolean; endAfter?: number; text?: string; dropAfterEnd?: boolean } = {}): Promise<StandIn> {
-  const state: StandIn = { url: '', heardBytes: 0, sttCalls: 0, close: () => {} }
+  const state: StandIn = { url: '', asked: '', heardBytes: 0, sttCalls: 0, close: () => {} }
   const server = createServer(async (req, res) => {
     let size = 0
     for await (const chunk of req) size += (chunk as Buffer).length
@@ -21,6 +21,7 @@ async function speech(opts: { hear?: boolean; endAfter?: number; text?: string; 
   })
   server.on('upgrade', (req, socket) => {
     if (opts.hear === false || !req.url?.startsWith('/hear')) return socket.destroy()
+    state.asked = req.url
     const peer = acceptWebSocket(req, socket)
     let ended = false
     peer.send(JSON.stringify({ event: 'ready' }))
@@ -108,5 +109,15 @@ describe('hearing a recording while it arrives', () => {
     expect(await hearLive(recording(20), { sampleRate: 8000 }).text).toBe(`whole recording of ${20 * 2048} bytes`)
     expect(service.heardBytes).toBe(0)
     expect(await hearLive(recording(1, 1000), { sampleRate: 16000 }).text).toBe('')
+  })
+
+  it('asks for the pause the owner chose for this robot', async () => {
+    const { updateSection } = await import('../../server/utils/settings')
+    const service = await speech({ endAfter: 4 * 2048 })
+    await hearLive(recording(8), { sampleRate: 16000 }).text
+    expect(new URL(service.asked, service.url).searchParams.get('quiet')).toBe('1')
+    updateSection('voice', { pauseSeconds: 2.2 })
+    await hearLive(recording(8), { sampleRate: 16000 }).text
+    expect(new URL(service.asked, service.url).searchParams.get('quiet')).toBe('2.2')
   })
 })

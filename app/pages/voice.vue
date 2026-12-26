@@ -261,7 +261,10 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
             </Select>
           </Field>
           <Field :label="`Listen for up to ${voice.recordSeconds} s`" hint="It stops by itself when you stop talking, so this is only the longest a question can be.">
-            <input v-model.number="voice.recordSeconds" type="range" min="2" max="10" class="w-full" />
+            <input v-model.number="voice.recordSeconds" type="range" min="2" max="20" class="w-full" />
+          </Field>
+          <Field :label="`Waits ${voice.pauseSeconds.toFixed(1)} s of silence before it answers`" hint="Longer if you pause to think and it cuts in; shorter for quicker answers. It applies after the wake word and after the talk button. Every tenth of a second here is a tenth later that it answers.">
+            <input v-model.number="voice.pauseSeconds" type="range" min="0.6" max="3" step="0.1" class="w-full" aria-label="Silence that ends a question" />
           </Field>
         </div>
         <div class="flex flex-wrap items-center gap-3 rounded-2xl border bg-background/40 p-4">

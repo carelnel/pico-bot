@@ -24,6 +24,7 @@ export function startFakeServer() {
     reply: { say: 'Hello there', expression: 'happy', audio: { id: 'a1' } },
     converseDelay: 200,
     heardEnoughAt: 0,        // bytes of a recording after which the server says it has heard enough
+    loses102: false,         // true: that word never arrives (something in between drops it); the answer itself comes instead
     unauthorised: [],        // paths asked for without the robot's id and secret
     proves: false,           // true: answers "are you my server?" (/api/device/hello) as the robot's own server; false: as a server from before 0.12 would
     secret: '',              // the robot's secret, for that proof (a scenario sets it)
@@ -54,7 +55,7 @@ export function startFakeServer() {
     step()
   }
 
-  function handle(sock, method, path, headers, body) {
+  function handle(sock, method, path, headers, body, pieces = false) {
     if (path === '/_ctl') {
       const c = body.length ? JSON.parse(body.toString()) : {}
       if (c.audio_seconds) { s.audio = Buffer.alloc(32000 * c.audio_seconds); delete c.audio_seconds }
@@ -127,7 +128,7 @@ export function startFakeServer() {
       // Where the sound stops and the silence the robot fills the rest with begins.
       let sound = body.length
       while (sound >= 2 && body.readInt16LE(sound - 2) === 0) sound -= 2
-      s.converse.push({ cut: headers['x-cut'] ?? null, early: headers['x-early-stop'] ?? null, sound, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
+      s.converse.push({ cut: headers['x-cut'] ?? null, early: headers['x-early-stop'] ?? null, pieces, sound, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
       return setTimeout(() => send(sock, 200, s.reply), s.converseDelay)
     }
     send(sock, 404, { statusMessage: 'not found' })
@@ -147,8 +148,34 @@ export function startFakeServer() {
         const lines = buf.subarray(0, end).toString().split('\r\n')
         const [method, path] = lines[0].split(' ')
         const headers = Object.fromEntries(lines.slice(1).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()] }))
-        head = { method, path, headers, length: Number(headers['content-length'] ?? 0) }
+        head = { method, path, headers, length: Number(headers['content-length'] ?? 0), pieces: /chunked/i.test(headers['transfer-encoding'] ?? '') ? [] : null, got: 0 }
         buf = buf.subarray(end + 4)
+      }
+      // A body sent in pieces (a recording that ends when the robot says so): each is its length
+      // in hex, a line end, the bytes, a line end; a piece of no length is the end.
+      if (head.pieces) {
+        while (!head.whole) {
+          const line = buf.indexOf('\r\n')
+          if (line < 0) break
+          const size = parseInt(buf.subarray(0, line).toString(), 16)
+          if (buf.length < line + 2 + size + 2) break
+          if (size === 0) head.whole = true
+          else { head.pieces.push(buf.subarray(line + 2, line + 2 + size)); head.got += size }
+          buf = buf.subarray(line + 2 + size + 2)
+        }
+        if (s.heardEnoughAt && !head.told && !head.whole && head.got >= s.heardEnoughAt) {
+          head.told = true
+          // A server whose "102" gets lost on the way says nothing here: its answer is the sign.
+          if (!s.loses102) sock.write('HTTP/1.1 102 Processing\r\n\r\n')
+          else setTimeout(() => !head.whole && send(sock, 200, s.reply), 300)
+        }
+        if (head.whole) {
+          const h = head
+          head = { length: Infinity }
+          if (h.told && s.loses102) return s.converse.push({ early: h.headers['x-early-stop'] ?? null, sound: h.got, bytes: h.got, pieces: true })
+          try { handle(sock, h.method, h.path, h.headers, Buffer.concat(h.pieces), true) } catch (error) { console.error('[fake server]', error); sock.destroy() }
+        }
+        return
       }
       // "I have heard enough": an interim answer in the middle of a recording, for a robot that asked.
       if (head.path === '/api/device/converse' && s.heardEnoughAt && !head.told && head.headers?.['x-early-stop'] && buf.length >= s.heardEnoughAt && buf.length < head.length) {

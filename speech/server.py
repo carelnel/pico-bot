@@ -596,7 +596,11 @@ def wake_options(params) -> dict:
         "sensitivity": _number(params.get("sensitivity"), 0.5, 0.0, 1.0),
         "stt_model": params.get("stt_model", "base"),
         "language": params.get("language", "en"),
-        "max_seconds": _number(params.get("max_seconds"), 8, 1, 30),
+        "max_seconds": _number(params.get("max_seconds"), 8, 1, 180),
+        # How long a silence ends the sentence: the owner's setting, for people who pause to think.
+        **({"quiet": _number(params.get("quiet"), 1.0, 0.4, 4)} if params.get("quiet") else {}),
+        # How long /hear waits for somebody to begin speaking before it calls it nothing.
+        **({"start": _number(params.get("start"), 8, 2, 60)} if params.get("start") else {}),
         "hotwords": (params.get("hotwords") or "")[:300],
     }
 

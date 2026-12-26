@@ -39,7 +39,8 @@ export default defineEventHandler(async (event) => {
   // The recording is listened to while it arrives. When the speaker has stopped, a robot that asked
   // to be told (X-Early-Stop) gets an interim "102" and stops recording; either way the answer is
   // worked on from that moment, not from the end of the recording.
-  const early = getHeader(event, 'x-early-stop') !== undefined
+  const stops = getHeader(event, 'x-early-stop')
+  const early = stops !== undefined
   const res = event.node.res
   const hearing = hearLive(event.node.req, {
     sampleRate: recordRate,
@@ -52,8 +53,11 @@ export default defineEventHandler(async (event) => {
   const text = (await hearing.text).trim()
   touchRobot(robot.id, { mode: 'thinking' }, undefined, true)
   const reply = await replyToRobot(robot.id, text, playRate, started)
-  // The answer goes out once the robot has finished sending: it does not read before that.
-  await hearing.done
+  // The answer goes out once the robot has finished sending: it does not read before that. A robot
+  // from 0.17 on ("2") ends its recording at the first sign of an answer, so should the "102" have
+  // been lost on the way (something in between that doesn't pass it on), the answer itself is that sign.
+  if (stops === '2') await Promise.race([hearing.done, new Promise((resolve) => setTimeout(resolve, 1500))])
+  else await hearing.done
   // A nod of the eyes with a yes, a shake with a no (firmware that doesn't know this leaves it out).
   return { ...reply, eyes: eyesFor(reply.say) }
 })
