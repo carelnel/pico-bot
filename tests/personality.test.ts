@@ -5,6 +5,7 @@ import { allReplyKeys, matchCommand, normalizeHeard, parseDuration, replyKeys, r
 import { gestureKeys } from '../shared/face'
 import { defaultReplies } from '../shared/replies'
 import { HOUSE_RULES_ID, fillTemplate, parsePersonality, speechify } from '../shared/personality'
+import { spokenPieces } from '../shared/stream'
 import { sampleVarsFor } from '../server/utils/samples'
 
 const dir = join(__dirname, '..', 'personalities')
@@ -68,6 +69,44 @@ describe('speaking like a person', () => {
 
   it('turns stage directions into gestures', () => {
     expect(speechify('Watch this! *dance*', { gestures: gestureKeys })).toEqual({ text: 'Watch this!', gesture: 'dance' })
+    expect(speechify('La la la. *dance* That\'s the song.', { gestures: gestureKeys })).toEqual({ text: 'La la la. That\'s the song.', gesture: 'dance' })
+    expect(speechify('*dance*', { gestures: gestureKeys })).toEqual({ text: 'dance', gesture: 'dance', silent: true })
+  })
+
+  it.each([
+    ['*sighs* Fine. It is Monday.', 'Fine. It is Monday.'],
+    ['*tilts head* hmm, maybe.', 'Hmm, maybe.'],
+    ['*Beep boop!* Morning.', 'Morning.'],
+    ['Oh well *shrugs*', 'Oh well'],
+    ['Right. *goes back to sleep* Night.', 'Right. Night.'],
+  ])('leaves out an action: %s', (said, spoken) => {
+    expect(speechify(said, { gestures: gestureKeys }).text).toBe(spoken)
+  })
+
+  it.each([
+    // As it happened: every title was in italics, and every title was gone.
+    ['Copy that, commander: *The Long Tide* arrived May fifth. *Quiet Harbour* is also at four point eight.', 'Copy that, commander: The Long Tide arrived May fifth. Quiet Harbour is also at four point eight.'],
+    ['For a holiday pick, *Snowed Under* has four point six.', 'For a holiday pick, Snowed Under has four point six.'],
+    ['*Dune*.', 'Dune.'],
+    ['*Dune*', 'Dune'],
+    ['It\'s *Dances with Wolves*', 'It\'s Dances with Wolves'],
+    ['*Dances with Wolves* won seven.', 'Dances with Wolves won seven.'],
+    ['Try *Who\'s There? A Story* tonight.', 'Try Who\'s There? A Story tonight.'],
+    ['That is *so* good, do the *wave*.', 'That is so good, do the wave.'],
+    ['I\'d go for _Dune_ or **Emma**.', 'I\'d go for Dune or Emma.'],
+    ['You want [1984](https://a.example/b_(novel)).', 'You want 1984.'],
+    ['It was <cite index="1-2">Marie Curie</cite>.', 'It was Marie Curie.'],
+    ['It came out in 2026. It won.', 'It came out in 2026. It won.'],
+    ['42. That is the answer.', '42. That is the answer.'],
+    ['Port 8095. Open it.', 'Port 8095. Open it.'],
+    ['It\'s #1 this week.', 'It\'s number 1 this week.'],
+    ['5 * 3 * 2 is 30.', '5 times 3 times 2 is 30.'],
+    ['Three to try:\n1. Dune\n2. Emma\n3. Ulysses', 'Three to try: Dune, Emma, Ulysses'],
+  ])('never loses what the answer is about: %s', (said, spoken) => {
+    expect(speechify(said, { gestures: gestureKeys }).text).toBe(spoken)
+    // The same when it is spoken while it is still being written.
+    const pieces = spokenPieces(said).map((piece) => speechify(piece, { gestures: gestureKeys, maxSentences: 6 }).text)
+    expect(pieces.join(' ')).toBe(spoken)
   })
 })
 
