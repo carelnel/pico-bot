@@ -6,6 +6,7 @@ What each release brought, newest first. The portal shows the highlights of the 
 ## Not released yet
 
 - **Answers no longer lose the names in them.** The AI writes titles in italics, and the robot took anything in italics for an action to act out, like *waves*, and left it out: ask for a book and you got its rating and release date without its title. Now only real actions are left out. A year at the end of a sentence, a title that is a link and a "#1" are said too, and the AI is told to put the name first and keep figures to one or two.
+- **Conversations read like a chat.** Under **Activity** on a robot's page the oldest is now at the top and the newest at the bottom, and the list opens at the newest. Before, the newest question came first with its answer below it, so it read in neither direction. **Talk to it** on the **Brain** page now scrolls along with the answers too.
 
 ## 0.19.0 (2026-12-26)
 
