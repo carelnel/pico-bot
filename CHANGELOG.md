@@ -11,6 +11,10 @@ What each release brought, newest first. The portal shows the highlights of the 
 - A right button left the way it came gets the double tap. One you set up yourself stays as it is.
 - The robot needs new firmware for this. Not tried on a real board yet.
 
+- **It knows about itself.** Ask for its version, its IP address, which Wi-Fi it is on or where the portal is, in your own words. Until now only a few exact sentences about its version worked; anything else went to the AI, which knew nothing about the robot and could go and search the web for it. The AI is now given these facts with every question and told not to look them up. The virtual robot says that it is virtual and runs what the server runs.
+- **Those facts in big letters on its face.** While it says its version, address, Wi-Fi name or the portal's address, the same thing stands on its screen, and for a few seconds longer (twelve for an address, so you can type it over). Ordinary conversation never has text. **Brain (AI) → Conversation → Shows text on its face**, for each robot: never, facts about itself (as it comes), or figures too, for an answer that is one number, such as the height of a mountain or a sum. On the robot this needs the new firmware; the virtual robot has it at once.
+- In demo mode it neither says nor shows its address, its Wi-Fi's name or the portal's address.
+
 ## 0.18.0 (2026-12-26)
 
 Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.

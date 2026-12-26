@@ -108,6 +108,10 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       expect(r.whole_ms).toBeGreaterThan(3900)
     })
 
+    it('puts what it was asked for on its face in big letters, and brings the eyes back', async ({ server }) => {
+      passed(await run(server, await makeRobot(server.url), 'basics:card'))
+    })
+
     it('turns the knob into volume and the sensor into comings and goings', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'basics:knob_and_sensor'))
       expect(r.turned).toBeGreaterThan(0)

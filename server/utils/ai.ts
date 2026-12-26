@@ -31,6 +31,7 @@ import { getWeather, weatherForPrompt } from './weather'
 import type { DemoState } from './demo'
 import { demoForId } from './demo'
 import { isGuestTalk } from './guests'
+import { aboutForPrompt, screenRules } from './about'
 
 export const actionTypes = ['reminder', 'alarm', 'timer', 'calendar_event', 'shopping_add', 'todo_add', 'remember', 'forget', 'do', 'look_up'] as const
 
@@ -50,6 +51,8 @@ export const replySchema = z.object({
   expression: z.enum(expressionKeys),
   chest: z.enum(chestKeys),
   gesture: z.enum(gestureKeys),
+  /** One of its own facts to show on its screen, by name, or a figure (server/utils/about.ts). Usually empty. */
+  screen: z.string().default(''),
   actions: z.array(actionSchema).default([]),
 })
 export type AiReply = z.infer<typeof replySchema>
@@ -59,11 +62,12 @@ export type AiReply = z.infer<typeof replySchema>
 const jsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['expression', 'gesture', 'chest', 'actions', 'say'],
+  required: ['expression', 'gesture', 'chest', 'screen', 'actions', 'say'],
   properties: {
     expression: { type: 'string', enum: [...expressionKeys], description: `The face to show while speaking: ${expressions.map((e) => `${e.key} (${e.use})`).join(', ')}.` },
     gesture: { type: 'string', enum: [...gestureKeys], description: 'A small arm movement that fits the mood: wave (hello, goodbye), flap (pleased), cheer (celebrating), dance, droop (sad, sorry, tired), shrug (not knowing), startle (a fright), stretch (waking, a yawn), giggle (something funny). Use none for plain answers.' },
     chest: { type: 'string', enum: [...chestKeys], description: `The 8x8 chest drawing to show after speaking. Pick one that fits what you said: ${chestKeys.filter((k) => !['listening', 'speaking', 'startup', 'wifi'].includes(k)).map((k) => `${k} (${(chestWhen[k] ?? '').replace(/\.$/, '').toLowerCase()})`).join('; ')}.` },
+    screen: { type: 'string', description: 'Something to show in big letters on the round screen while speaking, only as the instructions about the screen allow. Almost always empty.' },
     actions: {
       type: 'array',
       description: 'Things to actually do, only when the person asked for them. Usually empty.',
@@ -273,7 +277,7 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
       ? 'Now and then, when you are curious, you may end with one short question back. Not every time. When your reply ends with a question, your microphone opens again for the answer, so only end on a question you want answered.'
       : 'Don\'t end your reply with a question, unless you need the answer to do what was asked.',
     '# What you hear\nYou hear people through a microphone and a speech recogniser, so the words you get can be wrong: a name spelt oddly, a word swapped for one that sounds like it, a sentence cut short. Work out what was most likely said and answer that. If you really can\'t tell, ask in a few words. A short sentence often leans on what was just said; look at the conversation so far.',
-    '# How to answer\nReply with JSON only: "expression" (your face), "gesture" (a little movement), "chest" (your chest LEDs), "actions" and "say" (what you speak). Choose a face and a chest drawing that fit this reply; don\'t wear the same face every time.',
+    '# How to answer\nReply with JSON only: "expression" (your face), "gesture" (a little movement), "chest" (your chest LEDs), "screen" (usually empty), "actions" and "say" (what you speak). Choose a face and a chest drawing that fit this reply; don\'t wear the same face every time.',
     [
       '# What you can really do',
       'Through "actions" you can: set a reminder, an alarm or a timer; put an event in your own calendar; add to the shopping or to-do list; remember a fact; forget one.',
@@ -292,12 +296,14 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
         : 'Memory: only add a "remember" action when your owner asks you to remember something.',
       'If someone says something you remembered is wrong or should be forgotten, add a "forget" action with a word or two that pick it out.',
     ].join('\n'),
+    screenRules(settings),
     `# Your built-in skills (for "do")\n${skills()}`,
     ...(known ? [] : [anyoneRules(ai.ownerName || 'your owner', personality.owner)]),
     ...(guests.on ? [guestRules(ai.ownerName || personality.owner, guests)] : []),
   ].join('\n\n')
 
   const live: string[] = [`It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`]
+  live.push(aboutForPrompt(as, settings, guests.on))
   live.push(...ownNotes(robotId, heard, settings, guests, known))
   if (robotId && settings.quirks.enabled) {
     try {
@@ -353,6 +359,7 @@ export function parseReply(text: string): AiReply {
     expression: pick(loose.expression, expressionKeys, 'neutral'),
     chest: pick(loose.chest, chestKeys, 'speaking'),
     gesture: pick(loose.gesture, gestureKeys, 'none'),
+    screen: typeof loose.screen === 'string' ? loose.screen : '',
     actions,
   }
 }
@@ -611,7 +618,7 @@ export interface AskOptions {
   personality?: Personality
   notes?: string[]
   /** The face, chest and gesture, as soon as they are known (before the words). */
-  onLook?: (look: { expression?: string; chest?: string; gesture?: string }) => void
+  onLook?: (look: { expression?: string; chest?: string; gesture?: string; screen?: string }) => void
   /** Each sentence as it is finished, already tidied for speaking. */
   onSentence?: (sentence: string) => void
   /** Aborted when the robot is interrupted: the AI is told to stop writing. */
@@ -647,7 +654,7 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
     const from = guests.on && guests.hide.memory && guests.since ? Date.parse(guests.since) : 0
     const recent = conversations(robotId, ai.rememberTurns).filter((c) => Date.now() - Date.parse(c.createdAt) < 2 * 3600_000 && Date.parse(c.createdAt) >= from)
     for (const c of recent.reverse()) {
-      history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ expression: c.expression ?? 'neutral', gesture: 'none', chest: 'speaking', actions: [], say: c.reply }) })
+      history.push({ role: 'user', content: c.heard }, { role: 'assistant', content: JSON.stringify({ expression: c.expression ?? 'neutral', gesture: 'none', chest: 'speaking', screen: '', actions: [], say: c.reply }) })
     }
   }
   const personality = opts.personality ?? (await getPersonality(ai.personality))
@@ -699,10 +706,10 @@ export async function askAi(robotId: string | null, heard: string, opts: AskOpti
       const cents = recordUsage(raw.model, raw.usage)
       const base = { provider: target.provider, model: raw.model, via: index > 0 ? ('other' as const) : target.via, usage: raw.usage, cents, totalMs: Date.now() - started }
       if (raw.stop === 'refusal') {
-        return { ...base, firstMs: base.totalMs, say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none', actions: [] }
+        return { ...base, firstMs: base.totalMs, say: 'Hmm, that\'s not something I can help with. Ask me something else?', expression: 'sad', chest: 'warning', gesture: 'none', screen: '', actions: [] }
       }
       if (raw.stop === 'format' && !spoken.length) {
-        return { ...base, firstMs: base.totalMs, say: 'Hmm, I lost my words there. Say that again?', expression: 'confused', chest: 'warning', gesture: 'none', actions: [] }
+        return { ...base, firstMs: base.totalMs, say: 'Hmm, I lost my words there. Say that again?', expression: 'confused', chest: 'warning', gesture: 'none', screen: '', actions: [] }
       }
       // An AI that doesn't stream (or answers outside the format) arrives here in one piece.
       if (!reader.raw) onText(raw.text)

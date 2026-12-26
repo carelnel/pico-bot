@@ -501,6 +501,8 @@ export const chatSettings = z.object({
   openaiBaseUrl: z.string().max(300),
   /** Lets the AI look things up on the web when a question needs today's facts (a score, the news, a price). */
   webSearch: z.boolean(),
+  /** What it may show in big letters on its face instead of its eyes: nothing, facts about itself that were asked for (its version, its address), or also the figure a question was about. */
+  onScreen: z.enum(['off', 'facts', 'answers']),
 })
 
 /** Games and stories. */
@@ -668,7 +670,7 @@ export const defaultSettings: Settings = {
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
   play: { useAi: true, quizRound: 5, bedtimeSleep: false, learnThings: true },
   away: { enabled: false, url: '', homeTls: false, wake: true },
-  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, answerSeconds: 8, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true },
+  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, answerSeconds: 8, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true, onScreen: 'facts' },
   quirks: {
     enabled: true,
     liveliness: 50,

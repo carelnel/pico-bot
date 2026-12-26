@@ -346,14 +346,28 @@ class Robot:
             if self.mode == 'clock':
                 self.idle()
 
-    def idle(self):
+    def idle(self, face=True):
+        """Back to rest. `face` False leaves what is on the screen (a card stays up a little longer)."""
         self.mode = 'idle'
         self.face.speak(-1)
         self.chest.voice(None)
         self.chest.hear(None)
-        self.face.neural(False)
-        self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
+        if face:
+            self.face.neural(False)
+            self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
         self.chest.play(self.cfg['chest'].get('idleAnimation', 'heartbeat'))
+
+    def reading(self):
+        """There is a card on the face that hasn't had its seconds yet."""
+        return bool(self.face.mode == 'text' and self.face.card and self.revert_at and time.ticks_diff(self.revert_at, time.ticks_ms()) > 0)
+
+    def look_listening(self, on=False):
+        """Listening, for all to see. When it listens on after an answer (`on`), a card that came with
+        that answer stays up for its time: an address is there to be typed over."""
+        self.mode = 'listening'
+        if not (on and self.reading()):
+            self.face.set('listening')
+        self.chest.play('listening')
 
     def express(self, expression, seconds=None):
         self.scene = None
@@ -793,6 +807,8 @@ class Robot:
                 self.revert_at = None
                 if self.mode == 'idle':
                     self.face.set(self.cfg['face'].get('idleExpression', 'neutral'))
+                elif self.mode == 'listening' and self.face.mode == 'text':
+                    self.face.set('listening')      # the card has been up long enough
             if self.clock_until and time.ticks_diff(now, self.clock_until) > 0:
                 # The clock was only shown for a moment ("what time is it?").
                 self.clock_until = None
@@ -1095,7 +1111,7 @@ class Robot:
             elif kind == 'say' and self.interrupted:
                 ok, error = False, 'interrupted'
             elif kind == 'say':
-                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'), cmd.get('show'))
+                await self.say(cmd.get('text', ''), cmd.get('audio'), cmd.get('expression'), cmd.get('chest'), cmd.get('gesture'), None, cmd.get('eyes'), cmd.get('show'), cmd.get('card'))
             elif kind == 'sleep':
                 self.go_to_sleep()
             elif kind == 'clock':
@@ -1114,7 +1130,10 @@ class Robot:
             elif kind == 'thinking':
                 self.thinking(cmd.get('on', True))
             elif kind == 'text':
-                self.face.show_text(cmd.get('text', '')[:12])
+                if cmd.get('card'):
+                    self.face.show_card(cmd['card'])
+                else:
+                    self.face.show_text(cmd.get('text', '')[:12])
                 self.revert_at = time.ticks_add(time.ticks_ms(), int(cmd.get('seconds', 5) * 1000))
             elif kind == 'speedtest':
                 # The server measures the internet line; the dial on the face follows along (speed.py).
@@ -1816,6 +1835,10 @@ class Robot:
 
     def _listen_tick(self):
         """While it records: the mouth and the chest show that it hears something."""
+        if self.revert_at and time.ticks_diff(time.ticks_ms(), self.revert_at) > 0:
+            self.revert_at = None       # (the input loop, which does this otherwise, has no turn now)
+            if self.face.mode == 'text':
+                self.face.set('listening')
         self.face.hear(self.audio.heard)
         self.chest.hear(self.face.life.heard)
         self.tick()
@@ -1852,14 +1875,18 @@ class Robot:
             return True
         return False
 
-    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None, show=None):
+    async def say(self, text, audio=None, expression=None, chest_after=None, gesture=None, link=None, eyes=None, show=None, card=None):
         """Says something, looking the part. `show` is a chest drawing to wear while it speaks (a
-        scene of a story) in place of the usual talking lights."""
+        scene of a story) in place of the usual talking lights.
+        `card` is what it says in big letters (its version, its address): on the face while it speaks and
+        for some seconds after, in place of the eyes."""
         await self.stop_music()     # one thing at a time on the speaker
         self.mode = 'speaking'
         self.scene = None
         self.face.neural(False)
         self.face.set(expression or 'happy')
+        if card:
+            self.face.show_card(card)
         self.chest.hear(None)
         self.chest.play(show or 'speaking')
         self.chest.voice(0)
@@ -1878,10 +1905,14 @@ class Robot:
         if not played:
             # No speaker (or no voice): show it for about as long as it takes to say.
             await self._mime(min(8000, 400 + 60 * len(text or '')))
-        self.idle()
+        self.idle(not card)
         if chest_after and chest_after not in ('speaking', 'off'):
             self.chest.play(chest_after, 6)
-        if expression and expression != self.cfg['face'].get('idleExpression', 'neutral'):
+        if card:
+            self.revert_at = time.ticks_add(time.ticks_ms(), int(card.get('seconds', 5) * 1000))
+            if self.hold_until:
+                self.hold_until = self.revert_at        # it was resting: not back to the clock before it could be read
+        elif expression and expression != self.cfg['face'].get('idleExpression', 'neutral'):
             self.express(expression, 4)
 
     async def converse(self, keep_going=None, talk=False):
@@ -1907,10 +1938,9 @@ class Robot:
         await self.stop_music()
         self.poke('voice')
         self.face.neural(False)
+        on = how in ('more', 'answer')
         if not self.server.tls:
-            self.mode = 'listening'
-            self.face.set('listening')
-            self.chest.play('listening')
+            self.look_listening(on)
         # The longest it listens. Normally it stops long before: the server hears the recording
         # while it arrives and answers (first with an interim "102") once the speaker has finished,
         # and the recording ends at the first sign of an answer. X-Early-Stop: 2 says so: the body
@@ -1931,9 +1961,7 @@ class Robot:
             # looks like it is listening once it really is: what is said before would be lost.
             s = self.server.open_stream('POST', '/api/device/converse', None, headers, True)
             if self.server.tls:
-                self.mode = 'listening'
-                self.face.set('listening')
-                self.chest.play('listening')
+                self.look_listening(on)
             self.busy = True
             begun = net.answering(s)
             self.audio.record_to(s, seconds, keep_going, self._listen_tick, begun, True)
@@ -1979,10 +2007,10 @@ class Robot:
             # Nobody said anything: that was it, without a word or a sound.
             if kept:
                 kept.close()
-            self.idle()
+            self.idle(not self.reading())
             return None
         cuts = self.cuts
-        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'))
+        await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'), None, answer.get('card'))
         if self.cuts != cuts:
             # Somebody cut in. With a button that talks they are about to be listened to (press).
             self.talk_cut = time.ticks_ms() if self.talking else None

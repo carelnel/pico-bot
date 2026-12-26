@@ -25,6 +25,7 @@ const talk = ref<Settings['chat'] | null>(null)
 watch(settings, (s) => { if (s && !talk.value) talk.value = clone(s.chat) }, { immediate: true })
 const talkChanged = computed(() => Boolean(settings.value && talk.value && JSON.stringify(settings.value.chat) !== JSON.stringify(talk.value)))
 const limitOn = computed({ get: () => (talk.value?.dailyCents ?? 0) > 0, set: (on: boolean) => { if (talk.value) talk.value.dailyCents = on ? 50 : 0 } })
+const onScreen = [{ value: 'off' as const, label: 'Never' }, { value: 'facts' as const, label: 'Facts about itself' }, { value: 'answers' as const, label: 'Figures too' }]
 const lengths = [{ value: 'short' as const, label: 'Short' }, { value: 'normal' as const, label: 'Normal' }, { value: 'chatty' as const, label: 'Chatty' }]
 const openaiModels = [
   { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', note: 'Quick, good value' },
@@ -245,6 +246,9 @@ async function ask() {
             <input v-model.number="talk.answerSeconds" type="range" min="4" max="20" class="w-full" aria-label="Seconds it waits for you in a conversation" />
           </Field>
           <Field label="Looks things up on the web" :hint="ai.provider === 'openai' && talk.openaiBaseUrl ? 'Not with an AI server of your own: only Claude and OpenAI can search.' : 'For today\'s news, scores, prices and opening hours it says “let me check”, searches, and tells you what it found. Each search costs about a cent on top of the answer.'" inline><Switch v-model="talk.webSearch" :disabled="ai.provider === 'none'" aria-label="Looks things up on the web" /></Field>
+          <Field label="Shows text on its face" hint="Its eyes make way for big letters while it says the same thing, and come back by themselves a few seconds later. Ordinary conversation never has text. “Facts about itself”: its version, its address, its Wi-Fi and where the portal is, when you ask for them. “Figures too”: also when the answer is one number, like the height of a mountain or a sum.">
+            <Segmented v-model="talk.onScreen" :options="onScreen" />
+          </Field>
 
           <div>
             <p class="flex flex-wrap items-center gap-2 text-sm font-bold">Words it keeps mishearing <SharedMark /></p>

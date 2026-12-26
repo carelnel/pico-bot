@@ -20,7 +20,7 @@ export const robotKeys = {
   voice: ['language', 'ttsVoice', 'speaker', 'speed', 'volume', 'recordSeconds', 'listenSeconds', 'pauseSeconds', 'effects', 'personalityVoice', 'personalityEffects'],
   // (The keys and your own name are shared.)
   ai: ['provider', 'anthropicModel', 'openaiModel', 'robotName', 'callByName', 'personality', 'persona', 'rememberTurns', 'useWeather', 'useCalendar'],
-  chat: ['replyLength', 'sentenceBySentence', 'listenAfterQuestion', 'answerSeconds', 'askBack', 'webSearch'],
+  chat: ['replyLength', 'sentenceBySentence', 'listenAfterQuestion', 'answerSeconds', 'askBack', 'webSearch', 'onScreen'],
   motion: ['gestureWithMood', 'talkWithArms', 'armRest', 'armUp'],
   wake: ['enabled', 'engine', 'model', 'phrase', 'sensitivity', 'chime', 'followUp', 'maxCommandSeconds'],
   // (The time zone is where you live.)

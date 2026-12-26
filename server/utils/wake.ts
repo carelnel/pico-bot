@@ -163,7 +163,7 @@ class WakeSession {
         try {
           this.next = null
           const reply = await replyToRobot(this.robotId, heard, undefined, undefined, { asked: this.asked, onNext: (next) => { this.next = next } })
-          this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, eyes: eyesFor(reply.say), audio: reply.audio, after: reply.after ?? null })
+          this.send({ event: 'reply', say: reply.say, expression: reply.expression, chest: reply.chest, gesture: reply.gesture, eyes: eyesFor(reply.say), audio: reply.audio, after: reply.after ?? null, card: reply.card ?? null })
         } catch (error) {
           console.error('[wake] reply failed', error)
           this.send({ event: 'idle' })

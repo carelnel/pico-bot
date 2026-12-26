@@ -20,6 +20,9 @@ export const DOOR_NAME = 'pico-bot'
 /** Set on things the robot does by itself (a fidget, a countdown): they don't count as someone being there, so it still rests on time. */
 const ambient = z.boolean().optional()
 
+/** Big letters on its face: see shared/card.ts. Firmware that doesn't know it keeps its eyes on. */
+const cardSchema = z.object({ title: z.string().max(12), lines: z.array(z.string().min(1).max(12)).min(1).max(3), seconds: z.number().min(1).max(60) })
+
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional(), ambient }),
   z.object({ type: z.literal('chest'), name: z.string().regex(chestKeyPattern), seconds: z.number().min(0).max(600).optional(), ambient }),
@@ -48,6 +51,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     gesture: z.enum(gestureKeys).optional(),
     /** A chest drawing to wear while it speaks (a scene of a story), in place of the talking lights. */
     show: z.string().regex(chestKeyPattern).optional(),
+    /** Shown on its face while it says this (shared/card.ts). */
+    card: cardSchema.optional(),
   }),
   z.object({ type: z.literal('gesture'), name: z.enum(gestureKeys), ambient }),
   z.object({
@@ -58,7 +63,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   /** Opens the microphone: for one question, or (`talk`) for a conversation. */
   z.object({ type: z.literal('listen'), talk: z.boolean().optional() }),
   z.object({ type: z.literal('thinking'), on: z.boolean() }),
-  z.object({ type: z.literal('text'), text: z.string().min(1).max(40), seconds: z.number().min(1).max(60).optional() }),
+  z.object({ type: z.literal('text'), text: z.string().min(1).max(40), seconds: z.number().min(1).max(60).optional(), card: cardSchema.optional() }),
   z.object({ type: z.literal('identify') }),
   z.object({ type: z.literal('sleep') }),
   /** A clock face instead of the eyes: for some seconds, or until someone wakes it (on: false brings the eyes back). */

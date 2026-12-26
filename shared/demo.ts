@@ -209,7 +209,7 @@ export const privateCommands: Record<string, PrivateGroup> = {
 }
 
 /** Commands nobody in an audience should be able to give, whatever is kept private. */
-export const ownerOnlyCommands = ['update_self']
+export const ownerOnlyCommands = ['update_self', 'address', 'network', 'portal']
 
 /** A reminder set during a demo ("remind me in a minute to clap") is part of the fun, if it is soon. */
 export const DEMO_REMINDER_MINUTES = 60

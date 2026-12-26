@@ -141,18 +141,16 @@ class WakeStream:
                         # It has answered, and listens for what you say to that.
                         if not robot.busy:
                             robot.poke('voice')
-                            robot.mode = 'listening'
-                            robot.face.set('listening')
-                            robot.chest.play('listening')
+                            robot.look_listening(True)
                     elif kind == 'thinking':
                         robot.thinking(True)
                     elif kind == 'idle':
-                        robot.idle()
+                        robot.idle(not robot.reading())
                     elif kind == 'reply':
                         if mic:
                             mic.deinit()
                             mic = None
-                        await robot.say(msg.get('say', ''), msg.get('audio'), msg.get('expression'), msg.get('chest'), msg.get('gesture'), None, msg.get('eyes'))
+                        await robot.say(msg.get('say', ''), msg.get('audio'), msg.get('expression'), msg.get('chest'), msg.get('gesture'), None, msg.get('eyes'), None, msg.get('card'))
                         robot.after(msg.get('after'))
                         await self._send_json({'type': 'ready'})
                 if robot.busy:

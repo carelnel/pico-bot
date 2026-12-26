@@ -11,6 +11,8 @@ import { spokenPieces } from '../../shared/stream'
 import { allReplyKeys, faceNames, matchCommand, normalizeHeard, numberIn as numberOf, nextDate, numberWords, samePersonality, splitItems, spokenDuration, spokenTime, voiceCommands } from '../../shared/commands'
 import { allChestAnimations } from '../../shared/chest'
 import type { Command } from '../../shared/protocol'
+import type { ScreenCard } from '../../shared/card'
+import { figureCard } from '../../shared/card'
 import { zonedDate } from '../../shared/clock'
 import { sunTimes } from '../../shared/sun'
 import { cityZones, moonFrame, moonOn, riddles } from '../../shared/extras'
@@ -48,6 +50,7 @@ import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../sha
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
 import { FIRMWARE_VERSION } from './firmware'
+import { aboutRobot, cardAsked, factCard, sayAddress } from './about'
 import { startSpeedTest } from './speedtest'
 import { charts } from './stats'
 import { startUpdate, updateState } from './updates'
@@ -65,6 +68,8 @@ export interface RobotReply {
   personality: string
   /** Something to do after speaking: sleep, or show the clock or the weather for a bit. */
   after?: 'sleep' | 'clock' | 'weather'
+  /** Shown in big letters on its face while it says this (its version, its address). */
+  card?: ScreenCard
   /** It asked something (or a game is on): the microphone opens again for the answer. */
   listen?: boolean
   /**
@@ -88,7 +93,7 @@ export interface RobotReply {
 export interface ReplyHooks {
   /** Without a robot (the portal's own chat): answer as this one would, with its settings. */
   as?: string | null
-  onLook?: (look: { expression?: string; chest?: string; gesture?: string }) => void
+  onLook?: (look: { expression?: string; chest?: string; gesture?: string; card?: ScreenCard }) => void
   onSentence?: (sentence: string) => void
   /** Aborted when the robot is interrupted while it answers. */
   signal?: AbortSignal
@@ -205,6 +210,9 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     const minutes = match.key === 'remind_set' && match.when ? (whenToDate(match.when).getTime() - Date.now()) / 60_000 : null
     if (guestMayNot(match.key) || privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
   }
+
+  /** An answer that is a number, for its screen when the settings say it may show those. */
+  const figure = (n: number) => (settings.chat.onScreen === 'answers' ? figureCard(new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(n)) ?? undefined : undefined)
 
   switch (match.key) {
     // --- everyday ---
@@ -616,7 +624,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     case 'convert': {
       const c = JSON.parse(match.text ?? '{}') as { value: number; from: string; result: number; to: string }
       const whole = Number.isInteger(c.result) && c.result >= 0 && c.result <= 99
-      return { ...look, chest: whole ? 'off' : look.chest, say: await say('convert', { what: `${sayNumber(c.value) ?? c.value} ${c.from}`, answer: `${sayNumber(c.result) ?? c.result} ${c.to}` }), then: whole ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(c.result)]), ms: 1000, loops: 0, seconds: 8, label: `${c.result} ${c.to}`.slice(0, 60) }]] : undefined }
+      return { ...look, chest: whole ? 'off' : look.chest, card: figure(c.result), say: await say('convert', { what: `${sayNumber(c.value) ?? c.value} ${c.from}`, answer: `${sayNumber(c.result) ?? c.result} ${c.to}` }), then: whole ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(c.result)]), ms: 1000, loops: 0, seconds: 8, label: `${c.result} ${c.to}`.slice(0, 60) }]] : undefined }
     }
     case 'time_in': {
       const place = (match.target ?? '').replace(/^the /, 'the ')
@@ -836,7 +844,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (!answer) return { ...look, expression: 'dizzy', chest: 'warning', say: await say('sum_unknown') }
       const n = match.result!
       const then: Later[] = Number.isInteger(n) && n >= 0 && n <= 99 ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(n)]), ms: 1000, loops: 0, seconds: 6, label: `= ${n}` }]] : []
-      return { ...look, expression: 'happy', say: await say('sum', { answer }), then }
+      return { ...look, expression: 'happy', card: figure(n), say: await say('sum', { answer }), then }
     }
     case 'day_summary': {
       const t = wallNow()
@@ -957,15 +965,33 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const robot = robotId ? safeRobot(robotId) : null
       // "0.10.0" is said "0 point 10".
       const spoken = (v: string) => v.replace(/\.0$/, '').split('.').join(' point ')
-      const what = spoken(robot?.firmware && /^\d/.test(robot.firmware) ? robot.firmware : FIRMWARE_VERSION)
+      const about = aboutRobot(robotId)
+      const what = spoken(about.version)
+      const card = match.key === 'version' ? factCard('version', about, settings) ?? undefined : undefined
+      if (about.virtual) return { ...look, expression: 'happy', card, say: await say('version_virtual', { what }) }
       const answer = spoken(FIRMWARE_VERSION)
       const state = robot ? updateState(robot) : 'current'
-      if (state === 'cable') return { ...look, expression: 'sad', chest: 'warning', say: await say('version_cable', { what, answer }) }
-      if (state !== 'wifi') return { ...look, expression: 'happy', say: await say('version_current', { what }) }
-      if (match.key === 'version') return { ...look, say: await say('version_behind', { what, answer }) }
+      if (state === 'cable') return { ...look, expression: 'sad', chest: 'warning', card, say: await say('version_cable', { what, answer }) }
+      if (state !== 'wifi') return { ...look, expression: 'happy', card, say: await say('version_current', { what }) }
+      if (match.key === 'version') return { ...look, card, say: await say('version_behind', { what, answer }) }
       // After the words: the update takes the robot's whole attention.
       if (robot && !dry) setTimeout(() => { try { startUpdate(getRobot(robot.id)) } catch (error) { problem('update', error) } }, 7000)
       return { ...look, say: await say('update_start', { answer }) }
+    }
+    case 'address':
+    case 'portal': {
+      const about = aboutRobot(who)
+      // The virtual robot has no address of its own, but its server has.
+      const fact = match.key === 'portal' || about.virtual ? 'portal' : 'address'
+      const value = about[fact]
+      if (!value) return { ...look, expression: 'confused', chest: 'warning', say: await say('address_unknown') }
+      return { ...look, card: factCard(fact, about, settings) ?? undefined, say: await say(match.key === 'portal' ? 'portal' : about.virtual ? 'address_virtual' : 'address', { what: sayAddress(value) }) }
+    }
+    case 'network': {
+      const about = aboutRobot(who)
+      if (about.virtual) return { ...look, chest: 'off', say: await say('network_virtual') }
+      if (!about.wifi) return { ...look, expression: 'confused', chest: 'warning', say: await say('network_unknown') }
+      return { ...look, card: factCard('wifi', about, settings) ?? undefined, say: await say('network', { what: about.wifi, summary: signalWords(safeRobot(who!)?.state.rssi).label }) }
     }
     case 'days_together':
       return { ...look, say: await say('days_together', { days: daysWords(robotId ? daysTogether(getRobot(robotId)) : 0) }) }
@@ -1118,6 +1144,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     const gesture = done.map(({ r: x }, i) => (x.gesture !== 'none' ? x.gesture : parts[i]!.gesture ?? 'none')).find((g) => g !== 'none') ?? 'none'
     const after = done.map(({ r: x }) => x.after).find(Boolean)
     const show = done.map(({ r: x }) => x.show).find(Boolean)
+    const card = done.map(({ r: x }) => x.card).find(Boolean)
     if (robotId && show) waitingShows.set(robotId, show)
     return deliver({
       heard,
@@ -1129,6 +1156,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
       command: done.map(({ match }) => match.key).join('+'),
       personality: r.personality ?? p.id,
       after,
+      card,
       via: game ? 'exact' : understood?.via,
       listen: settings.chat.listenAfterQuestion && after !== 'sleep' && !show && (asks(say) || Boolean(activeGame(robotId))),
     })
@@ -1140,7 +1168,8 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   try {
     // A conversation that ended before a restart still gets its diary line.
     if (robotId && !(demoForId(robotId, settings).on && demoForId(robotId, settings).hide.memory)) void writeDiary(robotId).catch(() => {})
-    const { actions, ...answer } = await askAi(robotId, text, { personality: p, notes, onLook: hooks.onLook, onSentence: hooks.onSentence, signal: hooks.signal })
+    const asked = (screen?: string) => cardAsked(screen, who, settings, demoForId(robotId, settings).on) ?? undefined
+    const { actions, screen, ...answer } = await askAi(robotId, text, { personality: p, notes, onLook: (l) => hooks.onLook?.({ expression: l.expression, chest: l.chest, gesture: l.gesture, card: asked(l.screen) }), onSentence: hooks.onSentence, signal: hooks.signal })
     // With guests around, the AI can't be talked into touching the owner's things either.
     const guests = demoForId(robotId, settings)
     const allowed = guests.on ? actions.filter((a) => !(privateActions[a.type] && guests.hide[privateActions[a.type]!]) && !(a.type === 'reminder' && guests.hide.reminders && !(a.minutes > 0 && a.minutes <= DEMO_REMINDER_MINUTES) && !(a.when && new Date(a.when).getTime() - wallNow().getTime() <= DEMO_REMINDER_MINUTES * 60_000))) : actions
@@ -1209,6 +1238,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
       command: [...did.matches.map((m) => m.key), ...(searched ? ['look_up'] : [])].join('+') || undefined,
       personality: p.id,
       after,
+      card: did.outcomes.map((r) => r.card).find(Boolean) ?? asked(screen),
       listen: settings.chat.listenAfterQuestion && after !== 'sleep' && asks(say),
       ai: { provider: answer.provider, model: answer.model, via: answer.via, cents: searched?.cents != null || answer.cents != null ? (answer.cents ?? 0) + (searched?.cents ?? 0) : null, firstMs: answer.firstMs, totalMs: answer.totalMs, usage: answer.usage },
       searches: searched?.searches || undefined,
@@ -1430,6 +1460,11 @@ export interface ReplyTo {
   /** What comes after the words, called when that is known: possibly while the robot is speaking. */
   onNext?: (again: Again) => void
 }
+/** Puts a card on its face by itself. Firmware from before cards shows the text when it is one short line. */
+function showCard(robotId: string, card: ScreenCard) {
+  queueCommand(robotId, { type: 'text', text: card.lines.join(''), seconds: card.seconds, card }, 'system')
+}
+
 export interface SpokenAnswer extends RobotReply {
   audio: { id: string; bytes: number; sampleRate: number; live?: boolean } | null
 }
@@ -1472,7 +1507,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
 
   const speaker = speakLive(await voiceFor(robotId), playRate)
   const abort = new AbortController()
-  let look: { expression?: string; chest?: string; gesture?: string } = {}
+  let look: { expression?: string; chest?: string; gesture?: string; card?: ScreenCard } = {}
   const sentences: string[] = []
   // A reply is usually written long before it has been spoken, so being cut short has to work
   // after the history has its line too: the line is then shortened to what was actually said.
@@ -1508,6 +1543,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
     const firstMs = Date.now() - started
     const p = await personalityFor(robotId)
     const inTalk = how === 'talk' || how === 'more'
+    const shown = look.card
     void pending.then(async (reply) => {
       await closed
       // Cut short: what it got to say is what was said, and nothing follows.
@@ -1523,6 +1559,8 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
       const again = how ? whatNext(robotId, reply, heard, how) : undefined
       if (inTalk && again !== 'talk') over.add(robotId)
       opts.onNext?.(again ?? null)
+      // A skill the AI called on had something for the screen, after the robot was given its answer.
+      if (reply.card && !shown) showCard(robotId, reply.card)
       if (again === 'talk') return void armShow(robotId, 'reply')
       if (reply.after === 'sleep') queueCommand(robotId, { type: 'sleep' }, 'system')
       else if (reply.after === 'clock') queueCommand(robotId, { type: 'clock', on: true, seconds: 10 }, 'system')
@@ -1531,7 +1569,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
       else if (again === 'answer' && !opts.onNext) queueCommand(robotId, { type: 'listen' }, 'system')
       armShow(robotId, 'reply')
     }).catch((error) => problem('reply', error))
-    return { heard, say: sentences.join(' '), ...lookFor(sentences[0] ?? '', look), source: 'ai', personality: p.id, ...(how ? { again: inTalk ? 'talk' as const : null, open: true } : {}), audio: audioOf() }
+    return { heard, say: sentences.join(' '), ...lookFor(sentences[0] ?? '', look), card: shown, source: 'ai', personality: p.id, ...(how ? { again: inTalk ? 'talk' as const : null, open: true } : {}), audio: audioOf() }
   }
 
   const reply = await pending
@@ -1576,7 +1614,7 @@ export async function tellRobot(robotId: string, text: string) {
   const reply = await respond(robotId, text, speaker ? { onSentence: (s) => speaker.say(s) } : {}).finally(() => void speaker?.finish())
   const silent = wasMuted && settingsFor(robotId).sound.muted
   const robot = getRobot(robotId)
-  const say = queueCommand(robotId, { type: 'say', text: reply.say.slice(0, 1000) || '...', expression: reply.expression as ExpressionKey, chest: reply.chest, gesture: reply.gesture as GestureKey }, 'portal')
+  const say = queueCommand(robotId, { type: 'say', text: reply.say.slice(0, 1000) || '...', expression: reply.expression as ExpressionKey, chest: reply.chest, gesture: reply.gesture as GestureKey, ...(reply.card ? { card: reply.card } : {}) }, 'portal')
   // The robot is not handed the words before their voice is there.
   const release = holdCommand(say.id)
   try {
