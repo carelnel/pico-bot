@@ -84,6 +84,7 @@ export const searchEntries: SearchEntry[] = [
     ['AI key', 'Which AI', 'api key secret token'],
     ['AI model', 'Which AI', 'opus sonnet haiku gpt'],
     ['Robot\'s name and your name', 'Personality', 'owner call me'],
+    ['Calls you by your name, or not in a shared room', 'Personality', 'anonymous several people office kitchen guests family'],
     ['Notes for this robot', 'Personality', 'instructions prompt persona room'],
     ['How much of the conversation it remembers', 'Personality', 'memory turns context history'],
     ['How long its answers are', 'Conversation', 'short chatty length replies'],

@@ -19,7 +19,7 @@ export const robotKeys = {
   // (One Whisper model listens for every robot: each one takes a good part of the server's memory. How a name is said is the same whoever says it.)
   voice: ['language', 'ttsVoice', 'speaker', 'speed', 'volume', 'recordSeconds', 'listenSeconds', 'pauseSeconds', 'effects', 'personalityVoice', 'personalityEffects'],
   // (The keys and your own name are shared.)
-  ai: ['provider', 'anthropicModel', 'openaiModel', 'robotName', 'personality', 'persona', 'rememberTurns', 'useWeather', 'useCalendar'],
+  ai: ['provider', 'anthropicModel', 'openaiModel', 'robotName', 'callByName', 'personality', 'persona', 'rememberTurns', 'useWeather', 'useCalendar'],
   chat: ['replyLength', 'sentenceBySentence', 'listenAfterQuestion', 'askBack', 'webSearch'],
   motion: ['gestureWithMood', 'talkWithArms', 'armRest', 'armUp'],
   wake: ['enabled', 'engine', 'model', 'phrase', 'sensitivity', 'chime', 'followUp', 'maxCommandSeconds'],

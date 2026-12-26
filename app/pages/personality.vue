@@ -30,10 +30,11 @@ watch(inUse, (v) => !selectedId.value && (selectedId.value = v))
 // Sample lines, filled in, for the one being looked at; and the file, for the editor
 const samples = ref<Samples | null>(null)
 const draft = ref('')
+const sampleLines = async (id: string) => (await api<Samples>(`/api/personalities/${id}`, { query: robotId.value ? { robot: robotId.value } : {} })) ?? null
 watch(selectedId, async (id) => {
   samples.value = null
   draft.value = all.value.find((p) => p.id === id)?.source ?? ''
-  if (id && id !== HOUSE_RULES_ID) samples.value = (await api<Samples>(`/api/personalities/${id}`)) ?? null
+  if (id && id !== HOUSE_RULES_ID) samples.value = await sampleLines(id)
 }, { immediate: true })
 
 const tab = ref<'lines' | 'file'>('lines')
@@ -52,7 +53,7 @@ async function saveFile() {
   if (r) {
     useToast().good(`${r.name} saved. The next answer uses it.`)
     await load()
-    samples.value = (await api<Samples>(`/api/personalities/${r.id}`)) ?? null
+    samples.value = await sampleLines(r.id)
   }
   return Boolean(r)
 }

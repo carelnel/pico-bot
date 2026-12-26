@@ -68,6 +68,8 @@ During a demo the robot answers these with a wink and "that one is private":
 | Memories and diary | What it knows about you stays out of its answers, birthdays included (it won't count down to yours or anyone else's), and it learns nothing new from the room |
 | Messages from other systems | Home Assistant, scripts and anything else that sends it a message |
 
+It also stops calling whoever is talking by your name, since that may be anybody.
+
 Each one has its own switch under **What stays private**. Nobody in the room can start an update.
 
 What still works: timers, reminders up to an hour away ("remind me in a minute to clap"), the time,
