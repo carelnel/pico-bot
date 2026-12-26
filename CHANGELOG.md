@@ -5,7 +5,7 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
-For a home with more than one robot. All of it is in the server: no firmware file changed. Tried with pretend robots and the virtual one, not with real ones yet.
+For a home with more than one robot. All of it is in the server: no firmware file changed. Tried with pretend robots, not with real ones yet.
 
 - **Rooms.** Give each robot a room on its overview, picked from a list or with a name of your own. **My robots** then has a row for each room, and one for all of them, to mute, dim, play music or put to sleep. Or say it: "mute the kitchen", "play some jazz in the lounge", "you live in the study".
 - **Announcements.** "Tell the kitchen that dinner is ready", "tell everyone it's time to go", or the new **Announce** card on Remote. Each robot follows its own sound settings, so one on do not disturb stays quiet, and you see which ones said it.
