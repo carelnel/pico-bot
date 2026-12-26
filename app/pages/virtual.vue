@@ -6,6 +6,8 @@ import { useEventListener } from '@vueuse/core'
 import type { VirtualParts } from '~/lib/virtual/engine'
 
 const v = useVirtualRobot()
+const { robots: paired } = useRobots()
+const me = computed(() => paired.value?.find((r) => r.virtual) ?? null)
 const { view, parts, quick, status, mic, on } = v
 useSettings()
 // Its own settings, whichever robot is picked in the menu; a link to a settings page picks this one.
@@ -187,6 +189,8 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
             <VirtualCaption v-if="view.saying" :text="view.saying" :at="view.sayingAt" class="max-h-40 w-fit max-w-[90%] rounded-2xl rounded-bl-md bg-primary/12 px-3 py-1.5 text-sm font-medium" />
             <p v-if="on && !view.heard && !view.saying" class="py-1.5 text-center text-sm text-muted-foreground">{{ parts.touch ? 'Click its face to pat it. ' : '' }}{{ parts.audio ? (mic === 'ok' ? 'Hold Talk and speak, or type below.' : 'Type below to talk to it.') : 'Without a speaker and microphone it only shows things.' }}</p>
           </div>
+
+          <RoomPicker v-if="on && me" :robot-id="me.id" :name="me.name" :room="me.room" class="px-1" />
 
           <!-- Talking to it -->
           <div class="space-y-2.5">

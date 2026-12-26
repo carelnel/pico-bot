@@ -11,6 +11,7 @@ import type { Correction } from './hearing'
 import { applyCorrections, distance, expand, fixName, respellings, restore, soundOf } from './hearing'
 import { parseWhen } from './when'
 import { cityZones } from './extras'
+import type { Places } from './rooms'
 
 /** The last thing the robot did, for sentences that only make sense after it. */
 export interface LastCommand {
@@ -31,6 +32,8 @@ export interface UnderstandOptions {
   last?: LastCommand | null
   /** Music is playing: "louder" and "next" are about the music. */
   musicPlaying?: boolean
+  /** The rooms and the other robots, for "tell the kitchen" and "mute Moss". */
+  places?: Places
 }
 
 export type Via = 'exact' | 'respelled' | 'sound' | 'follow-up'
@@ -139,6 +142,8 @@ function followUp(t: string, last: LastCommand, now: Date, musicPlaying: boolean
     if (k === 'guard_start') return { key: 'guard_stop' }
     if (k === 'lamp_on') return { key: 'lamp_off' }
     if (k === 'music_play') return { key: 'music_stop' }
+    const back: Record<string, string> = { mute: 'unmute', unmute: 'mute', dim: 'brighten', brighten: 'dim', play: 'music_stop', sleep: 'wake', louder: 'quieter', quieter: 'louder' }
+    if (k === 'room_do' && back[last.match.target ?? '']) return { key: 'room_do', target: back[last.match.target!], places: last.match.places }
   }
 
   // "Make it fifteen", "actually, twenty minutes", "no, half past".
@@ -217,15 +222,15 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
     const f = followUp(t, fresh ?? { match: { key: '' }, at: 0 }, now, music)
     if (f) return { match: f, via: 'follow-up' }
   }
-  const direct = matchCommand(text, o.robotName, names, now)
+  const direct = matchCommand(text, o.robotName, names, now, o.places)
   if (direct) return { match: music ? forMusic(direct) : direct, via: 'exact' }
   if (t.split(' ').length > 14) return null
   for (const r of respellings(t, text)) {
-    const m = matchCommand(r.text, o.robotName, names, now) ?? (fresh ? followUp(r.text, fresh, now, music) : null)
+    const m = matchCommand(r.text, o.robotName, names, now, o.places) ?? (fresh ? followUp(r.text, fresh, now, music) : null)
     if (m) {
       // A respelling may fix the command's own words, never the thing being asked about: "buy a
       // house" must not become a shopping item because "buy" could also have been "bye".
-      const named = ['switch', 'time_in', 'show_face', 'show_chest', 'forget', 'remind_cancel', 'timer_cancel'].includes(m.key) ? m.target ?? '' : ''
+      const named = ['switch', 'time_in', 'show_face', 'show_chest', 'forget', 'remind_cancel', 'timer_cancel'].includes(m.key) ? m.target ?? '' : (m.places ?? []).map((p) => p.name).join(' ')
       const free = new Set(`${m.text ?? ''} ${m.when?.rest ?? ''} ${named}`.toLowerCase().split(/[\s|]+/))
       if ([...r.changed.keys()].some((w) => free.has(w))) continue
       // The words of a reminder or a list item stay the way they were said.
@@ -244,7 +249,7 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
 /** Small talk that gives way when something real was asked in the same breath. */
 const social = new Set(['hello', 'thanks', 'praise', 'sorry'])
 /** Commands whose own words can hold an "and": the whole sentence is theirs. */
-const greedy = new Set(['remember', 'choose', 'birthday_add', 'sum', 'spell', 'convert', 'remind_set', 'event_add'])
+const greedy = new Set(['remember', 'choose', 'birthday_add', 'sum', 'spell', 'convert', 'remind_set', 'event_add', 'announce'])
 
 /** The places a sentence could be cut in two: "and", "then", "also", a comma, a full stop. */
 function cuts(text: string): number[][] {

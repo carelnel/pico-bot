@@ -206,10 +206,11 @@ export const privateCommands: Record<string, PrivateGroup> = {
   remind_list: 'reminders', alarm_list: 'reminders', alarm_set: 'reminders', alarm_cancel: 'reminders', remind_cancel: 'reminders', remind_back: 'reminders', missed: 'reminders',
   list_add: 'lists', list_read: 'lists', list_remove: 'lists', list_clear: 'lists',
   remember: 'memory', recall: 'memory', forget: 'memory', birthday_add: 'memory',
+  announce: 'messages',
 }
 
 /** Commands nobody in an audience should be able to give, whatever is kept private. */
-export const ownerOnlyCommands = ['update_self']
+export const ownerOnlyCommands = ['update_self', 'update_all', 'room_do', 'room_set']
 
 /** A reminder set during a demo ("remind me in a minute to clap") is part of the fun, if it is soon. */
 export const DEMO_REMINDER_MINUTES = 60

@@ -9,6 +9,8 @@ import { defaultReplies } from './replies'
 import type { SpokenWhen } from './when'
 import { parseWhen } from './when'
 import { cityZones, tryConvert } from './extras'
+import type { Place, Places } from './rooms'
+import { matchPlaces, placeOf } from './rooms'
 
 export const commandGroups = ['Everyday', 'Reminders & timers', 'Your day', 'Lists & notes', 'Sound & light', 'Music', 'Focus', 'The robot', 'Fun', 'Chat'] as const
 
@@ -154,6 +156,12 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'days_until', title: 'How long until…', group: 'Your day', examples: ['How many days until Christmas?', 'How long until Friday?', 'How many days until the 3rd of March?'], does: 'Counts the days to a date, a weekday, a holiday or your birthday, and shows the number on its chest.', replies: ['days_until', 'days_until_today', 'days_until_unknown', 'birthday_unknown'], expression: 'thinking', chest: 'calendar' },
   { key: 'sum', title: 'Quick sums', group: 'Everyday', examples: ['What\'s 12 times 9?', 'What is 15 percent of 80?', 'What\'s 144 divided by 12?'], does: 'Plus, minus, times, divided by, percent and square roots, worked out on the spot.', replies: ['sum', 'sum_unknown'], expression: 'thinking', chest: 'scan' },
   { key: 'day_summary', title: 'How was my day?', group: 'Your day', examples: ['How was my day?', 'What did we do today?'], does: 'A short look back: reminders, timers, list items ticked off and how much you talked.', replies: ['day_summary', 'day_summary_quiet'], expression: 'happy', chest: 'check' },
+  { key: 'announce', title: 'Tell another room', group: 'The robot', examples: ['Tell the kitchen that dinner is ready', 'Announce that we are leaving in ten minutes', 'Ask the study if they want tea'], does: 'The robots there say it out loud, each in the way its own sound settings allow. Name a room, a robot, or everyone. Good for one robot in each room; with a single robot there is nobody to tell.', replies: ['announce_sent', 'announce_shown', 'announce_held', 'announce_off', 'announce_nowhere', 'announce_alone', 'announcement', 'announcement_from'], expression: 'happy', chest: 'notification', gesture: 'wave', needs: 'A second robot' },
+  { key: 'room_do', title: 'Look after a whole room', group: 'The robot', examples: ['Mute the kitchen', 'Dim the bedroom', 'Play some jazz in the lounge', 'Mute all the robots'], does: 'Mute, unmute, louder, quieter, dim, brighten, music on or off, sleep and wake up, for every robot in a room at once. Also with a number: "set the volume in the kitchen to forty".', replies: ['room_done', 'room_playing', 'room_off', 'room_nowhere'], expression: 'happy', chest: 'check', needs: 'A room for each robot (My robots)' },
+  { key: 'room_which', title: 'Which room it is in', group: 'The robot', examples: ['Which room are you in?'], does: 'Says the room it was given.', replies: ['room_which', 'room_unknown'], expression: 'thinking', chest: 'speaking' },
+  { key: 'room_set', title: 'Give it a room', group: 'The robot', examples: ['You are in the kitchen now', 'This is the bedroom'], does: 'Remembers the room it stands in, for "tell the kitchen" and "mute the bedroom". The same as picking one on its page.', replies: ['room_set'], expression: 'happy', chest: 'check' },
+  { key: 'update_all', title: 'Update every robot', group: 'The robot', examples: ['Update all the robots'], does: 'Every robot that is behind fetches the newest version over Wi-Fi. One that is switched off does it when it is back.', replies: ['update_all', 'update_all_current'], expression: 'thinking', chest: 'wifi' },
+  { key: 'banter', title: 'Chat with the other robot', group: 'Fun', examples: ['Talk to each other', 'Have a chat with the other robot', 'Talk to each other about the weather'], does: 'Two robots have a short, silly conversation, each in its own voice and character. With an AI set up it is a new one every time, about anything you name. A tap on either one ends it.', replies: ['banter_start', 'banter_alone', 'banter_busy', 'banter_muted'], expression: 'excited', chest: 'sparkle', needs: 'A second robot' },
 ]
 
 /** Lines the robot says that aren't answers to a command. Personalities can word these too. */
@@ -226,6 +234,7 @@ export const replyPlaceholders: Record<string, string> = {
   face: 'the face it is pulling ("surprised")',
   answer: 'the answer to a sum, in words',
   summary: 'what happened today, in a sentence or two',
+  place: 'a room, a robot or everyone, as you would say it ("the kitchen")',
 }
 
 // --- numbers and times in words -----------------------------------------------------------------
@@ -400,6 +409,8 @@ export interface CommandMatch {
   list?: string
   /** A volume, a brightness, or the two ends of "a number between 1 and 10". */
   numbers?: number[]
+  /** The rooms and robots it is about ("tell the kitchen", "mute everyone"). */
+  places?: Place[]
 }
 
 export const rules: [string, RegExp][] = [
@@ -497,6 +508,7 @@ export const rules: [string, RegExp][] = [
   ['mode_normal', /^(you can (talk|speak|make noise|chat) (again|now)|i'?m not busy (any ?more|now)|okay you can talk|disturb me again)$/],
   ['music_stop', /^(stop (it|that) playing|that'?s enough music|no more music|turn (that|it) off|switch (that|it) off|silence the music)$/],
   ['sleep', /^(off to bed|i'?m going to (bed|sleep)|i'?m off to bed|sleep (well|tight)|sweet dreams|lights out|you can (go to )?sleep( now)?|have a (nap|sleep|rest)|rest now|shut ?down for the night)$/],
+  ['update_all', /^(update|upgrade) (all|every|everyone|everybody)( of)?( the| my| our)?( other)?( robots?| bots?)?$/],
 ]
 
 const listOf = (said: string | undefined): string => (/to ?do|task|chore|jobs?/.test(said ?? '') ? 'todo' : 'shopping')
@@ -617,7 +629,7 @@ export function trySum(heard: string): number | null {
   }
 }
 
-function matchStructured(t: string, full: string, now: Date, personalityNames: string[]): CommandMatch | null {
+function matchStructured(t: string, full: string, now: Date, personalityNames: string[], places?: Places): CommandMatch | null {
   let m: RegExpExecArray | null
 
   // "Remind me to call the bank when I'm back": kept until the presence sensor sees you again.
@@ -902,6 +914,16 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   const answer = trySum(t)
   if (answer !== null) return { key: 'sum', result: answer }
 
+  // "Talk to each other", "have a chat with Moss about the weather".
+  const chat = /^(?:(?:you two |both of you |now )?(?:talk|speak|chat) (?:to|with) (each other|one another|the other (?:robot|one)|.+?)|(?:have|start) a (?:little |short |quick |silly )?(?:chat|conversation|talk|natter)(?: (?:with|to) (each other|one another|the other (?:robot|one)|.+?))?|(?:let'?s hear|show us) (?:you|the two of you|you two) (?:talk|chat)(?: to (each other|one another|the other (?:robot|one)))?)(?: (?:about|on) (.+))?$/.exec(t)
+  if (chat) {
+    const said = chat[1] ?? chat[2] ?? chat[3] ?? ''
+    const other = said && !/^(?:each other|one another|the other (?:robot|one))$/.test(said) ? placeOf(said, places) : null
+    if (/^(?:each other|one another|the other (?:robot|one))$/.test(said)) return { key: 'banter', text: chat[4] }
+    // "Have a chat with my mum" is not for two robots; neither is "have a chat", which is meant for the two of you.
+    if (other && other.kind !== 'everyone') return { key: 'banter', text: chat[4], places: [other] }
+  }
+
   // Personalities: "switch to grumble", "change personality to captain nova", "next personality", "be reginald".
   const sw = /^(?:switch|change|swap|turn)(?: (?:your|the))?(?: personality| voice| character| mode)?(?: (?:to|into|over to)) (.+)$/.exec(full) ?? /^(?:be|become|talk like|switch personalities?|change personalities?|change (?:your )?personality|switch (?:your )?personality)(?: (.+))?$/.exec(full) ?? /^(next|another|different|new|random) personality$/.exec(t)
   const ask = /^(?:(?:can|could|may) i (?:talk|speak|chat) (?:to|with)|let me (?:talk|speak|chat) (?:to|with)|i want(?: to (?:talk|speak) to)?|bring (?:back|out|me)|get me|give me|put) (.+?)(?: again| on| back)?$/.exec(full)
@@ -919,14 +941,17 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
 /**
  * Which built-in command a sentence is, if any. `personalityNames` lets "switch to Reginald" work
  * with personalities the person wrote themselves; `now` is the robot's wall-clock time, for
- * "remind me at three".
+ * "remind me at three"; `places` the rooms and the other robots, for "tell the kitchen".
  */
-export function matchCommand(heard: string, robotName = '', personalityNames: string[] = [], now = new Date()): CommandMatch | null {
+export function matchCommand(heard: string, robotName = '', personalityNames: string[] = [], now = new Date(), places?: Places): CommandMatch | null {
   const t = normalizeHeard(heard, robotName, personalityNames)
   if (!t || t.split(' ').length > 40) return null
+  // "Mute the kitchen", "tell everyone that dinner is ready": before the rest, or it would be "play jazz in the kitchen" by name.
+  const elsewhere = matchPlaces(heard, robotName, personalityNames, places)
+  if (elsewhere) return elsewhere
   // "Switch to Pico" when the robot is called Pico: keep the name at the end for this one.
   const full = normalizeHeard(heard, robotName, personalityNames, false)
-  const structured = matchStructured(t, full, now, personalityNames)
+  const structured = matchStructured(t, full, now, personalityNames, places)
   if (structured) {
     // A list said with commas ("milk, eggs and bread") is three things, not one.
     if ((structured.key === 'list_add' || structured.key === 'list_remove') && heard.includes(',')) {

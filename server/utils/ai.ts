@@ -25,7 +25,7 @@ import { addDiary, diaryLines, memoriesFor } from './memory'
 import { getPersonality, houseRules } from './personality'
 import { moodFor } from './quirks'
 import { listItems, pendingReminders, toWallClock } from './reminders'
-import { conversations, getRobot } from './robots'
+import { conversations, getRobot, robotsToTell } from './robots'
 import { getSettings, timeZone, settingsFor } from './settings'
 import { getWeather, weatherForPrompt } from './weather'
 import type { DemoState } from './demo'
@@ -297,6 +297,8 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
   ].join('\n\n')
 
   const live: string[] = [`It is ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: timeZone() }).format(new Date())} (local time).`]
+  const others = robotsToTell().filter((r) => r.id !== robotId)
+  if (others.length) live.push(`${robotId && getRobot(robotId).room ? `You are in this room: ${getRobot(robotId).room}. ` : ''}The other robots here: ${others.map((r) => `${r.name}${r.room ? ` (${r.room})` : ''}`).join(', ')}. To pass a message on, use "do" with "tell the kitchen that ...", with the room, the robot's name or "everyone".`)
   live.push(...ownNotes(robotId, heard, settings, guests, known))
   if (robotId && settings.quirks.enabled) {
     try {
