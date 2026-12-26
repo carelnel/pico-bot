@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 124 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 133 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -50,6 +50,9 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "What's next?"<br>"When is my next meeting?" | The next thing in your calendar and when it starts. | A calendar link, or events in the robot's own calendar |
 | "Brief me"<br>"What's the plan today?"<br>"Give me the rundown" | The weather, today's calendar and today's reminders in one go. It can also say this by itself each morning. |  |
 | "Add lunch with Sam to my calendar tomorrow at one"<br>"Schedule a dentist appointment on Friday at 10"<br>"Put the school play in the calendar on Thursday at six" | Saves it in the robot's own calendar (which your phone can subscribe to), or straight into a CalDAV calendar. |  |
+| "Cancel lunch with Sam"<br>"Cancel my meeting on Friday"<br>"Take the dentist off my calendar" | Takes it out of the robot's own calendar, or out of your CalDAV calendar if that is set up. If several fit, it asks which one. "Undo that" puts it back. |  |
+| "Move lunch with Sam to three"<br>"Move the dentist to Friday at ten"<br>"Push my next meeting back half an hour" | Changes the day, the time or both. Straight after adding or hearing about one, "make it four" or "move it to Friday" will do. Calendars added as a link are for reading only, and it says so. |  |
+| "Undo the calendar change"<br>"Put the meeting back" | Puts back the last event you cancelled or moved. Straight after the change, "undo that" is enough. |  |
 | "What did I miss?"<br>"Catch me up" | Reads out what it held back while do not disturb was on or it was muted. |  |
 | "Sam's birthday is on the 3rd of March"<br>"When is Sam's birthday?" | Remembers birthdays and tells you on the morning of the day. |  |
 | "I drank a glass of water"<br>"How much water have I had?" | Counts today's glasses and shows the number on its chest. |  |
@@ -62,10 +65,14 @@ Hold the talk button while you speak, or say the wake word first if you switched
 
 | Say | What happens | Needs |
 | --- | --- | --- |
-| "Add milk to the shopping list"<br>"Put "renew passport" on my to-do list"<br>"I need to buy batteries" | Two lists: shopping and to-do. Both are on the Today page of the portal. |  |
+| "Add milk to the shopping list"<br>"Put "renew passport" on my to-do list"<br>"I need to buy batteries" | The shopping and to-do lists are always there, and you can have others with names of your own. They are all on the Today page of the portal. |  |
 | "What's on the shopping list?"<br>"Read my to-do list" | Reads out what is on it. |  |
 | "Take milk off the shopping list"<br>"Cross off renew passport" | Removes it from the list. |  |
 | "Clear the shopping list" | Empties the list. |  |
+| "Make a packing list"<br>"Make a list called gifts"<br>"Add sunscreen to the packing list" | Starts a list with a name you choose. After that everything works as for the shopping list: add, read out, take off, clear. Adding to a list that isn't there yet starts it too. |  |
+| "What lists do I have?"<br>"Read me my lists" | Names your lists and says how much is on each. |  |
+| "Rename the packing list to camping" | Gives one of your own lists another name. What is on it stays. |  |
+| "Delete the packing list" | Removes one of your own lists with everything on it. The shopping and to-do lists can only be emptied. "Undo that" brings it back. |  |
 | "Remember that the spare key is under the blue pot"<br>"Make a note: the plumber comes on Tuesday" | Keeps it, and the AI knows it from then on ("where's the spare key?"). |  |
 | "What do you remember?"<br>"What are my notes?" | Reads back everything you asked it to remember. |  |
 | "Forget that"<br>"Forget about the plumber"<br>"Forget everything I told you" | Drops the last thing, the ones that match, or all of it. |  |
@@ -98,6 +105,8 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Next song"<br>"Skip this one"<br>"Previous song" | The next song (or the one before), or the next radio station. |  |
 | "What's playing?"<br>"What song is this?" | Says the song and who it is by, and scrolls it across its chest. |  |
 | "Turn the music up"<br>"Turn the music down" | Changes Spotify's volume, or the robot's own when it is the one playing. |  |
+| "Play rain sounds"<br>"Play the sea for half an hour"<br>"Fan noise"<br>"White noise" | Rain, the sea, a fan or white noise on the robot's own speaker, until you stop it or for as long as you say. It goes on by itself after you ask something, and gets softer over the last half minute. |  |
+| "Stop in 30 minutes"<br>"Play some jazz for an hour"<br>"Turn the music off at eleven"<br>"When does the music stop?"<br>"Cancel the sleep timer" | Stops whatever is playing (sounds, radio, your files or Spotify) after the time you say. |  |
 
 ## Focus
 

@@ -11,7 +11,7 @@ interface MusicInfo {
   tracks: number
   albums: string[]
   sample: string[]
-  robots: { id: string; name: string; online: boolean; playing: Played | null; own: string | null }[]
+  robots: { id: string; name: string; online: boolean; playing: Played | null; own: string | null; noise: string | null; stopsIn: number | null }[]
 }
 
 const { settings, save } = useSettings()
@@ -82,7 +82,7 @@ const query = ref('')
 const busy = ref(false)
 async function act(action: 'play' | 'stop' | 'next', q = '') {
   busy.value = true
-  const r = await api<{ playing?: Played | null; stopped?: boolean }>('/api/music/play', { method: 'POST', body: { action, query: q } })
+  const r = await api<{ playing?: Played | null; stopped?: boolean }>('/api/music/play', { method: 'POST', body: { action, query: q, robotId: robotId.value || undefined } })
   busy.value = false
   if (r?.playing) useToast().good(r.playing.where === 'me' ? `Playing ${r.playing.title} on the robot.` : `Playing ${r.playing.title} on ${r.playing.where}.`)
   else if (r && action === 'stop') useToast().show(r.stopped ? 'Stopped.' : 'Nothing was playing.')
@@ -102,7 +102,8 @@ const alarmChoices = computed(() => [
   ...(music.value?.stations ?? []).map((s) => ({ value: `radio:${s.name}`, label: `Radio: ${s.name}` })),
   ...(info.value?.tracks ? [{ value: 'folder', label: 'My own music, shuffled' }] : []),
 ])
-const playingNow = computed(() => info.value?.robots.find((r) => r.playing))
+const { robotId } = useCurrentRobot()
+const playingNow = computed(() => info.value?.robots.find((r) => r.id === robotId.value && r.playing) ?? info.value?.robots.find((r) => r.playing))
 </script>
 
 <template>
@@ -234,6 +235,8 @@ const playingNow = computed(() => info.value?.robots.find((r) => r.playing))
           </div>
         </div>
       </Card>
+
+      <SleepSoundsCard class="lg:col-span-2" :robot-id="playingNow?.id ?? robotId ?? ''" :noise="playingNow?.noise ?? null" :playing="Boolean(playingNow)" :stops-in="playingNow?.stopsIn ?? null" @changed="load" />
 
       <!-- Preferences -->
       <Card class="gap-5 px-6 lg:col-span-2">

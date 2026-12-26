@@ -29,7 +29,9 @@ export interface Today {
   timeZone: string
   reminders: TodayReminder[]
   past: TodayReminder[]
-  lists: { shopping: TodayItem[]; todo: TodayItem[] }
+  /** What is on each list, by the list's id. The first two are always there. */
+  lists: { shopping: TodayItem[]; todo: TodayItem[]; [own: string]: TodayItem[] }
+  listNames: { id: string; name: string; own: boolean }[]
   memories: { id: number; text: string; createdAt: string }[]
   events: TodayEvent[]
   ownEvents: number

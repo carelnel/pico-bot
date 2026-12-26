@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { adoptOverrides, dataDir, useDb } from './db'
 
 const tables = ['robots', 'settings', 'robot_settings', 'kv', 'reminders', 'list_items', 'memories', 'local_events'] as const
-// Sign-ins and passwords stay behind: a backup opened on another machine shouldn't be signed in to your Spotify.
-const privateKv = (key: string) => key.startsWith('portal-') || key === 'spotify-tokens' || key === 'spotify-pkce'
+// Sign-ins, passwords and your phones stay behind: a backup opened on another machine shouldn't be signed in to your Spotify.
+const privateKv = (key: string) => key.startsWith('portal-') || key.startsWith('phone-') || key === 'spotify-tokens' || key === 'spotify-pkce'
 
 export interface Backup {
   app: 'pico-bot'
@@ -43,7 +43,7 @@ export function restoreBackup(data: unknown): { rows: number; personalities: num
       if (!Array.isArray(rows)) continue
       // Only columns this version knows: a backup from an older (or newer) version still goes in.
       const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
-      if (table === 'kv') db.prepare("DELETE FROM kv WHERE key NOT LIKE 'portal-%' AND key NOT IN ('spotify-tokens', 'spotify-pkce')").run()
+      if (table === 'kv') db.prepare("DELETE FROM kv WHERE key NOT LIKE 'portal-%' AND key NOT LIKE 'phone-%' AND key NOT IN ('spotify-tokens', 'spotify-pkce')").run()
       else if (table === 'robots') {
         // Robots in the backup are updated in place, so their history stays; the others go.
         const keep = rows.map((r) => String((r as Record<string, unknown>).id))

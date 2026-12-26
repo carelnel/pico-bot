@@ -5,6 +5,13 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
+- **Move or cancel events by voice.** "Move lunch with Sam to three", "push my next meeting back half an hour", "cancel the dentist". It asks when two events fit, and "undo that" puts the last change back. Works for the robot's own calendar and for a CalDAV calendar. Calendars added as a link can only be read, and events that repeat are left alone. The **Today** page has a pencil next to events in the robot's own calendar.
+- **Lists with your own names.** "Make a packing list", or just "add sunscreen to the packing list". Rename, delete and undo by voice or on the **Today** page.
+- **Sleep and focus sounds.** Rain, the sea, a fan or white noise on the robot's own speaker, by voice or on the **Music** page. They go on after you ask it something.
+- **"Stop in 30 minutes"** for whatever is playing: sounds, radio, your own files or Spotify. "Play some jazz for an hour" and "turn the music off at eleven" work too.
+- **Reminders on your phone.** The new **Phone alerts** page sends reminders, alarms, meetings and more to your phone, when no presence sensor sees anyone or always. Through the free ntfy app, or as your browser's own notifications when the portal has an https address.
+- **Warnings about strong wind and strong sun**, next to rain, heat and frost, under **Weather & calendar → What it does with them**. Wind is on (gusts from 60 km/h), the UV index is off until you switch it on.
+
 ## 0.18.0 (2026-12-26)
 
 Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.

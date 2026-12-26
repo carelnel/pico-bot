@@ -11,9 +11,11 @@ import { basename, extname, join, relative, resolve } from 'node:path'
 import type { Readable } from 'node:stream'
 import type { Command } from '../../shared/protocol'
 import { marqueeFrames, framesToHex } from '../../shared/marquee'
+import type { NoiseKey } from '../../shared/sounds'
+import { MAX_STOP_SECONDS, noises } from '../../shared/sounds'
 import { dataDir, kvGet, kvSet } from './db'
 import { modernFirmware } from './notify'
-import { getRobot, queueCommand } from './robots'
+import { getRobot, hasQueued, queueCommand } from './robots'
 import { getSettings } from './settings'
 
 // --- Spotify ---------------------------------------------------------------------------------------
@@ -228,25 +230,31 @@ export function tracks(): Track[] {
 }
 
 export interface Playing {
-  source: 'spotify' | 'radio' | 'folder'
+  source: 'spotify' | 'radio' | 'folder' | 'noise'
   title: string
   where: string
   since: number
   /** For your own files: what comes next, as track ids. */
   queue?: string[]
   station?: string
+  /** For rain, sea or a fan: which. */
+  noise?: NoiseKey
   /** Started by an alarm: a tap on the robot's head stops it, wherever it plays. */
   alarm?: boolean
+  /** The robot's own speaker was needed for something else (it listened or talked) since this moment. */
+  pausedAt?: number
+  /** How many times in a row it stopped right after starting, so a station that is down isn't tried for ever. */
+  falls?: number
 }
 const playing = new Map<string, Playing>()
 export const nowPlaying = (robotId: string): Playing | null => playing.get(robotId) ?? null
 
-const robotCanPlay = (robotId: string): string | null => {
+const robotCanPlay = (robotId: string, needsFfmpeg = true): string | null => {
   const robot = getRobot(robotId)
   if (!robot.capabilities.audio && robot.firmware !== 'sim') return 'I have no speaker yet, so I can\'t play that myself.'
   const [major = 0, minor = 0] = (robot.firmware ?? '0').split('.').map(Number)
   if (robot.firmware !== 'sim' && !(major > 0 || minor >= 8)) return 'I need the 0.8 firmware before I can play music myself.'
-  if (!hasFfmpeg()) return 'The server needs ffmpeg before I can play music myself.'
+  if (needsFfmpeg && !hasFfmpeg()) return 'The server needs ffmpeg before I can play music myself.'
   return null
 }
 
@@ -275,7 +283,9 @@ function announce(robotId: string, title: string): void {
 function startOnRobot(robotId: string, path: string, now: Playing): void {
   playing.set(robotId, now)
   send(robotId, { type: 'music', path, title: now.title.slice(0, 80) })
-  announce(robotId, now.title)
+  // (No words across the chest for somebody who is trying to sleep.)
+  if (now.source === 'noise') send(robotId, { type: 'chest', name: now.noise === 'rain' ? 'rain' : 'music', seconds: 6 })
+  else announce(robotId, now.title)
 }
 
 function playStation(robotId: string, index: number): Playing {
@@ -291,6 +301,80 @@ function playTracks(robotId: string, list: Track[], what: string): Playing {
   return now
 }
 
+// --- sleep and focus sounds -------------------------------------------------------------------------
+
+/** Rain, the sea, a fan or white noise on the robot's own speaker (see noise.ts), for a while or until stopped. */
+export function playNoise(robotId: string, key: NoiseKey, seconds?: number): Played {
+  const no = robotCanPlay(robotId, false)
+  if (no) throw new MusicError(no)
+  const title = noises.find((n) => n.key === key)!.label
+  const now: Playing = { source: 'noise', title, where: 'me', since: Date.now(), noise: key }
+  stopMusicIn(robotId, seconds ?? null)
+  startOnRobot(robotId, `/api/device/music/noise?kind=${key}`, now)
+  return { title, where: 'me', source: 'noise' }
+}
+
+// --- stopping after a while -------------------------------------------------------------------------
+
+/** When each robot's music stops by itself. */
+const stopsAt = new Map<string, number>()
+/** A sleep sound gets softer over its last half minute instead of breaking off. */
+export const FADE_SECONDS = 30
+
+/** "Stop in thirty minutes", for whatever is playing. Null takes it back. */
+export function stopMusicIn(robotId: string, seconds: number | null): void {
+  if (seconds === null) stopsAt.delete(robotId)
+  else stopsAt.set(robotId, Date.now() + Math.min(MAX_STOP_SECONDS, Math.max(5, seconds)) * 1000)
+}
+
+/** How many seconds until the music stops by itself, or null when it plays on. */
+export function musicStopsIn(robotId: string): number | null {
+  const at = stopsAt.get(robotId)
+  return at === undefined ? null : Math.max(0, Math.round((at - Date.now()) / 1000))
+}
+
+/** A robot has one speaker: talking or listening ends what it was playing. These have no end of their own, so they can go on after it. */
+const goesOn = (p: Playing) => p.source === 'noise' || p.source === 'radio'
+const PAUSE_MS = 90_000
+
+/** After a question or a reminder: a sleep sound, or a station with a stop timer, goes on once the robot is quiet again. */
+function carryOn(robotId: string, was: Playing): void {
+  const since = Date.now() - was.pausedAt!
+  const robot = getRobot(robotId)
+  const heard = Date.parse(robot.lastSeen ?? '') >= was.pausedAt! + 2000
+  // It is playing already: something newer was started, or the end that was reported was the one before.
+  if (robot.state.music && heard) return void playing.set(robotId, { ...was, pausedAt: undefined })
+  if (since > PAUSE_MS || (was.source === 'radio' && !stopsAt.has(robotId) && since > 30_000)) {
+    playing.delete(robotId)
+    stopsAt.delete(robotId)
+    return
+  }
+  if (since < 4000 || !robot.online || robot.state.music || !['idle', 'clock', 'sleeping'].includes(robot.state.mode ?? 'idle')) return
+  if (!heard || hasQueued(robotId)) return
+  if (was.source === 'radio' && !stopsAt.has(robotId)) return
+  const at = was.source === 'radio' ? getSettings().music.stations.findIndex((s) => s.name === was.station) : 0
+  if (at < 0) return void playing.delete(robotId)
+  playing.set(robotId, { ...was, pausedAt: undefined, since: Date.now() })
+  queueCommand(robotId, { type: 'music', path: was.source === 'noise' ? `/api/device/music/noise?kind=${was.noise}` : `/api/device/music/radio?i=${at}`, title: was.title.slice(0, 80) }, 'system')
+}
+
+/** Every second: stops the music of each robot whose time is up, and picks up what a conversation cut off. */
+export function tickMusic(): void {
+  for (const [robotId, was] of playing) {
+    if (!was.pausedAt) continue
+    try {
+      carryOn(robotId, was)
+    } catch {
+      playing.delete(robotId) // the robot was removed
+    }
+  }
+  for (const [robotId, at] of stopsAt) {
+    if (Date.now() < at) continue
+    stopsAt.delete(robotId)
+    void (async () => stopMusic(robotId))().catch(() => null)
+  }
+}
+
 const shuffled = <T>(list: T[]): T[] => list.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v)
 
 // --- one front door --------------------------------------------------------------------------------
@@ -301,6 +385,8 @@ export interface Played { title: string; where: string; source: Playing['source'
 export async function playMusic(robotId: string, query = ''): Promise<Played> {
   const { music } = getSettings()
   const q = plain(query).replace(/^(some |the |a |my )/, '')
+  // Something new to play plays on, unless a time is said with it.
+  stopsAt.delete(robotId)
   const generic = !q || /^(music|something|anything|song|songs|tunes?)$/.test(q)
   const done = (p: Playing): Played => ({ title: p.title, where: p.where, source: p.source })
 
@@ -350,6 +436,7 @@ export async function playMusic(robotId: string, query = ''): Promise<Played> {
 export async function stopMusic(robotId: string): Promise<boolean> {
   const was = playing.get(robotId)
   playing.delete(robotId)
+  stopsAt.delete(robotId)
   const robot = getRobot(robotId)
   let stopped = false
   if (was && was.source !== 'spotify') {
@@ -391,6 +478,10 @@ export async function skipMusic(robotId: string, back = false): Promise<Played |
     startOnRobot(robotId, `/api/device/music/file?id=${next.id}`, now)
     return now
   }
+  if (was?.source === 'noise') {
+    const at = noises.findIndex((n) => n.key === was.noise)
+    return playNoise(robotId, noises[(at + (back ? noises.length - 1 : 1)) % noises.length]!.key, musicStopsIn(robotId) ?? undefined)
+  }
   if (was?.source === 'radio') {
     const { stations } = getSettings().music
     const at = stations.findIndex((s) => s.name === was.station)
@@ -406,8 +497,10 @@ export async function skipMusic(robotId: string, back = false): Promise<Played |
 export function onMusicTouch(robotId: string): void {
   const was = playing.get(robotId)
   if (!was) return
-  if (was.source !== 'spotify') playing.delete(robotId)
-  else if (was.alarm) void stopMusic(robotId).catch(() => null)
+  if (was.source !== 'spotify') {
+    playing.delete(robotId)
+    stopsAt.delete(robotId)
+  } else if (was.alarm) void stopMusic(robotId).catch(() => null)
 }
 
 /** A song the robot was playing itself came to its end: on to the next one in the queue. */
@@ -415,7 +508,17 @@ export function onMusicEnd(robotId: string): void {
   const was = playing.get(robotId)
   if (!was || was.source === 'spotify' || Date.now() - was.since < 3000) return
   if (was.source === 'folder' && was.queue?.length) void skipMusic(robotId).catch(() => null)
-  else playing.delete(robotId)
+  else if (goesOn(was) && (musicStopsIn(robotId) ?? 1) > 0) {
+    const falls = Date.now() - was.since < 15_000 ? (was.falls ?? 0) + 1 : 0
+    if (falls < 3) playing.set(robotId, { ...was, pausedAt: Date.now(), falls })
+    else {
+      playing.delete(robotId)
+      stopsAt.delete(robotId)
+    }
+  } else {
+    playing.delete(robotId)
+    stopsAt.delete(robotId)
+  }
 }
 
 export async function whatsPlaying(robotId: string): Promise<Played | null> {
