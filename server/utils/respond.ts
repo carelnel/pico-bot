@@ -1,6 +1,7 @@
 // What the robot says back to someone: a built-in voice command when the words are one (fast, no AI),
 // otherwise the AI, in character. Both robots and the portal's "Talk to it" box come through here.
 import { matchOwn, runOwn } from './own'
+import { sampleVarsFor } from './samples'
 import type { CommandMatch } from '../../shared/commands'
 import type { LastCommand } from '../../shared/understand'
 import { understand } from '../../shared/understand'
@@ -32,7 +33,7 @@ import { AiDown, askAi, canSearch, diaryLater, downMessage, lookUp, writeDiary }
 import { keepMemory } from './memory'
 import { addLocalEvent, removeLocalEvent, upcomingEvents } from './calendar'
 import type { Vars } from './character'
-import { baseVars, line, listWords, personalityFor, pick, voiceFor } from './character'
+import { baseVars, knowsWho, line, listWords, personalityFor, pick, voiceFor } from './character'
 import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, weatherSentence } from './day'
 import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSoundMode, soundNow } from './notify'
 import { getPersonality, listPersonalities } from './personality'
@@ -182,7 +183,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
   const found = voiceCommands.find((c) => c.key === match.key)
   const def = found!
   const look = { expression: found?.expression ?? ('happy' as ExpressionKey), chest: found?.chest ?? 'off', gesture: found?.gesture ?? ('none' as GestureKey) }
-  const vars: Vars = baseVars(p, robotId)
+  const vars: Vars = baseVars(p, robotId, who)
   // Answer "good morning" with good morning, whatever the clock says.
   const greeted = /good (morning|afternoon|evening)/i.exec(heard)
   if (greeted) vars.greeting = `Good ${greeted[1]!.toLowerCase()}`
@@ -529,7 +530,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
         updateSection('ai', { personality: next.id }, who)
       }
       const bye = await say('switch', { persona: next.name })
-      const hello = await line(next, 'hello', { ...baseVars(next, robotId) })
+      const hello = await line(next, 'hello', baseVars(next, robotId, who))
       return { ...look, say: `${bye} ${hello}`.trim(), personality: next.id }
     }
 
@@ -733,7 +734,8 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
         const [mo, d] = settings.quirks.ownerBirthday.split('-').map(Number)
         at = nextDate(mo!, d!, wallNow())
       }
-      const what = raw.replace(/^my /, 'your ').replace(/^./, (c) => c.toUpperCase())
+      // In a shared room "my birthday" is still the owner's: the only one it knows. It says whose it is.
+      const what = (at && raw === 'my birthday' && !knowsWho(who, settings) ? `${vars.owner}'s birthday` : raw.replace(/^my /, 'your ')).replace(/^./, (c) => c.toUpperCase())
       if (!at) return { ...look, expression: 'confused', chest: 'off', say: await say('days_until_unknown', { what: raw.replace(/^my /, 'your ') }) }
       const days = daysUntil(at)
       if (!dry) kvSet('countdown', { label: what, date: `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` })
@@ -817,7 +819,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (days <= 0) return { ...look, expression: 'excited', chest: 'sparkle', say: await say('days_until_today') }
       const count = days === 1 ? 'one day' : days % 7 === 0 && days >= 14 ? `${numberWords(days / 7)} weeks` : `${numberWords(days)} days`
       const then: Later[] = days <= 99 ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(days)]), ms: 1000, loops: 0, seconds: 6, label: `${days} days` }]] : []
-      return { ...look, expression: days <= 7 ? 'excited' : look.expression, say: await say('days_until', { count, what: what.replace(/^my /, 'your ').replace(/^your birthday$/, robotId ? 'my birthday' : 'your birthday') }), then }
+      return { ...look, expression: days <= 7 ? 'excited' : look.expression, say: await say('days_until', { count, what: raw === 'my birthday' && !knowsWho(who, settings) ? `${vars.owner}'s birthday` : what.replace(/^my /, 'your ').replace(/^your birthday$/, robotId ? 'my birthday' : 'your birthday') }), then }
     }
     case 'sum': {
       const answer = sayNumber(match.result ?? NaN)
@@ -1156,7 +1158,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
           // What it had begun to say stands; otherwise it owns up.
           found = pieces.join(' ')
           if (!found) {
-            found = speechify(await line(p, 'look_up_failed', baseVars(p, robotId))).text
+            found = speechify(await line(p, 'look_up_failed', baseVars(p, robotId, who))).text
             hooks.onSentence?.(found)
           }
           if (!(error instanceof AiDown)) console.error('[look up]', error)
@@ -1207,7 +1209,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     const down = error instanceof AiDown ? error : new AiDown('error', settings.ai.provider, error instanceof Error ? error.message : String(error))
     if (down.reason === 'error') console.error('[ai]', down.message)
     // Said in character, with what still works; the portal gets the plain reason as well.
-    const say = speechify(await line(p, downLine[down.reason] ?? 'error', baseVars(p, robotId))).text || 'I can\'t think right now.'
+    const say = speechify(await line(p, downLine[down.reason] ?? 'error', baseVars(p, robotId, who))).text || 'I can\'t think right now.'
     const off = down.reason === 'off'
     return deliver({ heard, say, expression: off ? 'sleepy' : 'sad', chest: 'warning', gesture: off ? 'none' : 'droop', source: 'system', personality: p.id, problem: downMessage(down) })
   }
@@ -1294,9 +1296,9 @@ const sampleVars: Vars = {
 }
 
 /** Every reply key filled in for one personality, for the cheat sheet. */
-export async function sampleReplies(personalityId: string) {
+export async function sampleReplies(personalityId: string, robotId: string | null = null) {
   const p = await getPersonality(personalityId)
-  const vars = { ...baseVars(p, null), ...sampleVars }
+  const vars = { ...baseVars(p, null, robotId), ...sampleVars }
   const out: Record<string, { lines: string[]; fromPico: boolean }> = {}
   const pico = await getPersonality('pico')
   for (const key of allReplyKeys) {

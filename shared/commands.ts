@@ -180,7 +180,7 @@ export const replyKeys = allReplyKeys.filter((k) => !(k in defaultReplies))
 /** Placeholders a reply line can use. */
 export const replyPlaceholders: Record<string, string> = {
   name: 'the robot\'s name',
-  owner: 'the owner\'s name (or the personality\'s word for them, like "boss")',
+  owner: 'the owner\'s name (or the personality\'s word for them, like "boss"). In a shared room, a line that speaks to somebody always gets that word',
   greeting: 'good morning, good afternoon or good evening',
   time: 'the time, in words',
   a: 'the first answer to a quiz question',
