@@ -716,6 +716,8 @@ class Robot:
                              'life': 1, 'show': True, 'speedtest': True, 'panels': 1, 'micCheck': True,
                              # The stopwatch, timers and the like on its face.
                              'ticker': 1,
+                             # Drawings with an answer: a die, a coin, the moon.
+                             'sketches': 1,
                              # Conversations: it listens again by itself after an answer.
                              'talk': 1},
         }

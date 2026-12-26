@@ -505,7 +505,7 @@ export class VirtualRobot {
   /** What a real robot tells the server about how it was built. */
   private capabilities() {
     const p = this.parts
-    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true, talk: 1, panels: 1, ticker: 1 }
+    return { matrix: p.chest === 'none' ? false : p.chest, audio: p.audio ? 'i2s' : false, servos: p.arms, touch: p.touch ? 'pad' : false, presence: p.presence, knob: p.knob, buttons: p.buttons ? { left: 1, center: 2, right: 3 } : false, virtual: true, life: 1, show: true, speedtest: true, talk: 1, panels: 1, ticker: 1, sketches: 1 }
   }
 
   private async announce() {

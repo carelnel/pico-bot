@@ -126,6 +126,11 @@ All of this is on **Face & chest**.
 - **Timers and the stopwatch.** While a stopwatch, a timer or a focus session runs, it ticks away on
   the face. A tap brings the eyes back and the timer runs on; ask "how long is left?" to see it again.
   Choose between as long as it runs, for a moment, or never.
+- **Drawings with its answers.** Roll a dice and it tumbles across the face; flip a coin, ask the
+  magic eight ball, play rock paper scissors, guess the number or a quiz, and you see it happen. So
+  do days until a date, sunrise and sunset, tonight's moon, the time in another city, your glasses of
+  water and an alarm that goes off. They stay for a few seconds after the words. One switch turns
+  them all off.
 - **What's playing.** The song, who it is by and how far along it is: when a song starts, for as long
   as it plays, or never. Spotify you started on your phone counts too if you switch that on.
 

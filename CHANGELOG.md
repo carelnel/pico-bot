@@ -7,6 +7,12 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 - **Answers no longer lose the names in them.** The AI writes titles in italics, and the robot took anything in italics for an action to act out, like *waves*, and left it out: ask for a book and you got its rating and release date without its title. Now only real actions are left out. A year at the end of a sentence, a title that is a link and a "#1" are said too, and the AI is told to put the name first and keep figures to one or two.
 - **Conversations read like a chat.** Under **Activity** on a robot's page the oldest is now at the top and the newest at the bottom, and the list opens at the newest. Before, the newest question came first with its answer below it, so it read in neither direction. **Talk to it** on the **Brain** page now scrolls along with the answers too.
+Goes with a new firmware version: the drawings on its face need it, on older robots everything works as before.
+
+- **Drawings with its answers.** A die tumbles across its face, a coin spins and lands, and the magic eight ball floats up its answer. Rock paper scissors shows its hand, guess the number an arrow up or down, "pick a number" rolls its digits, and the quiz your score.
+- **Things you ask get one too**: a calendar for the days until Christmas, the sun on its path for sunrise and sunset, tonight's moon (the right way round for where you live), a clock for the time in Tokyo and a glass that fills up as you count your water. An alarm that goes off is a ringing alarm clock.
+- "Stop the music in 30 minutes" shows the time left for a moment, and again when you ask. It doesn't stay, because it is there to fall asleep with.
+- **Face & chest → Looks & pictures → Drawings with its answers** shows them all, and turns them off. Each robot has its own switch.
 
 ## 0.19.0 (2026-12-26)
 
