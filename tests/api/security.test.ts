@@ -13,6 +13,24 @@ describe('robots and the things only they may fetch', () => {
   beforeAll(async () => void (s = await startServer()))
   afterAll(() => s.stop())
 
+  it('plays rain at the pace of the clock, and only to a robot that was told to', async () => {
+    const r = robot(s, 'pb-rain')
+    await r.pair()
+    await r.beat()
+    expect((await s.api('/api/device/music/noise?kind=rain')).status).toBe(401)
+    expect((await r.get('/api/device/music/noise?kind=cymbals')).status).toBe(404)
+    // Nothing was started, so there is nothing to hear.
+    expect((await r.get('/api/device/music/noise?kind=rain')).text).toBe('')
+    expect((await s.api('/api/music/play', { body: { action: 'noise', noise: 'rain', seconds: 5, robotId: 'pb-rain' } })).status).toBe(200)
+    const began = Date.now()
+    const got = await fetch(`${s.url}/api/device/music/noise?kind=rain`, { headers: r.headers })
+    const sound = new Uint8Array(await got.arrayBuffer())
+    // About five seconds of it, which take about five seconds to arrive, and then it ends.
+    expect(Date.now() - began).toBeGreaterThan(2500)
+    expect(sound.length / 32000).toBeGreaterThan(3.5)
+    expect(sound.length / 32000).toBeLessThan(8)
+  })
+
   it('pairs a robot and hands it its settings on the first heartbeat', async () => {
     const pico = robot(s, 'pb-pico')
     expect((await pico.beat()).status).toBe(401)
