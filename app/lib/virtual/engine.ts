@@ -75,6 +75,8 @@ export interface VirtualView {
   busy: boolean
   /** What it is saying, as a caption (also shown when there is no voice). */
   saying: string
+  /** How far through `saying` its voice is, 0 to 1 (1 when it has finished or nothing is being said). */
+  sayingAt: number
   heard: string
   music: string | null
   /** The microphone is open for a question. */
@@ -105,7 +107,7 @@ export function blankView(): VirtualView {
   return {
     power: 'off', link: 'ok', mode: 'idle', screen: 'eyes', scene: { name: '', n: 0 }, eyes: { name: '', n: 0 }, season: '', speed: null, expression: 'neutral', text: null, clock: null, volumeRing: null, brightness: 80,
     chest: 'heartbeat', chestColor: null, chestFrames: null, chestBrightness: 40, gesture: { name: '', n: 0 }, arms: { left: null, right: null, n: 0 }, boot: 0,
-    look: null, weather: null, volume: 70, muted: false, present: true, busy: false, saying: '', heard: '', music: null, recording: false, micLevel: 0, typeNow: 0,
+    look: null, weather: null, volume: 70, muted: false, present: true, busy: false, saying: '', sayingAt: 1, heard: '', music: null, recording: false, micLevel: 0, typeNow: 0,
     wake: 'off', wakeNote: '', robotName: '', recordSeconds: 5, log: [],
   }
 }
@@ -528,7 +530,7 @@ export class VirtualRobot {
     this.todo = []
     this.wakeOn = false
     if (this.view.power !== 'off') this.log('note', 'Switched off.')
-    Object.assign(this.view, { power: 'off', busy: false, recording: false, saying: '', music: null, typeNow: 0, wake: 'off', volumeRing: null, speed: null, screen: 'eyes' })
+    Object.assign(this.view, { power: 'off', busy: false, recording: false, saying: '', sayingAt: 1, music: null, typeNow: 0, wake: 'off', volumeRing: null, speed: null, screen: 'eyes' })
   }
 
   // --- the loops -------------------------------------------------------------------------------
@@ -922,6 +924,18 @@ export class VirtualRobot {
     this.view.busy = true
     try {
       const playing = (this.speaking = sound.play(res.body, rate, this.loudness()))
+      // For the caption, which marks the word being spoken: how much of the voice has come out.
+      // A reply that is still being made has no length yet, so it is judged by its text (about 65 ms a letter).
+      const length = Number(res.headers.get('content-length')) || (audio.live ? 0 : audio.bytes) || 0
+      const total = () => Math.max(length || this.view.saying.length * 0.065 * rate * 2, 1)
+      let over = false
+      void playing.done.finally(() => (over = true)).catch(() => {})
+      void (async () => {
+        while (!over) {
+          this.view.sayingAt = Math.min(length ? 1 : 0.97, playing.played() / total())
+          await this.io.sleep(70)
+        }
+      })()
       await playing.done
       return true
     } finally {
@@ -940,14 +954,22 @@ export class VirtualRobot {
     this.chestPlay(show || 'speaking')
     this.eyesMove(eyes) // a nod with "yes", a shake with "no"
     this.view.saying = text
+    this.view.sayingAt = 0
     this.sayingUntil = null
     if (text) this.log('said', text)
     if (gesture && gesture !== 'none' && this.cfg.motion.gestureWithMood !== false) this.gesture(gesture)
     const played = await this.play(audio).catch(() => false)
     if (run !== this.run) return
     // No speaker (or no voice): show it for about as long as it takes to say.
-    if (!played) await this.io.sleep(Math.min(8000, 400 + 60 * text.length))
+    if (!played) {
+      const ms = Math.min(8000, 400 + 60 * text.length)
+      for (let t = 0; t < ms && run === this.run; t += 100) {
+        this.view.sayingAt = t / ms
+        await this.io.sleep(100)
+      }
+    }
     if (run !== this.run) return
+    this.view.sayingAt = 1
     this.sayingUntil = this.now() + 6000
     this.idle()
     if (chestAfter && chestAfter !== 'speaking' && chestAfter !== 'off') this.chestPlay(chestAfter, 6)
