@@ -40,17 +40,23 @@ class WakeStream:
                     print('wake stream:', e)
                 self.connected = False
                 self.writer = None
-                if any(m.get('event') == '_listen' for m in self.inbox) and not self.robot.busy:
+                asked = [m for m in self.inbox if m.get('event') == '_listen']
+                if asked and not self.robot.busy:
                     # The talk button was pressed just as the connection went: the press still counts.
-                    asyncio.create_task(self.robot.converse())
+                    asyncio.create_task(self.robot.converse(None, asked[-1]['send']['talk']))
                 del self.inbox[:]
                 await asyncio.sleep_ms(5000)
             else:
                 await asyncio.sleep_ms(2000)
 
-    def request_listen(self):
-        """The talk button, or the portal's Listen command: record a question without the wake word."""
-        self.inbox.append({'event': '_listen'})
+    def request_listen(self, talk=False):
+        """The talk button, or the portal's Listen command: record a question without the wake word
+        (`talk`: and stay in conversation after it)."""
+        self.inbox.append({'event': '_listen', 'send': {'type': 'listen', 'talk': talk}})
+
+    def tell(self, what):
+        """About the question it is listening to: 'talk' (it begins a conversation) or 'enough' (never mind)."""
+        self.inbox.append({'event': '_tell', 'send': {'type': what}})
 
     async def _send_json(self, obj):
         data = json.dumps(obj).encode()
@@ -117,8 +123,8 @@ class WakeStream:
                     kind = msg.get('event')
                     if kind == '_closed':
                         return
-                    if kind == '_listen':
-                        await self._send_json({'type': 'listen'})
+                    if kind in ('_listen', '_tell'):
+                        await self._send_json(msg['send'])
                     elif kind == 'wake':
                         robot.stop_show()
                         robot.poke('voice')
@@ -131,6 +137,13 @@ class WakeStream:
                                 mic.deinit()
                                 mic = None
                             audio.beep(1175, 70)
+                    elif kind == 'again':
+                        # It has answered, and listens for what you say to that.
+                        if not robot.busy:
+                            robot.poke('voice')
+                            robot.mode = 'listening'
+                            robot.face.set('listening')
+                            robot.chest.play('listening')
                     elif kind == 'thinking':
                         robot.thinking(True)
                     elif kind == 'idle':

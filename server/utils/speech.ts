@@ -117,7 +117,7 @@ const START_WITHIN = 8
  * Anything that goes wrong on the way (an older speech service, a dropped connection) falls back
  * to the old way: the whole recording, once it is all here.
  */
-export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; robotId?: string; onEnd?: () => void }): { text: Promise<string>; done: Promise<number> } {
+export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; robotId?: string; startWithin?: number; onEnd?: () => void }): { text: Promise<string>; done: Promise<number> } {
   const { voice } = settingsFor(opts.robotId)
   const most = ((opts.maxSeconds ?? voice.listenSeconds) + 10) * opts.sampleRate * 2
   const chunks: Buffer[] = []
@@ -161,7 +161,7 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
   // The speech service listens at 16 kHz, which is what every robot records at.
   if (opts.sampleRate === 16000) {
     try {
-      const params = new URLSearchParams({ stt_model: voice.sttModel, language: voice.language, max_seconds: String(opts.maxSeconds ?? voice.listenSeconds + 2), quiet: String(voice.pauseSeconds), start: String(START_WITHIN), hotwords: (opts.hotwords ?? '').slice(0, 300) })
+      const params = new URLSearchParams({ stt_model: voice.sttModel, language: voice.language, max_seconds: String(opts.maxSeconds ?? voice.listenSeconds + 2), quiet: String(voice.pauseSeconds), start: String(opts.startWithin ?? START_WITHIN), hotwords: (opts.hotwords ?? '').slice(0, 300) })
       const socket = new WebSocket(`${speechUrl().replace(/^http/, 'ws')}/hear?${params}`)
       ws = socket
       socket.addEventListener('open', () => {

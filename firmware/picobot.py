@@ -31,7 +31,7 @@ GENTLE = False      # main.py sets it when the board keeps losing power just aft
 
 
 # What the touch buttons do until the server has said (shared/buttons.ts: 'ask' is anything it does).
-BUTTONS = {'left': {}, 'center': {}, 'right': {'tap': 'talk', 'hold': 'mute'}}
+BUTTONS = {'left': {}, 'center': {}, 'right': {'tap': 'talk', 'double': 'converse', 'hold': 'mute'}}
 
 
 def _talk_button():
@@ -114,6 +114,10 @@ class Robot:
         self.buttons = []
         self.hurry = False          # something was just asked with a button: check in now, not in two seconds
         self.asking = False         # a question is being recorded or answered
+        self.talking = False        # in a conversation: after each answer it listens again
+        self.cuts = 0               # times somebody cut in while it spoke
+        self.talk_cut = None        # when that last happened in a conversation
+        self.tapped_at = 0          # when a button that talks was last tapped
         try:
             import inputs
             # Pins that came from the portal are checked first: one the board needs for itself
@@ -468,13 +472,18 @@ class Robot:
         self.clock_until = None
         self.display.brightness(max(5, self.cfg['face'].get('brightness', 80) // 4))
 
-    def listen(self, keep_going=None):
-        """Talk button, long touch or the portal: through the wake word stream when it's running."""
+    def listen(self, keep_going=None, talk=False):
+        """Talk button, long touch or the portal: through the wake word stream when it's running.
+        `talk`: not for one question but for a conversation."""
         self.stop_show()
+        # "Wait, I meant...": cutting in on an answer in a conversation goes on with that conversation.
+        cut, self.talk_cut = self.talk_cut, None
+        if cut is not None and 0 <= time.ticks_diff(time.ticks_ms(), cut) < 3000:
+            talk = True
         if self.wake and self.wake.connected:
-            self.wake.request_listen()
+            self.wake.request_listen(talk)
         else:
-            asyncio.create_task(self.converse(keep_going))
+            asyncio.create_task(self.converse(keep_going, talk))
 
     def apply_config(self, cfg):
         """New settings from the server. They are only kept (and saved for the next start) once
@@ -628,7 +637,9 @@ class Robot:
                              # Which pin each touch button is on, and which of them rest high.
                              'buttons': {b.name: b.pin_no for b in self.buttons} or False, 'buttonsHigh': [b.name for b in self.buttons if b.rest],
                              # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial.
-                             'life': 1, 'show': True, 'speedtest': True},
+                             'life': 1, 'show': True, 'speedtest': True,
+                             # Conversations: it listens again by itself after an answer.
+                             'talk': 1},
         }
         shown = None
         failures = 0
@@ -1096,8 +1107,8 @@ class Robot:
                 elif not self.show_clock(cmd.get('seconds'), cmd.get('face')):
                     ok, error = False, 'no time from the server yet'
             elif kind == 'listen':
-                if self.audio and not self.busy:
-                    self.listen()
+                if self.audio and not self.busy and not self.asking and not self.talking:
+                    self.listen(None, bool(cmd.get('talk')))
                 else:
                     ok, error = False, 'no microphone fitted' if not self.audio else 'busy'
             elif kind == 'thinking':
@@ -1447,12 +1458,18 @@ class Robot:
     def use_buttons(self):
         cfg = self.cfg.get('buttons') or BUTTONS
         for b in self.buttons:
-            what = b.poll(self.button_plan(b), cfg.get('gap', 350), cfg.get('hold', 700))
+            plan = self.button_plan(b)
+            what = b.poll(plan, cfg.get('gap', 350), cfg.get('hold', 700), self.talks_on(plan))
             if b.stuck:
                 b.stuck = False     # (said once)
                 self.note('Its %s button seems to be pressed all the time' % b.name, 'Either something is touching it, or it rests the other way: change "rests high" for it on the robot\'s page in the portal, under Wi-Fi & update.')
             if what:
                 self.press(b, what)
+
+    def talks_on(self, plan):
+        """Tap to talk, double tap for a conversation. It doesn't wait to see which it is: it listens
+        at the first tap, and a second one makes a conversation of what it is already listening to."""
+        return plan.get('tap') == 'talk' and plan.get('double') == 'converse' and 'triple' not in plan
 
     def press(self, b, what):
         """A button was tapped once, twice or three times, or held. A few things it does itself, at
@@ -1462,22 +1479,35 @@ class Robot:
             self.stop_show()        # any button ends the show, and does nothing else
             self.event('press', '%s,%s,show' % (b.name, what))
             return
+        now = time.ticks_ms()
+        since = time.ticks_diff(now, self.tapped_at)
+        if act in ('talk', 'converse') and not self.busy and not self.asking and self.wake and self.wake.connected:
+            # Through the wake word connection the taps after the first arrive here.
+            if act == 'talk' and self.talks_on(self.button_plan(b)) and 0 <= since < (self.cfg.get('buttons') or BUTTONS).get('gap', 350) + 300:
+                self.tapped_at = time.ticks_add(now, -10000)
+                self.event('press', '%s,double,converse' % b.name)
+                self.wake.tell('talk')
+                return
+            if self.mode == 'listening':
+                self.wake.tell('enough')
+                return
         if self.busy or self.asking or self.mode == 'listening':
             return
-        if act in ('ask', 'talk') and self.in_demo() and self.alone():
+        if act in ('ask', 'talk', 'converse') and self.in_demo() and self.alone():
             self.start_show()       # nobody to ask, in front of people: the show, as with its talk button
             return
         if act == 'ask' and self.alone():
             self.cannot_ask()
             return
-        if act == 'talk' and not self.audio:
+        if act in ('talk', 'converse') and not self.audio:
             self.express('confused', 3)
             return
         self.event('press', '%s,%s,%s' % (b.name, what, act))
         self.hurry = True
-        if act == 'talk':
+        if act in ('talk', 'converse'):
+            self.tapped_at = now
             # Held, it listens for as long as the finger stays; tapped, until you stop talking or tap again.
-            self.listen(b.down if what == 'hold' else self._until_tapped(b))
+            self.listen(b.down if what == 'hold' and act == 'talk' else self._until_tapped(b), act == 'converse')
         elif act == 'mute':
             self.set_volume(0, True)
         elif act in ('louder', 'quieter'):
@@ -1506,11 +1536,22 @@ class Robot:
         self.chest.play('wifi', 3)
 
     def _until_tapped(self, b):
-        """For a recording that began with a tap: goes on until the button is tapped again."""
+        """For a recording that began with a tap: goes on until the button is tapped again. A second tap
+        straight after the first makes it a conversation instead."""
         began = time.ticks_ms()
         lifted = [False]
+        gap = (self.cfg.get('buttons') or BUTTONS).get('gap', 350)
+        more = self.talks_on(self.button_plan(b))
 
         def going():
+            nonlocal began, more
+            if more and not self.talking and b.tapped_again(gap):
+                more = False
+                began = time.ticks_ms()
+                b.swallow()
+                self.talking = True
+                self.event('press', '%s,double,converse' % b.name)
+                return True
             if time.ticks_diff(time.ticks_ms(), began) < 700:
                 return True         # (somebody who double-taps out of habit isn't finished yet)
             if not b.down():
@@ -1518,6 +1559,23 @@ class Robot:
             elif lifted[0]:
                 b.swallow()         # this tap was "that's all", not another question
                 return False
+            return True
+        return going
+
+    def _until_any(self):
+        """For the turns of a conversation after the first, which no button began: any button ends it."""
+        pressed = [self.talk] + [b.down for b in self.buttons]
+        # (One that is still down from before isn't "that's all".)
+        lifted = [not p() for p in pressed]
+
+        def going():
+            for i in range(len(pressed)):
+                if not pressed[i]():
+                    lifted[i] = True
+                elif lifted[i]:
+                    for b in self.buttons:
+                        b.swallow()
+                    return False
             return True
         return going
 
@@ -1717,6 +1775,7 @@ class Robot:
                 # Cut short by a person. The server hears of it, and whatever else it had
                 # lined up to say in this go is dropped.
                 self.interrupted = True
+                self.cuts += 1
                 self.event('interrupt', str(getattr(self.audio, 'cut_at', 0)))
             elif waits.stalled:
                 self.note('Its voice was cut short', 'The sound stopped arriving in the middle of a sentence. The Wi-Fi is probably weak where the robot stands.')
@@ -1744,6 +1803,7 @@ class Robot:
     def _hushed(self):
         """Told to be quiet before the first word was out: as good as said, and the rest is dropped."""
         self.interrupted = True
+        self.cuts += 1
         self.event('interrupt', '0')
         return True
 
@@ -1781,7 +1841,7 @@ class Robot:
             return True         # (and the input loop then starts listening: "wait, I meant...")
         for b in self.buttons:
             if b.pressed():
-                if self.button_plan(b).get('tap') != 'talk':
+                if self.button_plan(b).get('tap') not in ('talk', 'converse'):
                     b.swallow()     # this press was "be quiet" (the one that talks goes on to listen)
                 return True
         if self.knob and self.knob.sw and self.knob.sw.value() == 0:
@@ -1824,10 +1884,26 @@ class Robot:
         if expression and expression != self.cfg['face'].get('idleExpression', 'neutral'):
             self.express(expression, 4)
 
-    async def converse(self, keep_going=None):
-        """Listens, sends the recording to the server, and says the answer."""
-        if self.busy:
+    async def converse(self, keep_going=None, talk=False):
+        """Listens, sends the recording to the server, and says the answer. In a conversation (`talk`,
+        or a second tap on the way) it goes on listening after each answer, until nobody says
+        anything, a button is pressed or the server says that was a goodbye. After a question of its
+        own it listens once more."""
+        if self.busy or self.asking:
             return
+        self.talking = talk
+        how = 'talk' if talk else 'tap'
+        try:
+            while how:
+                how = await self._exchange(how, keep_going)
+                keep_going = self._until_any()
+        finally:
+            self.talking = False
+            self.hurry = True       # whatever the server lined up to come after this needn't wait
+
+    async def _exchange(self, how, keep_going):
+        """One question and its answer. Returns how it should listen on: 'more' (the conversation goes
+        on), 'answer' (it asked something) or None."""
         await self.stop_music()
         self.poke('voice')
         self.face.neural(False)
@@ -1840,7 +1916,7 @@ class Robot:
         # and the recording ends at the first sign of an answer. X-Early-Stop: 2 says so: the body
         # comes in pieces and ends when it ends, and the answer need not wait for all of it.
         seconds = self.cfg['voice'].get('listenSeconds') or self.cfg['voice'].get('recordSeconds', 5)
-        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 2\r\n'
+        headers = 'Content-Type: application/octet-stream\r\nX-Sample-Rate: 16000\r\nX-Play-Rate: 16000\r\nX-Early-Stop: 2\r\nX-Asked: %s\r\n' % how
         # Cut short a moment ago to say this: the server hears of it with the recording, not from a
         # check-in that could arrive while it is already working on the new answer.
         cut = [e for e in self.events if e['type'] == 'interrupt']
@@ -1895,8 +1971,29 @@ class Robot:
             self.asking = False
             if s:
                 s.close()
+        again = answer.get('again')
+        if again == 'talk':
+            self.talking = True     # ("let's talk")
+        on = self.talking and answer.get('open')
+        if not answer.get('heard') and not answer.get('say'):
+            # Nobody said anything: that was it, without a word or a sound.
+            if kept:
+                kept.close()
+            self.idle()
+            return None
+        cuts = self.cuts
         await self.say(answer.get('say', ''), answer.get('audio'), answer.get('expression'), answer.get('chest'), answer.get('gesture'), kept, answer.get('eyes'))
+        if self.cuts != cuts:
+            # Somebody cut in. With a button that talks they are about to be listened to (press).
+            self.talk_cut = time.ticks_ms() if self.talking else None
+            return None
+        if on:
+            return 'more'
+        self.talking = False
+        if again == 'answer':
+            return 'answer'
         self.after(answer.get('after'))
+        return None
 
     def after(self, what):
         """Something to do once a reply is said: go to sleep, or show the clock for a bit."""

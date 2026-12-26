@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, CircleAlert, CircleCheck, DoorOpen, ExternalLink, FastForward, Keyboard, LoaderCircle, Lock, Mic, MicOff, Minus, MonitorPlay, Music, Plus, Power, Puzzle, ScrollText, Send, SlidersHorizontal, Sparkles, Square, UserRound, UserRoundX, Volume2, VolumeX } from '@lucide/vue'
+import { AudioLines, CircleAlert, CircleCheck, DoorOpen, ExternalLink, FastForward, Keyboard, LoaderCircle, Lock, MessagesSquare, Mic, MicOff, Minus, MonitorPlay, Music, Plus, Power, Puzzle, ScrollText, Send, SlidersHorizontal, Sparkles, Square, UserRound, UserRoundX, Volume2, VolumeX, X } from '@lucide/vue'
 import { buttonKeys, buttonLabels, slotLabel } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
 import { useEventListener } from '@vueuse/core'
@@ -49,7 +49,7 @@ function talkRelease() {
   downAt = 0
 }
 const talkLabel = computed(() => {
-  if (view.recording) return 'Listening… click when done'
+  if (view.recording) return view.talking ? 'Your turn… click when done' : 'Listening… click when done'
   if (view.typeNow) return 'Waiting for you to type'
   if (view.mode === 'speaking') return 'Interrupt'
   return mic.value === 'ok' ? 'Talk' : 'Talk (by typing)'
@@ -205,6 +205,18 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
               >
                 <component :is="view.recording || view.mode === 'speaking' ? Square : mic === 'ok' ? Mic : Keyboard" class="size-5" /> {{ talkLabel }}
               </Button>
+              <Button
+                size="lg"
+                class="h-12 rounded-2xl px-4"
+                :variant="view.talking ? 'destructive' : 'secondary'"
+                :disabled="view.power !== 'on' || !parts.audio"
+                :aria-pressed="view.talking"
+                :aria-label="view.talking ? 'End the conversation' : 'Have a conversation'"
+                title="It keeps listening after every answer, until you say nothing. Double-clicking Talk does the same."
+                @click="v.conversation"
+              >
+                <component :is="view.talking ? X : MessagesSquare" class="size-5" /> {{ view.talking ? 'End' : 'Chat' }}
+              </Button>
             </div>
             <div v-if="view.recording" class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
               <div class="h-full rounded-full bg-primary transition-[width] duration-100" :style="{ width: `${Math.min(100, Math.round(view.micLevel * 400))}%` }" />
@@ -275,7 +287,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
           </div>
 
           <template v-if="mic === 'ok'">
-            <p class="text-sm text-pretty text-muted-foreground">Hold <b class="text-foreground">Talk</b> while you speak and let go when you are done, or click it once and speak: it stops when you stop talking, and after {{ view.recordSeconds }} seconds at the latest. The recording goes to this server's own speech service, exactly as a robot's would. The first time, the browser asks whether this page may use the microphone.</p>
+            <p class="text-sm text-pretty text-muted-foreground">For a conversation, double-click <b class="text-foreground">Talk</b> or click <b class="text-foreground">Chat</b>: it listens again after every answer until you say nothing. For one question, hold <b class="text-foreground">Talk</b> while you speak and let go when you are done, or click it once and speak: it stops when you stop talking, and after {{ view.recordSeconds }} seconds at the latest. The recording goes to this server's own speech service, exactly as a robot's would. The first time, the browser asks whether this page may use the microphone.</p>
             <div class="flex flex-wrap items-center gap-3">
               <Button variant="secondary" size="sm" class="rounded-xl" :disabled="checking" @click="checkMic"><LoaderCircle v-if="checking" class="animate-spin" /><Mic v-else /> Check the microphone</Button>
               <p class="text-sm" :class="view.wake === 'problem' ? 'text-warn-text' : 'text-muted-foreground'">

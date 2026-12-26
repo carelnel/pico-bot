@@ -7,7 +7,7 @@ import type { ButtonSlot } from '../../shared/buttons'
 import { boards, sharesTalkButton } from '../../shared/boards'
 import { understand } from '../../shared/understand'
 import { buttonPending, onButton, phraseFor, tryButton } from '../../server/utils/buttons'
-import { kvSet } from '../../server/utils/db'
+import { closeDb, kvSet, migrations, useDb } from '../../server/utils/db'
 import { activeGame } from '../../server/utils/games'
 import { alert, isRinging } from '../../server/utils/notify'
 import { announce, commandHistory, conversations, getRobot, pair, touchRobot } from '../../server/utils/robots'
@@ -55,18 +55,35 @@ describe('the list of actions', () => {
     expect(buttonSettings.parse(defaultButtons)).toEqual(defaultButtons)
     expect(defaultButtons.right.tap.do).toBe('talk')
     // Tap to talk never waits for a second tap.
+    expect(defaultButtons.right.double.do).toBe('converse')
     expect(tapWaits(defaultButtons.right)).toBe(false)
+    expect(tapWaits({ ...defaultButtons.right, double: slot('time') })).toBe(true)
+    expect(tapWaits({ ...defaultButtons.right, tap: slot('time') })).toBe(true)
     expect(buttonSettings.safeParse({ ...defaultButtons, left: { ...defaultButtons.left, tap: slot('explode') } }).success).toBe(false)
   })
 
   it('tells the robot what to do itself, what to ask, and leaves out what does nothing', () => {
     expect(robotButtons(defaultButtons)).toEqual({
-      left: { tap: 'ask', double: 'ask', triple: 'ask', hold: 'ask' }, center: { tap: 'ask', double: 'ask', triple: 'ask', hold: 'ask' }, right: { tap: 'talk', hold: 'mute' }, gap: 350, hold: 700,
+      left: { tap: 'ask', double: 'ask', triple: 'ask', hold: 'ask' }, center: { tap: 'ask', double: 'ask', triple: 'ask', hold: 'ask' }, right: { tap: 'talk', double: 'converse', hold: 'mute' }, gap: 350, hold: 700,
     })
+    // A robot from before conversations: its single tap must not start waiting for a second one.
+    expect(robotButtons(defaultButtons, false).right).toEqual({ tap: 'talk', hold: 'mute' })
     set('left', 'tap', slot('say', ''))
     expect(slotUsed(settingsFor(null).buttons.left.tap)).toBe(false)
     const cfg = robotConfig(settingsFor(null)) as unknown as { buttons: { left: object } }
     expect(cfg.buttons.left).toEqual({ double: 'ask', triple: 'ask', hold: 'ask' })
+  })
+})
+
+describe('buttons saved before conversations', () => {
+  it('get the double tap where the page had written down "nothing", and nowhere else', () => {
+    const old = { ...defaultButtons, right: { ...defaultButtons.right, double: slot('none') } }
+    updateSection('buttons', old)
+    updateSection('buttons', { right: { ...old.right, tap: slot('time') } }, id)
+    useDb().exec(`PRAGMA user_version = ${migrations.length - 1}`)
+    closeDb()
+    expect(settingsFor(null).buttons).toEqual(defaultButtons)
+    expect(settingsFor(id).buttons.right).toMatchObject({ tap: slot('time'), double: slot('none') })
   })
 })
 

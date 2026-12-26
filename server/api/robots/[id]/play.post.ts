@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { stopShow, startShow, resumeShow } from '../../../utils/perform'
 import { allStories, storyPlan, stretchPlan } from '../../../utils/play'
 import { countPlay, endGame } from '../../../utils/games'
-import { interruptRobot, tellRobot } from '../../../utils/respond'
-import { getRobot, queueCommand } from '../../../utils/robots'
+import { interruptRobot, listenAgain, tellRobot } from '../../../utils/respond'
+import { getRobot } from '../../../utils/robots'
 import { settingsFor } from '../../../utils/settings'
 
 // Starts a story, a stretch or a game on this robot from the portal, or stops what it is doing.
@@ -45,6 +45,6 @@ export default defineEventHandler(async (event) => {
   // A game: said to it as if you had asked out loud, and then it listens for your answer.
   if (!text) throw createError({ statusCode: 400, statusMessage: 'Which game?' })
   const reply = await tellRobot(robot.id, text)
-  if (reply.listen) queueCommand(robot.id, { type: 'listen' }, 'system')
+  if (robot.capabilities.audio) listenAgain(robot.id, reply, text)
   return { ok: true, say: reply.say }
 })

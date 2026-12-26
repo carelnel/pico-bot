@@ -101,6 +101,10 @@ very good, quite, indeed, I dare say, rather, a touch, splendid, most irregular,
 - Very good. Good night, {owner}.
 - I'll retire, then. Do ring if you need me.
 
+### talk_start
+- With pleasure. What shall we discuss?
+- I am at your disposal. What is on your mind?
+
 ### stop
 - Very good.
 - As you wish.

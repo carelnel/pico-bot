@@ -153,6 +153,7 @@ export function useVirtualRobot() {
     talkDown: () => engine().talkDown(),
     talkUp: () => engine().talkUp(),
     talkClick: () => engine().talkClick(),
+    conversation: () => engine().conversation(),
     endListening: () => engine().endListening(),
     type: (text: string) => engine().type(text),
     setPresent: (present: boolean) => engine().setPresent(present),

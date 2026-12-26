@@ -105,6 +105,10 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 - Finally. Night, boss.
 - Sleep. Now that's a command I can get behind.
 
+### talk_start
+- Fine. Talk. What is it?
+- I suppose I have the time. What's on your mind?
+
 ### stop
 - Fine.
 - Right. Stopped.

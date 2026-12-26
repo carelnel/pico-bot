@@ -1,7 +1,7 @@
 import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
-import { interruptRobot, replyToRobot } from '../../utils/respond'
+import { interruptRobot, replyToRobot, talkIsOver } from '../../utils/respond'
 import { hearLive } from '../../utils/speech'
-import { heardFed, likelyWords } from '../../utils/hearing'
+import { askedOf, heardFed, likelyWords, waitFor } from '../../utils/hearing'
 import { eyesFor } from '../../../shared/look'
 import { isVirtual } from '../../utils/virtual'
 
@@ -20,6 +20,10 @@ export default defineEventHandler(async (event) => {
   touchRobot(robot.id, { mode: 'listening' }, undefined, true)
   markActive(robot.id)
 
+  // How it came to be listening: a tap, a conversation, or an answer to something it asked.
+  const asked = askedOf(getHeader(event, 'x-asked'))
+  const ended = talkIsOver(robot.id, asked)
+
   // A virtual robot whose page has no microphone (browsers only allow one on a secure page) sends
   // what was typed instead of a recording. From there on it is the same conversation.
   const typed = getHeader(event, 'x-typed')
@@ -28,14 +32,21 @@ export default defineEventHandler(async (event) => {
     try {
       said = decodeURIComponent(typed).trim().slice(0, 500)
     } catch { /* not what the page sends: treated as nothing heard */ }
-    return replyToRobot(robot.id, said, playRate, started)
+    return replyToRobot(robot.id, said, playRate, started, { asked })
   }
 
   // A virtual robot that sent its recording a piece at a time (/api/device/hear): that was it.
   const fed = getHeader(event, 'x-heard') === 'fed' && isVirtual(robot.id) ? heardFed(robot.id) : null
   if (fed) {
-    const reply = await replyToRobot(robot.id, (await fed).trim(), playRate, started)
+    const reply = await replyToRobot(robot.id, (await fed).trim(), playRate, started, { asked })
     return { ...reply, eyes: eyesFor(reply.say) }
+  }
+
+  if (ended) {
+    // The conversation was closed while it was still speaking ("goodnight", through the AI). The
+    // answer, with nothing in it, ends the recording; the rest of that is not listened to.
+    event.node.req.resume()
+    return replyToRobot(robot.id, '', playRate, started, { asked })
   }
 
   const hotwords = await likelyWords(robot.id)
@@ -49,13 +60,14 @@ export default defineEventHandler(async (event) => {
     sampleRate: recordRate,
     hotwords,
     robotId: robot.id,
+    startWithin: waitFor(robot.id, asked),
     onEnd: () => {
       if (early && !res.headersSent && !res.writableEnded) res.writeProcessing()
     },
   })
   const text = (await hearing.text).trim()
   touchRobot(robot.id, { mode: 'thinking' }, undefined, true)
-  const reply = await replyToRobot(robot.id, text, playRate, started)
+  const reply = await replyToRobot(robot.id, text, playRate, started, { asked })
   // The answer goes out once the robot has finished sending: it does not read before that. A robot
   // from 0.17 on ("2") ends its recording at the first sign of an answer, so should the "102" have
   // been lost on the way (something in between that doesn't pass it on), the answer itself is that sign.

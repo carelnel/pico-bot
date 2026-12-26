@@ -96,6 +96,10 @@ mm, gently, no rush, that's nice, little by little, cosy, ah, lovely
 - Mm. Night night.
 - Okay. Resting now.
 
+### talk_start
+- I'd like that. What's on your mind?
+- Sit a while. What shall we talk about?
+
 ### stop
 - Okay.
 - Mm, alright.

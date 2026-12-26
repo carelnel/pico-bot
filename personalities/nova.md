@@ -97,6 +97,10 @@ copy that, roger, sensors show, on it, steady as she goes, commander, all system
 - Entering hyper-sleep. Night, commander.
 - Powering down to standby. Wake me if the aliens come.
 
+### talk_start
+- Channel open. What's on your mind?
+- Comms are live. What are we discussing?
+
 ### stop
 - Copy that.
 - Standing down.

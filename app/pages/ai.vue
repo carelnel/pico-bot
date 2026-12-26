@@ -193,6 +193,9 @@ async function ask() {
           <Field label="Starts talking at the first sentence" hint="It speaks while the AI is still writing the rest, so you wait less. Off: it waits for the whole answer." inline><Switch v-model="talk.sentenceBySentence" /></Field>
           <Field label="May ask you things back" hint="Off: it answers and leaves it there." inline><Switch v-model="talk.askBack" /></Field>
           <Field label="Listens again after a question" hint="When it asks something (or a game is on), the microphone opens by itself for your answer." inline><Switch v-model="talk.listenAfterQuestion" /></Field>
+          <Field :label="`In a conversation it waits ${talk.answerSeconds} s for you`" hint="A double tap on the talk button, its wake word or “let's talk” starts a conversation: it listens again after every answer. Say nothing for this long, or “that's all”, and it is over.">
+            <input v-model.number="talk.answerSeconds" type="range" min="4" max="20" class="w-full" aria-label="Seconds it waits for you in a conversation" />
+          </Field>
           <Field label="Looks things up on the web" :hint="ai.provider === 'openai' && talk.openaiBaseUrl ? 'Not with an AI server of your own: only Claude and OpenAI can search.' : 'For today\'s news, scores, prices and opening hours it says “let me check”, searches, and tells you what it found. Each search costs about a cent on top of the answer.'" inline><Switch v-model="talk.webSearch" :disabled="ai.provider === 'none'" aria-label="Looks things up on the web" /></Field>
 
           <div>

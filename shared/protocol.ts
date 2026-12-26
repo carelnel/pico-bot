@@ -55,7 +55,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     left: z.number().min(0).max(180).optional(),
     right: z.number().min(0).max(180).optional(),
   }),
-  z.object({ type: z.literal('listen') }),
+  /** Opens the microphone: for one question, or (`talk`) for a conversation. */
+  z.object({ type: z.literal('listen'), talk: z.boolean().optional() }),
   z.object({ type: z.literal('thinking'), on: z.boolean() }),
   z.object({ type: z.literal('text'), text: z.string().min(1).max(40), seconds: z.number().min(1).max(60).optional() }),
   z.object({ type: z.literal('identify') }),
@@ -152,7 +153,7 @@ export function describeCommand(c: Command): string {
     case 'servo':
       return `Move arms (${(['left', 'right'] as const).filter((k) => c[k] !== undefined).map((k) => `${k} ${c[k]}°`).join(', ')})`
     case 'listen':
-      return 'Start listening'
+      return c.talk ? 'Start a conversation' : 'Start listening'
     case 'thinking':
       return c.on ? 'Thinking animation on' : 'Thinking animation off'
     case 'text':
