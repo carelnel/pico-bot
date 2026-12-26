@@ -1,5 +1,6 @@
 // A stand-in for Spotify Soloist, for tests: the same options, files, messages and sound card, and a
-// steady tone for a song. Written from Spotify's documentation; the real one was not used.
+// steady tone for a song. Written from Spotify's documentation; starting up and the files were compared
+// with the real one (2.1.1), playing was not.
 // The "phone" in these tests is a message of its own on the same socket: { type: 'phone', do: … }.
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -89,7 +90,10 @@ server.on('upgrade', (req, socket) => {
   peer.onMessage = (text) => {
     const m = JSON.parse(text)
     if (m.type === 'phone') {
-      if (m.do === 'pick') {
+      if (m.do === 'pick' && readFileSync(join(data, 'api-key'), 'utf8').startsWith('refused')) {
+        console.error('login failed: make sure the API key is valid')
+        say(auth())
+      } else if (m.do === 'pick') {
         loggedIn = active = true
         writeFileSync(join(data, 'session'), '')
         say(auth())

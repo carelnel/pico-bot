@@ -186,14 +186,16 @@ sound fades out. The **Music** page has buttons for all of this.
 ## Spotify on the robot's own speaker
 
 Your robot can be in the Spotify app's list of devices, like any other speaker. You need Spotify
-Premium, and it is off until you set it up on the **Music** page, under **Spotify on the robot's
-speaker**:
+Premium and a server on Debian 13 or Ubuntu 24.04 (Debian 12 is too old for Spotify's player). It is
+off until you set it up on the **Music** page, under **Spotify on the robot's speaker**:
 
 1. Make a free personal key on [Spotify's page](https://developer.spotify.com/dashboard/soloist)
    and paste it in.
 2. Press **Switch on**. Your server downloads Spotify's own player for home-made devices.
 3. On a phone on the same Wi-Fi as the server, open Spotify, tap the **devices** icon and pick your
    robot. That signs it in, once.
+
+Spotify only checks the key at that last step. If it isn't right, the Music page says so then.
 
 From then on you pick it in the Spotify app whenever you like. Pause, skip and volume in the app
 work. When you talk to the robot the song waits and goes on afterwards, and a tap on its head

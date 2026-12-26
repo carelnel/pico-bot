@@ -323,7 +323,7 @@ with Thonny; see **Keeping up to date** below.
 - **Spotify on the robot's own speaker** (`server/utils/soloist.ts`), off until you switch it on:
   the server runs [Spotify Soloist](https://developer.spotify.com/documentation/soloist), Spotify's
   own player for home-made devices, and the robot is a device in the Spotify app. You need Premium
-  and a free personal key from Spotify. Soloist is not part of Pico-Bot: your server downloads it
+  and a free personal key from Spotify, and Debian 13 or Ubuntu 24.04. Soloist is not part of Pico-Bot: your server downloads it
   from Spotify when you switch it on, and renews it because each build stops after 90 days. It
   plays into a private PulseAudio, and the server passes that on to the robot.
 - **Radio and your own files** play on the robot's speaker: the server turns the stream or file

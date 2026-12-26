@@ -94,7 +94,7 @@ const asksKey = computed(() => !props.speaker.hasKey || newKey.value)
       </template>
       <li :class="!asksKey && 'list-none'">
         <Button :disabled="busy || !speaker.packages || (asksKey && !key.trim())" @click="send('on')"><LoaderCircle v-if="busy" class="animate-spin" /> {{ speaker.on ? 'Save the key' : 'Switch on' }}</Button>
-        <p v-if="asksKey" class="mt-1 text-xs text-muted-foreground">Your server then downloads Soloist, Spotify's own player for home-made devices, from Spotify, and keeps it up to date.</p>
+        <p v-if="asksKey" class="mt-1 text-xs text-muted-foreground">Your server then downloads Soloist, Spotify's own player for home-made devices, from Spotify, and keeps it up to date. It needs Debian 13 or Ubuntu 24.04; Debian 12 is too old for it.</p>
       </li>
     </ol>
 

@@ -99,11 +99,21 @@ describe.skipIf(!canRun)('Spotify on the robot\'s own speaker', () => {
     expect((await speaker()).on).toBe(false)
   })
 
+  it('says so when Spotify turns the key down, which only shows once somebody picks the robot', async () => {
+    expect((await s.api('/api/music/speaker', { body: { action: 'on', robotId: 'pb-dj', key: 'refused-key-000' } })).status).toBe(200)
+    await until(async () => (await speaker()).state === 'waiting', 'it to wait for a phone')
+    await dial()
+    tap({ type: 'phone', do: 'pick' })
+    await until(async () => /Check that the key is right/.test((await speaker()).problem ?? ''), 'it to say the key is wrong')
+    expect((await speaker()).state).toBe('waiting')
+    phone.close()
+  }, 40_000)
+
   it('starts with a key, which is shown nowhere, and waits to be picked in the Spotify app', async () => {
     const r = await s.api('/api/music/speaker', { body: { action: 'on', robotId: 'pb-dj', key: 'my-own-secret-key' } })
     expect(r.status).toBe(200)
-    await until(async () => (await speaker()).state === 'waiting', 'it to wait for a phone')
-    expect(await speaker()).toMatchObject({ name: 'pb-dj', hasKey: true, version: '9.9.9.1' })
+    await until(async () => (await speaker()).state === 'waiting' && !(await speaker()).problem, 'it to wait for a phone')
+    expect(await speaker()).toMatchObject({ problem: null, name: 'pb-dj', hasKey: true, version: '9.9.9.1' })
     for (const path of ['/api/music', '/api/settings', '/api/backup']) expect((await s.api(path)).text).not.toContain('my-own-secret-key')
     const running = execFileSync('ps', ['axww', '-o', 'args'], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(s.dataDir))
     expect(running.length).toBeGreaterThan(1)

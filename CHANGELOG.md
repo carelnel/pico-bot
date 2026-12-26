@@ -5,7 +5,7 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
-- **Spotify on the robot's own speaker.** Your robot can now be in the Spotify app's list of devices: pick it there and the music comes out of it. The server runs Spotify's own player for home-made devices (Spotify Soloist) for this. It needs Premium and a free personal key from Spotify, and it is off until you set it up on the **Music** page. The song waits while you talk to the robot. Works with the firmware the robot has.
+- **Spotify on the robot's own speaker.** Your robot can now be in the Spotify app's list of devices: pick it there and the music comes out of it. The server runs Spotify's own player for home-made devices (Spotify Soloist) for this. It needs Premium, a free personal key from Spotify and a server on Debian 13 or Ubuntu 24.04 (Debian 12 is too old for Spotify's player), and it is off until you set it up on the **Music** page. The song waits while you talk to the robot. Works with the firmware the robot has.
 
 ## 0.19.0 (2026-12-26)
 

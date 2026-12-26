@@ -129,6 +129,12 @@ function fail(text: string, detail?: string): void {
   if (trouble !== text) report('warn', 'Spotify on the robot\'s speaker', detail ? `${text}\n${detail}` : text)
   trouble = text
 }
+/** It goes on waiting for somebody to pick it, so this is no reason to start over. */
+function wrongKey(): void {
+  const text = 'Spotify turned the sign-in down. Check that the key is right (Use another key) and that your account has Premium, then pick the robot in the Spotify app again.'
+  if (trouble !== text) report('warn', 'Spotify on the robot\'s speaker', text)
+  trouble = text
+}
 
 // --- fetching the program -------------------------------------------------------------------------------
 
@@ -301,7 +307,11 @@ async function startPrograms(name: string): Promise<void> {
   player = child
   playingAs = name
   startedAt = Date.now()
-  const hear = (d: Buffer) => (lastWords = (lastWords + d).slice(-3000))
+  const hear = (d: Buffer) => {
+    lastWords = (lastWords + d).slice(-3000)
+    // It takes any key at first. Whether Spotify does shows when somebody picks the robot, and then it only says so here and waits on.
+    if (player === child && !now.loggedIn && /login failed/i.test(String(d))) wrongKey()
+  }
   child.stdout.on('data', hear)
   child.stderr.on('data', hear)
   child.on('error', () => {})
@@ -413,9 +423,9 @@ export function heard(text: string): void {
   if (m.type === 'error') return console.warn('[spotify speaker]', String(m.message).slice(0, 200))
   if (typeof m.logged_in === 'boolean') {
     now.loggedIn = m.logged_in
-    if (!m.logged_in) now.active = false
+    if (m.logged_in) trouble = null
+    else now.active = false
     state = m.logged_in ? 'ready' : 'waiting'
-    trouble = null
   }
   if (typeof m.is_active === 'boolean') now.active = m.is_active && now.loggedIn
   if (typeof m.status === 'string') {
