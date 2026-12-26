@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { plain, score, searchEntries, sectionId } from '../app/lib/search'
-import { navItems, tabBar } from '../app/lib/nav'
+import { folderFor, isFolder, navFolders, navGroups, navItems, robotSettingsPages, tabBar } from '../app/lib/nav'
 
 const pageFile = (to: string) => `app/pages${to === '/' ? '/index' : to}.vue`
 const components = new Map(globSync('app/components/**/*.vue').map((f) => [f.split('/').pop()!.replace('.vue', ''), f]))
@@ -84,6 +84,21 @@ describe('the portal search', () => {
 describe('the menu', () => {
   it('has a page file for every entry, and no page is left out', () => {
     for (const n of navItems) expect(() => source(n.to), n.to).not.toThrow()
+  })
+  it('stays short enough to fit on a screen: new pages go in a folder', () => {
+    expect(navGroups.flatMap((g) => g.entries).length).toBeLessThanOrEqual(18)
+    for (const f of navFolders) expect(f.items.length, f.label).toBeLessThanOrEqual(5)
+  })
+  it('lists every page once, and finds the folder it is in', () => {
+    expect(new Set(navItems.map((n) => n.to)).size).toBe(navItems.length)
+    expect(new Set(navFolders.map((f) => f.key)).size).toBe(navFolders.length)
+    expect(folderFor('/wake')?.label).toBe('Voice & hearing')
+    expect(folderFor('/')).toBeUndefined()
+    expect(navGroups.flatMap((g) => g.entries).filter(isFolder)).toEqual(navFolders)
+  })
+  it('keeps the settings on a robot\'s overview to pages about one robot', () => {
+    expect(robotSettingsPages.map((n) => n.to)).toEqual(expect.arrayContaining(['/studio', '/voice', '/ai', '/diagnostics']))
+    expect(robotSettingsPages.some((n) => ['/voices', '/remote', '/play'].includes(n.to))).toBe(false)
   })
   it('keeps the phone tab bar to pages that exist', () => {
     expect(tabBar.every(Boolean)).toBe(true)

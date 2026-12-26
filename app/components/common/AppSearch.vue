@@ -2,7 +2,7 @@
 import { Bot, CornerDownLeft, MessageSquareQuote, Monitor, Moon, Search, SlidersHorizontal, Sun, Volume2, VolumeX } from '@lucide/vue'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import type { Component } from 'vue'
-import { navItems } from '~/lib/nav'
+import { folderFor, navItems } from '~/lib/nav'
 import { plain, score, searchEntries, sectionId } from '~/lib/search'
 import { voiceCommands } from '~~/shared/commands'
 import { soundModes } from '~~/shared/settings'
@@ -85,7 +85,7 @@ const results = computed<Result[]>(() => {
       if (s) found.push({ ...a, score: s })
     }
     for (const n of navItems) {
-      const s = score(q, n.label, n.about, loose)
+      const s = score(q, n.label, `${n.about} ${folderFor(n.to)?.label ?? ''}`, loose)
       if (s) found.push({ key: `p-${n.to}`, group: 'Pages', title: n.label, detail: n.about, icon: n.icon, to: n.to, score: s + 1 })
     }
     for (const e of searchEntries) {

@@ -293,6 +293,21 @@ With more than one robot, each has settings of its own: another face, another vo
 word. The pages marked **per robot** below are about one robot at a time. Its name is at the top of
 the page and in the menu; tap it to switch to another robot. **Copy to**, next to the name, hands over what is on that page. Everything else is shared by all your robots.
 
+Pages that belong together share one line in the menu, such as **Voice & hearing**: click it and it
+unfolds. One line is unfolded at a time, so the menu stays short. The search at the top of the menu
+(Ctrl K) finds any page or setting by name.
+
+| Menu line | Pages in it |
+| --- | --- |
+| Voice & hearing | Voice, Wake word, Mic & speaker, Voice library |
+| Personality & brain | Personality, Brain (AI), Quirks & habits |
+| Sound & buttons | Sound & alerts, Buttons |
+| Memory & stats | Memory, Stats |
+| Calendar & phone | Weather & calendar, Phone alerts |
+| Away & demo | Away from home, Demo mode |
+| Set up a robot | Add a robot, Build & flash, Virtual robot |
+| Help & repair | Help, Diagnostics, Earlier settings, USB cable |
+
 | Page | For |
 | --- | --- |
 | My robots | Every robot, whether it is online, a mute for each, and an Overview to play with it and set up its Wi-Fi |

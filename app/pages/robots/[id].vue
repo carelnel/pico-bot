@@ -8,7 +8,7 @@ import { expressions, faceTheme, gestures } from '~~/shared/face'
 import type { Command, CommandRecord, RobotSummary } from '~~/shared/protocol'
 import { signalWords } from '~~/shared/signal'
 import { ago, when } from '~/lib/time'
-import { navGroups } from '~/lib/nav'
+import { robotSettingsPages } from '~/lib/nav'
 import { faceLook } from '~~/shared/settings'
 import { clockPalette } from '~~/shared/clock'
 import { reactions } from '~~/shared/reactions'
@@ -21,7 +21,6 @@ const { robots, refresh: refreshRobots } = useRobots()
 const settings = computed(() => settingsOf(id.value))
 // The settings pages in the menu are about the robot you opened last.
 watch(id, (now) => setCurrentRobot(now), { immediate: true })
-const settingsPages = navGroups.find((g) => g.key === 'robot')!.items
 const robot = ref<RobotSummary | null>(null)
 useHead({ title: () => `${robot.value?.name ?? 'Robot'} · Pico-Bot` })
 const history = ref<CommandRecord[]>([])
@@ -595,7 +594,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
             <p v-if="robots && robots.length > 1" class="text-sm text-muted-foreground">Only for {{ robot.name }}. Your other robots keep their own.</p>
           </div>
           <div class="grid grid-cols-2 gap-2 xl:grid-cols-3">
-            <NuxtLink v-for="p in settingsPages" :key="p.to" :to="p.to" class="flex items-start gap-3 rounded-2xl border bg-background/40 px-3 py-3 transition-colors hover:border-primary/60">
+            <NuxtLink v-for="p in robotSettingsPages" :key="p.to" :to="p.to" class="flex items-start gap-3 rounded-2xl border bg-background/40 px-3 py-3 transition-colors hover:border-primary/60">
               <component :is="p.icon" class="mt-0.5 size-5 shrink-0 text-primary" />
               <span class="min-w-0">
                 <span class="block text-sm leading-tight font-bold">{{ p.label }}</span>
