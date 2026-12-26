@@ -82,7 +82,9 @@ function takeClock(text: string): { clock: Clock; rest: string } | null {
  * (normalizeHeard does that).
  */
 export function parseWhen(text: string, now: Date): SpokenWhen | null {
-  let t = ` ${text.toLowerCase().replace(/[,]/g, ' ').replace(/\s+/g, ' ').trim()} `
+  // Typed with a colon ("7:15 every weekday"), it is a time, "at" or not; "05:30" is always the morning.
+  const typed = text.toLowerCase().replace(/(?:\b(?:at|by|around|about) )?\b(\d{1,2}):([0-5]\d)\b(?!:)(?!\s*[ap]\.? ?m\b)/g, (_, h: string, m: string) => ` at ${h} ${m}${/^0[1-9]$/.test(h) ? ' am' : ''} `).replace(/(\d):([0-5]\d)/g, '$1 $2')
+  let t = ` ${typed.replace(/[,]/g, ' ').replace(/\s+/g, ' ').trim()} `
   let repeat: Repeat = ''
   let weekday: number | null = null
   let dayOffset: number | null = null

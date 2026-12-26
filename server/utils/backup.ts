@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { BackupLook, BackupPart } from '../../shared/backup'
 import { backupParts } from '../../shared/backup'
 import { remember } from './changes'
+import { memoryReplaced } from './memory'
 import { adoptOverrides, dataDir, useDb } from './db'
 
 const tables = ['robots', 'settings', 'robot_settings', 'kv', 'reminders', 'list_items', 'memories', 'local_events'] as const
@@ -62,6 +63,8 @@ export function restoreBackup(data: unknown, parts?: readonly BackupPart[]): { r
 }
 
 function putBack(backup: ReturnType<typeof checked>, wants: (part: BackupPart) => boolean): { rows: number; personalities: number } {
+  // (Memory adds its own columns the first time it is used: they have to be there for the backup's to go in.)
+  memoryReplaced()
   const db = useDb()
   let count = 0
   const robotIds = () => (db.prepare('SELECT id FROM robots').all() as { id: string }[]).map((r) => r.id)
@@ -122,6 +125,7 @@ function putBack(backup: ReturnType<typeof checked>, wants: (part: BackupPart) =
     db.exec('ROLLBACK')
     throw createError({ statusCode: 400, statusMessage: `That backup could not be put back: ${(error as Error).message}` })
   }
+  memoryReplaced()
   let personalities = 0
   const dir = join(dataDir(), 'personalities')
   for (const [name, text] of wants('personalities') ? Object.entries(backup.personalities ?? {}) : []) {

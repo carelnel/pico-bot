@@ -16,12 +16,16 @@ import { voiceCommands } from '../../shared/commands'
 import type { Usage } from '../../shared/cost'
 import { cheapest, costCents, noUsage } from '../../shared/cost'
 import { ReplyReader, SentenceCutter } from '../../shared/stream'
+import { dayOf, daysLabel, streakOf } from '../../shared/habits'
 import { knowsWho } from './character'
+import { allHabits } from './habits'
 import { agendaForPrompt, upcomingEvents } from './calendar'
 import { zonedDate } from '../../shared/clock'
 import { spokenWhen } from '../../shared/when'
 import { kvGet, kvSet, useDb } from './db'
 import { addDiary, diaryLines, memoriesFor } from './memory'
+import { dateNote, toldToday } from './dates'
+import { topicKeys, topics } from '../../shared/facts'
 import { getPersonality, houseRules } from './personality'
 import { moodFor } from './quirks'
 import { listItems, pendingReminders, toWallClock } from './reminders'
@@ -43,6 +47,8 @@ export const actionSchema = z.object({
   when: z.string().default(''),
   /** Minutes from now (reminder, alarm, timer), or how long an event lasts. 0 when not used. */
   minutes: z.number().default(0),
+  /** For "remember": which category of its memory the fact belongs in. */
+  about: z.string().default('none').catch('none'),
 })
 export type AiAction = z.infer<typeof actionSchema>
 
@@ -74,12 +80,13 @@ const jsonSchema = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'text', 'when', 'minutes'],
+        required: ['type', 'text', 'when', 'minutes', 'about'],
         properties: {
           type: { type: 'string', enum: [...actionTypes] },
           text: { type: 'string', description: 'What to be reminded of, the timer or alarm name, the event title, the item(s) for the list, the fact to remember, a word or two of the fact to forget, for "do" the sentence to act on, or for "look_up" the question to search the web for.' },
           when: { type: 'string', description: 'Local date and time as YYYY-MM-DDTHH:MM for a reminder, alarm or event at a set time. Empty otherwise.' },
           minutes: { type: 'number', description: 'Minutes from now for a reminder or timer given as a delay; for an event, how long it lasts. 0 when not used.' },
+          about: { type: 'string', enum: [...topicKeys, 'none'], description: `For "remember", what the fact is about: ${topics.map((t) => `${t.key} (${t.about})`).join('; ')}. "none" for every other action.` },
         },
       },
     },
@@ -198,12 +205,22 @@ function ownNotes(robotId: string | null, heard: string, settings: Settings, gue
   const now = zonedDate(timeZone())
   const hide = guests.hide
   const facts = hide.memory ? [] : memoriesFor(heard)
-  if (facts.length) parts.push(`# What you know about ${known ? 'your owner' : `${settings.ai.ownerName || 'your owner'}, who may not be the one talking`} (your memory)\n${facts.map((m) => `- ${m.text}`).join('\n')}`)
+  if (facts.length) {
+    const groups = topics.flatMap((t) => {
+      const some = facts.filter((m) => m.topic === t.key)
+      return some.length ? [`## ${t.label}\n${some.map((m) => `- ${m.text}${dateNote(m)}`).join('\n')}`] : []
+    })
+    parts.push(`# What you know about ${known ? 'your owner' : `${settings.ai.ownerName || 'your owner'}, who may not be the one talking`} (your memory)\n${groups.join('\n')}`)
+    const told = toldToday(robotId)
+    if (told.length) parts.push(`# What you already reminded them of today, by yourself\n${told.map((t) => `- ${t}`).join('\n')}`)
+  }
   if (settings.chat.diary && !hide.memory) {
     const diary = diaryLines(settings.chat.diaryDays, 12).reverse()
     if (diary.length) parts.push(`# Your diary of earlier conversations (oldest first)\n${diary.map((d) => `- ${d.day}: ${d.text}`).join('\n')}`)
   }
   // In a demo it only knows of what was set during the demo itself (a timer for the people watching).
+  const habits = hide.reminders ? [] : allHabits().filter((h) => !h.paused)
+  if (habits.length) parts.push(`# Habits they keep (you ask about each, and count the days in a row)\n${habits.map((h) => `- "Did you ${h.text}?" ${daysLabel(h.days)} at ${h.at}, ${streakOf(h, now)} in a row, ${h.log[dayOf(now)] === undefined ? 'not answered today' : h.log[dayOf(now)] ? 'done today' : 'not done today'}`).join('\n')}`)
   const pending = pendingReminders().filter((r) => !r.robotId || r.robotId === robotId).filter((r) => !hide.reminders || r.kind === 'timer' || (guests.since && r.createdAt >= guests.since)).slice(0, 12)
   if (pending.length) {
     parts.push(`# Reminders, alarms and timers you are keeping\n${pending.map((r) => `- ${r.kind}${r.text ? ` "${r.text}"` : ''}: ${spokenWhen(toWallClock(new Date(r.dueAt)), now)}${r.repeat ? ` (${r.repeat})` : ''}`).join('\n')}`)
@@ -294,6 +311,8 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
         : chat.learn === 'auto'
         ? 'Memory: when your owner tells you something lasting about themselves (a name, a person or a pet, a like or a dislike, a plan, a date), add a "remember" action with the fact as one plain sentence, so you still know it next week. Do it quietly, without announcing it. Don\'t save passing remarks, moods or anything already in your memory.'
         : 'Memory: only add a "remember" action when your owner asks you to remember something.',
+      'A date in a fact: write it out in full with the month in words ("the 14th of August", "the 12th of March 2027" when it is a single day), never "tomorrow" or "next Friday". You bring up birthdays, anniversaries and coming events from your memory by yourself, a week before, the day before and on the day, so they need no reminder action.',
+      'When they ask about a date, a month or what is coming up ("what happens in August?"), they mean their own life. Answer from your memory first, then the calendar and the reminders, and name everything you have for those days at once, without asking which day they mean. "The 3rd of August" without a year is the coming one, or every year; a year in your memory belongs only to that one fact. Bring up history or the news only when they ask for that, and if you know of nothing, say so.',
       'If someone says something you remembered is wrong or should be forgotten, add a "forget" action with a word or two that pick it out.',
     ].join('\n'),
     screenRules(settings),

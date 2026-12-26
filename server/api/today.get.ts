@@ -5,6 +5,7 @@ import { quirkStatus } from '../utils/quirks'
 import { listItems, memories, pastReminders, pendingReminders } from '../utils/reminders'
 import { listRobots } from '../utils/robots'
 import { getSettings, settingsFor, timeZone } from '../utils/settings'
+import { upcomingDates, withNext } from '../utils/dates'
 import { robotWeatherNow } from '../utils/weather'
 import { demoFor } from '../utils/demo'
 import { guestOf, mayUse } from '../utils/guests'
@@ -36,6 +37,8 @@ export default defineEventHandler((event) => {
     past: pastReminders(12),
     lists: { shopping: listItems('shopping', true), todo: listItems('todo', true) },
     memories: memories(),
+    // The dates in its memory that are coming up, for beside the reminders: with the switch that is also on the Memory page.
+    dates: upcomingDates().map((d) => withNext(d.fact)),
     events: knownEvents().slice(0, 30),
     ownEvents: allLocalEvents().length,
     notifications: recentNotifications(30),

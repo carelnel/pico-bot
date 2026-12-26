@@ -20,7 +20,8 @@ import { activeGame, endGame, givesUp, riddleRight, startGuess, startRiddle } fr
 import type { PlayOutcome } from './play'
 import { playAnswer, runPlay } from './play'
 import { pausedShow, performing, resumeShow, startShow, stopShow } from './perform'
-import { birthdays, daysUntil, monthName, ordinal } from './people'
+import { daysUntil, monthName, ordinal } from './people'
+import { datesFor, datesOn, savedLine } from './dates'
 import { holdingCommands, MusicError, nowPlaying, playMusic, resumeMusic, skipMusic, spotifyVolume, stopMusic, whatsPlaying } from './music'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
 import { expressions, gestureKeys } from '../../shared/face'
@@ -32,16 +33,21 @@ import type { Repeat } from '../../shared/when'
 import { repeatWords, spokenWhen } from '../../shared/when'
 import type { AiAction, AiAnswer } from './ai'
 import { AiDown, askAi, canSearch, diaryLater, downMessage, lookUp, writeDiary } from './ai'
-import { keepMemory } from './memory'
+import { allMemories, birthdayFact, findDated, keepMemory } from './memory'
+import { isTopic, spokenDay } from '../../shared/facts'
+import { daysLabel, habitIn, parseHabit, yesOrNo } from '../../shared/habits'
+import { briefingFor } from '../../shared/settings'
+import { addHabit, afterYes, allHabits, answerHabit, askedHabit, doneAsking, habitSaid, habitsLeft, removeHabit, streakWords } from './habits'
+import { headlineWords } from './news'
 import { addLocalEvent, removeLocalEvent, upcomingEvents } from './calendar'
 import type { Vars } from './character'
 import { baseVars, knowsWho, line, listWords, personalityFor, pick, voiceFor } from './character'
-import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, weatherSentence } from './day'
+import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, restOfDay, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, weatherSentence } from './day'
 import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSoundMode, soundNow } from './notify'
 import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
 import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling, presenceOf } from './quirks'
-import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
+import { addListItems, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
 import { getRobot, holdCommand, queueCommand, saveConversation, shortenConversation } from './robots'
 import { timeZone, updateSection, settingsFor } from './settings'
 import { demoForId, showCommand, canShow } from './demo'
@@ -283,9 +289,10 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     }
     case 'remind_list': {
       const list = pendingReminders({ robotId, kind: 'reminder' })
-      if (!list.length) return { ...look, say: await say('remind_none') }
+      const dates = guests?.hide.memory ? '' : await datesFor({ from: wallNow(), to: new Date(Date.now() + 30 * 86_400_000), label: 'And from what I remember' }, robotId, { calendar: true, reminders: true })
+      if (!list.length) return { ...look, say: `${await say('remind_none')} ${dates}`.trim() }
       const items = listWords(list.slice(0, 5).map((r) => `${r.text} ${whenWords(toWallClock(new Date(r.dueAt)), r.repeat)}`))
-      return { ...look, say: await say('remind_list', { count: countOf(list.length, 'reminder'), items }) }
+      return { ...look, say: `${await say('remind_list', { count: countOf(list.length, 'reminder'), items })} ${dates}`.trim() }
     }
     case 'remind_cancel': {
       const pending = pendingReminders({ robotId, kind: 'reminder' })
@@ -336,6 +343,8 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     case 'agenda_tomorrow': {
       const offset = match.key === 'agenda_today' ? 0 : 1
       const events = eventsOn((await upcomingEvents()).events, offset)
+      const dates = guests?.hide.memory ? [] : datesOn(offset, robotId)
+      if (dates.length) return { ...look, say: `${events.length ? await say('agenda', { when: offset ? 'Tomorrow' : 'Today', events: agendaWords(events) }) : ''} ${dates.join(' ')}`.trim() }
       if (!events.length) return { ...look, say: await say('agenda_none', { when: offset ? 'tomorrow' : 'today' }) }
       return { ...look, say: await say('agenda', { when: offset ? 'Tomorrow' : 'Today', events: agendaWords(events) }) }
     }
@@ -345,7 +354,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       return { ...look, say: await say('next_event', { event: nextEventPhrase(next) }) }
     }
     case 'briefing':
-      return { ...look, say: await briefingText(robotId, p), after: settings.clock.enabled && settings.weather.enabled ? 'weather' : undefined }
+      return { ...look, say: await briefingText(robotId, p, dry ? undefined : { heard: true }), after: settings.clock.enabled && settings.weather.enabled ? 'weather' : undefined }
     case 'event_add': {
       if (!match.when) return { ...look, expression: 'confused', chest: 'off', say: await say('event_when') }
       const what = match.text || 'something'
@@ -399,11 +408,15 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       return { ...look, say: await say('list_clear', { list: listNames[list] }) }
     }
     case 'remember':
-      if (!dry) addMemory(match.text ?? '')
-      return { ...look, say: await say('remember', { what: match.text }) }
+      return { ...look, say: (dry ? null : await savedLine(p, robotId, keepMemory(match.text ?? ''))) ?? await say('remember', { what: match.text }) }
     case 'games':
       return { ...look, say: await say('games') }
     case 'recall': {
+      if (match.topic) {
+        const some = allMemories().filter((m) => m.topic === match.topic).slice(-8)
+        if (!some.length) return { ...look, expression: 'thinking', chest: 'off', say: await say('recall_topic_none') }
+        return { ...look, say: await say('recall_topic', { items: some.map((m) => m.text.replace(/[.!?]+$/, '')).join('. ') }) }
+      }
       const all = memories()
       if (!all.length) return { ...look, say: await say('recall_none') }
       return { ...look, say: await say('recall', { items: all.slice(-6).map((m) => m.text.replace(/[.!?]+$/, '')).join('. '), count: countOf(all.length, 'thing') }) }
@@ -515,7 +528,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     // --- the robot ---
     case 'sleep': {
       let text = await say('sleep')
-      if (settings.day.briefingCalendar) {
+      if (briefingFor(settings.day, wallNow().getDay()).includes('calendar')) {
         const first = eventsOn((await upcomingEvents().catch(() => ({ events: [] }))).events, 1).find((e) => !e.allDay)
         if (first) text += ` Tomorrow starts with ${first.title} at ${spokenTime(toWallClock(new Date(first.start)))}.`
       }
@@ -723,10 +736,51 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     // --- birthdays, water, a pinned countdown ---
     case 'birthday_add': {
       if (!match.when) return { ...look, expression: 'confused', chest: 'off', say: await say('birthday_bad') }
-      const name = (match.text ?? '').replace(/(^|[ -])\w/g, (c) => c.toUpperCase())
+      const name = /^my /i.test(match.text ?? '') ? match.text! : (match.text ?? '').replace(/(^|[ -])\w/g, (c) => c.toUpperCase())
       const at = match.when.at
-      if (!dry) kvSet('birthdays', [...birthdays().filter((b) => b.name.toLowerCase() !== name.toLowerCase()), { name, month: at.getMonth() + 1, day: at.getDate() }].slice(-60))
-      return { ...look, say: await say('birthday_add', { what: name, day: `the ${ordinal(at.getDate())} of ${monthName(at.getMonth())}` }) }
+      // One fact in its memory: from there it is listed, looked up and brought up when the day comes.
+      if (!dry) keepMemory(birthdayFact(name, at.getMonth() + 1, at.getDate()), 'told')
+      return { ...look, say: await say('birthday_add', { what: name.replace(/^my /i, 'your '), day: `the ${ordinal(at.getDate())} of ${monthName(at.getMonth())}` }) }
+    }
+    case 'habit_new': {
+      const habit = parseHabit(match.text ?? '', wallNow())
+      if (!habit) return { ...look, expression: 'confused', chest: 'off', say: await say('habit_what') }
+      const [h, m] = habit.at.split(':').map(Number)
+      const at = new Date(2027, 0, 1, h, m)
+      if (!dry && !addHabit(habit)) return { ...look, expression: 'confused', chest: 'off', say: await say('habit_full') }
+      const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+      const days = habit.days.length === 1 ? `every ${names[habit.days[0]!]}` : daysLabel(habit.days).replace('weekdays', 'every weekday').replace('weekends', 'at weekends')
+      return { ...look, say: await say('habit_new', { what: habit.text, when: `${days} at ${spokenTime(at)}` }) }
+    }
+    case 'habit_done': {
+      const habit = allHabits().find((h) => h.id === match.target)
+      if (!habit) return { ...look, expression: 'confused', chest: 'off', say: await say('habit_unknown') }
+      const yes = match.result !== 0
+      const kept = dry ? habit : answerHabit(habit.id, yes, match.text) ?? habit
+      if (!dry) doneAsking(robotId)
+      if (!yes) return { ...look, chest: 'heartbeat', say: await say('habit_no') }
+      const { streak, party } = afterYes(kept)
+      if (party) return { ...look, expression: 'excited', chest: 'firework', gesture: 'cheer', say: await say('habit_party', { count: streakWords(streak) }) }
+      return { ...look, say: await say(streak > 1 ? 'habit_yes' : 'habit_first', { count: streakWords(streak) }) }
+    }
+    case 'habit_list': {
+      const habits = allHabits().filter((h) => !h.paused)
+      if (!habits.length) return { ...look, chest: 'off', say: await say('habit_none') }
+      const open = habitsLeft()
+      const bits = habits.slice(0, 6).map((h) => `${h.text.replace(/^./, (c) => c.toUpperCase())}: ${afterYes(h).streak ? `${streakWords(afterYes(h).streak)} in a row` : 'no streak yet'}.`)
+      if (open.length) bits.push(`Still open today: ${listWords(open.slice(0, 6).map((h) => h.text))}.`)
+      return { ...look, say: await say('habit_list', { items: bits.join(' ') }) }
+    }
+    case 'habit_stop': {
+      const habit = habitIn(match.text ?? '', allHabits())
+      if (!habit) return { ...look, expression: 'confused', chest: 'off', say: await say('habit_unknown') }
+      if (!dry) removeHabit(habit.id)
+      return { ...look, say: await say('habit_stop') }
+    }
+    case 'headlines': {
+      if (!settings.day.newsFeeds.length) return { ...look, expression: 'confused', chest: 'off', say: await say('headlines_none') }
+      const items = dry ? '' : await headlineWords(5)
+      return items ? { ...look, say: await say('headlines', { items }) } : { ...look, expression: 'confused', chest: 'off', say: await say('headlines_failed') }
     }
     case 'water_add': {
       const key = `water:${todayKey()}`
@@ -743,17 +797,13 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       }
       let at = match.when?.at ?? null
       const raw = (match.text ?? '').trim()
-      const person = /^(.+?)(?:'s|s') birthday$/.exec(raw)
-      if (!at && person) {
-        const b = birthdays().find((x) => x.name.toLowerCase() === person[1]!.toLowerCase())
-        if (b) at = nextDate(b.month, b.day, wallNow())
-      }
+      if (!at && !guests?.hide.memory) at = findDated(raw)?.next ?? null
       if (!at && raw === 'my birthday' && settings.quirks.ownerBirthday) {
         const [mo, d] = settings.quirks.ownerBirthday.split('-').map(Number)
         at = nextDate(mo!, d!, wallNow())
       }
-      // In a shared room "my birthday" is still the owner's: the only one it knows. It says whose it is.
-      const what = (at && raw === 'my birthday' && !knowsWho(who, settings) ? `${vars.owner}'s birthday` : raw.replace(/^my /, 'your ')).replace(/^./, (c) => c.toUpperCase())
+      // In a shared room "my birthday" is still the owner's, the only one it knows. It says whose it is.
+      const what = (at && !knowsWho(who, settings) ? raw.replace(/^my /, `${vars.owner}'s `) : raw.replace(/^my /, 'your ')).replace(/^./, (c) => c.toUpperCase())
       if (!at) return { ...look, expression: 'confused', chest: 'off', say: await say('days_until_unknown', { what: raw.replace(/^my /, 'your ') }) }
       const days = daysUntil(at)
       if (!dry) kvSet('countdown', { label: what, date: `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` })
@@ -828,16 +878,24 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
         const born = toWallClock(new Date(getRobot(robotId).firstSeen))
         at = nextDate(born.getMonth() + 1, born.getDate(), wallNow())
       }
-      const theirs = /^(.+?)(?:'s|s') birthday$/.exec(raw)
-      const known = theirs && birthdays().find((b) => b.name.toLowerCase() === theirs[1]!.toLowerCase())
-      if (!at && known) at = nextDate(known.month, known.day, wallNow())
+      // A date in its memory: "my aunt's birthday", "the school play".
+      if (!at && !guests?.hide.memory) at = findDated(raw)?.next
       if (!at) return { ...look, expression: 'confused', chest: 'off', say: await say(raw === 'my birthday' ? 'birthday_unknown' : 'days_until_unknown', { what: what.replace(/^my /, 'your ') }) }
       const today = wallNow()
       const days = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400_000)
       if (days <= 0) return { ...look, expression: 'excited', chest: 'sparkle', say: await say('days_until_today') }
       const count = days === 1 ? 'one day' : days % 7 === 0 && days >= 14 ? `${numberWords(days / 7)} weeks` : `${numberWords(days)} days`
       const then: Later[] = days <= 99 ? [[0, { type: 'matrix', frames: framesToHex([numberFrame(days)]), ms: 1000, loops: 0, seconds: 6, label: `${days} days` }]] : []
-      return { ...look, expression: days <= 7 ? 'excited' : look.expression, say: await say('days_until', { count, what: raw === 'my birthday' && !knowsWho(who, settings) ? `${vars.owner}'s birthday` : what.replace(/^my /, 'your ').replace(/^your birthday$/, robotId ? 'my birthday' : 'your birthday') }), then }
+      // In a shared room "my aunt" is still the owner's, the only one it knows. It says whose she is.
+      const whose = what.replace(/^my /, knowsWho(who, settings) ? 'your ' : `${vars.owner}'s `)
+      // "When is Sam's birthday?" wants the date, not only how long it is.
+      if (match.target === 'date') return { ...look, chest: 'cake', say: await say('date_known', { what: /^your birthday$/.test(raw) && robotId ? 'My birthday' : whose.replace(/^./, (c) => c.toUpperCase()), day: spokenDay(at.getMonth() + 1, at.getDate()), count }), then }
+      return { ...look, expression: days <= 7 ? 'excited' : look.expression, say: await say('days_until', { count, what: /^your birthday$/.test(raw) && robotId ? 'my birthday' : whose }), then }
+    }
+    case 'dates_in': {
+      const items = await datesFor(match.dates!, robotId, guests?.hide)
+      if (!items) return { ...look, expression: 'thinking', chest: 'calendar', say: await say('dates_none') }
+      return { ...look, say: await say('dates_in', { items }) }
     }
     case 'sum': {
       const answer = sayNumber(match.result ?? NaN)
@@ -872,12 +930,15 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     // --- fun and chat ---
     case 'hello': {
       // The first hello of the morning can bring the day's briefing with it.
-      if (robotId && !dry && greetedNow(robotId) && settings.day.briefing === 'hello' && wallNow().getHours() >= 5 && wallNow().getHours() < 12 && firstToday('briefing')) {
-        return { ...look, chest: 'calendar', say: await briefingText(robotId, p) }
+      const first = robotId && !dry && greetedNow(robotId)
+      if (first && settings.day.briefing === 'hello' && wallNow().getHours() >= 5 && wallNow().getHours() < 12 && firstToday('briefing')) {
+        return { ...look, chest: 'calendar', say: await briefingText(robotId, p, { heard: true }) }
       }
       // Still cross about being called names: a hello gets a huff until someone says sorry (or it wears off).
       if (robotId && feelingOf(robotId) === 'sulky') return { ...look, expression: 'angry', chest: 'sad', say: await say('sulking') }
-      return { ...look, say: await say('hello') }
+      // The first hello later in the day comes with what today still holds.
+      const rest = first ? await restOfDay(robotId) : ''
+      return { ...look, ...(rest ? { chest: 'calendar' } : {}), say: `${await say('hello')} ${rest}`.trim() }
     }
     case 'coin':
       return { ...look, say: await say('coin', { result: Math.random() < 0.5 ? 'heads' : 'tails' }) }
@@ -1028,7 +1089,7 @@ async function runActions(robotId: string | null, actions: AiAction[], heard: st
       else if (a.type === 'shopping_add' && a.text) addListItems('shopping', splitItems(a.text))
       else if (a.type === 'todo_add' && a.text) addListItems('todo', [a.text])
       // Something it was asked to keep is "told"; something it picked up by itself is "learned".
-      else if (a.type === 'remember' && a.text) keepMemory(a.text, /\b(remember|don'?t forget|note that|keep in mind|make a note)\b/i.test(heard) ? 'told' : 'learned')
+      else if (a.type === 'remember' && a.text) keepMemory(a.text, /\b(remember|don'?t forget|note that|keep in mind|make a note)\b/i.test(heard) ? 'told' : 'learned', isTopic(a.about) ? a.about : undefined)
       else if (a.type === 'forget' && a.text) forgetMemories(a.text, false, true)
       else if (a.type === 'do' && a.text) {
         // One of its own skills, asked for in the AI's plain words.
@@ -1122,8 +1183,21 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     else if (game.kind === 'riddle' && (!match || match.key === 'repeat') && (givesUp(said) || said.split(' ').length <= 6)) match = match?.key === 'repeat' ? match : { key: 'game_answer', text: said, target: givesUp(said) ? 'give_up' : undefined }
     matches = match ? [match] : []
   }
+  // "Yes" to "did you do your exercises?", or "I took my pills" by itself.
+  if (!game) {
+    const habit = habitAnswer(heard, robotId, settings.ai.robotName)
+    if (habit) matches = [habit]
+  }
   // "Remind me to call mum when I'm back from lunch": no time the fixed rules understand, so the AI gets a go.
   if (settings.ai.provider !== 'none' && matches.some((m) => (m.key === 'remind_set' || m.key === 'event_add') && !m.when)) matches = []
+  // "What happened on the 3rd of August?" with nothing of its own on that day: the AI may know something.
+  if (settings.ai.provider !== 'none' && matches.length === 1 && matches[0]!.dates && !matches[0]!.dates.only) {
+    const { hide } = demoForId(robotId, settings)
+    if (!hide.memory && !(await datesFor(matches[0]!.dates, robotId, hide))) matches = []
+  }
+
+  // No news sites picked, but an AI that can look on the web: that one, then.
+  if (matches.length === 1 && matches[0]!.key === 'headlines' && !settings.day.newsFeeds.length && settings.ai.provider !== 'none' && canSearch(settings)) matches = []
 
   if (matches.length) {
     const done: { match: CommandMatch; r: Outcome }[] = []
@@ -1135,8 +1209,8 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     }
     // "Make it four" keeps pointing at the thing that was made, not at the change to it.
     lasts.set(lastKey(robotId), ctxLast!)
-    const longOnes = ['briefing', 'story', 'hello', 'quiz_start', 'game_answer', 'stretch', 'twenty_guess', 'twenty_think']
-    const parts = done.map(({ match, r }) => speechify(r.say, { gestures: gestureKeys, maxSentences: match.key === 'story' || match.key === 'stretch' ? 60 : longOnes.includes(match.key) ? 10 : 6 }))
+    const longOnes = ['habit_list', 'story', 'hello', 'quiz_start', 'game_answer', 'stretch', 'twenty_guess', 'twenty_think']
+    const parts = done.map(({ match, r }) => speechify(r.say, { gestures: gestureKeys, maxSentences: match.key === 'story' || match.key === 'stretch' ? 60 : match.key === 'briefing' || match.key === 'headlines' ? 18 : longOnes.includes(match.key) ? 10 : 6 }))
     const say = parts.map((s) => s.text).filter(Boolean).join(' ')
     queueLater(robotId, done.flatMap(({ r }) => r.then ?? []), say)
     // The look of the last thing done; a gesture from any of them.
@@ -1378,6 +1452,17 @@ export function interruptRobot(robotId: string, playedBytes?: number): boolean {
   // portal. A reminder, a timer or an alarm that is waiting its turn is still said.
   const dropped = useDb().prepare("UPDATE commands SET status = 'expired', error = 'Interrupted' WHERE robot_id = ? AND status = 'queued' AND (type = 'listen' OR (type = 'say' AND source != 'system'))").run(robotId).changes
   return Boolean(now) || showed || Number(dropped) > 0
+}
+
+/** "Yes" after it asked about a habit, or "I did my exercises" out of the blue. */
+function habitAnswer(heard: string, robotId: string | null, robotName: string): CommandMatch | null {
+  const said = normalizeHeard(heard, robotName)
+  const asked = askedHabit(robotId)
+  const yes = asked ? yesOrNo(said) : null
+  if (asked && yes !== null) return { key: 'habit_done', target: asked.habit.id, text: asked.on, result: Number(yes) }
+  const own = /^(?:yes |yeah |no |yep )?i(?:'ve| have)? (?:just |already |also )?((?:didn'?t|did not|haven'?t|have not|forgot to|skipped) )?((?:did|do|done|had|have|took|take|taken|went|go|gone|drank|drink|ate|eat|read|wrote|write|ran|run|made|make|got|get|slept|practi[sc]\w+|\w+ed) ?.*)$/.exec(said)
+  const habit = own && habitSaid(own[2]!)
+  return habit ? { key: 'habit_done', target: habit.id, result: own[1] ? 0 : 1 } : null
 }
 
 // How many times in a row a robot has listened again by itself, so an empty room can't keep it going.
