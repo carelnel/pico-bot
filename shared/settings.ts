@@ -51,6 +51,8 @@ export const faceSettings = z.object({
   nowPlayingAll: z.boolean(),
   /** The stopwatch, timers, focus sessions, counting and breathing, on its face (shared/ticker.ts). */
   ticker: z.enum(tickerModeKeys),
+  /** Small drawings that go with an answer: a die, a coin, the moon (shared/sketch.ts). */
+  sketches: z.boolean(),
 })
 
 const chestKey = z.string().regex(chestKeyPattern, 'Not an animation name')
@@ -680,6 +682,7 @@ export const defaultSettings: Settings = {
     nowPlaying: 'moment',
     nowPlayingAll: false,
     ticker: 'while',
+    sketches: true,
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
   voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, micShift: null, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },

@@ -358,13 +358,22 @@ export function playNoise(robotId: string, key: NoiseKey, seconds?: number): Pla
 
 /** When each robot's music stops by itself. */
 const stopsAt = new Map<string, number>()
+/** When that was asked for: what is left of it is on the face for a moment. */
+const stopAsked = new Map<string, number>()
 /** A sleep sound gets softer over its last half minute instead of breaking off. */
 export const FADE_SECONDS = 30
 
 /** "Stop in thirty minutes", for whatever is playing. Null takes it back. */
 export function stopMusicIn(robotId: string, seconds: number | null): void {
-  if (seconds === null) stopsAt.delete(robotId)
-  else stopsAt.set(robotId, Date.now() + Math.min(MAX_STOP_SECONDS, Math.max(5, seconds)) * 1000)
+  if (seconds === null) return void stopsAt.delete(robotId)
+  stopsAt.set(robotId, Date.now() + Math.min(MAX_STOP_SECONDS, Math.max(5, seconds)) * 1000)
+  stopAsked.set(robotId, Date.now())
+}
+
+/** The same with when it was asked for (both in ms), for the face. */
+export function musicTimer(robotId: string): { asked: number; ends: number } | null {
+  const ends = stopsAt.get(robotId)
+  return ends === undefined ? null : { asked: Math.min(stopAsked.get(robotId) ?? ends, ends - 1000), ends }
 }
 
 /** How many seconds until the music stops by itself, or null when it plays on. */

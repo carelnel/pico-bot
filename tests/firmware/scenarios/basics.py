@@ -567,6 +567,38 @@ async def card(b):
     b.finish()
 
 
+async def sketch(b):
+    """A die with the answer: it tumbles while it speaks, lies still, survives the volume ring without
+    being thrown again, and makes way for the eyes. One it doesn't know leaves the words."""
+    r = await up(b)
+    c = {'title': 'DICE', 'lines': ['4'], 'seconds': 2, 'sketch': {'kind': 'dice', 'n': 4}}
+    pictures = set()
+    tick = r.face.tick
+
+    def spy():
+        tick()
+        if r.face.sketch:
+            pictures.add(r.face.sketch._shown)
+    r.face.tick = spy
+    await r.say('It rolls, and rolls, and it is a four. That is what I call a good throw, my friend.', None, 'happy', None, None, None, None, None, c)
+    b.check(r.face.mode == 'text' and r.face.sketch, 'the drawing went away with the last word')
+    await b.wait(lambda: 11 in pictures, 5, 'the die to lie still')
+    rest = bytes(machine.screen.px)
+    r.face.show_volume(40, False, 100)
+    await b.wait(lambda: not r.face.overlay_until, 5, 'the volume ring to go')
+    r.revert_at = time.ticks_add(time.ticks_ms(), 1000)
+    await b.asyncio.sleep(0.4)
+    same = bytes(machine.screen.px) == rest
+    await b.wait(lambda: r.face.mode == 'eyes' and r.face.sketch is None, 10, 'the eyes to come back')
+    # By itself, as a command, and one from a newer server that it can't draw.
+    await r.run({'id': 1, 'type': 'text', 'text': '12', 'seconds': 1, 'card': {'title': '', 'lines': ['12'], 'seconds': 1, 'sketch': {'kind': 'days', 'n': 12, 'label': 'FRIDAY'}}})
+    own = bool(r.face.sketch)
+    await r.run({'id': 2, 'type': 'text', 'text': '12', 'seconds': 1, 'card': {'title': '', 'lines': ['12'], 'seconds': 1, 'sketch': {'kind': 'unicorn', 'n': 12}}})
+    words = r.face.mode == 'text' and r.face.sketch is None and machine.screen.lit() > 100
+    await b.wait(lambda: r.face.mode == 'eyes', 10, 'the eyes to come back again')
+    b.finish(pictures=len(pictures), same=same, own=own, words=words, screen_errors=machine.screen.errors)
+
+
 async def mic_check(b):
     """The portal's Mic & speaker page: a few seconds of what the microphone hears, at the loudness set in the portal."""
     r = await up(b)

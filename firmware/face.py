@@ -183,6 +183,7 @@ class Face:
         self.dress_trouble = None           # why a seasonal look could not be put on
         self.text_lines = None
         self.card = None
+        self.sketch = None                  # the drawing of that card, while it has one (sketch.py)
         self.overlay_until = None   # the volume ring is up until then
         self._vol = None
         self.configure(cfg)
@@ -232,6 +233,8 @@ class Face:
             self.d.fill(self.bg)
         elif self.mode == 'clock' and self._clock:
             self._clock.drawn = None
+        elif self.sketch:
+            self.sketch.fresh = True
         elif self._panel:
             self._panel.fresh = True
         self._fresh()
@@ -349,6 +352,8 @@ class Face:
         self.mode = 'text'
         self.card = card
         self.text_lines = ()
+        if self._start_sketch(card.get('sketch')):
+            return
         self.d.fill(self.bg)
         lines = [str(line)[:12] for line in card.get('lines') or ()][:3]
         title = str(card.get('title') or '')[:10]
@@ -361,6 +366,27 @@ class Face:
             if line:
                 self._big_text(line, y, scale, self.fg)
             y += step
+
+    def _start_sketch(self, sketch):
+        """A drawing in place of the card's words. False when there is none, or it can't be drawn."""
+        self.sketch = None
+        if not sketch:
+            return False
+        try:
+            from sketch import Sketch
+            self.sketch = Sketch(self, sketch)
+            self.sketch.tick()
+            return True
+        except Exception as e:
+            # (One from a newer server, or no memory left for it: the words will do.)
+            self._end_sketch()
+            print('sketch:', repr(e))
+            return False
+
+    def _end_sketch(self):
+        import sys
+        self.sketch = None
+        sys.modules.pop('sketch', None)
 
     def show_volume(self, level, muted=False, ms=1800):
         """The volume over whatever the face was showing: a ring of dots and the number, for a moment.
@@ -407,7 +433,10 @@ class Face:
         if self.mode == 'clock' and self._clock:
             self._clock.drawn = None
         elif self.mode == 'text' and self.card:
-            self.show_card(self.card)
+            if self.sketch:
+                self.sketch.fresh = True        # (where it was: a die isn't thrown again)
+            else:
+                self.show_card(self.card)
         elif self.mode == 'text' and self.text_lines:
             self.show_text(*self.text_lines)
         elif self._panel:
@@ -470,6 +499,16 @@ class Face:
                 return
             self._end_overlay()
         self.frame += 1
+        if self.sketch:
+            if self.mode == 'text' and self.card:
+                try:
+                    self.sketch.tick()
+                except Exception as e:
+                    print('sketch:', repr(e))
+                    self._end_sketch()
+                    self.show_card({'title': self.card.get('title'), 'lines': self.card.get('lines')})
+                return
+            self._end_sketch()
         if self._panel and self.mode == self._panel.name:
             self._panel.tick()
             return

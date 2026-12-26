@@ -2,6 +2,7 @@
 // stories it acts out. Everything here works with the AI switched off; with one set up (and "use the
 // AI for games" on), the quiz takes any subject, stories can be about anything, and twenty questions
 // isn't limited to the things the robot knows by itself.
+import type { ScreenCard } from '../../shared/card'
 import type { CommandMatch } from '../../shared/commands'
 import { numberWords } from '../../shared/commands'
 import { chestKeys } from '../../shared/chest'
@@ -10,6 +11,7 @@ import type { Personality } from '../../shared/personality'
 import type { QuizQuestion } from '../../shared/quiz'
 import { quizTopics, shuffled, topicOf } from '../../shared/quiz'
 import type { Scene, Story, StoryKind } from '../../shared/stories'
+import { sketches } from '../../shared/sketch'
 import { findStory, parseScenes, stories, storyKinds } from '../../shared/stories'
 import { MAX_QUESTIONS, answerQuestion, findThing, hintFor, learnThing, nextMove, parseYesNo, traitOf } from '../../shared/twenty'
 import { aiReady, askPlain } from './ai'
@@ -31,6 +33,8 @@ export interface PlayCtx {
   heard: string
   /** A line in the robot's own words. */
   say: (key: string, extra?: Vars) => Promise<string>
+  /** The drawing for its face, when it may show one. */
+  draw?: (card: ScreenCard | undefined) => ScreenCard | undefined
 }
 
 export interface PlayOutcome {
@@ -38,6 +42,8 @@ export interface PlayOutcome {
   expression: string
   chest: string
   gesture: string
+  /** On its face while it says this. */
+  card?: ScreenCard
   /** Something to perform once the words are said: a plan, one that is still being written, or the one that was stopped. */
   show?: ShowPlan | Promise<ShowPlan | null> | 'resume'
 }
@@ -123,19 +129,19 @@ async function quizAnswer(game: Extract<Game, { kind: 'quiz' }>, match: CommandM
     const verdict = await ctx.say(right ? 'quiz_round_right' : 'quiz_round_wrong', { answer })
     if (round.next) {
       const next = `${await ctx.say('quiz_next', { count: numberWords(round.asked + 1) })} ${await askLine(ctx, round.next)}`
-      return { expression: right ? 'excited' : 'sad', chest: right ? 'check' : 'off', gesture: 'none', say: `${verdict} ${next}` }
+      return { expression: right ? 'excited' : 'sad', chest: right ? 'check' : 'off', gesture: 'none', card: ctx.draw?.(sketches.score(round.right, round.of, right)), say: `${verdict} ${next}` }
     }
     countPlay('quizRounds')
     const all = round.right === round.of
     const best = keepBest(round.topic, round.right, round.of)
     const tally = await ctx.say(all ? 'quiz_done_all' : 'quiz_done', { score: `${numberWords(round.right)} out of ${numberWords(round.of)}` })
     const record = best && !all ? ` ${await ctx.say('quiz_best', { topic: round.title ?? 'a mixed round' })}` : ''
-    return { expression: all ? 'excited' : round.right ? 'happy' : 'sad', chest: all ? 'star' : best ? 'firework' : 'check', gesture: all || best ? 'cheer' : 'none', say: `${verdict} ${tally}${record}` }
+    return { expression: all ? 'excited' : round.right ? 'happy' : 'sad', chest: all ? 'star' : best ? 'firework' : 'check', gesture: all || best ? 'cheer' : 'none', card: ctx.draw?.(sketches.score(round.right, round.of)), say: `${verdict} ${tally}${record}` }
   }
   endGame(ctx.robotId)
   return right
-    ? { expression: 'excited', chest: 'check', gesture: 'cheer', say: await ctx.say('quiz_right', { answer, score }) }
-    : { expression: 'sad', chest: 'off', gesture: 'none', say: await ctx.say('quiz_wrong', { answer, score }) }
+    ? { expression: 'excited', chest: 'check', gesture: 'cheer', card: ctx.draw?.(sketches.score(s.right, s.total, true)), say: await ctx.say('quiz_right', { answer, score }) }
+    : { expression: 'sad', chest: 'off', gesture: 'none', card: ctx.draw?.(sketches.score(s.right, s.total, false)), say: await ctx.say('quiz_wrong', { answer, score }) }
 }
 
 async function quizScoreLine(ctx: PlayCtx): Promise<PlayOutcome> {
@@ -150,7 +156,8 @@ async function quizScoreLine(ctx: PlayCtx): Promise<PlayOutcome> {
     const topic = key === 'all' ? 'a mixed round' : quizTopics.find((t) => t.key === key)?.label.toLowerCase() ?? key.replace(/^own:/, '')
     parts.push(await ctx.say('quiz_score_best', { score: `${numberWords(round.right)} out of ${numberWords(round.of)}`, topic }))
   }
-  return { ...look, say: parts.join(' ') }
+  const shown = today.total ? today : best![1]
+  return { ...look, card: ctx.draw?.(sketches.score(shown.right, 'of' in shown ? shown.of : shown.total)), say: parts.join(' ') }
 }
 
 // --- twenty questions: the robot guesses ----------------------------------------------------------------

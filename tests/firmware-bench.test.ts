@@ -128,6 +128,12 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       passed(await run(server, await makeRobot(server.url), 'basics:card'))
     })
 
+    it('draws a die with its answer: it tumbles, lies still, and makes way for the eyes', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:sketch'))
+      expect(r.pictures).toBeGreaterThan(5)
+      expect(r).toMatchObject({ same: true, own: true, words: true, screen_errors: [] })
+    })
+
     it('turns the knob into volume and the sensor into comings and goings', async ({ server }) => {
       const r = passed(await run(server, await makeRobot(server.url), 'basics:knob_and_sensor'))
       expect(r.turned).toBeGreaterThan(0)

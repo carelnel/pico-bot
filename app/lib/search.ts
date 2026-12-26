@@ -148,6 +148,7 @@ export const searchEntries: SearchEntry[] = [
     ['Save a whole look', 'Whole looks', 'preset outfit style work evening theme keep switch change scene'],
     ['Change its look at a time of day', 'Whole looks', 'schedule automatic evening night morning weekend'],
     ['Put your logo or a photo on its face', 'A picture on its face', 'image company brand upload png jpeg screen'],
+    ['Show drawings with its answers', 'Drawings with its answers', 'dice die coin rock paper scissors eight ball guess number days sunrise sunset moon water quiz score alarm picture screen'],
     ['Show timers and the stopwatch on its face', 'Timers and the stopwatch', 'timer stopwatch countdown focus ticking running breathe count screen'],
     ['Show the song on its face', 'What\'s playing', 'music now playing title artist album spotify radio progress ring'],
     ['Chest animations', 'Chest', 'led matrix heartbeat drawings 8x8'],
