@@ -3,6 +3,10 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Not released yet
+
+- **Answers no longer lose the names in them.** The AI writes titles in italics, and the robot took anything in italics for an action to act out, like *waves*, and left it out: ask for a book and you got its rating and release date without its title. Now only real actions are left out. A year at the end of a sentence, a title that is a link and a "#1" are said too, and the AI is told to put the name first and keep figures to one or two.
+
 ## 0.19.0 (2026-12-26)
 
 One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures, songs and timers on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.
@@ -13,6 +17,7 @@ One release for a long list of ideas. Update the server first, then each robot f
 - How long it waits for you is a new setting on the **Brain** page (4 to 20 seconds). Whether the wake word starts a conversation or asks one question is on the **Wake word** page.
 - **Games go on by themselves on the virtual robot.** It asked the next question, then did not listen, so twenty questions needed a click on **Talk** every time.
 - A right button left the way it came gets the double tap. One you set up yourself stays as it is.
+
 
 ### It knows about itself
 

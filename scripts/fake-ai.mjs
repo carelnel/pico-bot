@@ -19,7 +19,7 @@ import { pathToFileURL } from 'node:url'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /** What the stand-in says back: the reply object, or plain text for jobs without a reply format. */
-export function think(heard, { system = '', json = true } = {}) {
+export function think(heard, { system = '', json = true, past = '' } = {}) {
   const t = heard.toLowerCase()
   if (!json) {
     // Jobs for the games: quiz questions, a story, twenty questions.
@@ -75,13 +75,17 @@ export function think(heard, { system = '', json = true } = {}) {
   } else if (/yesterday|last time|earlier this week/.test(t)) {
     const m = /^- (\d{4}-\d\d-\d\d): (.+)$/m.exec(system.split('# Your diary')[1] ?? '')
     reply.say = m ? `Last time? My diary says: ${m[2]}` : 'I don\'t have anything in my diary yet.'
-  } else if (/who won|latest news|look (it|that) up|price of|opening hours/.test(t)) {
+  } else if (/who won|new audiobook|latest news|look (it|that) up|price of|opening hours/.test(t)) {
     if (/can't look things up/.test(system)) reply.say = 'I can\'t look that up, sorry.'
     else {
       reply.actions.push({ type: 'look_up', text: heard.trim(), when: '', minutes: 0 })
       reply.say = 'Let me check.'
       reply.expression = 'thinking'
     }
+  } else if (/what is the book/.test(t)) {
+    // A follow-up: answered from what was said before, if the names are in it.
+    const names = ['The Long Tide', 'Quiet Harbour', '1984'].filter((name) => past.includes(name))
+    reply.say = names.length ? `*${names[0]}*. Or *${names[1]}*, if you like it calm.` : 'Oops, I dropped the titles.'
   } else if (/firmware|which release/.test(t)) {
     // Asked in a way no built-in command knows: answered from the facts it was given.
     const v = /version (\d+\.\d+\.\d+)/.exec(system.split('# Facts about yourself')[1] ?? '')
@@ -144,8 +148,9 @@ export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false
 
     if (json && /overloaded/i.test(heard)) return fail(kind === 'anthropic' ? 529 : 503, 'overloaded_error', 'Overloaded')
     const refuse = json && /\brefuse\b/i.test(heard)
-    const found = /nowhere to be found/i.test(heard) ? '' : 'The Springboks won, thirty-one to twelve [1]. It was played in Cape Town last night.'
-    let text = searching ? found : refuse ? '' : think(heard, { system, json })
+    // Titles in italics and links, the way real models write them whatever they are told.
+    const found = /nowhere to be found/i.test(heard) ? '' : /new audiobook/i.test(heard) ? 'Copy that: *The Long Tide* arrived May fifth. *Quiet Harbour* is also at four point eight, and [1984](https://example.com/b_(novel)) came back in 2026. It won a prize.' : 'The Springboks won, thirty-one to twelve [1]. It was played in Cape Town last night.'
+    let text = searching ? found : refuse ? '' : think(heard, { system, json, past: turns.slice(0, -1).map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n') })
     let stop = 'end_turn'
     if (json && /bad format/i.test(heard) && !state.brokeFormat) {
       // Once: stop without a usable answer, as the newest models occasionally do.
