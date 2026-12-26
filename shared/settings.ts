@@ -7,6 +7,7 @@ import { seasonalChoices } from './seasons'
 import { shellKeys } from './shell'
 import { clockDials, clockFaceKeys, clockHands, clockNumbers, clockSeconds, clockSlots, clockWords, defaultDesign, keysOf, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
+import { nowPlayingKeys } from './playing'
 import { buttonSettings, defaultButtons } from './buttons'
 import { effectsSchema, defaultEffects } from './effects'
 
@@ -41,6 +42,10 @@ export const faceSettings = z.object({
   lipSyncMs: z.number().int().min(0).max(800),
   /** Seasonal looks (shared/seasons.ts): 'auto' follows the calendar, 'off' never, or one look all the time. */
   seasonal: z.enum(seasonalChoices),
+  /** What is playing, on its face (shared/playing.ts): never, when a song starts, or all the time. */
+  nowPlaying: z.enum(nowPlayingKeys),
+  /** Also for what Spotify plays that nobody asked this robot for. */
+  nowPlayingAll: z.boolean(),
 })
 
 const chestKey = z.string().regex(chestKeyPattern, 'Not an animation name')
@@ -485,6 +490,8 @@ export const demoSettings = z.object({
   greeting: z.string().trim().max(24),
   message: z.string().trim().max(28),
   farewell: z.string().trim().max(24),
+  /** A picture (a logo) it wears in the show, by its id; '' for none. */
+  picture: z.string().regex(/^([0-9a-f]{12})?$/),
 })
 
 /** How it talks and listens: what it does with the words, apart from which AI answers. */
@@ -568,7 +575,7 @@ export const defaultPersona =
 
 export const defaultSettings: Settings = {
   buttons: defaultButtons,
-  demo: { on: false, until: '', whenAway: true, hide: { calendar: true, reminders: true, lists: true, memory: true, messages: true }, keepAwake: true, bright: true, acts: [], greeting: 'HI!', message: 'HELLO!', farewell: 'BYE!' },
+  demo: { on: false, until: '', whenAway: true, hide: { calendar: true, reminders: true, lists: true, memory: true, messages: true }, keepAwake: true, bright: true, acts: [], greeting: 'HI!', message: 'HELLO!', farewell: 'BYE!', picture: '' },
   face: {
     theme: 'classic',
     eyeColor: '#93e3fb',
@@ -589,6 +596,8 @@ export const defaultSettings: Settings = {
     talkingMouth: true,
     lipSyncMs: 250,
     seasonal: 'auto',
+    nowPlaying: 'moment',
+    nowPlayingAll: false,
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
   voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },

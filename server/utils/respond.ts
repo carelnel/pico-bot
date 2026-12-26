@@ -769,6 +769,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       const p = dry || !robotId ? { title: 'Sultans of Swing by Dire Straits' } : await whatsPlaying(robotId).catch(() => null)
       if (!p) return { ...look, chest: 'off', say: await say('music_none') }
       const robot = robotId ? safeRobot(robotId) : null
+      if (hasPanels(robot) && 'song' in p && p.song) return { ...look, say: await say('music_what', { what: p.title }), then: [[0, songCommand(p.song, settingsFor(robotId!).face.nowPlaying === 'while' ? 'while' : 'moment', { own: p.source !== 'spotify' })]] }
       return { ...look, say: await say('music_what', { what: p.title }), then: robot && modernFirmware(robot) ? [[0, { type: 'matrix', frames: framesToHex(marqueeFrames(p.title).slice(0, 400)), ms: 75, loops: 1, label: `Now playing: ${p.title}`.slice(0, 60) }]] : undefined }
     }
     case 'music_volume': {

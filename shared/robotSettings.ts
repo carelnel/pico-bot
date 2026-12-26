@@ -13,7 +13,7 @@ import { settingsSchema } from './settings'
 
 /** The keys of each section that are a robot's own. A section that is not here is shared entirely. */
 export const robotKeys = {
-  face: ['theme', 'eyeColor', 'backgroundColor', 'idleExpression', 'blinkEverySeconds', 'lookAround', 'steadyEyes', 'eyeSize', 'eyeSpacing', 'eyeRoundness', 'thinkingStyle', 'neuralColor', 'accentColor', 'shell', 'brightness', 'sleepAfterMinutes', 'talkingMouth', 'lipSyncMs', 'seasonal'],
+  face: ['theme', 'eyeColor', 'backgroundColor', 'idleExpression', 'blinkEverySeconds', 'lookAround', 'steadyEyes', 'eyeSize', 'eyeSpacing', 'eyeRoundness', 'thinkingStyle', 'neuralColor', 'accentColor', 'shell', 'brightness', 'sleepAfterMinutes', 'talkingMouth', 'lipSyncMs', 'seasonal', 'nowPlaying', 'nowPlayingAll'],
   // (Drawings of your own are a library: draw one once, use it on any robot.)
   chest: ['driver', 'brightness', 'idleAnimation', 'weatherTemp', 'rotate', 'mirror', 'serpentine', 'colors'],
   // (One Whisper model listens for every robot: each one takes a good part of the server's memory. How a name is said is the same whoever says it.)

@@ -242,7 +242,7 @@ export function robotConfig(settings: Settings, live: { focus?: boolean; idleExp
     link: robotLink(away),
     // The show travels with the settings while a demo is on, so the robot can play it with nobody
     // to ask: started from its own button, on a hotspot that has dropped (firmware/show.py).
-    demo: showing ? { on: true, score: buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, clockFace }) } : { on: false },
+    demo: showing ? { on: true, score: buildShow({ acts: demo.acts, greeting: demo.greeting, message: demo.message, farewell: demo.farewell, picture: demo.picture, clockFace }) } : { on: false },
   }
   const version = parseInt(createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 8), 16)
   return { ...config, version }

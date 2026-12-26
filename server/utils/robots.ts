@@ -5,6 +5,7 @@ import type { H3Event } from 'h3'
 import type { Announce, Command, CommandRecord, ConversationRecord, RobotState, RobotSummary } from '../../shared/protocol'
 import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import { kvGet, kvSet, now, parseJson, useDb } from './db'
+import { songOn } from './songs'
 import { forgetVirtualList, isVirtual } from './virtual'
 
 interface RobotRow {
@@ -44,6 +45,8 @@ function heardFrom(row: RobotRow): number {
 }
 
 function summary(row: RobotRow): RobotSummary {
+  const state = parseJson<RobotState>(row.state, {})
+  const song = state.expression === 'playing' ? songOn(row.id) : undefined
   return {
     id: row.id,
     name: row.name,
@@ -55,7 +58,8 @@ function summary(row: RobotRow): RobotSummary {
     firstSeen: row.first_seen,
     lastSeen: row.last_seen,
     lastActive: row.last_active,
-    state: parseJson<RobotState>(row.state, {}),
+    state,
+    ...(song ? { song } : {}),
     capabilities: parseJson(row.capabilities, {}),
     ...(isVirtual(row.id) ? { virtual: true } : {}),
   }

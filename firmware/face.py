@@ -162,8 +162,9 @@ class Face:
         self._c_extra = Canvas(self.buf, XX, XY, XW, XH)
         self.life = Life(time.ticks_us())
         self.expression = 'neutral'
-        self.mode = 'eyes'                  # eyes, neural, text, clock, speed
-        self._speed = None                  # the speed test's dial (speed.py), while one runs
+        self.mode = 'eyes'                  # eyes, neural, text, clock, or the name of a panel
+        self._panel = None                  # what fills the screen instead of the eyes: the speed test's
+        #                                     dial (speed.py), a picture (picture.py), what is playing (playing.py)
         self._clock = None
         self.weather = None                 # the server's latest weather, for the weather faces
         self.clock_cfg = None
@@ -205,7 +206,8 @@ class Face:
         self.bg_hex, self.fg_hex = bg, fg
         self.bg = rgb565(bg)
         self.fg = rgb565(fg)
-        self.accent = rgb565(tint.get('accent') or cfg.get('accentColor', '#ff6b9a'))
+        self.accent_hex = tint.get('accent') or cfg.get('accentColor', '#ff6b9a')
+        self.accent = rgb565(self.accent_hex)
         self.white = rgb565('#ffffff')
         self.iris = rgb565(mix(fg, '#000000', 0.5))
         self.inner = rgb565(mix(fg, '#ffffff', 0.55))
@@ -229,6 +231,8 @@ class Face:
             self.d.fill(self.bg)
         elif self.mode == 'clock' and self._clock:
             self._clock.drawn = None
+        elif self._panel:
+            self._panel.fresh = True
         self._fresh()
 
     def _dress(self, season, key):
@@ -296,9 +300,7 @@ class Face:
 
     def show_clock(self, ccfg):
         """A clock face instead of the eyes (see clock.py), until set() brings the eyes back."""
-        if self._clock is None:
-            from clock import Clock
-            self._clock = Clock(self.d, self.buf, rgb565)
+        self.painter()
         if ccfg is self._bad_clock:
             return
         if self.mode != 'clock' or ccfg is not self.clock_cfg:
@@ -306,11 +308,24 @@ class Face:
         self.clock_cfg = ccfg
         self.mode = 'clock'
 
-    def show_speed(self, gauge):
-        """The speed test's dial instead of the eyes (see speed.py), until set() brings the eyes back."""
-        self._speed = gauge
-        gauge.fresh = True
-        self.mode = 'speed'
+    def painter(self):
+        """What puts a list of shapes on the screen: the clock's, also used for what is playing."""
+        if self._clock is None:
+            from clock import Clock
+            self._clock = Clock(self.d, self.buf, rgb565)
+        return self._clock
+
+    def show_panel(self, panel):
+        """Something else instead of the eyes, until set() brings them back: it has a name, a tick()
+        that draws it, and `fresh`, which asks it to draw everything again."""
+        self._panel = panel
+        panel.fresh = True
+        self.mode = panel.name
+
+    def drop_panel(self, panel):
+        """It is not needed any more (its memory goes back)."""
+        if self._panel is panel:
+            self._panel = None
 
     def show_text(self, *lines):
         """Big text in the middle of the face, e.g. ('PAIR', '4821')."""
@@ -372,8 +387,8 @@ class Face:
             self._clock.drawn = None
         elif self.mode == 'text' and self.text_lines:
             self.show_text(*self.text_lines)
-        elif self.mode == 'speed' and self._speed:
-            self._speed.fresh = True
+        elif self._panel:
+            self._panel.fresh = True
         self._fresh()
 
     def show_qr(self, size, rows, caption=''):
@@ -431,9 +446,8 @@ class Face:
                 return
             self._end_overlay()
         self.frame += 1
-        if self.mode == 'speed':
-            if self._speed:
-                self._speed.tick()
+        if self._panel and self.mode == self._panel.name:
+            self._panel.tick()
             return
         if self.mode == 'neural':
             self._nn_frame()

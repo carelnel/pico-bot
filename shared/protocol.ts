@@ -7,6 +7,7 @@ import { expressionKeys, gestureKeys } from './face'
 import { clockFaceKeys } from './clock'
 import { eyeMoveKeys } from './life'
 import { buttonKeys } from './buttons'
+import { pictureIdPattern } from './picture'
 import { reaction, reactionKeys } from './reactions'
 
 export const PROTOCOL_VERSION = 1
@@ -95,6 +96,14 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('show_stop') }),
   /** A dial on its face that follows the speed test the server is running (it reads /api/device/speedtest until the test is over). */
   z.object({ type: z.literal('speedtest') }),
+  /** A picture on its face (shared/picture.ts): for some seconds, or until it is taken away, touched or given another face. */
+  z.object({ type: z.literal('picture'), on: z.boolean(), id: z.string().regex(pictureIdPattern).optional(), seconds: z.number().min(1).max(600).optional(), name: z.string().max(40).optional() }).refine((c) => !c.on || c.id, 'Which picture?'),
+  /**
+   * What is playing, on its face (shared/playing.ts), `at` seconds into the song: for some seconds, or
+   * for as long as it lasts. `own`: the robot plays it itself, so it knows when it ends. `sent`: when
+   * `at` was true (ms), for the server to add the time the command waited.
+   */
+  z.object({ type: z.literal('playing'), on: z.boolean(), title: z.array(z.string().max(20)).max(3).optional(), artist: z.array(z.string().max(20)).max(2).optional(), duration: z.number().int().min(0).optional(), at: z.number().int().min(0).optional(), sent: z.number().optional(), seconds: z.number().min(1).max(600).optional(), own: z.boolean().optional(), ambient }),
 ])
 export type Command = z.infer<typeof commandSchema>
 export type CommandType = Command['type']
@@ -131,6 +140,8 @@ export const commandLabels: Record<CommandType, string> = {
   show: 'Show',
   show_stop: 'Show',
   speedtest: 'Speed test',
+  picture: 'Picture',
+  playing: 'Music',
 }
 
 export function describeCommand(c: Command): string {
@@ -197,6 +208,10 @@ export function describeCommand(c: Command): string {
       return 'Stop the show'
     case 'speedtest':
       return 'Show the speed test'
+    case 'picture':
+      return c.on ? `Show ${c.name ? `the picture "${c.name}"` : 'a picture'}${c.seconds ? ` for ${c.seconds} s` : ''}` : 'Take the picture away'
+    case 'playing':
+      return c.on ? `On its face: ${[(c.title ?? []).join(' '), (c.artist ?? []).join(' ')].filter(Boolean).join(', ')}` : 'Take the song off its face'
   }
 }
 
@@ -230,6 +245,8 @@ export const robotStateSchema = z.object({
   /** The network picked in the portal, which it tries first (0.17). Empty: it takes the strongest. */
   pick: z.string().max(40).nullish(),
   music: z.boolean().nullish(),
+  /** The picture that is on its face ('' for none). */
+  picture: z.string().max(20).nullish(),
   /** With a presence sensor: whether somebody is there. */
   present: z.boolean().nullish(),
   /** Diagnostics (0.10): storage and memory in bytes, the chip's temperature, why it last restarted,
@@ -293,6 +310,8 @@ export interface RobotSummary {
   capabilities: Record<string, unknown>
   /** Waiting to be paired while a robot with this id already is: approving it replaces that one. */
   again?: boolean
+  /** The song on its face, while its state says 'playing': what it says and when it began (ms). */
+  song?: { title: string[]; artist: string[]; duration: number; began: number }
   /** A robot that lives in a browser tab (the Virtual robot page), for trying things without the parts. */
   virtual?: boolean
 }

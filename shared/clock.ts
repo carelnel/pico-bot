@@ -202,6 +202,16 @@ export const FONT: Record<string, string[]> = {
   ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
   ':': ['.....', '..#..', '..#..', '.....', '..#..', '..#..', '.....'],
   '-': ['.....', '.....', '.....', '#####', '.....', '.....', '.....'],
+  '.': ['.....', '.....', '.....', '.....', '.....', '.##..', '.##..'],
+  ',': ['.....', '.....', '.....', '.....', '.##..', '..#..', '.#...'],
+  '\'': ['..#..', '..#..', '.....', '.....', '.....', '.....', '.....'],
+  '!': ['..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'],
+  '?': ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'],
+  '&': ['.##..', '#..#.', '#.#..', '.#...', '#.#.#', '#..#.', '.##.#'],
+  '(': ['...#.', '..#..', '.#...', '.#...', '.#...', '..#..', '...#.'],
+  ')': ['.#...', '..#..', '...#.', '...#.', '...#.', '..#..', '.#...'],
+  '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
+  '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....'],
   '°': ['.##..', '#..#.', '#..#.', '.##..', '.....', '.....', '.....'],
 }
 
@@ -241,7 +251,7 @@ export interface ClockOptions {
 /** Rounds half up, the same in JavaScript and in MicroPython (whose round() rounds half to even). */
 const r = (x: number) => Math.floor(x + 0.5)
 
-function polar(cx: number, cy: number, radius: number, turn: number): [number, number] {
+export function polar(cx: number, cy: number, radius: number, turn: number): [number, number] {
   // turn: 0 is twelve o'clock, 1 is all the way round, clockwise.
   const a = turn * 2 * Math.PI
   return [r(cx + Math.sin(a) * radius), r(cy - Math.cos(a) * radius)]
@@ -257,7 +267,7 @@ export function textWidth(text: string, scale: number): number {
 }
 
 /** A line of the pixel font, centred on cx, its top at y. gap: blank pixels between blocks. */
-function text(out: ClockShape[], str: string, cx: number, y: number, scale: number, color: string, gap = 0) {
+export function text(out: ClockShape[], str: string, cx: number, y: number, scale: number, color: string, gap = 0) {
   let x = cx - Math.floor(textWidth(str, scale) / 2)
   for (const ch of str) {
     const rows = FONT[ch] ?? FONT[' ']!
