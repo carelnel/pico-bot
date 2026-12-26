@@ -33,11 +33,15 @@ async function until<T>(look: () => T | Promise<T>, what: string, seconds = 15):
   }
 }
 
-const freePort = () => new Promise<number>((done) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address() as { port: number }
-    probe.close(() => done(port))
-  })
+// A port that is free now and stays free until it is opened, which is minutes later: not one from
+// the range the system hands out for outgoing connections, where any of the tests running next to
+// this one can be given it in the meantime.
+const freePort = (): Promise<number> => new Promise((done) => {
+  const port = 20000 + Math.floor(Math.random() * 10000)
+  const probe = createServer()
+  probe.once('error', () => done(freePort()))
+  probe.listen(port, '127.0.0.1', () => probe.close(() => done(port)))
+})
 })
 /** Straight from the server's database, for what no page shows. */
 function count(sql: string, ...args: string[]): number {
