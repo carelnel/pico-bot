@@ -163,8 +163,6 @@ export interface ListItem { id: number; list: string; text: string; done: boolea
 interface ListRow { id: number; list: string; text: string; done: number; created_at: string }
 const item = (r: ListRow): ListItem => ({ id: r.id, list: r.list, text: r.text, done: Boolean(r.done), createdAt: r.created_at })
 
-export const listNames: Record<string, string> = { shopping: 'shopping list', todo: 'to-do list' }
-
 export function listItems(list?: string, includeDone = false): ListItem[] {
   const rows = (list ? useDb().prepare('SELECT * FROM list_items WHERE list = ? ORDER BY id').all(list) : useDb().prepare('SELECT * FROM list_items ORDER BY id').all()) as unknown as ListRow[]
   return rows.map(item).filter((i) => includeDone || !i.done)
@@ -205,10 +203,6 @@ export function matchListItems<T extends { text: string }>(items: T[], said: str
   const has = (i: T, w: string) => new RegExp(`\\b${w.replace(/[^\w'-]/g, '')}`).test(i.text.toLowerCase())
   const all = items.filter((i) => words.every((w) => has(i, w)))
   return all.length ? all : items.filter((i) => words.some((w) => w.length > 2 && has(i, w)))
-}
-
-export function clearList(list: string): number {
-  return Number(useDb().prepare('DELETE FROM list_items WHERE list = ?').run(list).changes)
 }
 
 // --- things to remember ---------------------------------------------------------------------------

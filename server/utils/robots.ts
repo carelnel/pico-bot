@@ -330,6 +330,9 @@ export function queueCommand(robotId: string, command: Command, source: CommandR
   return commandRecord(useDb().prepare('SELECT * FROM commands WHERE id = ?').get(result.lastInsertRowid) as unknown as CommandRow)
 }
 
+/** Whether anything is waiting for this robot to fetch it. */
+export const hasQueued = (robotId: string): boolean => Boolean(useDb().prepare("SELECT 1 FROM commands WHERE robot_id = ? AND status = 'queued' LIMIT 1").get(robotId))
+
 // A "say" is put on the list first and gets its voice a moment later (the speech service takes from
 // a fraction of a second to several). A robot that checked in during that moment used to be handed
 // the words without the sound, and showed a reminder in silence. So such a command is held back,

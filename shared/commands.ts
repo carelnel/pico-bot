@@ -11,6 +11,10 @@ import { parseWhen } from './when'
 import { cityZones, tryConvert } from './extras'
 import type { AskedDates, Topic } from './facts'
 import { askedDates, topicAsked } from './facts'
+import { matchEventChange } from './events'
+import type { ListName } from './lists'
+import { findList, matchListNames, ownPattern, putListLast } from './lists'
+import { matchSounds, takeLength } from './sounds'
 
 export const commandGroups = ['Everyday', 'Reminders & timers', 'Your day', 'Lists & notes', 'Sound & light', 'Music', 'Focus', 'The robot', 'Fun', 'Chat'] as const
 
@@ -72,11 +76,18 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'next_event', title: 'What\'s next', group: 'Your day', examples: ['What\'s next?', 'When is my next meeting?'], does: 'The next thing in your calendar and when it starts.', replies: ['next_event', 'next_none'], expression: 'neutral', chest: 'calendar', needs: 'A calendar link, or events in the robot\'s own calendar' },
   { key: 'briefing', title: 'The day ahead', group: 'Your day', examples: ['Brief me', 'What\'s the plan today?', 'Give me the rundown'], does: 'The weather, today\'s calendar and today\'s reminders in one go. It can also say this by itself each morning.', replies: ['briefing_intro', 'briefing_quiet'], expression: 'happy', chest: 'calendar' },
   { key: 'event_add', title: 'Add to the calendar', group: 'Your day', examples: ['Add lunch with Sam to my calendar tomorrow at one', 'Schedule a dentist appointment on Friday at 10', 'Put the school play in the calendar on Thursday at six'], does: 'Saves it in the robot\'s own calendar (which your phone can subscribe to), or straight into a CalDAV calendar.', replies: ['event_add', 'event_when'], expression: 'happy', chest: 'calendar' },
+  { key: 'event_cancel', title: 'Cancel an event', group: 'Your day', examples: ['Cancel lunch with Sam', 'Cancel my meeting on Friday', 'Take the dentist off my calendar'], does: 'Takes it out of the robot\'s own calendar, or out of your CalDAV calendar if that is set up. If several fit, it asks which one. "Undo that" puts it back.', replies: ['event_cancel', 'event_which', 'event_none', 'event_readonly', 'event_repeats', 'event_change_failed', 'event_half'], expression: 'happy', chest: 'check' },
+  { key: 'event_move', title: 'Move an event', group: 'Your day', examples: ['Move lunch with Sam to three', 'Move the dentist to Friday at ten', 'Push my next meeting back half an hour'], does: 'Changes the day, the time or both. Straight after adding or hearing about one, "make it four" or "move it to Friday" will do. Calendars added as a link are for reading only, and it says so.', replies: ['event_move', 'event_move_when', 'event_which', 'event_none', 'event_readonly', 'event_repeats', 'event_change_failed', 'event_half'], expression: 'happy', chest: 'calendar' },
+  { key: 'event_undo', title: 'Undo a calendar change', group: 'Your day', examples: ['Undo the calendar change', 'Put the meeting back'], does: 'Puts back the last event you cancelled or moved. Straight after the change, "undo that" is enough.', replies: ['event_undo', 'event_undo_none'], expression: 'happy', chest: 'calendar' },
   { key: 'missed', title: 'What did I miss?', group: 'Your day', examples: ['What did I miss?', 'Catch me up'], does: 'Reads out what it held back while do not disturb was on or it was muted.', replies: ['missed', 'missed_none'], expression: 'neutral', chest: 'notification' },
-  { key: 'list_add', title: 'Add to a list', group: 'Lists & notes', examples: ['Add milk to the shopping list', 'Put "renew passport" on my to-do list', 'I need to buy batteries'], does: 'Two lists: shopping and to-do. Both are on the Today page of the portal.', replies: ['list_add'], expression: 'happy', chest: 'check' },
+  { key: 'list_add', title: 'Add to a list', group: 'Lists & notes', examples: ['Add milk to the shopping list', 'Put "renew passport" on my to-do list', 'I need to buy batteries'], does: 'The shopping and to-do lists are always there, and you can have others with names of your own. They are all on the Today page of the portal.', replies: ['list_add'], expression: 'happy', chest: 'check' },
   { key: 'list_read', title: 'Read a list', group: 'Lists & notes', examples: ['What\'s on the shopping list?', 'Read my to-do list'], does: 'Reads out what is on it.', replies: ['list_read', 'list_empty'], expression: 'neutral', chest: 'speaking' },
   { key: 'list_remove', title: 'Take something off', group: 'Lists & notes', examples: ['Take milk off the shopping list', 'Cross off renew passport'], does: 'Removes it from the list.', replies: ['list_remove', 'list_remove_none', 'list_done'], expression: 'neutral', chest: 'check' },
   { key: 'list_clear', title: 'Clear a list', group: 'Lists & notes', examples: ['Clear the shopping list'], does: 'Empties the list.', replies: ['list_clear'], expression: 'neutral', chest: 'check' },
+  { key: 'list_new', title: 'Make a list of your own', group: 'Lists & notes', examples: ['Make a packing list', 'Make a list called gifts', 'Add sunscreen to the packing list'], does: 'Starts a list with a name you choose. After that everything works as for the shopping list: add, read out, take off, clear. Adding to a list that isn\'t there yet starts it too.', replies: ['list_new', 'list_there', 'list_started'], expression: 'happy', chest: 'check' },
+  { key: 'list_names', title: 'Which lists?', group: 'Lists & notes', examples: ['What lists do I have?', 'Read me my lists'], does: 'Names your lists and says how much is on each.', replies: ['list_names', 'list_unknown'], expression: 'thinking', chest: 'check' },
+  { key: 'list_rename', title: 'Rename a list', group: 'Lists & notes', examples: ['Rename the packing list to camping'], does: 'Gives one of your own lists another name. What is on it stays.', replies: ['list_rename'], expression: 'happy', chest: 'check' },
+  { key: 'list_delete', title: 'Delete a list', group: 'Lists & notes', examples: ['Delete the packing list'], does: 'Removes one of your own lists with everything on it. The shopping and to-do lists can only be emptied. "Undo that" brings it back.', replies: ['list_delete', 'list_undo', 'list_undo_none'], expression: 'happy', chest: 'check' },
   { key: 'remember', title: 'Remember this', group: 'Lists & notes', examples: ['Remember that the spare key is under the blue pot', 'Make a note: the plumber comes on Tuesday'], does: 'Keeps it, and the AI knows it from then on ("where\'s the spare key?").', replies: ['remember'], expression: 'thinking', chest: 'check' },
   { key: 'recall', title: 'What do you remember?', group: 'Lists & notes', examples: ['What do you remember?', 'What do you know about my work?', 'What do you know about my family?'], does: 'Reads back what is in its memory: the latest things, or one category (people, work, home, plans, what you like).', replies: ['recall', 'recall_topic', 'recall_none', 'recall_topic_none'], expression: 'thinking', chest: 'speaking' },
   { key: 'forget', title: 'Forget that', group: 'Lists & notes', examples: ['Forget that', 'Forget about the plumber', 'Forget everything I told you'], does: 'Drops the last thing, the ones that match, or all of it.', replies: ['forget', 'forget_none'], expression: 'neutral', chest: 'check' },
@@ -162,6 +173,8 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'music_next', title: 'Next song', group: 'Music', examples: ['Next song', 'Skip this one', 'Previous song'], does: 'The next song (or the one before), or the next radio station.', replies: ['music_next', 'music_none', 'music_error'], expression: 'happy', chest: 'music' },
   { key: 'music_what', title: 'What\'s playing?', group: 'Music', examples: ['What\'s playing?', 'What song is this?'], does: 'Says the song and who it is by, and scrolls it across its chest.', replies: ['music_what', 'music_none'], expression: 'thinking', chest: 'music' },
   { key: 'music_volume', title: 'Music louder or softer', group: 'Music', examples: ['Turn the music up', 'Turn the music down'], does: 'Changes Spotify\'s volume, or the robot\'s own when it is the one playing.', replies: ['music_volume', 'music_none'], expression: 'happy', chest: 'music' },
+  { key: 'noise_play', title: 'Sleep and focus sounds', group: 'Music', examples: ['Play rain sounds', 'Play the sea for half an hour', 'Fan noise', 'White noise'], does: 'Rain, the sea, a fan or white noise on the robot\'s own speaker, until you stop it or for as long as you say. It goes on by itself after you ask something, and gets softer over the last half minute.', replies: ['noise_play', 'music_error'], expression: 'sleepy', chest: 'music' },
+  { key: 'music_timer', title: 'Stop after a while', group: 'Music', examples: ['Stop in 30 minutes', 'Play some jazz for an hour', 'Turn the music off at eleven', 'When does the music stop?', 'Cancel the sleep timer'], does: 'Stops whatever is playing (sounds, radio, your files or Spotify) after the time you say.', replies: ['music_timer', 'music_timer_left', 'music_timer_off', 'music_timer_none', 'music_none'], expression: 'sleepy', chest: 'timer' },
   { key: 'sun', title: 'Sunrise and sunset', group: 'Your day', examples: ['When is sunset?', 'What time does the sun come up?', 'How long is the day today?'], does: 'Works it out from the place you set for the weather; no internet needed.', replies: ['sunrise', 'sunset', 'daylight', 'sun_unknown', 'sun_none'], expression: 'happy', chest: 'sun' },
   { key: 'days_until', title: 'How long until…', group: 'Your day', examples: ['How many days until Christmas?', 'How long until Friday?', 'How many days until the 3rd of March?'], does: 'Counts the days to a date, a weekday, a holiday or your birthday, and shows the number on its chest.', replies: ['days_until', 'days_until_today', 'days_until_unknown', 'birthday_unknown'], expression: 'thinking', chest: 'calendar' },
   { key: 'sum', title: 'Quick sums', group: 'Everyday', examples: ['What\'s 12 times 9?', 'What is 15 percent of 80?', 'What\'s 144 divided by 12?'], does: 'Plus, minus, times, divided by, percent and square roots, worked out on the spot.', replies: ['sum', 'sum_unknown'], expression: 'thinking', chest: 'scan' },
@@ -205,13 +218,13 @@ export const replyPlaceholders: Record<string, string> = {
   topics: 'the quiz topics it knows',
   total: 'how many focus rounds there are in all',
   hint: 'a hint in twenty questions, as a sentence',
-  where: 'the speaker the music plays on',
+  where: 'the speaker the music plays on, or the calendar an event is in',
   reason: 'why something could not be done, as a sentence',
   day: 'today or tomorrow',
   until: 'a time something ends, in words',
   date: 'the day and date, in words',
   weather: 'a sentence or two about the weather',
-  duration: 'how long a new timer runs',
+  duration: 'how long a new timer runs, or until the music stops',
   left: 'how long the timer has left',
   result: 'heads, tails or the dice number',
   down: 'the download speed, in words ("245 megabits")',
@@ -406,9 +419,13 @@ export interface CommandMatch {
   text?: string
   /** For reminders, alarms and events: the time that was said (wall clock). */
   when?: SpokenWhen
+  /** For changing the calendar: the day or time the event is on now. (`seconds` is by how much it moves.) */
+  from?: SpokenWhen
+  /** It asked something back ("which one?"), so the next few words answer that. */
+  asked?: 'which' | 'when'
   /** For counting: "up" or "down". For sums: the answer. */
   result?: number
-  /** Which list: "shopping" or "todo". */
+  /** Which list: "shopping", "todo", the id of one of somebody's own, or "new:" and the name of one to start. */
   list?: string
   /** A volume, a brightness, or the two ends of "a number between 1 and 10". */
   numbers?: number[]
@@ -522,7 +539,6 @@ export const rules: [string, RegExp][] = [
   ['sleep', /^(off to bed|i'?m going to (bed|sleep)|i'?m off to bed|sleep (well|tight)|sweet dreams|lights out|you can (go to )?sleep( now)?|have a (nap|sleep|rest)|rest now|shut ?down for the night)$/],
 ]
 
-const listOf = (said: string | undefined): string => (/to ?do|task|chore|jobs?/.test(said ?? '') ? 'todo' : 'shopping')
 export const numberIn = (said: string): number | null => {
   const t = said.replace(/ ?(percent|per cent|%)$/, '').trim()
   if (/^\d+$/.test(t)) return Number(t)
@@ -562,7 +578,7 @@ export function nextDate(month: number, day: number, now: Date): Date {
 }
 
 /** The day a few words name: a holiday, "the weekend", a weekday, "the 3rd of March", "tomorrow". */
-function dayOf(said: string, now: Date, strict = false): SpokenWhen | null {
+export function dayOf(said: string, now: Date, strict = false): SpokenWhen | null {
   const t = said.replace(/^(?:the |next )/, '').trim()
   const fixed = fixedDays[said] ?? fixedDays[t]
   const make = (at: Date): SpokenWhen => ({ at, repeat: '', rest: '', assumedTime: true })
@@ -640,13 +656,21 @@ export function trySum(heard: string): number | null {
   }
 }
 
-function matchStructured(t: string, full: string, now: Date, personalityNames: string[]): CommandMatch | null {
+/** Things of the owner's that a sentence can name. */
+export interface Known {
+  /** The lists they made themselves. */
+  lists?: ListName[]
+  /** What the events in their calendar are called. */
+  events?: string[]
+}
+
+function matchStructured(t: string, full: string, now: Date, personalityNames: string[], known: Known): CommandMatch | null {
   // "What happens in August?", "any birthdays coming up?"
   const dates = askedDates(t, now)
   if (dates) return { key: 'dates_in', dates }
-  const known = /^(?:tell me )?(?:what|everything|all) (?:do )?you (?:know|remember|have) (?:about|of|on) (?:me and )?(my .+|what i (?:like|love|hate|prefer))$/.exec(t)
-  const topic = known && topicAsked(known[1]!)
-  if (topic && /^(?:my (?:family|friends|family and friends|pets|work|job|career|office|house|home|plans|events|appointments|likes|likes and dislikes|preferences|personal preferences|tastes?|favou?rites|favou?rite things)|what i \w+)$/.test(known[1]!)) return { key: 'recall', topic }
+  const asks = /^(?:tell me )?(?:what|everything|all) (?:do )?you (?:know|remember|have) (?:about|of|on) (?:me and )?(my .+|what i (?:like|love|hate|prefer))$/.exec(t)
+  const topic = asks && topicAsked(asks[1]!)
+  if (topic && /^(?:my (?:family|friends|family and friends|pets|work|job|career|office|house|home|plans|events|appointments|likes|likes and dislikes|preferences|personal preferences|tastes?|favou?rites|favou?rite things)|what i \w+)$/.test(asks[1]!)) return { key: 'recall', topic }
   let m: RegExpExecArray | null
 
   // "Remind me to call the bank when I'm back": kept until the presence sensor sees you again.
@@ -678,6 +702,12 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   }
   m = /^(?:cancel|delete|remove|clear|stop|turn off|switch off|kill|get rid of) (all |every )?(?:of )?(?:my |the |that )?(?:next )?alarms?$/.exec(t) ?? /^(?:turn|switch) (all |every )?(?:of )?(?:my |the |that )?alarms? off$/.exec(t)
   if (m) return { key: 'alarm_cancel', target: m[1] || /alarms$/.test(t) ? 'all' : 'next' }
+
+  // A sleep timer stops the music; it isn't a timer that rings.
+  if (/\b(?:sleep|music|sound) timer\b/.test(t)) {
+    const stop = matchSounds(t, now)
+    if (stop) return stop
+  }
 
   // Timers: "set a timer for five minutes", "a pasta timer for ten minutes", "ten minute timer for the eggs".
   m = /^(?:cancel|stop|delete|clear|kill|turn off|end|remove) (all |every )?(?:of )?(?:the |my |that )?(?:(.+?) )?timers?$/.exec(t)
@@ -723,6 +753,10 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   m = /^(?:how (?:long|much time)(?:'?s| is)? (?:left|remaining|to go)|how'?s|check)(?: (?:on|for))? (?:the |my )?(?:(.+?) )?timer(?: doing| going)?$|^(?:how (?:long|much time)(?:'?s| is)? (?:left|remaining|to go)|time left|how long to go|timer status|how long until the timer(?: goes off)?|how much longer)$/.exec(t)
   if (m) return { key: 'timer_left', text: m[1] }
 
+  // Changing the calendar: "cancel lunch with Sam", "move the dentist to Friday at ten".
+  const change = matchEventChange(t, now, known.events)
+  if (change) return change
+
   // Calendar: "add lunch with Sam to my calendar tomorrow at one", "schedule a meeting on Friday at ten".
   m = /^(?:add|put|schedule|book|create|make|pencil in) (.+?) (?:to|in|on|into) (?:my |the )?(?:calendar|diary|schedule|agenda)(?: (.+))?$/.exec(t) ?? /^(?:schedule|book|pencil in)(?: me)? (.+)$/.exec(t) ?? /^(?:add|create|make|new) (?:a |an )?(?:calendar )?(?:event|appointment|meeting) (.+)$/.exec(t)
   if (m) {
@@ -733,7 +767,14 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   }
 
   // Lists.
-  m = /^(?:add|put|stick|pop|write) (.+?) (?:to|on|onto|in|into) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:i need to (?:buy|get)|we need(?: to buy| to get)?(?: more| some more)?|we'?re (?:out of|low on|running low on)|i'?m (?:out of|low on)|buy|get) ()(?!rid of|out|up|lost|ready|going|me\b|a life|well|better|on with|back)(.+)$/.exec(t)
+  const own = known.lists ?? []
+  const named = matchListNames(t, own)
+  if (named) return named
+  const l = putListLast(t, own)
+  const listWord = `((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?${own.length ? `|${ownPattern(own)}` : ''}) )?`
+  const listed = (pattern: string) => new RegExp(pattern.replace('LIST', `${listWord}list`)).exec(l)
+  const listOf = (said: string | undefined): string => (said ? findList(said, own)?.id ?? 'shopping' : 'shopping')
+  m = listed('^(?:add|put|stick|pop|write) (.+?) (?:to|on|onto|in|into) (?:my |the |our )?LIST$') ?? /^(?:i need to (?:buy|get)|we need(?: to buy| to get)?(?: more| some more)?|we'?re (?:out of|low on|running low on)|i'?m (?:out of|low on)|buy|get) ()(?!rid of|out|up|lost|ready|going|me\b|a life|well|better|on with|back)(.+)$/.exec(t)
   if (m) {
     const first = /^(?:add|put|stick|pop|write)/.test(t)
     const text = first ? m[1]! : m[2]!
@@ -741,11 +782,11 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   }
   m = /^(?:add|put) (.+?) (?:to|on) (?:my |the )?to ?dos?$/.exec(t) ?? /^(?:add (?:a )?(?:task|to ?do)|new task|i need to do|i (?:have|need) to)(?::)? (.+)$/.exec(t)
   if (m && m[1]!.split(' ').length <= 10 && !/\b(leave|go|sleep|pee|sneeze|focus|concentrate|relax|calm down|breathe|think|be up|wake up|get up|remember)\b/.test(m[1]!) && !/ (?:one day|some ?day|eventually|at some point|soon|next year|when i can)$/.test(m[1]!)) return { key: 'list_add', text: m[1]!, list: 'todo' }
-  m = /^(?:what'?s|what is|what do i have|what have i got|read(?: me| out)?|tell me what'?s|show me|check) (?:on |in )?(?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:my |the )?((?:shopping|grocery|to ?do|todo|task) )list$/.exec(t) ?? /^what do (?:i|we) need(?: to buy| to get| from the shops?)?()$/.exec(t) ?? /^what(?:'?s| is) (?:on )?my (to ?dos?)$/.exec(t)
-  if (m) return { key: 'list_read', list: listOf(m[1]) }
-  m = /^(?:clear|empty|wipe|delete|reset) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t)
+  m = listed('^(?:what\'?s|what is|what do i have|what have i got|read(?: me| out)?|tell me what\'?s|show me|check) (?:on |in |left on )?(?:my |the |our )?LIST$') ?? listed('^(?:my |the )?LIST$') ?? /^what do (?:i|we) need(?: to buy| to get| from the shops?)?()$/.exec(t) ?? /^what(?:'?s| is) (?:on )?my (to ?dos?)$/.exec(t)
+  if (m && (m[1] !== undefined || !/^(?:my |the )?list$/.test(l))) return { key: 'list_read', list: listOf(m[1]) }
+  m = listed('^(?:clear|empty|wipe|delete|reset) (?:my |the |our )?LIST$')
   if (m) return { key: 'list_clear', list: listOf(m[1]) }
-  m = /^(?:remove|take|cross|tick|scratch|delete|strike) (?:off )?(.+?) (?:from|off|off of) (?:my |the |our )?((?:shopping|grocery|groceries|to ?do|todo|task|chores?|jobs?) )?list$/.exec(t) ?? /^(?:cross off|tick off|check off|i(?:'ve| have)? (?:bought|got|done|finished)) (.+)()$/.exec(t)
+  m = listed('^(?:remove|take|cross|tick|scratch|delete|strike) (?:off )?(.+?) (?:from|off|off of) (?:my |the |our )?LIST$') ?? /^(?:cross off|tick off|check off|i(?:'ve| have)? (?:bought|got|done|finished|packed)) (.+)()$/.exec(t)
   if (m && m[1]!.split(' ').length <= 8) return { key: 'list_remove', text: m[1]!.replace(/^(?:the |some )/, ''), list: m[2] ? listOf(m[2]) : undefined }
 
   // Things to remember.
@@ -901,6 +942,10 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   m = /^(?:pin (?:a |the )?count ?down (?:to|for|until)|(?:start |show (?:me )?|keep )?(?:a |the )?count ?down (?:to|for|until)|count (?:the )?days (?:to|until|till)|keep counting (?:down )?(?:to|until)) (.+?)(?: on your chest)?$/.exec(t)
   if (m && numberIn(m[1]!) === null) return { key: 'countdown_pin', text: m[1]!.replace(/^(?:the |my )/, (x) => (x === 'my ' ? 'my ' : '')), when: dayOf(m[1]!, now) ?? undefined }
 
+  // Rain, sea or a fan, and stopping whatever plays after a while.
+  const sound = matchSounds(t, now)
+  if (sound) return sound
+
   // Music: "play Dire Straits", "put on some jazz", "next song", "what's playing?"
   if (/^(stop|pause|turn off|switch off|kill|end|cut)( the| this| that)? (music|song|radio|tune|playing|playback|spotify)$|^(music|radio|spotify) (off|stop)$|^(pause|stop playing|pause it|pause that)$/.test(t)) return { key: 'music_stop' }
   if (/^(resume|unpause|continue|carry on|keep)( the| playing| with)*( music| song| playing)?$|^(play|music) (again|on)$|^resume$/.test(t) && /resume|unpause|music|song|playing|again/.test(t)) return { key: 'music_resume' }
@@ -909,9 +954,11 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   if (/^(what'?s|what is|which song is|what song is|what music is|who'?s|who is|who sings|who plays)( this| that| it)?( song| tune| track| music)?( playing| on| this| called)?( now| right now)?$/.test(t) && /playing|song|tune|track|sings|music|on$/.test(t)) return { key: 'music_what' }
   m = /^(?:turn|make|put) (?:the |that |this )?(?:music|song|radio|spotify) (up|down|louder|quieter|softer|lower|higher)$/.exec(t) ?? /^(?:music|song|radio) (up|down|louder|quieter|softer)$/.exec(t) ?? /^turn (up|down) the (?:music|song|radio)$/.exec(t)
   if (m) return { key: 'music_volume', target: /up|louder|higher/.test(m[1]!) ? 'up' : 'down' }
-  m = /^(?:can you |could you |will you )?(?:play|put on|start playing|shuffle|i want to (?:hear|listen to)|i'?d like to (?:hear|listen to)|let'?s (?:hear|listen to)|listen to)(?: me| us)?(?: (.+?))?(?: on (?:spotify|the speakers?|my speakers?))?(?: for me| please)?$/.exec(t)
+  // "Play some jazz for half an hour" stops by itself.
+  const { rest: toPlay, seconds: playFor } = takeLength(t, now)
+  m = /^(?:can you |could you |will you )?(?:play|put on|start playing|shuffle|i want to (?:hear|listen to)|i'?d like to (?:hear|listen to)|let'?s (?:hear|listen to)|listen to)(?: me| us)?(?: (.+?))?(?: on (?:spotify|the speakers?|my speakers?))?(?: for me| please)?$/.exec(toPlay)
   if (m && !/^(a |me a |us a )?(little )?(song|tune)$|game|quiz|trivia|rock paper|guess|riddle|hide and seek|dead|with me|simon says|twenty questions|^it (?:cool|safe|by ear|again)$|^(?:along|nice|fair|ball|safe|around)$|i spy|chest|a joke|a trick|a story/.test(m[1] ?? '')) {
-    return { key: 'music_play', text: (m[1] ?? '').replace(/^(some |a bit of |a little |the song |the album |the artist |the band |the station |the playlist |songs by |music by |something by |anything by )/, '').trim() }
+    return { key: 'music_play', text: (m[1] ?? '').replace(/^(some |a bit of |a little |the song |the album |the artist |the band |the station |the playlist |songs by |music by |something by |anything by )/, '').trim(), ...(playFor ? { seconds: playFor } : {}) }
   }
   m = /^(?:put|stick|pop|get|chuck) (?:some |a bit of |the )?(.+?) on$/.exec(t)
   if (m && /^(?:music|tunes|jazz|rock|pop|classical|the radio|radio|a song|something)$/.test(m[1]!)) return { key: 'music_play', text: /^(music|tunes|a song|something)$/.test(m[1]!) ? '' : m[1]!.replace(/^the /, '') }
@@ -958,21 +1005,22 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
  * with personalities the person wrote themselves; `now` is the robot's wall-clock time, for
  * "remind me at three".
  */
-export function matchCommand(heard: string, robotName = '', personalityNames: string[] = [], now = new Date()): CommandMatch | null {
+export function matchCommand(heard: string, robotName = '', personalityNames: string[] = [], now = new Date(), known: Known = {}): CommandMatch | null {
   const t = normalizeHeard(heard, robotName, personalityNames)
   if (!t || t.split(' ').length > 40) return null
   // "Switch to Pico" when the robot is called Pico: keep the name at the end for this one.
   const full = normalizeHeard(heard, robotName, personalityNames, false)
-  const structured = matchStructured(t, full, now, personalityNames)
+  const structured = matchStructured(t, full, now, personalityNames, known)
   if (structured) {
     // A list said with commas ("milk, eggs and bread") is three things, not one.
     if ((structured.key === 'list_add' || structured.key === 'list_remove') && heard.includes(',')) {
       const verb = /\b(add|put|stick|pop|write|buy|get|need|out of|remove|take|cross|tick|bought|got)\b/i.exec(heard)
       const from = verb ? verb.index : 0
-      const again = matchStructured(normalizeHeard(heard.slice(0, from) + heard.slice(from).replace(/\s*,\s*(?:and\s+)?/g, ' and '), robotName, personalityNames), full, now, personalityNames)
+      const again = matchStructured(normalizeHeard(heard.slice(0, from) + heard.slice(from).replace(/\s*,\s*(?:and\s+)?/g, ' and '), robotName, personalityNames), full, now, personalityNames, known)
       if (again?.key === structured.key && again.text) structured.text = again.text
     }
     if (structured.text) structured.text = recase(structured.text, heard)
+    if (structured.list?.startsWith('new:')) structured.list = recase(structured.list, heard)
     if (structured.when?.rest) structured.when.rest = recase(structured.when.rest, heard)
     return structured
   }

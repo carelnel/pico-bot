@@ -21,6 +21,7 @@ import { knowsWho } from './character'
 import { allHabits } from './habits'
 import { agendaForPrompt, upcomingEvents } from './calendar'
 import { zonedDate } from '../../shared/clock'
+import { listTitle } from '../../shared/lists'
 import { spokenWhen } from '../../shared/when'
 import { kvGet, kvSet, useDb } from './db'
 import { addDiary, diaryLines, memoriesFor } from './memory'
@@ -28,6 +29,7 @@ import { dateNote, toldToday } from './dates'
 import { topicKeys, topics } from '../../shared/facts'
 import { getPersonality, houseRules } from './personality'
 import { moodFor } from './quirks'
+import { allLists, isOwnList } from './lists'
 import { listItems, pendingReminders, toWallClock } from './reminders'
 import { conversations, getRobot } from './robots'
 import { getSettings, timeZone, settingsFor } from './settings'
@@ -225,9 +227,10 @@ function ownNotes(robotId: string | null, heard: string, settings: Settings, gue
   if (pending.length) {
     parts.push(`# Reminders, alarms and timers you are keeping\n${pending.map((r) => `- ${r.kind}${r.text ? ` "${r.text}"` : ''}: ${spokenWhen(toWallClock(new Date(r.dueAt)), now)}${r.repeat ? ` (${r.repeat})` : ''}`).join('\n')}`)
   }
-  for (const list of hide.lists ? [] : ['shopping', 'todo']) {
-    const items = listItems(list).slice(0, 25)
-    if (items.length) parts.push(`# The ${list === 'todo' ? 'to-do' : 'shopping'} list\n${items.map((i) => `- ${i.text}`).join('\n')}`)
+  for (const { id, name } of hide.lists ? [] : allLists()) {
+    const items = listItems(id).slice(0, 25)
+    if (items.length) parts.push(`# The ${listTitle(name)}\n${items.map((i) => `- ${i.text}`).join('\n')}`)
+    else if (isOwnList(id)) parts.push(`# The ${listTitle(name)}\n(empty)`)
   }
   return parts
 }
@@ -253,7 +256,7 @@ function anyoneRules(owner: string, word: string): string {
 
 /** What changes while it is being shown to other people (the Demo page). */
 function guestRules(owner: string, guests: DemoState): string {
-  const kept = [guests.hide.calendar && 'calendar', guests.hide.reminders && 'reminders and alarms', guests.hide.lists && 'shopping and to-do lists', guests.hide.memory && 'what you remember about them and your diary', guests.hide.messages && 'messages from their other systems'].filter(Boolean)
+  const kept = [guests.hide.calendar && 'calendar', guests.hide.reminders && 'reminders and alarms', guests.hide.lists && 'shopping list and other lists', guests.hide.memory && 'what you remember about them and your diary', guests.hide.messages && 'messages from their other systems'].filter(Boolean)
   return [
     '# You have guests',
     `${guests.why === 'guest' ? `The one you are talking to now is a guest of ${owner}, typing to you from their own phone, and not ${owner}.` : `Right now ${owner} is showing you to other people: colleagues, friends, an audience. Whoever is talking may be a guest and not ${owner}.`} Be at your most charming: curious about the people you meet, quick, funny, happy to show what you can do (your faces, your chest lights, your arms, timers, the weather, the time, jokes, games).`,
@@ -299,7 +302,7 @@ async function systemPrompt(settings: Settings, personality: Personality, notes:
       '# What you can really do',
       'Through "actions" you can: set a reminder, an alarm or a timer; put an event in your own calendar; add to the shopping or to-do list; remember a fact; forget one.',
       'For a time of day use "when" in local time; for "in twenty minutes" use "minutes". If a time is needed and you can\'t tell which, ask instead of guessing.',
-      'There is also "do": it hands a sentence to your built-in skills, exactly as if they had said it to you. Use it when what they want is one of the skills below but they said it in a roundabout way, or to cancel or change something. Put the plain sentence in "text" ("cancel the reminder about the dentist", "play some jazz", "what\'s the weather tomorrow"). The skill says its own answer after yours, so keep "say" to a word or two, or leave it empty.',
+      'There is also "do": it hands a sentence to your built-in skills, exactly as if they had said it to you. Use it when what they want is one of the skills below but they said it in a roundabout way, or to cancel or change something. Put the plain sentence in "text" ("cancel the reminder about the dentist", "move lunch with Sam to three", "add sunscreen to the packing list", "play some jazz", "what\'s the weather tomorrow"). The skill says its own answer after yours, so keep "say" to a word or two, or leave it empty.',
       'Add an action only when it was asked for or clearly wanted, and never claim to have done something you have no action for. Leave "actions" empty otherwise.',
       ...(canSearch(settings)
         ? ['You can look things up on the web. When an answer needs facts from today\'s world that you can\'t know or may have out of date (the news, a result or a score, a price, opening hours, who holds a post now, anything recent), add one "look_up" action with the question to search for in "text", written out in full so it makes sense by itself. In "say" put only a few words to say while you look ("Let me check.", "One moment, I\'ll look that up."): the answer is found and spoken after. Don\'t guess such an answer, and don\'t look up what you already know, or the time, the weather and the calendar, which you are given.']

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlarmClock, Bell, BellOff, Brain, CalendarDays, CalendarHeart, Check, ListChecks, LoaderCircle, MessageCircle, Plus, Repeat, Send, ShoppingBasket, Target, Timer, Trash2, X } from '@lucide/vue'
+import { AlarmClock, Bell, BellOff, Brain, CalendarDays, CalendarHeart, LoaderCircle, MessageCircle, Pencil, Plus, Repeat, Send, Target, Timer, Trash2, X } from '@lucide/vue'
 import type { TodayEvent, TodayReminder, TodayRobot } from '~/composables/useToday'
 import { nextWords } from '~/lib/facts'
 import { ago } from '~/lib/time'
@@ -129,29 +129,22 @@ async function addEvent() {
   }
   refresh()
 }
+const notCopied = (r: { result: string } | undefined) => r?.result === 'half' && useToast().bad('Changed in the robot\'s own calendar, but your CalDAV calendar didn\'t take it.')
 async function removeEvent(id: number) {
-  await api(`/api/calendar/events/${id}`, { method: 'DELETE' })
+  notCopied(await api<{ result: string }>(`/api/calendar/events/${id}`, { method: 'DELETE' }))
+  refresh()
+}
+/** The event that is being changed, by its number in the robot's own calendar. */
+const editing = ref<number | null>(null)
+async function changeEvent(change: { title: string; date: string; time: string }) {
+  const r = await api<{ result: string }>(`/api/calendar/events/${editing.value}`, { method: 'PATCH', body: change })
+  if (!r) return
+  notCopied(r)
+  editing.value = null
   refresh()
 }
 
 // --- lists and notes ----------------------------------------------------------------------------------------
-const list = ref<'shopping' | 'todo'>('shopping')
-const items = computed(() => today.value?.lists[list.value] ?? [])
-const newItem = ref('')
-async function addItem() {
-  if (!newItem.value.trim()) return
-  const r = await api(`/api/lists/${list.value}`, { method: 'POST', body: { text: newItem.value } })
-  if (r) newItem.value = ''
-  refresh()
-}
-async function tick(id: number, done: boolean) {
-  await api(`/api/lists/items/${id}`, { method: 'PATCH', body: { done } })
-  refresh()
-}
-async function clearDone() {
-  await api(`/api/lists/${list.value}?done=1`, { method: 'DELETE' })
-  refresh()
-}
 const newNote = ref('')
 async function addNote() {
   if (!newNote.value.trim()) return
@@ -326,13 +319,17 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
           <div v-for="d in days" :key="d.name">
             <p class="mb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{{ d.name }}</p>
             <ul class="space-y-1.5">
-              <li v-for="e in d.events" :key="e.start + e.title" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2">
+              <li v-for="e in d.events" :key="e.start + e.title" class="flex flex-wrap items-center gap-x-3 rounded-xl border bg-background/40 px-3 py-2">
                 <span class="w-[4.5rem] shrink-0 text-sm font-bold tabular-nums">{{ e.allDay ? 'all day' : time(e.start) }}</span>
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm font-semibold">{{ e.title }}</p>
                   <p class="truncate text-xs text-muted-foreground">{{ e.calendar }}{{ e.location ? ` · ${e.location}` : '' }}</p>
                 </div>
-                <Button v-if="e.localId" variant="ghost" size="icon-sm" :aria-label="`Delete ${e.title}`" @click="removeEvent(e.localId)"><Trash2 /></Button>
+                <div v-if="e.localId" class="flex">
+                  <Button variant="ghost" size="icon-sm" :aria-label="`Change ${e.title}`" :aria-expanded="editing === e.localId" @click="editing = editing === e.localId ? null : e.localId"><Pencil /></Button>
+                  <Button variant="ghost" size="icon-sm" :aria-label="`Delete ${e.title}`" @click="removeEvent(e.localId)"><Trash2 /></Button>
+                </div>
+                <EventEditor v-if="e.localId && editing === e.localId" class="mt-2 w-full border-t pt-3 pb-1" :event="e" :zone="zone" @save="changeEvent" @close="editing = null" />
               </li>
             </ul>
           </div>
@@ -344,39 +341,7 @@ const kindIcon: Record<string, unknown> = { timer: Timer, alarm: AlarmClock, rem
         </form>
       </Card>
 
-      <!-- Lists -->
-      <Card class="gap-4 px-6">
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><component :is="list === 'shopping' ? ShoppingBasket : ListChecks" class="size-5" /></span>
-          <div class="min-w-48 flex-1">
-            <h2 class="text-lg font-extrabold">Lists</h2>
-            <p class="text-sm text-muted-foreground">“Add milk to the shopping list.” “What's on my to-do list?”</p>
-          </div>
-          <Segmented v-model="list" size="sm" :options="[{ value: 'shopping', label: `Shopping (${today?.lists.shopping.filter((i) => !i.done).length ?? 0})` }, { value: 'todo', label: `To do (${today?.lists.todo.filter((i) => !i.done).length ?? 0})` }]" />
-        </div>
-        <ul v-if="items.length" class="max-h-72 space-y-1.5 overflow-y-auto">
-          <li v-for="i in items" :key="i.id" class="flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-2">
-            <button
-              type="button"
-              class="relative flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors after:absolute after:-inset-2.5"
-              :class="i.done ? 'border-primary bg-primary text-primary-foreground' : 'border-input hover:border-primary'"
-              role="checkbox"
-              :aria-checked="i.done"
-              :aria-label="i.text"
-              @click="tick(i.id, !i.done)"
-            >
-              <Check v-if="i.done" class="size-3.5" />
-            </button>
-            <span class="min-w-0 flex-1 truncate text-sm font-medium" :class="i.done && 'text-muted-foreground line-through'">{{ i.text }}</span>
-          </li>
-        </ul>
-        <p v-else class="rounded-xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">This list is empty.</p>
-        <form class="flex gap-2" @submit.prevent="addItem">
-          <Input v-model="newItem" :placeholder="list === 'shopping' ? 'Milk, eggs and bread' : 'Renew the car licence'" aria-label="New list item" class="flex-1" />
-          <Button type="submit" variant="outline" :disabled="!newItem.trim()"><Plus /> Add</Button>
-          <Button v-if="items.some((i) => i.done)" type="button" variant="ghost" @click="clearDone">Clear ticked</Button>
-        </form>
-      </Card>
+      <ListsCard />
 
       <!-- Notes -->
       <Card class="gap-4 px-6">

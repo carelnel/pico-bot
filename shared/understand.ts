@@ -5,11 +5,14 @@
 // Everything here is plain rules, so it works with the AI switched off and costs nothing. What it
 // can't place is left for the AI.
 
-import type { CommandMatch } from './commands'
-import { matchCommand, normalizeHeard, numberIn, parseDuration, rules } from './commands'
+import type { CommandMatch, Known } from './commands'
+import { matchCommand, normalizeHeard, numberIn, parseDuration, recase, rules } from './commands'
 import type { Correction } from './hearing'
 import { applyCorrections, distance, expand, fixName, respellings, restore, soundOf } from './hearing'
 import { periodIn } from './facts'
+import { matchEventChange, onlyWhen } from './events'
+import { matchUnknownList } from './lists'
+import { takeLength } from './sounds'
 import { parseWhen } from './when'
 import { cityZones } from './extras'
 
@@ -30,6 +33,8 @@ export interface UnderstandOptions {
   clock?: number
   corrections?: Correction[]
   last?: LastCommand | null
+  /** Names of the owner's own lists and calendar events, so that they are recognised. */
+  known?: Known
   /** Music is playing: "louder" and "next" are about the music. */
   musicPlaying?: boolean
 }
@@ -91,6 +96,23 @@ function followUp(t: string, last: LastCommand, now: Date, musicPlaying: boolean
   const k = last.match.key
   let m: RegExpExecArray | null
 
+  // It asked which event, or when it should be: these few words are the answer.
+  if (last.match.asked && /^(?:no|none|neither|nothing|not now|no thanks|cancel that|leave (?:it|them))(?: of (?:them|those))?$/.test(t)) return { key: 'stop' }
+  if (last.match.asked && t.split(' ').length <= 10 && !/^(?:stop|cancel|never ?mind|forget it)\b/.test(t)) {
+    const { asked, ...before } = last.match
+    if (asked === 'when') {
+      const when = onlyWhen(t.replace(/^(?:move it |make it |change it )/, ''), now)
+      if (when) return { ...before, when }
+    } else {
+      const said = t.replace(/^(?:the |my |it'?s |i mean(?:t)? )+/, '').replace(/ one$/, '')
+      const nth = /^(first|second|last|next)$/.exec(said)
+      if (nth) return { ...before, target: nth[1] === 'next' ? 'first' : nth[1] }
+      // ("Lunch" is one of the events here, not half past twelve.)
+      const from = /^(?:lunch|breakfast|dinner|supper)/.test(said) ? null : parseWhen(/^one (?:at|on|in|tomorrow|today)\b/.test(said) ? said.slice(4) : said, now) ?? onlyWhen(said, now)
+      if (!matchCommand(t)) return { ...before, text: (from ? from.rest : said) || before.text, from: from ?? before.from }
+    }
+  }
+
   // "Another one", "again", "more".
   if (again.test(t)) {
     if (k === 'game_answer' || k === 'quiz_start') return /^(and )?(again|more|some more|do it again|do that again)$/.test(t) && k !== 'quiz_start' ? null : { key: 'quiz_start' }
@@ -144,7 +166,24 @@ function followUp(t: string, last: LastCommand, now: Date, musicPlaying: boolean
     if (k === 'countdown_pin') return { key: 'countdown_pin', target: 'off' }
     if (k === 'guard_start') return { key: 'guard_stop' }
     if (k === 'lamp_on') return { key: 'lamp_off' }
-    if (k === 'music_play') return { key: 'music_stop' }
+    if (k === 'music_play' || k === 'noise_play') return { key: 'music_stop' }
+    if (k === 'music_timer') return { key: 'music_timer', target: 'off' }
+    if (k === 'event_add' || k === 'next_event') return { key: 'event_cancel', target: 'that', text: last.match.text }
+    if (k === 'event_cancel' || k === 'event_move') return { key: 'event_undo' }
+    if (k === 'list_clear' || k === 'list_delete') return { key: 'list_undo' }
+  }
+  if (/^(?:put|bring) (?:it|that|them) back(?: again)?$/.test(t)) {
+    if (k === 'event_cancel' || k === 'event_move') return { key: 'event_undo' }
+    if (k === 'list_clear' || k === 'list_delete') return { key: 'list_undo' }
+  }
+
+  // "Move it to Friday", "make it an hour later", about the event it just put in, moved or read out.
+  if (k === 'event_add' || k === 'event_move' || k === 'next_event') {
+    const changed = matchEventChange(t.replace(/^(?:(?:actually|oh|no|sorry|wait|and|then),? )+/, '').replace(/^(?:make|change|set) (?:it|that)\b/, 'move it').replace(/^(\w+) (?:it|that|this)\b/, '$1 the event'), now)
+    if (changed?.key === 'event_move' && !changed.from && changed.text === 'event' && (changed.when || changed.seconds)) return { ...changed, text: last.match.text, target: 'that' }
+    m = /^(?:make|change|set) (?:it|that) (?:to |for )?(.+?)(?: instead)?$/.exec(t.replace(/^(?:(?:actually|oh|no|sorry|wait),? )+/, '')) ?? /^(?:actually|no|sorry|wait),? (.+?)(?: instead)?$/.exec(t)
+    const when = m ? onlyWhen(m[1]!, now) : null
+    if (when) return { key: 'event_move', text: last.match.text, when, target: 'that' }
   }
 
   // "Make it fifteen", "actually, twenty minutes", "no, half past".
@@ -169,9 +208,12 @@ function followUp(t: string, last: LastCommand, now: Date, musicPlaying: boolean
   }
 
   // "And eggs", "oh and cheese too", "also bread".
-  if (k === 'list_add') {
+  if (k === 'list_add' || k === 'list_new') {
+    const list = k === 'list_new' ? `new:${last.match.text}` : last.match.list
+    m = /^(?:and |also |then |now )*(?:add|put|write) (.+?)(?: (?:to|on|onto|in) (?:it|that|there|the list|that list))?$/.exec(t)
+    if (m && m[1]!.split(' ').length <= 8 && !matchCommand(t)) return { key: 'list_add', text: m[1]!, list }
     m = /^(?:oh |and |also |plus |and also |oh and |as well as )+(?:some |a |an )?(.+?)(?: too| as well| also)?$/.exec(t) ?? /^(.+?) (?:too|as well)$/.exec(t)
-    if (m && m[1]!.split(' ').length <= 6 && !matchCommand(m[1]!)) return { key: 'list_add', text: m[1]!, list: last.match.list }
+    if (m && m[1]!.split(' ').length <= 6 && !matchCommand(m[1]!)) return { key: 'list_add', text: m[1]!, list }
   }
   // "And another one for five", "and one for the rice for twelve minutes".
   if (k === 'timer_set' || k === 'timer_cancel') {
@@ -192,6 +234,11 @@ function followUp(t: string, last: LastCommand, now: Date, musicPlaying: boolean
     }
     if (/^(?:and )?(?:double|twice) (?:that|it)$/.test(t)) return { key: 'sum', result: last.result * 2 }
     if (/^(?:and )?(?:half|halve) (?:of )?(?:that|it)$/.test(t)) return { key: 'sum', result: last.result / 2 }
+  }
+  // "For half an hour", right after starting something.
+  if (k === 'music_play' || k === 'noise_play' || k === 'music_timer') {
+    const { seconds } = takeLength(`play ${t.replace(/^(?:(?:just|only|make it|actually) )+/, '').replace(/^(?!for )/, 'for ')}`)
+    if (seconds) return { key: 'music_timer', seconds }
   }
   // While music plays.
   if (musicPlaying || k === 'music_play') {
@@ -217,17 +264,17 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
   if (!t) return null
   // `last.at` is a real moment; `now` may be the wall clock of another time zone, hours apart.
   const clock = o.clock ?? now.getTime()
-  const music = !!o.musicPlaying || (last?.match.key === 'music_play' && clock - last.at < 60 * 60_000)
+  const music = !!o.musicPlaying || ((last?.match.key === 'music_play' || last?.match.key === 'noise_play') && clock - last.at < 60 * 60_000)
   const fresh = last && Math.abs(clock - last.at) <= FOLLOW_UP_MS ? last : null
   if (fresh || music) {
     const f = followUp(t, fresh ?? { match: { key: '' }, at: 0 }, now, music)
     if (f) return { match: f, via: 'follow-up' }
   }
-  const direct = matchCommand(text, o.robotName, names, now)
+  const direct = matchCommand(text, o.robotName, names, now, o.known)
   if (direct) return { match: music ? forMusic(direct) : direct, via: 'exact' }
   if (t.split(' ').length > 14) return null
   for (const r of respellings(t, text)) {
-    const m = matchCommand(r.text, o.robotName, names, now) ?? (fresh ? followUp(r.text, fresh, now, music) : null)
+    const m = matchCommand(r.text, o.robotName, names, now, o.known) ?? (fresh ? followUp(r.text, fresh, now, music) : null)
     if (m) {
       // A respelling may fix the command's own words, never the thing being asked about: "buy a
       // house" must not become a shopping item because "buy" could also have been "bye".
@@ -242,6 +289,13 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
   }
   const key = bySound(t) ?? respellings(t, text).map((r) => bySound(r.text)).find(Boolean)
   if (key) return { match: music ? forMusic({ key }) : { key }, via: 'sound' }
+  // A list that isn't there yet comes last, so that a misheard "chopping list" is still the shopping list.
+  const list = matchUnknownList(t)
+  if (list) {
+    if (list.text) list.text = recase(list.text, text)
+    if (list.list) list.list = recase(list.list, text)
+    return { match: list, via: 'exact' }
+  }
   return null
 }
 
@@ -250,7 +304,7 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
 /** Small talk that gives way when something real was asked in the same breath. */
 const social = new Set(['hello', 'thanks', 'praise', 'sorry'])
 /** Commands whose own words can hold an "and": the whole sentence is theirs. */
-const greedy = new Set(['remember', 'choose', 'birthday_add', 'sum', 'spell', 'convert', 'remind_set', 'event_add'])
+const greedy = new Set(['remember', 'choose', 'birthday_add', 'sum', 'spell', 'convert', 'remind_set', 'event_add', 'event_cancel', 'event_move'])
 
 /** The places a sentence could be cut in two: "and", "then", "also", a comma, a full stop. */
 function cuts(text: string): number[][] {

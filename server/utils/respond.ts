@@ -3,6 +3,7 @@
 import { matchOwn, runOwn } from './own'
 import { sampleVarsFor } from './samples'
 import type { CommandMatch } from '../../shared/commands'
+import { movedTo, pickEvents } from '../../shared/events'
 import type { LastCommand } from '../../shared/understand'
 import { understand } from '../../shared/understand'
 import { applyCorrections, fixName } from '../../shared/hearing'
@@ -22,7 +23,8 @@ import { playAnswer, runPlay } from './play'
 import { pausedShow, performing, resumeShow, startShow, stopShow } from './perform'
 import { daysUntil, monthName, ordinal } from './people'
 import { datesFor, datesOn, savedLine } from './dates'
-import { holdingCommands, MusicError, nowPlaying, playMusic, resumeMusic, skipMusic, spotifyVolume, stopMusic, whatsPlaying } from './music'
+import { noises } from '../../shared/sounds'
+import { holdingCommands, MusicError, musicStopsIn, nowPlaying, playMusic, playNoise, resumeMusic, skipMusic, spotifyVolume, stopMusic, stopMusicIn, whatsPlaying } from './music'
 import type { ExpressionKey, GestureKey } from '../../shared/face'
 import { expressions, gestureKeys } from '../../shared/face'
 import { framesToHex, marqueeFrames, numberFrame } from '../../shared/marquee'
@@ -39,7 +41,8 @@ import { daysLabel, habitIn, parseHabit, yesOrNo } from '../../shared/habits'
 import { briefingFor } from '../../shared/settings'
 import { addHabit, afterYes, allHabits, answerHabit, askedHabit, doneAsking, habitSaid, habitsLeft, removeHabit, streakWords } from './habits'
 import { headlineWords } from './news'
-import { addLocalEvent, removeLocalEvent, upcomingEvents } from './calendar'
+import type { CalendarEvent } from './calendar'
+import { addLocalEvent, changeableEvents, changeEvent, eventTitles, undoEventChange, upcomingEvents } from './calendar'
 import type { Vars } from './character'
 import { baseVars, knowsWho, line, listWords, personalityFor, pick, voiceFor } from './character'
 import { agendaWords, briefingText, eventsOn, firstToday, focusFor, focusLeft, restOfDay, nextEvent, nextEventPhrase, pauseFocus, resumeFocus, skipBreak, startFocus, stopFocus, weatherSentence } from './day'
@@ -47,7 +50,8 @@ import { acknowledge, markTold, missedFor, missedSentence, modernFirmware, setSo
 import { getPersonality, listPersonalities } from './personality'
 import { kvGet, kvSet, useDb } from './db'
 import { chatsToday, daysTogether, daysWords, feelingOf, greetedNow, moodFor, setFeeling, presenceOf } from './quirks'
-import { addListItems, addReminder, cancelMatching, cancelReminder, clearList, forgetMemories, fromWallClock, lastFired, listItems, listNames, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
+import { addListItems, addReminder, cancelMatching, cancelReminder, forgetMemories, fromWallClock, lastFired, listItems, matchListItems, memories, pendingReminders, removeFromList, toWallClock, whenToDate } from './reminders'
+import { allLists, isList, isOwnList, listLabel, ListError, makeList, ownLists, renameList, unwipeList, wipeList } from './lists'
 import { getRobot, holdCommand, queueCommand, saveConversation, shortenConversation } from './robots'
 import { timeZone, updateSection, settingsFor } from './settings'
 import { demoForId, showCommand, canShow } from './demo'
@@ -176,6 +180,8 @@ const safeRobot = (id: string) => {
     return null
   }
 }
+/** The owner's own lists and what is in their calendar, by name, so that a sentence can name them. */
+const known = () => ({ lists: ownLists(), events: eventTitles() })
 const countOf = (n: number, one: string, many = `${one}s`) => (n === 1 ? `one ${one}` : `${numberWords(n)} ${many}`)
 const percentWords = (n: number) => numberWords(Math.round(n))
 
@@ -185,10 +191,19 @@ function whenWords(at: Date, repeat: Repeat = ''): string {
   return spokenWhen(at, wallNow())
 }
 
+/** The same for something in the calendar: an all-day event has a day and no time. */
+function eventWhen(at: Date, allDay: boolean): string {
+  const words = spokenWhen(at, wallNow())
+  return allDay ? words.replace(/ at .*$/, '').replace(/^at .*$/, 'today') : words
+}
+
 function timerLabel(r: { text: string; dueAt: string }): string {
   const left = spokenDuration(Math.max(0, (Date.parse(r.dueAt) - Date.now()) / 1000))
   return r.text ? `${r.text}, ${left} left` : `${left} left`
 }
+
+/** The entry on the list of things to say that a match belongs to. ("Undo that" is part of the command it undoes.) */
+const commandFor = (key: string) => voiceCommands.find((c) => c.key === key) ?? voiceCommands.find((c) => c.replies.includes(key))
 
 // --- the commands ---------------------------------------------------------------------------------
 
@@ -199,7 +214,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
   // "Make it four" and "cancel that" are about the very thing that was just made.
   const made = ctx.last?.created
   // An answer in a game has no entry of its own in the list of things to say.
-  const found = voiceCommands.find((c) => c.key === match.key)
+  const found = commandFor(match.key)
   const def = found!
   const look = { expression: found?.expression ?? ('happy' as ExpressionKey), chest: found?.chest ?? 'off', gesture: found?.gesture ?? ('none' as GestureKey) }
   const vars: Vars = baseVars(p, robotId, who)
@@ -351,19 +366,56 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
     case 'next_event': {
       const next = nextEvent((await upcomingEvents()).events)
       if (!next) return { ...look, say: await say('next_none') }
-      return { ...look, say: await say('next_event', { event: nextEventPhrase(next) }) }
+      // "Push it back an hour", straight after this, is about that one.
+      match.text = next.title
+      return { ...look, created: next.localId, say: await say('next_event', { event: nextEventPhrase(next) }) }
     }
     case 'briefing':
       return { ...look, say: await briefingText(robotId, p, dry ? undefined : { heard: true }), after: settings.clock.enabled && settings.weather.enabled ? 'weather' : undefined }
     case 'event_add': {
       if (!match.when) return { ...look, expression: 'confused', chest: 'off', say: await say('event_when') }
       const what = match.text || 'something'
-      const when = match.when.assumedTime ? spokenWhen(match.when.at, wallNow()).replace(/ at .*$/, '').replace(/^at .*$/, 'today') : spokenWhen(match.when.at, wallNow())
+      const when = eventWhen(match.when.at, match.when.assumedTime)
       if (dry) return { ...look, say: await say('event_add', { what, when }) }
-      if (match.target === 'replace' && made && ctx.last?.match.key === 'event_add') removeLocalEvent(made)
       const result = await addLocalEvent({ title: what.replace(/^./, (c) => c.toUpperCase()), start: whenToDate(match.when), allDay: match.when.assumedTime })
       if (result.caldav !== 'off' && result.caldav !== 'ok') return { ...look, expression: 'confused', chest: 'warning', say: await say('event_failed', { what, when }) }
       return { ...look, created: result.event.localId, say: await say('event_add', { what, when }) }
+    }
+    case 'event_cancel':
+    case 'event_move': {
+      const wall = (iso: string) => toWallClock(new Date(iso))
+      const all = (await changeableEvents()).map((e) => ({ e, title: e.title, start: wall(e.start), end: wall(e.end), allDay: e.allDay }))
+      // "Move it to Friday": the very one that was just put in or read out, else the one that is called that.
+      const that = match.target === 'that' ? all.find((x) => x.e.localId !== undefined && x.e.localId === made) ?? all.find((x) => x.title === match.text) : undefined
+      const hits = that ? [that] : pickEvents(all, match, wallNow())
+      if (!hits.length) return { ...look, expression: 'confused', chest: 'off', gesture: 'none', say: await say('event_none', { what: match.text && !/^(?:next )?(?:event|meeting|appointment|booking)s?$/.test(match.text) ? match.text : 'anything like that' }) }
+      if (hits.length > 1) {
+        match.asked = 'which'
+        return { ...look, expression: 'thinking', chest: 'calendar', gesture: 'none', say: await say('event_which', { items: listWords(hits.slice(0, 4).map((x) => (x.allDay ? `${x.title} ${eventWhen(x.start, true)}` : nextEventPhrase(x.e)))) }) }
+      }
+      const hit = hits[0]!
+      const what = hit.title
+      if (match.key === 'event_move' && !match.when && match.seconds === undefined) {
+        match.asked = 'when'
+        return { ...look, expression: 'thinking', gesture: 'none', say: await say('event_move_when', { what }) }
+      }
+      const to = match.key === 'event_move' ? movedTo(hit, match) : null
+      const when = eventWhen((to ?? hit).start, (to ?? hit).allDay)
+      const event: CalendarEvent = hit.e
+      const result = dry ? 'ok' : await changeEvent(event, to && { start: fromWallClock(to.start), end: fromWallClock(to.end), allDay: to.allDay })
+      const bad = { ...look, expression: 'confused' as const, chest: 'warning', gesture: 'none' as const }
+      if (result === 'readonly') return { ...bad, chest: 'calendar', say: await say('event_readonly', { what, where: event.calendar }) }
+      if (result === 'repeats') return { ...bad, chest: 'calendar', say: await say('event_repeats', { what }) }
+      if (result === 'failed') return { ...bad, say: await say('event_change_failed', { what }) }
+      // From here on "it" is this event, whatever words found it.
+      Object.assign(match, { text: what, from: undefined, target: 'that' })
+      return result === 'half' ? { ...bad, created: event.localId, say: await say('event_half', { what }) } : { ...look, created: event.localId, say: await say(match.key, { what, when }) }
+    }
+    case 'event_undo': {
+      const back = dry ? { title: 'Lunch', result: 'ok' as const } : await undoEventChange()
+      if (!back) return { ...look, expression: 'confused', chest: 'off', say: await say('event_undo_none') }
+      if (back.result !== 'ok') return { ...look, expression: 'confused', chest: 'warning', say: await say(back.result === 'half' ? 'event_half' : 'event_change_failed', { what: back.title }) }
+      return { ...look, say: await say('event_undo', { what: back.title }) }
     }
     case 'mode_status': {
       const now = soundNow(settings)
@@ -379,34 +431,86 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
 
     // --- lists and notes ---
     case 'list_add': {
-      const list = match.list ?? 'shopping'
       const items = splitItems(match.text ?? '')
+      let list = match.list ?? 'shopping'
+      // A list that isn't there yet is started with this on it.
+      let made = false
+      if (list.startsWith('new:')) {
+        const name = list.slice(4)
+        if (dry) return { ...look, say: await say('list_started', { what: listWords(items), list: listLabel(list) }) }
+        try {
+          const start = makeList(name)
+          list = start.list.id
+          made = start.made
+        } catch (error) {
+          return { ...look, expression: 'confused', chest: 'off', say: error instanceof ListError ? error.message : 'I couldn\'t make that list.' }
+        }
+      }
       if (!dry) addListItems(list, items)
-      return { ...look, say: await say('list_add', { what: listWords(items), list: listNames[list] }) }
+      match.list = list
+      return { ...look, say: await say(made ? 'list_started' : 'list_add', { what: listWords(items), list: listLabel(list) }) }
     }
     case 'list_read': {
       const list = match.list ?? 'shopping'
       const items = listItems(list)
-      if (!items.length) return { ...look, say: await say('list_empty', { list: listNames[list] }) }
-      return { ...look, say: await say('list_read', { list: listNames[list], items: listWords(items.slice(0, 12).map((i) => i.text)), count: countOf(items.length, 'thing') }) }
+      if (!items.length) return { ...look, say: await say('list_empty', { list: listLabel(list) }) }
+      return { ...look, say: await say('list_read', { list: listLabel(list), items: listWords(items.slice(0, 12).map((i) => i.text)), count: countOf(items.length, 'thing') }) }
     }
     case 'list_remove': {
-      const lists = match.list ? [match.list] : ['shopping', 'todo']
+      const lists = match.list ? [match.list] : allLists().map((l) => l.id)
       for (const list of lists) {
         const hit = matchListItems(listItems(list), match.text ?? '')
         if (!hit.length) continue
         if (!dry) removeFromList(list, match.text ?? '')
-        // The last thing ticked off a to-do list is worth a little party.
-        if (list === 'todo' && listItems(list).length === (dry ? hit.length : 0)) return { ...look, expression: 'excited', chest: 'check', gesture: 'cheer', say: await say('list_done', { what: listWords(hit.map((i) => i.text)), list: listNames[list] }) }
-        return { ...look, say: await say('list_remove', { what: listWords(hit.map((i) => i.text)), list: listNames[list] }) }
+        const words = { what: listWords(hit.map((i) => i.text)), list: listLabel(list) }
+        // The last thing ticked off a list (other than the shopping) is worth a little party.
+        if (list !== 'shopping' && listItems(list).length === (dry ? hit.length : 0)) return { ...look, expression: 'excited', chest: 'check', gesture: 'cheer', say: await say('list_done', words) }
+        return { ...look, say: await say('list_remove', words) }
       }
-      return { ...look, expression: 'confused', chest: 'off', say: await say('list_remove_none', { list: listNames[lists[0]!] }) }
+      return { ...look, expression: 'confused', chest: 'off', say: await say('list_remove_none', { list: listLabel(lists[0]!) }) }
     }
     case 'list_clear': {
       const list = match.list ?? 'shopping'
-      if (!dry) clearList(list)
-      return { ...look, say: await say('list_clear', { list: listNames[list] }) }
+      if (!dry) wipeList(list, false)
+      return { ...look, say: await say('list_clear', { list: listLabel(list) }) }
     }
+    case 'list_new': {
+      const name = match.text ?? ''
+      if (dry) return { ...look, say: await say('list_new', { list: listLabel(name) }) }
+      try {
+        const { list, made } = makeList(name)
+        return { ...look, say: await say(made ? 'list_new' : 'list_there', { list: listLabel(list.id) }) }
+      } catch (error) {
+        return { ...look, expression: 'confused', chest: 'off', say: error instanceof ListError ? error.message : 'I couldn\'t make that list.' }
+      }
+    }
+    case 'list_rename': {
+      const old = listLabel(match.list ?? '')
+      try {
+        if (!dry) renameList(match.list ?? '', match.text ?? '')
+        return { ...look, say: await say('list_rename', { what: old, list: dry ? `${match.text} list` : listLabel(match.list!) }) }
+      } catch (error) {
+        return { ...look, expression: 'confused', chest: 'off', say: error instanceof ListError ? error.message : 'I couldn\'t change that.' }
+      }
+    }
+    case 'list_delete': {
+      const list = match.list ?? ''
+      if (!isOwnList(list)) return { ...look, expression: 'confused', chest: 'off', say: await say('list_unknown', { list: listLabel(list), items: listWords(allLists().map((l) => l.name)) }) }
+      const label = listLabel(list)
+      const count = listItems(list).length
+      if (!dry) wipeList(list, true)
+      return { ...look, say: await say('list_delete', { list: label, count: count ? countOf(count, 'thing') : 'nothing' }) }
+    }
+    case 'list_names': {
+      const lists = allLists()
+      return { ...look, say: await say('list_names', { count: countOf(lists.length, 'list'), items: listWords(lists.map((l) => { const n = listItems(l.id).length; return `${l.name} with ${n ? countOf(n, 'thing') : 'nothing'}` })) }) }
+    }
+    case 'list_undo': {
+      const back = dry ? { id: 'shopping' } : unwipeList()
+      return back && isList(back.id) ? { ...look, say: await say('list_undo', { list: listLabel(back.id) }) } : { ...look, expression: 'confused', chest: 'off', say: await say('list_undo_none') }
+    }
+    case 'list_unknown':
+      return { ...look, expression: 'confused', chest: 'off', say: await say('list_unknown', { list: listLabel(match.text ?? ''), items: listWords(allLists().map((l) => l.name)) }) }
     case 'remember':
       return { ...look, say: (dry ? null : await savedLine(p, robotId, keepMemory(match.text ?? ''))) ?? await say('remember', { what: match.text }) }
     case 'games':
@@ -815,11 +919,37 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       if (dry || !robotId) return { ...look, say: await say('music_play', { what: match.text || 'your liked songs', where: 'the kitchen speaker' }) }
       try {
         const { result: p, commands } = await holdingCommands(() => playMusic(robotId, match.text ?? ''))
-        return { ...look, gesture: 'dance', say: await say(p.where === 'me' ? 'music_play_here' : 'music_play', { what: p.title, where: p.where }), then: commands.map((c) => [0.3, c]) }
+        const said = await say(p.where === 'me' ? 'music_play_here' : 'music_play', { what: p.title, where: p.where })
+        if (match.seconds) stopMusicIn(robotId, match.seconds)
+        return { ...look, gesture: 'dance', say: match.seconds ? `${said} ${await say('music_timer', { duration: spokenDuration(match.seconds) })}` : said, then: commands.map((c) => [0.3, c]) }
       } catch (error) {
         if (!(error instanceof MusicError)) console.error('[music]', error)
         return { ...look, expression: 'confused', chest: 'off', gesture: 'none', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong with the music.' }) }
       }
+    }
+    case 'noise_play': {
+      const noise = noises.find((n) => n.key === match.target) ?? noises[0]
+      const timed = match.seconds ? ` ${await say('music_timer', { duration: spokenDuration(match.seconds) })}` : ''
+      const said = `${await say('noise_play', { what: noise.title })}${timed}`
+      if (dry || !robotId) return { ...look, say: said }
+      try {
+        const { commands } = await holdingCommands(async () => playNoise(robotId, noise.key, match.seconds))
+        return { ...look, chest: noise.key === 'rain' ? 'rain' : look.chest, say: said, then: commands.map((c) => [0.3, c]) }
+      } catch (error) {
+        return { ...look, expression: 'confused', chest: 'off', say: await say('music_error', { reason: error instanceof MusicError ? error.message : 'Something went wrong with the sound.' }) }
+      }
+    }
+    case 'music_timer': {
+      if (dry || !robotId) return { ...look, say: await say(match.target === 'left' ? 'music_timer_left' : match.target === 'off' ? 'music_timer_off' : 'music_timer', { duration: spokenDuration(match.seconds ?? 1800), left: 'twenty minutes' }) }
+      const left = musicStopsIn(robotId)
+      if (match.target === 'left') return left === null ? { ...look, say: await say(await whatsPlaying(robotId).catch(() => null) ? 'music_timer_none' : 'music_none') } : { ...look, say: await say('music_timer_left', { left: spokenDuration(left < 90 ? left : Math.round(left / 60) * 60) }) }
+      if (match.target === 'off') {
+        stopMusicIn(robotId, null)
+        return { ...look, say: await say(left === null ? 'music_timer_none' : 'music_timer_off') }
+      }
+      if (!nowPlaying(robotId) && !safeRobot(robotId)?.state.music && !(await whatsPlaying(robotId).catch(() => null))) return { ...look, chest: 'off', say: await say('music_none') }
+      stopMusicIn(robotId, match.seconds ?? 1800)
+      return { ...look, say: await say('music_timer', { duration: spokenDuration(match.seconds ?? 1800) }) }
     }
     case 'music_stop':
       return (dry || !robotId || (await stopMusic(robotId).catch(() => false))) ? { ...look, say: await say('music_stop') } : { ...look, chest: 'off', say: await say('music_none') }
@@ -1093,7 +1223,7 @@ async function runActions(robotId: string | null, actions: AiAction[], heard: st
       else if (a.type === 'forget' && a.text) forgetMemories(a.text, false, true)
       else if (a.type === 'do' && a.text) {
         // One of its own skills, asked for in the AI's plain words.
-        const u = understand(a.text, { robotName: settings.ai.robotName, personalityNames: (await listPersonalities()).map((x) => x.name), now: wallNow(), clock: Date.now(), musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false })
+        const u = understand(a.text, { robotName: settings.ai.robotName, personalityNames: (await listPersonalities()).map((x) => x.name), now: wallNow(), clock: Date.now(), musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false, known: known() })
         for (const match of (u?.matches ?? []).slice(0, 2)) {
           // The AI is the one answering; a skill that would hand back to it has nothing to add.
           if ((match.key === 'remind_set' || match.key === 'event_add') && !match.when) continue
@@ -1160,12 +1290,12 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   // In a game the answers are short and odd ("B", "fifty", "a piano"), so only exact commands count there.
   const understood = game
     ? null
-    : understand(heard, { robotName: settings.ai.robotName, personalityNames: names, now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, last, musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false })
+    : understand(heard, { robotName: settings.ai.robotName, personalityNames: names, now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, last, musicPlaying: robotId ? Boolean(nowPlaying(robotId)) : false, known: known() })
   // What the AI gets if it comes to that: the sentence with the owner's corrections and the name put right.
   const text = understood?.text ?? fixName(applyCorrections(heard.trim(), settings.chat.corrections), settings.ai.robotName)
   let matches: CommandMatch[] = understood?.matches ?? []
   if (game) {
-    const exact = matchCommand(heard, settings.ai.robotName, names, wallNow())
+    const exact = matchCommand(heard, settings.ai.robotName, names, wallNow(), known())
     matches = exact ? [exact] : []
   }
   // "I'm back" to a robot on guard ends the watch (and gets the report), whatever else it could mean.
@@ -1674,9 +1804,9 @@ export async function previewReply(text: string, personalityId?: string, robotId
   const all = await listPersonalities()
   const own = matchOwn(text, settings.ai.robotName)
   if (own) return { command: 'own', title: `Your own: “${own.phrases[0]}”`, heard: text, say: (await runOwn(own, true)).say, personality: p.name }
-  const understood = understand(text, { robotName: settings.ai.robotName, personalityNames: all.map((x) => x.name), now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections })
+  const understood = understand(text, { robotName: settings.ai.robotName, personalityNames: all.map((x) => x.name), now: wallNow(), clock: Date.now(), corrections: settings.chat.corrections, known: known() })
   if (!understood) return { command: null, heard: text, say: null, note: 'Not a built-in command, so the AI answers this one, in character.' }
-  const defs = understood.matches.map((m) => voiceCommands.find((c) => c.key === m.key)!)
+  const defs = understood.matches.map((m) => commandFor(m.key)!)
   if (settings.ai.provider !== 'none' && understood.matches.some((m) => (m.key === 'remind_set' || m.key === 'event_add') && !m.when)) {
     return { command: null, heard: text, say: null, note: `Sounds like "${defs[0]!.title}", but without a time I understand, so the AI works out the rest.` }
   }

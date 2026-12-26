@@ -2,6 +2,7 @@ import { knownEvents, allLocalEvents } from '../utils/calendar'
 import { focusFor } from '../utils/day'
 import { isRinging, recentNotifications, soundNow } from '../utils/notify'
 import { quirkStatus } from '../utils/quirks'
+import { allLists, isOwnList } from '../utils/lists'
 import { listItems, memories, pastReminders, pendingReminders } from '../utils/reminders'
 import { listRobots } from '../utils/robots'
 import { getSettings, settingsFor, timeZone } from '../utils/settings'
@@ -35,7 +36,8 @@ export default defineEventHandler((event) => {
     timeZone: timeZone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     reminders: pendingReminders(),
     past: pastReminders(12),
-    lists: { shopping: listItems('shopping', true), todo: listItems('todo', true) },
+    lists: Object.fromEntries(allLists().map((l) => [l.id, listItems(l.id, true)])),
+    listNames: allLists().map((l) => ({ ...l, own: isOwnList(l.id) })),
     memories: memories(),
     // The dates in its memory that are coming up, for beside the reminders: with the switch that is also on the Memory page.
     dates: upcomingDates().map((d) => withNext(d.fact)),

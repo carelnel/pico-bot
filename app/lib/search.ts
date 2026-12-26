@@ -24,7 +24,7 @@ export const searchEntries: SearchEntry[] = [
     ['Focus session', 'Timers', 'pomodoro concentrate work do not disturb'],
     ['Reminders and alarms', 'Reminders and alarms', 'wake me remind snooze'],
     ['Calendar: coming up', 'Coming up', 'events meetings agenda'],
-    ['Shopping and to-do lists', 'Lists', 'groceries tasks todo'],
+    ['Shopping, to-do and your own lists', 'Lists', 'groceries tasks todo packing gifts new list rename'],
     ['Things it remembers', 'Things it remembers', 'notes memory facts'],
     ['Habits and streaks', 'Habits', 'exercise pills daily yes no streak'],
     ['What it told you', 'What it told you', 'notifications missed alerts history'],
@@ -45,6 +45,11 @@ export const searchEntries: SearchEntry[] = [
     ['Show a running timer on the chest', 'The details', 'countdown'],
     ['Sunrise before an alarm', 'The details', 'wake light'],
     ['Snooze length', 'The details', 'minutes later'],
+  ]),
+  ...on('Phone alerts', '/phone', [
+    ['Notifications on this phone or computer', 'This phone or computer', 'push notify browser mobile'],
+    ['Notifications through the ntfy app', 'The ntfy app', 'push notify topic android iphone'],
+    ['What goes to your phone, and when', 'What and when', 'out away always reminders alarms calendar'],
   ]),
   ...on('Remote', '/remote', [['Remote control for your phone', undefined, 'buttons faces gestures say home screen app']]),
   ...on('Virtual robot', '/virtual', [
@@ -194,7 +199,7 @@ export const searchEntries: SearchEntry[] = [
     ['Headlines from news sites', 'What it does with them', 'news rss feed briefing'],
     ['Reminders follow you', 'What it does with them', 'presence sensor robot sees room'],
     ['Meeting nudges', 'What it does with them', 'before meeting starts'],
-    ['Rain and temperature warnings', 'What it does with them', 'umbrella hot freezing'],
+    ['Rain, wind, sun and temperature warnings', 'What it does with them', 'umbrella hot freezing gusts storm uv index sunscreen'],
     ['Focus and break length', 'What it does with them', 'pomodoro minutes'],
     ['Where new calendar events go', 'Adding to your calendar', 'caldav own calendar subscribe feed'],
     ['Let another system make it speak', 'Other systems', 'home assistant notify api webhook doorbell script curl'],
@@ -203,6 +208,8 @@ export const searchEntries: SearchEntry[] = [
   ...on('Music', '/music', [
     ['Spotify', 'Spotify', 'connect premium playlists client id'],
     ['Radio stations and your own files', 'On the robot\'s own speaker', 'stream mp3 somafm upload songs'],
+    ['Rain, sea, fan and white noise', 'Sleep and focus sounds', 'sleeping noise waves concentrate relax'],
+    ['Stop the music after a while', 'Sleep and focus sounds', 'sleep timer off'],
     ['Wake up with music', 'On the robot\'s own speaker', 'alarm'],
   ]),
   ...on('Add a robot', '/robots/add', [['Pair a new robot', undefined, 'code connect discover new']]),

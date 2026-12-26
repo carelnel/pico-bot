@@ -437,6 +437,17 @@ export const helpItems: HelpItem[] = [
     ],
   },
 
+  {
+    id: 'phone-alerts', group: 'The portal and the server', symptom: 'Reminders don\'t arrive on my phone',
+    likely: 'It is set to send only when you are out, and a presence sensor sees someone.',
+    steps: [
+      '**Phone alerts → What and when** says whether it would send right now, and which kinds go to your phone. Timers and the morning briefing are off until you switch them on.',
+      'Press **Send a test** next to the phone, or in the ntfy card. When it doesn\'t go through, the reason is shown there.',
+      'The test arrives but reminders come late: the phone is saving battery. Allow the browser or the ntfy app to run in the background.',
+      '"This needs a secure (https) address": browsers only show a website\'s notifications over https. Use the ntfy app, or give the portal an address through Tailscale; the page has the command.',
+      'The notification arrives, but its button says the server could not be reached: the phone can\'t reach the portal from where it is. Use an address that works there (Tailscale), and put it under **More settings** in the ntfy card.',
+    ],
+  },
   // --- Updates
   {
     id: 'update-server', group: 'Updates', symptom: 'Updating the server fails',

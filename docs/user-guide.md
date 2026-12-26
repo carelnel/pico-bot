@@ -89,7 +89,8 @@ asks you something, and all through a game.
 - **Rests.** After a few quiet minutes the eyes make way for a clock or weather face, dimmed at
   night. Choose which on **Face & chest**.
 - **Tells you things.** Reminders, alarms and timers you set, meetings from your calendar, rain
-  on the way, a morning briefing. **Sound & alerts** has a table of everything it can tell you
+  on the way, strong wind, a high UV index (off until you switch it on), a morning briefing.
+  **Sound & alerts** has a table of everything it can tell you
   about, each with a Try button and a choice of how loudly it does so.
 - **Keeps your habits with you.** Say "ask me every day at six if I did my exercises". It asks,
   you say yes or no, and it counts the days in a row. The **Habits** card on **Today** shows the
@@ -131,6 +132,49 @@ Each of the twelve can be any action from the list, one of your own commands fro
 say**, or a sentence of your own, which works as if you had said it. With a double or triple tap set,
 a single tap has to wait a moment to see if another follows. The right button is the exception: it
 listens at the first tap, and a second one right after it makes a conversation of it. While the robot speaks, any button hushes it; while an alarm rings, any button stops it.
+
+## Your calendar, by voice
+
+"Cancel lunch with Sam", "move the dentist to Friday at ten", "push my next meeting back half an
+hour". When two events fit, it asks which one. Straight after, "make it four" is about the same
+event, and "undo that" puts it back as it was.
+
+This works for the robot's own calendar and for a CalDAV calendar (**Weather & calendar → Adding to
+your calendar**), also for events you made elsewhere. A calendar that was added as a link can only
+be read, and events that repeat are left alone; the robot says so. On the **Today** page a pencil
+changes an event in the robot's own calendar.
+
+## Lists
+
+Shopping and to-do are always there. "Make a packing list", or just "add sunscreen to the packing
+list", starts one with a name of your own, up to twenty. From then on it works like the others. "Rename the
+packing list to camping" and "delete the packing list" do what they say; "undo that" brings a
+deleted list back. All of them are on the **Today** page.
+
+## Sounds to sleep or work to
+
+"Play rain sounds", "play the sea for half an hour", "fan noise", "white noise": from the robot's
+own speaker, made by your server, so nothing is downloaded and they never loop. After you ask
+something, or a reminder is said, the sound goes on by itself. Anything that plays, Spotify and
+radio too, stops when you say "stop in 30 minutes" or "turn the music off at eleven"; a sleep
+sound fades out. The **Music** page has buttons for all of this.
+
+## Reminders on your phone
+
+**Phone alerts** sends reminders, alarms, meetings, weather warnings and messages from other
+systems to your phone, by default only while no presence sensor sees anyone. Without a sensor they
+are always sent. It works while the robot is switched off, too. There are two ways, and you can use both:
+
+- **The ntfy app** (Android and iPhone) works straight away. Switch it on, install the app and
+  subscribe to the secret topic on the page. The text passes through ntfy's server, unless you run
+  your own.
+- **Your browser's own notifications** are encrypted all the way, but browsers only allow them when
+  the portal has a secure (https) address. With Tailscale, run
+  `tailscale serve --bg --https=8443 http://<server>:8095` on the Tailscale machine and open the address it
+  prints. Only your own Tailscale devices can. On an iPhone, add the portal to the home screen first.
+
+A reminder has a button to be told again later. That button has to reach your server, so away from
+home it needs an address that works there, such as Tailscale's.
 
 ## Keeping it quiet
 
@@ -188,7 +232,8 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Wake word (per robot) | Hands-free listening. Give two robots in one room different words |
 | Buttons (per robot) | What each press of the touch buttons does |
 | Weather & calendar | Place, calendar feeds, briefing, links to other systems |
-| Music | Spotify, radio, your own files |
+| Phone alerts | Reminders and warnings on your phone when you are out |
+| Music | Spotify, radio, your own files, sleep and focus sounds, a stop timer |
 | Away from home | An address for when the robot leaves the house, encrypted connections, a test |
 | Add a robot | Pairing |
 | Build & flash | The robot's files for your board, wiring, flashing steps |

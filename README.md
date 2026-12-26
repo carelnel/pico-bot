@@ -16,10 +16,15 @@ talks back (Piper), and gives you a web portal to play with and configure every 
   chest, and ring again every half minute until you tap its head, talk to it or press Stop.
   Everything is kept on your own server.
 - **Your day.** A morning briefing (weather, calendar, reminders), a nudge before each meeting,
-  a warning before it rains, and "put lunch with Sam in my calendar on Friday at one": into the
-  robot's own calendar (which your calendar app can subscribe to) or a CalDAV calendar.
+  a warning before rain, strong wind or strong sun, and "put lunch with Sam in my calendar on Friday at one": into the
+  robot's own calendar (which your calendar app can subscribe to) or a CalDAV calendar. "Move it to three" and "cancel lunch with Sam" work too.
 - **Lists and notes.** "Add milk and eggs to the shopping list", "what's on my to-do list?",
+  "make a packing list",
   "remember that the spare key is in the blue pot", "what do you remember?".
+- **On your phone when you are out.** Reminders, alarms and meetings as notifications, through your
+  browser or the free ntfy app, with a button to be told again later.
+- **Something to fall asleep to.** Rain, the sea, a fan or white noise, and "stop in 30 minutes" for
+  whatever is playing.
 - **As loud as you want.** Mute, Soft, Visual only and Do not disturb, by voice ("do not disturb
   for an hour") or with one tap from any page. Muted, its answers scroll across the chest. Night
   mode dims the lights and quietens it between two times. Every kind of alert can be made quieter
@@ -176,8 +181,8 @@ calendar, music, memory, your own commands, AI keys) is shared by all of them.
   the portal).
 - **Remote**: one screen for your phone: type to it, make it say something, run words across
   its chest, change its face. The portal can be added to a phone's home screen.
-- **Today**: running timers, reminders and alarms, the next days of your calendar, the shopping
-  and to-do lists, what it remembers, and what it told you by itself. A box at the top takes
+- **Today**: running timers, reminders and alarms, the next days of your calendar, your
+  lists, what it remembers, and what it told you by itself. A box at the top takes
   anything you would say to it, typed.
 - **Sound & alerts**: mute, the four sound modes, volume and both brightness sliders in one
   place (also one tap away from every page), a table of what it tells you about with a Try button

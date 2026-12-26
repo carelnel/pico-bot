@@ -192,7 +192,7 @@ export function showProblem(score: ShowScore): string | null {
 export const privateGroups = [
   { key: 'calendar', label: 'Calendar', blurb: 'What\'s on today, your next meeting, the morning briefing, meeting alerts.' },
   { key: 'reminders', label: 'Reminders and alarms', blurb: 'The ones you set before the demo: it won\'t read them out, ring them or change them.' },
-  { key: 'lists', label: 'Shopping and to-do lists', blurb: 'It won\'t read them out, and nobody can add to them or clear them.' },
+  { key: 'lists', label: 'Your lists', blurb: 'It won\'t read them out, and nobody can add to them or clear them.' },
   { key: 'memory', label: 'Memories and diary', blurb: 'What it knows about you stays out of its answers, birthdays included, and it learns nothing new from the room.' },
   { key: 'messages', label: 'Messages from other systems', blurb: 'Home Assistant, scripts and anything else that sends it a message.' },
 ] as const
@@ -202,10 +202,11 @@ export type Hidden = Record<PrivateGroup, boolean>
 
 /** Built-in voice commands that read out, or change, something of the owner's. */
 export const privateCommands: Record<string, PrivateGroup> = {
-  agenda_today: 'calendar', agenda_tomorrow: 'calendar', next_event: 'calendar', briefing: 'calendar', event_add: 'calendar', day_summary: 'calendar',
+  agenda_today: 'calendar', agenda_tomorrow: 'calendar', next_event: 'calendar', briefing: 'calendar', event_add: 'calendar', event_cancel: 'calendar', event_move: 'calendar', event_undo: 'calendar', day_summary: 'calendar',
   remind_list: 'reminders', alarm_list: 'reminders', alarm_set: 'reminders', alarm_cancel: 'reminders', remind_cancel: 'reminders', remind_back: 'reminders', missed: 'reminders',
   habit_new: 'reminders', habit_done: 'reminders', habit_list: 'reminders', habit_stop: 'reminders',
   list_add: 'lists', list_read: 'lists', list_remove: 'lists', list_clear: 'lists',
+  list_new: 'lists', list_names: 'lists', list_rename: 'lists', list_delete: 'lists', list_undo: 'lists', list_unknown: 'lists',
   remember: 'memory', recall: 'memory', forget: 'memory', birthday_add: 'memory', dates_in: 'memory',
 }
 
