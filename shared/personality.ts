@@ -196,33 +196,72 @@ const swaps: [RegExp, string][] = [
 
 const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]|\u{FE0F}|\u{200D}/gu
 
+/** The words a stage direction opens with: "*sighs*", "*tilts head*". */
+const acting = /^(?:softly |quietly |slowly |happily |excitedly |little |tiny |big )?(?:beeps?|boops?|whirrs?|whirs?|buzz(?:es)?|chirps?|clicks?|sighs?|gasps?|gulps?|yawns?|laughs?|chuckles?|giggles?|snickers?|smiles?|grins?|smirks?|winks?|blinks?|nods?|shrugs?|waves?|bows?|salutes?|cheers?|claps?|dances?|flaps?|wiggles?|wobbles?|spins?|twirls?|bounces?|jumps?|stretch(?:es)?|tilts?|leans?|looks?|glances?|stares?|peers?|squints?|rolls?|raises?|lowers?|pauses?|thinks?|whispers?|mutters?|mumbles?|grumbles?|groans?|coughs?|sniffs?|sniffles?|hums?|shivers?|shakes?|startles?|droops?|pokes?|points?|clears? throat)\b/i
+
+/**
+ * Asterisks around words mean two things: an action to act out (*flap*, *tilts head*) or words
+ * that stand out, such as a title or a name (*Dune*). Only the first kind is left unsaid. When in
+ * doubt the words are said: an odd "sighs" is a smaller fault than an answer without its subject.
+ */
+function isDirection(inner: string, before: string, after: string, gestures: readonly string[]): boolean {
+  const words = inner.trim()
+  // An action has nothing stuck to it: "*Dune*, by", "the *wave*." and "*Dune*'s" are part of a sentence.
+  if (words.length > 40 || /^[^\s"')\]]/.test(after)) return false
+  // Title Case is a title, also when it begins with a word like "Dances".
+  if (/\s\p{Lu}/u.test(words)) return false
+  const starts = /(?:^|[.!?…]["'”’)]?\s+)$/.test(before)
+  const ends = /^["')\]]?\s*(?:$|[\p{Lu}*"“])/u.test(after)
+  if (gestures.includes(words.toLowerCase().replace(/\s+/g, '_')) || acting.test(words)) return starts ? ends || /^\p{Ll}/u.test(words) : ends && /^\p{Ll}/u.test(words)
+  // Anything else in small letters that stands all by itself, between sentences.
+  return starts && ends && /^\p{Ll}/u.test(words)
+}
+
 export interface SpokenReply {
   text: string
   /** A gesture written as *dance* or *flap* in the reply, if any. */
   gesture?: string
+  /** Nothing in it was meant to be said: it was only a stage direction. */
+  silent?: true
 }
 
 /**
  * Tidies text for the speaker: no markdown, emoji or chatbot phrases, symbols said as words, and
- * not too long. Stage directions like *flap* become gestures when they name one.
+ * not too long. Stage directions like *flap* become gestures when they name one. Only marks go:
+ * words that carry the answer (a title in italics, a year, a link's text) are always said.
  */
 export function speechify(input: string, opts: { maxSentences?: number; gestures?: readonly string[] } = {}): SpokenReply {
-  let text = input.replace(/\r?\n+/g, ' ').trim()
+  // A list becomes one sentence. Only at the start of a later line is a number a list number;
+  // anywhere else ("it came out in 2026. It won") it is part of the answer.
+  let text = input
+    .trim()
+    .replace(/([^\s.!?,:;])[ \t]*\r?\n\s*(?:[-*•]|\d{1,2}[.)])\s+/g, '$1, ')
+    .replace(/\r?\n\s*(?:[-*•]|\d{1,2}[.)])\s+/g, ' ')
+    .replace(/^[-*•]\s+/, '')
+    .replace(/(^|\n)\s*(?:#{1,6}|>+)\s+/g, '$1')
+    .replace(/\r?\n+/g, ' ')
   let gesture: string | undefined
-  text = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1')
-  text = text.replace(/\*([^*]{1,30})\*/g, (_, inner: string) => {
-    const key = inner.trim().toLowerCase().replace(/\s+/g, '_')
+  text = text
+    .replace(/<\/?[a-z][^<>]*>/gi, '')
+    .replace(/(\d)\s*[*×]\s*(?=\d)/g, '$1 times ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+  text = text.replace(/\*([^*\s](?:[^*]*[^*\s])?)\*/g, (_, inner: string, at: number, all: string) => {
+    if (!isDirection(inner, all.slice(0, at), all.slice(at + inner.length + 2), opts.gestures ?? [])) return inner
+    const key = inner.toLowerCase().replace(/\s+/g, '_')
     if (!gesture && opts.gestures?.includes(key)) gesture = key
     return ' '
   })
+  const silent = !text.trim() && Boolean(input.trim())
   for (const [from, to] of swaps) text = text.replace(from, to)
   text = text
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
+    .replace(/(^|\s)#(?=\d)/g, '$1number ')
     .replace(/(^|\s)[#>]+\s*/g, '$1')
-    .replace(/(^|\s)(?:[-*•]|\d+[.)])\s+/g, '$1')
+    .replace(/(^|\s)[-*•]\s+/g, '$1')
     .replace(/[_*~]+/g, '')
     .replace(emoji, '')
     .replace(/([:;]),/g, '$1')
@@ -241,5 +280,5 @@ export function speechify(input: string, opts: { maxSentences?: number; gestures
     .trim()
   // Sentences start with a capital, also when a placeholder began them ("{duration}, starting now").
   text = text.replace(/(^|(?<!\.)[.!?]\s+)([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase())
-  return { text: text || input.trim(), gesture }
+  return { text: text || input.replace(/[*_`]+/g, '').trim(), gesture, ...(silent && { silent }) }
 }

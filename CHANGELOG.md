@@ -14,6 +14,8 @@ One release for a long list of ideas. Update the server first, then each robot f
 - **Games go on by themselves on the virtual robot.** It asked the next question, then did not listen, so twenty questions needed a click on **Talk** every time.
 - A right button left the way it came gets the double tap. One you set up yourself stays as it is.
 
+- **Answers no longer lose the names in them.** The AI writes titles in italics, and the robot took anything in italics for an action to act out, like *waves*, and left it out: ask for a book and you got its rating and release date without its title. Now only real actions are left out. A year at the end of a sentence, a title that is a link and a "#1" are said too, and the AI is told to put the name first and keep figures to one or two.
+
 ### It knows about itself
 
 - **It knows about itself.** Ask for its version, its IP address, which Wi-Fi it is on or where the portal is, in your own words. Until now only a few exact sentences about its version worked; anything else went to the AI, which knew nothing about the robot and could go and search the web for it. The AI is now given these facts with every question and told not to look them up. The virtual robot says that it is virtual and runs what the server runs.
