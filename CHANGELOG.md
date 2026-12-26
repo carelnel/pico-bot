@@ -69,6 +69,14 @@ One release for a long list of ideas. Update the server first, then each robot f
 - **A picture on its face.** Add a logo or a photo, move and zoom it inside the circle, and the robot shows it on its whole screen: until you take it away, or for a while. "Show the logo" works too. Pick one on **Demo mode** and it is part of the show, also without a connection.
 - **What's playing, on its face.** The song and who it is by, with a ring that fills up as the song goes on: when a song starts, for the whole song, or never. For music the robot plays, for Spotify it was asked to play and, if you like, for Spotify you started yourself. "What's playing?" shows it as well.
 
+### Setting up a robot
+
+- **Set up a board from the browser.** On **Build & flash**, plug the board in and press **Set up the board**: the portal puts on the right MicroPython (it knows the plain one can't use the FireBeetle's big memory), copies the robot's files, checks each one, starts the robot and offers to pair it. No Thonny. It works in Chrome and Edge on a computer, over the portal's secure address, which the page helps you open. A robot that is already on the board is recognised and keeps what you choose. On a Pico the MicroPython file still goes on by hand. The steps with Thonny stay on the page.
+- **See what a robot is doing over the cable.** The new **USB cable** page shows what a robot says while it starts, how far it got (Wi-Fi, server, paired), and explains what holds it up: a wrong Wi-Fi password, a missing file, weak power, a wire on the wrong pin. The check-up and the board tests run there with buttons to answer their questions, and a robot that is too old to update over Wi-Fi gets its new program there.
+- **A microphone and speaker helper.** The new **Mic & speaker** page shows a live level while the robot listens, plays the recording back in the browser or on the robot, and sets the right loudness with one button. That number used to sit in `config.py`; the one there still counts until you set one here. The robot needs its next update for it.
+- The robot prints a line for each step between power-on and paired.
+- The address Build & flash suggests for the server is right when the portal is open on its secure address.
+
 ### Your portal
 
 - **Earlier settings.** A new page lists what was changed and when, from what to what, with an undo for each change. Old keys and passwords are never kept, only that they changed.
@@ -79,7 +87,7 @@ One release for a long list of ideas. Update the server first, then each robot f
 - **Shorter pages.** Face & chest, Things to say and System have tabs.
 - For copies to a network drive or a disk under `/mnt`, run `pico-bot update --force` once on the server after this update: the program that does it is installed by the new installer, and the first update still runs the old one.
 
-Tried with the real firmware on a PC, pretend robots and the virtual robot. Not tried yet: a real board, real presence sensors, a real network drive, a real CalDAV calendar and real phone notifications.
+Tried with the real firmware on a PC, pretend robots and the virtual robot. Not tried yet: a real board (setting one up from the browser ran against a pretend chip and a real MicroPython on a PC), real presence sensors, a real network drive, a real CalDAV calendar and real phone notifications.
 
 ## 0.18.0 (2026-12-26)
 

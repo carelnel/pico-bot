@@ -177,6 +177,10 @@ export const searchEntries: SearchEntry[] = [
     ['Star voices to compare', 'Shortlist', 'favourite favorite compare'],
     ['Community voices from Hugging Face', 'Voices other people made', 'custom character accent search unofficial third party australian'],
   ]),
+  ...on('Mic & speaker', '/mic', [
+    ['Microphone level and loudness', 'Microphone', 'too quiet loud sensitive gain mic_shift record hear me meter'],
+    ['Try the speaker', 'Speaker', 'sound volume test tone hear silent'],
+  ]),
   ...on('Buttons', '/buttons', [
     ['What each touch button does', 'What they do', 'tap double triple long press hold action configure left center right base ttp223'],
     ['Tap to talk', 'What they do', 'push to talk button instead of wake word'],
@@ -236,8 +240,16 @@ export const searchEntries: SearchEntry[] = [
     ['Robot name and Wi-Fi', 'Name and Wi-Fi', 'ssid password network server address'],
     ['Which parts are fitted', 'What\'s fitted', 'microphone speaker servos touch presence knob matrix'],
     ['Wiring and pins', 'Wiring', 'gpio connect diagram pinout'],
+    ['Set up a board from the browser', 'Put it on the board', 'usb cable flash install micropython without thonny chrome edge plug in new'],
     ['Download the firmware', 'Download', 'zip files micropython'],
     ['Step by step: setting up the board', 'Step by step', 'thonny install flash copy guide instructions'],
+  ]),
+  ...on('USB cable', '/cable', [
+    ['See what a robot is doing over the cable', 'What it is doing', 'usb serial console shell log messages thonny start up boot fault error connect'],
+    ['Everything the robot prints', 'Its own words', 'log output text traceback error'],
+    ['Check every part with questions', 'Check its parts', 'check-up checkup wires fault dark silent'],
+    ['Run a board test from the browser', 'Board tests', 'swapped wires pins test without thonny'],
+    ['Update a robot over the cable', 'Put the newest program on', 'old firmware usb repair files'],
   ]),
   ...on('Help', '/help', [
     ['When something doesn\'t work', undefined, 'troubleshooting problem fault broken fix dark screen no sound stuck'],

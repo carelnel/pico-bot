@@ -25,6 +25,7 @@
     "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "esptool-js": "0.8.0",
     "fflate": "^0.8.4",
     "node-ical": "^0.27.7",
     "nuxt": "^4.7.1",

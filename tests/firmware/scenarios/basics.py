@@ -565,3 +565,23 @@ async def card(b):
     second = hears[hears.index('text'):] if 'text' in hears else []
     b.check(second and second[-1] == 'eyes', 'the card did not stay up while it listened on, or stayed for good: %r' % (second[:3] + second[-3:]))
     b.finish()
+
+
+async def mic_check(b):
+    """The portal's Mic & speaker page: a few seconds of what the microphone hears, at the loudness set in the portal."""
+    r = await up(b)
+    machine.Sound.tone = 400
+    first = await b.done(b.command(type='mic_check', seconds=2), 15)
+    b.check(first['ok'], 'the robot said it could not: %s' % first.get('error'))
+    config = b.ctl()['config']
+    config['voice']['micShift'] = 13
+    config['version'] = 'louder'
+    b.ctl(config=config)
+    await b.wait(lambda: r.audio.mic_shift == 13, 10, 'the new loudness')
+    await b.done(b.command(type='mic_check', seconds=2), 15)
+    config['voice']['micShift'] = 0         # nothing set in the portal: as config.py says
+    config['version'] = 'as it was'
+    b.ctl(config=config)
+    await b.wait(lambda: r.audio.mic_shift == 14, 10, 'the loudness of config.py')
+    b.check(r.mode == 'idle' and not r.busy, 'it did not come to rest: %s' % r.mode)
+    b.finish(mics=b.ctl()['mics'])

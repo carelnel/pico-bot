@@ -18,6 +18,8 @@ export const releases: Release[] = [
       { what: 'Reminders on your phone when you are out.', to: '/phone' },
       { what: 'Your own commands can do several things, and run at a set time.', to: '/commands' },
       { what: 'Several robots: rooms, announcements, updating all of them, and robots that chat with each other.', to: '/' },
+      { what: 'Set up a new robot\'s board from the browser, without Thonny, and see over the cable what a robot is doing. In Chrome or Edge.', to: '/firmware' },
+      { what: 'A microphone helper: a live level, a recording to listen back to, and the right loudness with one button.', to: '/mic' },
       { what: 'Undo for settings, and backups copied to a network drive or a cloud folder.', to: '/changes' },
       { what: 'Links for guests that open Remote and nothing else.', to: '/about' },
     ],

@@ -266,6 +266,7 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Things to say | The built-in commands, a box to try a phrase, what it didn't understand this week, commands of your own with several steps or a set time |
 | Face & chest (per robot) | Face theme, colours, the shape of the eyes, expressions, chest animations and editor, clock faces, whole looks, pictures, what's playing |
 | Voice (per robot) | Listening (Whisper) and speaking (Piper) settings, robot effects, a shortlist to compare voices, how it says names and other words, your own voices |
+| Mic & speaker (per robot) | A live level, a recording to listen back to, and the right loudness for its microphone |
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
 | Wake word (per robot) | Hands-free listening, and a list of when it woke up. Give two robots in one room different words |
 | Buttons (per robot) | What each press of the touch buttons does |
@@ -274,7 +275,8 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Music | Spotify, radio, your own files, sleep and focus sounds, a stop timer |
 | Away from home | An address for when the robot leaves the house, encrypted connections, a test |
 | Add a robot | Pairing |
-| Build & flash | The robot's files for your board, wiring, flashing steps |
+| Build & flash | Wiring, setting up a board over the USB cable, the robot's files, the steps with Thonny |
+| USB cable | What a robot on the cable is doing, in plain words; the check-up, the board tests, and a new program (Chrome or Edge) |
 | Diagnostics (per robot) | A robot's health over time, crash reports, its files |
 | Help | What to check for each symptom, and the board tests |
 | Earlier settings | What was changed in the settings and when, with a button to undo one change |
@@ -326,7 +328,8 @@ on trial, and puts the old one back by itself if the new one won't start. The Di
 says when that happened.
 
 A robot on version 0.7 or older needs a USB cable one last time, because updating over Wi-Fi
-arrived in 0.8. Its card walks you through it; the Wi-Fi settings and pairing stay.
+arrived in 0.8. In Chrome or Edge that is one button on the **USB cable** page; its card also
+explains it with Thonny. The Wi-Fi settings and pairing stay.
 
 ## No hardware yet?
 
