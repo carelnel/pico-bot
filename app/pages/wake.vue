@@ -208,9 +208,7 @@ const ago = (iso: string | null) => (iso ? timeAgo(iso) : 'not yet')
           <Field :label="`Sensitivity: ${sensitivityLabel}`" hint="Too many false wake-ups? Turn it down. Has to be shouted? Turn it up.">
             <input v-model.number="wake.sensitivity" type="range" min="0.1" max="0.9" step="0.05" class="w-full" />
           </Field>
-          <Field :label="`Listens up to ${wake.maxCommandSeconds} s after the wake word`" hint="It stops sooner by itself when you stop talking. How long a pause counts as finished is set on the Voice page.">
-            <input v-model.number="wake.maxCommandSeconds" type="range" min="3" max="30" class="w-full" />
-          </Field>
+          <p class="text-sm text-muted-foreground">After the wake word it listens until you stop talking. How long a pause counts as finished, and the longest it listens at all, are set under <NuxtLink :to="{ path: '/voice', query: $route.query }" class="font-semibold text-primary underline-offset-4 hover:underline">Voice</NuxtLink>, and hold for the talk button too.</p>
           <Field label="Beep when it hears the wake word" inline><Switch v-model="wake.chime" /></Field>
           <Field label="Follow-up questions" hint="After answering, it listens for a few more seconds without the wake word, so a chat flows." inline><Switch v-model="wake.followUp" /></Field>
         </Card>

@@ -119,6 +119,7 @@ const START_WITHIN = 8
  */
 export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, opts: { sampleRate: number; hotwords?: string; maxSeconds?: number; robotId?: string; onEnd?: () => void }): { text: Promise<string>; done: Promise<number> } {
   const { voice } = settingsFor(opts.robotId)
+  const most = ((opts.maxSeconds ?? voice.listenSeconds) + 10) * opts.sampleRate * 2
   const chunks: Buffer[] = []
   let bytes = 0
   let ws: WebSocket | null = null
@@ -192,7 +193,19 @@ export function hearLive(body: AsyncIterable<Buffer> | NodeJS.ReadableStream, op
       for await (const chunk of body as AsyncIterable<Buffer>) {
         chunks.push(chunk)
         bytes += chunk.length
+        // Nobody says up front how long a recording will be, so it is cut off here once it is
+        // longer than any robot is allowed to listen.
+        if (bytes > most) {
+          (body as { destroy?: () => void }).destroy?.()
+          break
+        }
         flush()
+        // Without the speech service listening along (an older one, or it failed), nobody can say
+        // when the speaker has stopped: then a recording is as long as it always was.
+        if (!ws && !ended && bytes >= voice.recordSeconds * opts.sampleRate * 2) {
+          ended = true
+          opts.onEnd?.()
+        }
       }
     } catch {
       /* the robot went away mid-recording: what arrived is what there is */

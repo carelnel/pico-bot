@@ -97,6 +97,17 @@ describe('hearing a recording while it arrives', () => {
     expect(service.sttCalls).toBe(1)
   })
 
+  it('without a service that listens along, calls a recording over at the length it always had', async () => {
+    await speech({ hear: false })
+    let toldAt = -1
+    let arrived = 0
+    // Five seconds is 160 000 bytes; this one would go on for more than twice that.
+    const hearing = hearLive(recording(200, 2048, 1, (n) => { arrived = n }), { sampleRate: 16000, onEnd: () => { toldAt = arrived } })
+    await hearing.done
+    expect(toldAt).toBeGreaterThanOrEqual(78)
+    expect(toldAt).toBeLessThan(90)
+  })
+
   it('falls back when the speech service goes away after saying it heard enough', async () => {
     const service = await speech({ endAfter: 5 * 2048, dropAfterEnd: true })
     const hearing = hearLive(recording(20), { sampleRate: 16000 })

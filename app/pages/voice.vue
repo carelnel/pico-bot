@@ -47,6 +47,11 @@ onMounted(async () => {
 })
 
 // The times and the notes come from real recordings on a four-core CPU (docs/speech-measurements.md).
+const listenLabel = computed(() => {
+  const s = voice.value?.listenSeconds ?? 30
+  return s < 60 ? `${s} seconds` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : s === 60 ? '1 minute' : `${s / 60} minutes`
+})
+
 const whisperModels = [
   { value: 'tiny', label: 'Tiny', note: '75 MB · a third of a second · misses 1 word in 4' },
   { value: 'base', label: 'Base', note: '145 MB · half a second · good for short questions' },
@@ -130,7 +135,7 @@ async function toggleRecord() {
   recorder.start()
   recording.value = true
   heard.value = null
-  setTimeout(() => recorder?.state === 'recording' && recorder.stop(), (voice.value?.recordSeconds ?? 5) * 1000)
+  setTimeout(() => recorder?.state === 'recording' && recorder.stop(), 10_000)
 }
 
 // --- robot effects ----------------------------------------------------------------------------------
@@ -260,8 +265,8 @@ const changed = computed(() => settings.value && voice.value && JSON.stringify(s
               <option v-for="[code, name] in languages" :key="code" :value="code">{{ name }}</option>
             </Select>
           </Field>
-          <Field :label="`Listen for up to ${voice.recordSeconds} s`" hint="It stops by itself when you stop talking, so this is only the longest a question can be.">
-            <input v-model.number="voice.recordSeconds" type="range" min="2" max="20" class="w-full" />
+          <Field :label="`Listens for at most ${listenLabel}`" hint="A safety net, for a room that never goes quiet (a television, an audiobook). Normally it stops by itself when you stop talking.">
+            <input v-model.number="voice.listenSeconds" type="range" min="10" max="120" step="5" class="w-full" aria-label="The longest it listens" />
           </Field>
           <Field :label="`Waits ${voice.pauseSeconds.toFixed(1)} s of silence before it answers`" hint="Longer if you pause to think and it cuts in; shorter for quicker answers. It applies after the wake word and after the talk button. Every tenth of a second here is a tenth later that it answers.">
             <input v-model.number="voice.pauseSeconds" type="range" min="0.6" max="3" step="0.1" class="w-full" aria-label="Silence that ends a question" />

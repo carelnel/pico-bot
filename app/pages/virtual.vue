@@ -275,7 +275,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
           </div>
 
           <template v-if="mic === 'ok'">
-            <p class="text-sm text-pretty text-muted-foreground">Hold <b class="text-foreground">Talk</b> while you speak and let go when you are done, or click it once and speak for up to {{ view.recordSeconds }} seconds. The recording goes to this server's own speech service, exactly as a robot's would. The first time, the browser asks whether this page may use the microphone.</p>
+            <p class="text-sm text-pretty text-muted-foreground">Hold <b class="text-foreground">Talk</b> while you speak and let go when you are done, or click it once and speak: it stops when you stop talking, and after {{ view.recordSeconds }} seconds at the latest. The recording goes to this server's own speech service, exactly as a robot's would. The first time, the browser asks whether this page may use the microphone.</p>
             <div class="flex flex-wrap items-center gap-3">
               <Button variant="secondary" size="sm" class="rounded-xl" :disabled="checking" @click="checkMic"><LoaderCircle v-if="checking" class="animate-spin" /><Mic v-else /> Check the microphone</Button>
               <p class="text-sm" :class="view.wake === 'problem' ? 'text-warn-text' : 'text-muted-foreground'">

@@ -132,7 +132,7 @@ export const searchEntries: SearchEntry[] = [
   ]),
   ...on('Voice', '/voice', [
     ['Hearing: Whisper model and language', 'Hearing', 'speech to text stt accent understand listen'],
-    ['How long it listens', 'Hearing', 'record seconds'],
+    ['The longest it listens', 'Hearing', 'record seconds maximum length cut off limit'],
     ['How long a pause before it answers', 'Hearing', 'silence wait cuts in interrupts too quick finished thinking patience delay'],
     ['Speaking: voice, speed and volume', 'Speaking', 'piper tts text to speech'],
     ['Robot voice effects', 'Make it sound like a robot', 'pitch warble metallic droid cute tin can retro glitch preset'],
