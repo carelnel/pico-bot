@@ -154,7 +154,7 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Today | Timers, reminders, alarms, calendar, lists, notes; a box to type to it |
 | Sound & alerts (per robot) | Volume, brightness, sound modes, night mode, what it alerts you about |
 | Remote (per robot) | One screen of buttons for your phone |
-| Stats | How much you talk, when, about what; badges |
+| Stats | How much you talk, when, about what; your internet speed over time; badges |
 | Personality (per robot) | Its character: pick one, edit one, write your own |
 | Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |
 | Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot, whether it calls you by name. The keys, your name and the spending limit are shared |
@@ -172,7 +172,18 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Build & flash | The robot's files for your board, wiring, flashing steps |
 | Diagnostics (per robot) | A robot's health over time, crash reports, its files |
 | Help | What to check for each symptom, and the board tests |
-| System | Check-up, updates, backup, password, what's new |
+| Earlier settings | What was changed in the settings and when, with a button to undo one change |
+| System | Check-up, updates, backups here and somewhere else, password, guest links, what's new |
+
+The longest pages are in tabs. A search result or a link opens the right one by itself.
+
+## A link for a housemate or a colleague
+
+With a portal password set, **System, Password & guests** makes links that open **Remote** and
+nothing else: no settings, no history, no other page. Choose which robots, and whether the link
+stops after a day, a week or a month. Asked about your calendar, reminders, lists or memories, the
+robot tells a guest that those are private, unless you allowed that for the link. **Take back** stops a
+link at once. It works where the portal's address works, which is normally only on your own network.
 
 ## Moving it to another Wi-Fi
 

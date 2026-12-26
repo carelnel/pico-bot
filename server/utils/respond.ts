@@ -43,6 +43,7 @@ import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, c
 import { getRobot, holdCommand, queueCommand, saveConversation, shortenConversation } from './robots'
 import { timeZone, updateSection, settingsFor } from './settings'
 import { demoForId, showCommand, canShow } from './demo'
+import { guestAsking, guestMayNot } from './guests'
 import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../shared/demo'
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
@@ -195,7 +196,7 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
   const guests = dry ? null : demoForId(robotId, settings)
   if (guests?.on) {
     const minutes = match.key === 'remind_set' && match.when ? (whenToDate(match.when).getTime() - Date.now()) / 60_000 : null
-    if (privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
+    if (guestMayNot(match.key) || privateCommand(match.key, guests.hide, { minutes, justMade: Boolean(made), text: match.text })) return { ...look, expression: 'wink', chest: 'mute', gesture: 'none', say: await say('private') }
   }
 
   switch (match.key) {
@@ -1051,7 +1052,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
     return reply
   }
   // A command of your own comes first, so you can replace a built-in one.
-  const own = activeGame(robotId) ? null : matchOwn(heard, settings.ai.robotName)
+  const own = activeGame(robotId) || guestAsking()?.own === false ? null : matchOwn(heard, settings.ai.robotName)
   if (own) {
     const r = await runOwn(own)
     const spoken = speechify(r.say, { gestures: gestureKeys, maxSentences: 6 })
@@ -1129,7 +1130,7 @@ export async function respond(robotId: string | null, heard: string, hooks: Repl
   const notes = [settings.ai.persona]
   try {
     // A conversation that ended before a restart still gets its diary line.
-    if (robotId && !(demoForId(robotId, settings).on && settings.demo.hide.memory)) void writeDiary(robotId).catch(() => {})
+    if (robotId && !(demoForId(robotId, settings).on && demoForId(robotId, settings).hide.memory)) void writeDiary(robotId).catch(() => {})
     const { actions, ...answer } = await askAi(robotId, text, { personality: p, notes, onLook: hooks.onLook, onSentence: hooks.onSentence, signal: hooks.signal })
     // With guests around, the AI can't be talked into touching the owner's things either.
     const guests = demoForId(robotId, settings)

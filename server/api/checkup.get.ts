@@ -1,5 +1,6 @@
 import { FIRMWARE_VERSION } from '../utils/firmware'
 import { hasFfmpeg, spotifyConnected } from '../utils/music'
+import { copiesState } from '../utils/copies'
 import { passwordSet } from '../utils/auth'
 import { listRobots } from '../utils/robots'
 import { getSettings, settingsFor } from '../utils/settings'
@@ -39,6 +40,13 @@ export default defineEventHandler(async (): Promise<{ checks: Check[]; version: 
   const release = knownRelease()
   const version = useRuntimeConfig().public.version as string
   if (release && compareVersions(release.version, version) > 0) checks.push({ key: 'server', label: 'Server version', state: 'warn', detail: `${release.version} is out; this is ${version}.`, to: '/about' })
+
+  const copies = copiesState()
+  if (copies.place) {
+    checks.push(copies.error
+      ? { key: 'copies', label: 'Backups somewhere else', state: 'warn', detail: copies.error, to: '/about#backups-somewhere-else' }
+      : { key: 'copies', label: 'Backups somewhere else', state: 'good', detail: 'The newest one arrived.', to: '/about#backups-somewhere-else' })
+  }
 
   const speech = await speechStatus()
   const detail = (speech.detail ?? {}) as { voicesInstalled?: string[]; wakeWord?: boolean }

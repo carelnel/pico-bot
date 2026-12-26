@@ -2,7 +2,7 @@
 import { useElementSize } from '@vueuse/core'
 // One measurement over time: a thin line in the theme's colour, a crosshair with the value under
 // the pointer, and gaps where there was nothing to measure (the robot was off).
-const props = withDefaults(defineProps<{ points: { at: number; value: number | null }[]; unit?: string; height?: number; format?: (n: number) => string; floor?: number; gapMs?: number }>(), { unit: '', height: 160, format: undefined, floor: undefined, gapMs: 16 * 60_000 })
+const props = withDefaults(defineProps<{ points: { at: number; value: number | null }[]; unit?: string; height?: number; format?: (n: number) => string; floor?: number; gapMs?: number; /** Said when there is too little to draw. */ empty?: string; /** What the chart is, for a screen reader. */ label?: string }>(), { unit: '', height: 160, format: undefined, floor: undefined, gapMs: 16 * 60_000, empty: 'Not enough measurements yet. One is taken every five minutes while the robot is on.', label: 'Line chart over time' })
 const fmt = (n: number) => (props.format ? props.format(n) : `${Math.round(n * 10) / 10}${props.unit ? ` ${props.unit}` : ''}`)
 // Drawn at the width it is shown at (up to 720), so the axis labels stay readable on a phone
 // instead of shrinking with the picture.
@@ -38,7 +38,9 @@ const path = computed(() => {
 })
 const ticks = computed(() => [0, 0.5, 1].map((g) => range.value.lo + (range.value.hi - range.value.lo) * g))
 const long = computed(() => span.value.b - span.value.a > 36 * 3600_000)
-const timeLabel = (at: number) => new Date(at).toLocaleString(undefined, long.value ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })
+/** Over weeks the day is what matters, and weekdays would repeat. */
+const weeks = computed(() => span.value.b - span.value.a > 8 * 86400_000)
+const timeLabel = (at: number) => new Date(at).toLocaleString(undefined, weeks.value ? { day: 'numeric', month: 'short' } : long.value ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })
 const axis = computed(() => (W.value < 460 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((g) => span.value.a + (span.value.b - span.value.a) * g))
 const hover = ref<{ at: number; value: number } | null>(null)
 function move(e: PointerEvent) {
@@ -52,9 +54,9 @@ function move(e: PointerEvent) {
 
 <template>
   <div ref="box" class="relative">
-    <p v-if="real.length < 2" class="rounded-xl bg-background/40 px-4 py-6 text-center text-sm text-muted-foreground">Not enough measurements yet. One is taken every five minutes while the robot is on.</p>
+    <p v-if="real.length < 2" class="rounded-xl bg-background/40 px-4 py-6 text-center text-sm text-muted-foreground">{{ empty }}</p>
     <template v-else>
-      <svg :viewBox="`0 0 ${W} ${height}`" class="w-full touch-pan-y" role="img" aria-label="Line chart over time" @pointerdown="move" @pointermove="move" @pointerleave="hover = null">
+      <svg :viewBox="`0 0 ${W} ${height}`" class="w-full touch-pan-y" role="img" :aria-label="label" @pointerdown="move" @pointermove="move" @pointerleave="hover = null">
         <g v-for="(t, i) in ticks" :key="i">
           <line :x1="pad.l" :x2="W - pad.r" :y1="y(t)" :y2="y(t)" class="stroke-border" :stroke-dasharray="i ? '3 4' : undefined" />
           <text :x="pad.l - 6" :y="y(t) + 4" text-anchor="end" class="fill-muted-foreground text-[11px]">{{ format ? format(t) : Math.round(t) }}</text>
@@ -67,7 +69,7 @@ function move(e: PointerEvent) {
         </g>
       </svg>
       <div v-if="hover" class="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap shadow-lg" :style="{ left: `${Math.min(88, Math.max(12, (x(hover.at) / W) * 100))}%` }">
-        <span class="font-bold">{{ fmt(hover.value) }}</span> <span class="text-muted-foreground">{{ new Date(hover.at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</span>
+        <span class="font-bold">{{ fmt(hover.value) }}</span> <span class="text-muted-foreground">{{ new Date(hover.at).toLocaleString(undefined, { weekday: 'short', ...(weeks ? { day: 'numeric', month: 'short' } : {}), hour: '2-digit', minute: '2-digit' }) }}</span>
       </div>
     </template>
   </div>

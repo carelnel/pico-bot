@@ -5,6 +5,7 @@ import type { H3Event } from 'h3'
 import type { Announce, Command, CommandRecord, ConversationRecord, RobotState, RobotSummary } from '../../shared/protocol'
 import { ONLINE_WINDOW_MS, describeCommand } from '../../shared/protocol'
 import { kvGet, kvSet, now, parseJson, useDb } from './db'
+import { noteGuestTalk } from './guests'
 import { forgetVirtualList, isVirtual } from './virtual'
 
 interface RobotRow {
@@ -424,9 +425,10 @@ export function commandHistory(robotId: string, limit = 50, before?: number, fid
 // --- Conversations and events ----------------------------------------------------------------
 
 export function saveConversation(robotId: string, heard: string, reply: string, expression: string | null, ms: number, kind = 'ai'): void {
-  useDb()
+  const said = useDb()
     .prepare('INSERT INTO conversations (robot_id, heard, reply, expression, ms, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(robotId, heard, reply, expression, ms, kind, now())
+  noteGuestTalk(robotId, Number(said.lastInsertRowid))
   countTalk(robotId, kind, reply, ms)
   void fireHook('talk', { id: robotId, name: row(robotId)?.name ?? '' }, { heard, reply, kind })
   useDb().prepare('DELETE FROM conversations WHERE robot_id = ? AND id NOT IN (SELECT id FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT 500)').run(robotId, robotId)

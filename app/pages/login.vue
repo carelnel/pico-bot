@@ -10,7 +10,7 @@ async function signIn() {
   wrong.value = ''
   try {
     await $fetch('/api/auth/login', { method: 'POST', body: { password: password.value } })
-    useState('auth').value = null
+    useAuth().value = null
     const to = useRoute().query.to
     await navigateTo(typeof to === 'string' && to.startsWith('/') && !to.startsWith('//') ? to : '/')
   } catch (error) {

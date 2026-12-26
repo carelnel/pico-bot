@@ -61,6 +61,8 @@ export const searchEntries: SearchEntry[] = [
     ['Time at your desk', 'Time at your desk', 'presence'],
     ['Switched on and awake', 'Switched on and awake', 'uptime'],
     ['Badges', 'Badges', 'achievements trophies'],
+    ['Internet speed over time', 'Your internet speed', 'speed test speedtest slow line download upload ping chart isp provider'],
+    ['Test the internet speed by itself', 'Your internet speed', 'automatic schedule daily speed test'],
   ]),
   ...on('Games & stories', '/play', [
     ['Start a game: twenty questions, a quiz', 'Play now', '20 questions trivia guess topics stretch'],
@@ -218,6 +220,9 @@ export const searchEntries: SearchEntry[] = [
     ['Files on the robot', 'Files on the robot', 'error.log config read'],
     ['Server log', 'This server', 'logs journal'],
   ]),
+  ...on('Earlier settings', '/changes', [
+    ['Undo a change to the settings', undefined, 'go back previous earlier restore history revert mistake what did i change old value'],
+  ]),
   ...on('System', '/about', [
     ['Services', 'Services', 'speech whisper piper running status'],
     ['Updates for the server and robots', 'Staying up to date', 'firmware version new release auto update'],
@@ -225,6 +230,9 @@ export const searchEntries: SearchEntry[] = [
     ['Commands to run on the server', 'On the server itself', 'terminal update rollback logs proxmox'],
     ['Check-up', 'Check-up', 'health everything ok test'],
     ['Backup and restore', 'Backup', 'export import download save'],
+    ['Put back one part of a backup', 'Backup', 'restore only lists reminders settings selective'],
+    ['Copy backups to a NAS or a cloud', 'Backups somewhere else', 'network drive smb samba webdav nextcloud koofr synology offsite usb disk external'],
+    ['Guest links', 'Guest links', 'housemate colleague visitor share access remote only invite'],
     ['Clear history', 'Backup', 'delete conversations forget'],
     ['Portal password', 'Portal password', 'login lock security sign in'],
     ['What\'s new', 'What\'s new', 'changes release notes versions'],

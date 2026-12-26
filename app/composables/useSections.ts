@@ -14,8 +14,9 @@ function headingLabel(h: Element): string {
   return own || (h.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
-function headings(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('main h2')].filter((h) => h.offsetParent !== null && !h.closest('[data-no-section]'))
+/** The card headings that show. With `tabs`, also those on a tab of the page that isn't open now. */
+function headings(tabs = false): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('main h2')].filter((h) => (h.offsetParent !== null || (tabs && h.closest('[data-tab]'))) && !h.closest('[data-no-section]'))
 }
 
 /** Gives every card heading on the page an id and lists them, for "On this page" and for links. */
@@ -41,16 +42,18 @@ function scan() {
   if (found.length !== sections.value.length || found.some((f, i) => f.id !== sections.value[i]?.id || f.label !== sections.value[i]?.label)) sections.value = found
 }
 
-/** The element a hash points at: an id on the page, or the heading that starts (or ends) with those words. */
-function target(hash: string): HTMLElement | null {
+/**
+ * The element a hash points at: an id on the page, or the heading that starts with those words.
+ * `loose` also takes a heading that is only the beginning of them ("Backup" for "backups-somewhere-else"),
+ * for when the card that was meant had its chance to appear.
+ */
+function target(hash: string, loose = false): HTMLElement | null {
   const want = decodeURIComponent(hash.replace(/^#/, ''))
   if (!want) return null
   const byId = document.getElementById(want)
   if (byId) return byId
-  return headings().find((h) => {
-    const id = sectionId(headingLabel(h))
-    return id === want || id.startsWith(want) || want.startsWith(id)
-  }) ?? null
+  const named = headings(true).map((h) => ({ h, id: sectionId(headingLabel(h)) }))
+  return (named.find((n) => n.id === want) ?? named.find((n) => n.id.startsWith(want)) ?? (loose ? named.find((n) => n.id && want.startsWith(n.id)) : undefined))?.h ?? null
 }
 
 function jump(el: HTMLElement, smooth: boolean) {
@@ -67,8 +70,11 @@ function jump(el: HTMLElement, smooth: boolean) {
 function goToHash(hash: string, smooth = false) {
   let tries = 0
   const attempt = () => {
-    const el = target(hash)
-    if (el) return jump(el, smooth)
+    const el = target(hash, tries > 12)
+    if (el) {
+      if (el.offsetParent === null && openTabOf(el)) return void nextTick(() => jump(el, smooth))
+      return jump(el, smooth)
+    }
     if (++tries < 40) setTimeout(attempt, 100)
   }
   attempt()
