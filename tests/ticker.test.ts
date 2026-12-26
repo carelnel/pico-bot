@@ -19,6 +19,7 @@ const cards: TickerCard[] = [
   { kind: 'focus', label: 'ROUND 2/4', total: 1500 },
   { kind: 'focus', label: 'FOCUS', total: 1500, paused: true },
   { kind: 'break', label: 'BREAK', total: 300 },
+  { kind: 'music', label: 'MUSIC', total: 1800 },
   { kind: 'count', label: '', total: 10, from: 1 },
   { kind: 'count', label: '', total: 100, from: 99, down: true },
   { kind: 'breathe', label: '', total: 56 },
@@ -58,7 +59,7 @@ describe('what is running, on its face', () => {
     const at = (card: TickerCard, ms: number) => JSON.stringify(tickerShapes(card, ms, colors[0]!))
     for (const card of cards.slice(0, 5)) expect(at(card, 2000)).not.toBe(at(card, 3000))
     expect(at(cards[0]!, 2000)).toBe(at(cards[0]!, 2900))
-    expect(at(cards[9]!, 2000)).not.toBe(at(cards[9]!, 2250))
+    expect(at(cards[10]!, 2000)).not.toBe(at(cards[10]!, 2250))
   })
 
   it('writes times and names the way they fit', () => {

@@ -10,6 +10,7 @@ import { eyeMoveKeys } from './life'
 import { buttonKeys } from './buttons'
 import { pictureIdPattern } from './picture'
 import { reaction, reactionKeys } from './reactions'
+import { sketchKinds } from './sketch'
 import type { TickerCard } from './ticker'
 import { tickerKinds } from './ticker'
 
@@ -25,7 +26,15 @@ export const DOOR_NAME = 'pico-bot'
 const ambient = z.boolean().optional()
 
 /** Big letters on its face: see shared/card.ts. Firmware that doesn't know it keeps its eyes on. */
-const cardSchema = z.object({ title: z.string().max(12), lines: z.array(z.string().min(1).max(12)).min(1).max(3), seconds: z.number().min(1).max(60) })
+const sketchSchema = z.object({
+  kind: z.enum(sketchKinds),
+  n: z.number().int().min(0).max(999_999),
+  of: z.number().int().min(-1).max(1440).optional(),
+  from: z.number().int().min(0).max(1440).optional(),
+  label: z.string().max(12).optional(),
+  lines: z.array(z.string().max(12)).max(3).optional(),
+})
+const cardSchema = z.object({ title: z.string().max(12), lines: z.array(z.string().min(1).max(12)).min(1).max(3), seconds: z.number().min(1).max(60), sketch: sketchSchema.optional() })
 
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('expression'), name: z.enum(expressionKeys), seconds: z.number().min(0).max(600).optional(), ambient }),

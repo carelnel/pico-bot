@@ -3,6 +3,15 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Not released yet
+
+Goes with a new firmware version: the drawings on its face need it, on older robots everything works as before.
+
+- **Drawings with its answers.** A die tumbles across its face, a coin spins and lands, and the magic eight ball floats up its answer. Rock paper scissors shows its hand, guess the number an arrow up or down, "pick a number" rolls its digits, and the quiz your score.
+- **Things you ask get one too**: a calendar for the days until Christmas, the sun on its path for sunrise and sunset, tonight's moon (the right way round for where you live), a clock for the time in Tokyo and a glass that fills up as you count your water. An alarm that goes off is a ringing alarm clock.
+- "Stop the music in 30 minutes" shows the time left for a moment, and again when you ask. It doesn't stay, because it is there to fall asleep with.
+- **Face & chest → Looks & pictures → Drawings with its answers** shows them all, and turns them off. Each robot has its own switch.
+
 ## 0.19.0 (2026-12-26)
 
 One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures, songs and timers on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.

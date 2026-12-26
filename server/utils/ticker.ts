@@ -7,9 +7,11 @@ import type { TickerCard, TickerKind } from '../../shared/ticker'
 import { TICKER_MOMENT, tickerLabel } from '../../shared/ticker'
 import { focusFor } from './day'
 import { kvGet } from './db'
+import { musicTimer } from './music'
 import { pendingReminders } from './reminders'
 import { listRobots, queueCommand } from './robots'
 import { settingsFor } from './settings'
+import { hasSketches } from './sketch'
 
 export const stopwatchKey = (robotId: string | null) => `stopwatch:${robotId ?? 'portal'}`
 /** A stopwatch nobody stopped is off its face after four days (the board's own clock can't count much further). */
@@ -47,6 +49,13 @@ export function runningFor(robotId: string, now = Date.now()): Running | null {
     if (ends > now) all.push({ card: { kind: focus.phase, label, total, ...(paused ? { paused } : {}) }, began: ends - total * 1000, started: focus.started ?? 0 })
   }
   const ask = asked.get(robotId)
+  // Music that stops by itself: only for a moment when that is said or asked about. It is there to
+  // fall asleep with, so its face goes dark again.
+  const music = musicTimer(robotId)
+  if (music) {
+    const since = Math.max(music.asked, ask?.kind === 'music' ? ask.at : 0)
+    if (music.ends > now && now - since < TICKER_MOMENT * 1000) all.push({ card: { kind: 'music', label: 'MUSIC', total: Math.round((music.ends - music.asked) / 1000) }, began: music.asked, started: since })
+  }
   const when = (r: Running) => (ask?.kind === r.card.kind || (ask?.kind === 'focus' && r.card.kind === 'break') ? Math.max(ask.at, r.started) : r.started)
   return all.sort((a, b) => when(b) - when(a))[0] ?? null
 }
@@ -70,14 +79,15 @@ export function tickTickers(): void {
       continue
     }
     const mode = settingsFor(robot.id).face.ticker
-    const run = mode === 'off' ? null : runningFor(robot.id)
+    const found = mode === 'off' ? null : runningFor(robot.id)
+    const run = found?.card.kind === 'music' && !hasSketches(robot) ? null : found
     const { card, began } = run ?? {}
     // (On hold, the moment it "began" moves along with the clock; the place where it stands does not.)
     const key = card ? JSON.stringify([mode, card, card.paused ? Math.round((Date.now() - began!) / 1000) : began]) : ''
     const had = told.get(robot.id)
     if (had === key) continue
     told.set(robot.id, key)
-    if (card) queueCommand(robot.id, { type: 'ticker', on: true, ...card, began, ...(card.paused ? { at: Date.now() - began! } : {}), ...(mode === 'moment' ? { seconds: TICKER_MOMENT } : {}), ambient: true }, 'system')
+    if (card) queueCommand(robot.id, { type: 'ticker', on: true, ...card, began, ...(card.paused ? { at: Date.now() - began! } : {}), ...(mode === 'moment' || card.kind === 'music' ? { seconds: TICKER_MOMENT } : {}), ambient: true }, 'system')
     else if (had || robot.state.expression === 'ticker') queueCommand(robot.id, { type: 'ticker', on: false, ambient: true }, 'system')
   }
 }
