@@ -1,10 +1,12 @@
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { plain, score, searchEntries, sectionId } from '../app/lib/search'
 import { navItems, tabBar } from '../app/lib/nav'
 
 const pageFile = (to: string) => `app/pages${to === '/' ? '/index' : to}.vue`
-const source = (to: string) => readFileSync(pageFile(to), 'utf8')
+const components = new Map(globSync('app/components/robot/*.vue').map((f) => [f.split('/').pop()!.replace('.vue', ''), f]))
+/** The page, with the cards it takes from app/components/robot in their place. */
+const source = (to: string) => readFileSync(pageFile(to), 'utf8').replace(/<([A-Z]\w+)[^>]*>/g, (tag, name) => (components.has(name) ? `${tag}${readFileSync(components.get(name)!, 'utf8')}` : tag))
 /** The words of every card heading on a page, as the browser would show them. */
 function headings(to: string): string[] {
   return [...source(to).matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) =>

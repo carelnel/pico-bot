@@ -1156,9 +1156,9 @@ class Robot:
                     self.drop_panels(True, False)
                 else:
                     import picture
-                    await picture.fetch(self, cmd.get('id'))
+                    await picture.fetch(self, cmd.get('picture'))
                     self.drop_panels(True, False)
-                    self.picture = picture.Picture(self.face, cmd['id'], cmd.get('seconds') or 0)
+                    self.picture = picture.Picture(self.face, cmd['picture'], cmd.get('seconds') or 0)
                     self.revert_at = None
                     self.scene = None
                     if self.mode == 'idle':

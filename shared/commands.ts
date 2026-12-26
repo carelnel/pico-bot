@@ -120,6 +120,9 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'goodbye', title: 'Goodbye', group: 'Chat', examples: ['Goodbye', 'See you later', 'I\'m off'], does: 'A wave, a slightly sad face, and it settles down to rest until you are back.', replies: ['goodbye'], expression: 'sad', chest: 'heartbeat', gesture: 'wave' },
   { key: 'show_face', title: 'Make a face', group: 'Fun', examples: ['Make a face', 'Show me your angry face', 'Look surprised', 'Show me all your faces'], does: 'Pulls the face you name, a random one, or all sixteen in a row.', replies: ['face_show', 'face_parade'], expression: 'happy', chest: 'sparkle' },
   { key: 'show_chest', title: 'Draw on its chest', group: 'Fun', examples: ['Show a heart on your chest', 'Draw the rain', 'Show me your chest animations'], does: 'Plays the chest animation you name (your own drawings too), or a tour of them.', replies: ['chest_show', 'chest_unknown'], expression: 'happy', chest: 'sparkle' },
+  { key: 'look_wear', title: 'Change its look', group: 'The robot', examples: ['Switch to your evening look', 'Put on the work look', 'Change your look'], does: 'Puts on a whole look you saved on the Face & chest page: face, chest and clock at once. Without a name it takes the next one.', replies: ['look_on', 'look_unknown', 'look_none'], expression: 'happy', chest: 'sparkle', needs: 'A look saved on the Face & chest page' },
+  { key: 'picture_show', title: 'Show a picture', group: 'The robot', examples: ['Show the logo', 'Show us the picture of the beach', 'Keep the logo on your face'], does: 'Puts a picture you uploaded on its round screen for half a minute, or until you touch it if you ask to keep it there.', replies: ['picture_show', 'picture_unknown', 'picture_none'], expression: 'happy', chest: 'sparkle', needs: 'A picture added on the Face & chest page' },
+  { key: 'picture_hide', title: 'Take the picture away', group: 'The robot', examples: ['Take the logo away', 'Hide the picture'], does: 'Its eyes come back.', replies: ['picture_hide'], expression: 'happy', chest: 'off' },
   { key: 'count', title: 'Count', group: 'Fun', examples: ['Count to ten', 'Count down from five'], does: 'Counts on its chest, one number a second. Up to 99.', replies: ['count'], expression: 'excited', chest: 'off' },
   { key: 'breathe', title: 'Breathe with me', group: 'Focus', examples: ['Breathe with me', 'Help me calm down'], does: 'A minute of slow breathing: in while the square on its chest grows, out while it shrinks.', replies: ['breathe'], expression: 'sleepy', chest: 'off' },
   { key: 'stopwatch_start', title: 'Start a stopwatch', group: 'Reminders & timers', examples: ['Start the stopwatch', 'Time me'], does: 'Starts counting up. Ask "how long has it been?" or stop it to hear the time.', replies: ['stopwatch_start'], expression: 'excited', chest: 'timer' },
@@ -780,6 +783,20 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   if (m) return { key: 'eightball', text: m[1] }
   m = /^(?:(?:let'?s )?play )?rock paper scissors(?: (rock|paper|scissors))?$/.exec(t) ?? /^(?:i (?:choose|pick|play|say|go) )?(rock|paper|scissors)$/.exec(t)
   if (m) return { key: 'rps', text: m[1] }
+
+  // Whole looks: "switch to your evening look", "put on the work look", "change your look".
+  m = /^(?:next|another|a different|a new) (?:look|outfit)$|^(?:change|switch|swap) (?:your |the )?(?:look|looks|outfit)$|^(?:wear|put on|try|give me|show me) (?:something else|(?:a|the|your|an) ?(?:other|another|next|different|new) (?:look|outfit))$/.exec(full)
+  if (m) return { key: 'look_wear', target: '' }
+  m = /^(?:(?:switch|change|go|swap)(?: back)? (?:in)?to|wear|put on|use|try|try on|go back to|give me|get into) (?:your |the |my |a |an )?(.+?) (?:look|outfit)(?: again| now| on)?$/.exec(full) ?? /^(?:put|get) (?:your |the |my )?(.+?) (?:look|outfit) on$/.exec(full) ?? /^(?:your |the |my )?(.+?) (?:look|outfit) on$/.exec(full)
+  if (m && m[1]!.split(' ').length <= 4) return { key: 'look_wear', target: /^(?:next|other|another|different|new)$/.test(m[1]!) ? '' : m[1]! }
+
+  // Pictures on its face: "show the logo", "show us the picture of the beach", "take the logo away".
+  if (/^(?:take|put) (?:the |that |your )?(?:logo|picture|photo|image) (?:away|off|down)(?: again)?$|^(?:take away|take down|take off|hide|remove|stop showing) (?:the |that |your )?(?:logo|picture|photo|image)$|^no more (?:logo|picture|photo)$|^(?:logo|picture|photo) off$/.test(t)) return { key: 'picture_hide' }
+  m = /^(keep|leave)? ?(?:show(?:ing)?(?: me| us| them| everyone| everybody)?|display|put up|put|let me see|let'?s see)? ?(?:the |our |my |your )((?:[a-z0-9']+ ){0,3}?(?:logo|picture|photo|image)(?: of (?:the |my |our |a )?[a-z0-9' ]+?)?)(?: (?:up|on)?(?: (?:on )?(?:your |the )(?:face|screen|display))?)?(?: again| please)?$/.exec(t)
+  if (m && /^(?:keep|leave|show|display|put|let)/.test(t) && !/\bchest\b/.test(t)) {
+    const target = m[2]!.replace(/^(?:picture|photo|image)(?: of (?:the |my |our |a )?)?/, '').replace(/ (?:picture|photo|image)$/, '').trim()
+    return { key: 'picture_show', target, text: m[1] ? 'keep' : undefined }
+  }
 
   // Faces and chest drawings by name: "show me your angry face", "look surprised", "draw a heart".
   m = /^(?:show me|show us|do|let me see|let'?s see) (?:all )?(?:of )?(?:your |the )?(?:faces|expressions|emotions|moods|feelings)$/.exec(t)

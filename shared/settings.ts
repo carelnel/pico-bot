@@ -8,6 +8,7 @@ import { shellKeys } from './shell'
 import { clockDials, clockFaceKeys, clockHands, clockNumbers, clockSeconds, clockSlots, clockWords, defaultDesign, keysOf, validTimeZone } from './clock'
 import { chimeKeys } from './startup'
 import { nowPlayingKeys } from './playing'
+import { looksSettings } from './looks'
 import { buttonSettings, defaultButtons } from './buttons'
 import { effectsSchema, defaultEffects } from './effects'
 
@@ -549,6 +550,7 @@ export const settingsSchema = z.object({
   wake: wakeSettings,
   clock: clockSettings,
   startup: startupSettings,
+  looks: looksSettings,
   sound: soundSettings,
   day: daySettings,
   quirks: quirkSettings,
@@ -635,6 +637,7 @@ export const defaultSettings: Settings = {
     timeZone: '',
   },
   startup: { enabled: true, chime: 'twinkle' },
+  looks: { plan: [] },
   sound: {
     mode: 'normal',
     muted: false,

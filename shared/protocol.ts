@@ -97,7 +97,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   /** A dial on its face that follows the speed test the server is running (it reads /api/device/speedtest until the test is over). */
   z.object({ type: z.literal('speedtest') }),
   /** A picture on its face (shared/picture.ts): for some seconds, or until it is taken away, touched or given another face. */
-  z.object({ type: z.literal('picture'), on: z.boolean(), id: z.string().regex(pictureIdPattern).optional(), seconds: z.number().min(1).max(600).optional(), name: z.string().max(40).optional() }).refine((c) => !c.on || c.id, 'Which picture?'),
+  z.object({ type: z.literal('picture'), on: z.boolean(), picture: z.string().regex(pictureIdPattern).optional(), seconds: z.number().min(1).max(600).optional(), name: z.string().max(40).optional() }).refine((c) => !c.on || c.picture, 'Which picture?'),
   /**
    * What is playing, on its face (shared/playing.ts), `at` seconds into the song: for some seconds, or
    * for as long as it lasts. `own`: the robot plays it itself, so it knows when it ends. `sent`: when

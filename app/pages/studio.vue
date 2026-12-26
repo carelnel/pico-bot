@@ -45,6 +45,12 @@ function reset() {
 }
 watch(settings, (s) => s && !face.value && reset(), { immediate: true })
 
+/** A whole look was put on: this page starts again from what the robot has now, and the preview shows it. */
+function worn() {
+  reset()
+  if (face.value && chest.value) Object.assign(show, { expression: face.value.idleExpression, chest: chest.value.idleAnimation, thinking: false, clock: false })
+}
+
 const show = reactive({ expression: 'neutral', chest: 'heartbeat', thinking: false, gesture: null as string | null, clock: false })
 watch(face, (f) => f && (show.expression = f.idleExpression), { once: true })
 watch(chest, (c) => c && (show.chest = c.idleAnimation), { once: true })
@@ -355,6 +361,7 @@ const groups = [
 
       <!-- Settings -->
       <div class="min-w-0 space-y-6">
+        <LooksCard :robot-id="robotId" :changed="Boolean(changed)" :save-all="saveAll" @worn="worn" />
         <!-- Themes -->
         <Card class="gap-5 px-6">
           <div class="flex items-center gap-3">
@@ -665,6 +672,9 @@ const groups = [
             </div>
           </div>
         </Card>
+
+        <PlayingCard v-model="face" :look="look" />
+        <PictureCard :robot-id="robotId" />
 
         <!-- Chest -->
         <Card class="gap-6 px-6">

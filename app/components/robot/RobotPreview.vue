@@ -12,6 +12,7 @@ import type { ArmStep } from '~~/shared/moves'
 import { armMoves, armsAfter, armsAt as armsWhen, TALK_BEAT_GAP_MS, TALK_BEAT_LEVEL, talkBeats } from '~~/shared/moves'
 import { pretendVoice } from '~~/shared/life'
 import { reaction } from '~~/shared/reactions'
+import type { PlayingCard } from '~~/shared/playing'
 
 const props = withDefaults(
   defineProps<{
@@ -63,8 +64,12 @@ const props = withDefaults(
     chestOwn?: boolean
     /** The virtual robot: the speed test's dial on its face. */
     speed?: { mbps: number; caption: string; uploading: boolean; figure?: string; result: { down: string; up: string; ping: string } | null } | null
+    /** A picture on its face instead of the eyes: its id in the library, or its dots. */
+    picture?: string | Uint8Array | null
+    /** The song on its face, and the moment it began. */
+    song?: { card: PlayingCard; began: number } | null
   }>(),
-  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false, chestOwn: false, speed: null },
+  { expression: 'neutral', chest: 'heartbeat', thinking: false, text: null, look: null, shell: null, chestColor: null, chestCustom: null, chestWeatherTemp: null, mono: false, gesture: null, lookAround: true, blinkEvery: 4, size: 320, offline: false, clock: null, startup: 0, speaking: false, hearing: false, talkingMouth: true, talkWithArms: true, season: null, chestPlay: null, armsAt: null, brightness: null, chestBrightness: null, noChest: false, volume: null, dark: false, chestOwn: false, speed: null, picture: null, song: null },
 )
 const emit = defineEmits<{ startupDone: [] }>()
 
@@ -262,6 +267,8 @@ const glowColor = computed(() => props.look?.eyeColor || '#93e3fb')
               <span class="mt-1 text-[9px] tracking-widest opacity-60">{{ speed.result.ping }}</span>
             </div>
           </div>
+          <PictureFace v-else-if="picture && !booting" :id="typeof picture === 'string' ? picture : undefined" :dots="typeof picture === 'string' ? null : picture" label="The picture on its face" />
+          <PlayingFace v-else-if="song && !booting" :card="song.card" :began="song.began" :look="look" />
           <ClockFace v-else-if="clock && !booting" :face="clock.face" :colors="clock.colors" :options="clock.options" :time-zone="clock.timeZone" :weather="clock.weather" />
           <RobotFace
             v-else

@@ -6,6 +6,7 @@ import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor } from './character'
 import { tickBirthdays, tickBriefing, tickWakeLight, tickCountdown, tickFocus, tickMeetings, tickWeather } from './day'
 import { alert, noteMissed, tickRinging, tickSound } from './notify'
+import { tickLooks } from './looks'
 import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
 import { takeDue, toWallClock } from './reminders'
@@ -83,6 +84,7 @@ async function tick(): Promise<void> {
       tickDemo()
       await tickSound()
       tickWakeLight()
+      tickLooks()
       await tickBirthdays()
       await tickFocus()
       tickCountdown()

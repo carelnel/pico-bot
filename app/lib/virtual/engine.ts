@@ -1447,8 +1447,8 @@ export class VirtualRobot {
         case 'picture':
           if (!cmd.on) this.dropPanels(true, false)
           else {
-            const bytes = await this.fetchPicture(cmd.id!)
-            this.picture = { id: cmd.id!, bytes, seconds: cmd.seconds ?? 0, since: null }
+            const bytes = await this.fetchPicture(cmd.picture!)
+            this.picture = { id: cmd.picture!, bytes, seconds: cmd.seconds ?? 0, since: null }
             this.revertAt = null
             if (v.screen === 'picture') v.picture = bytes
             if (v.mode === 'idle') this.idle()

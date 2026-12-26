@@ -26,6 +26,8 @@ export const robotKeys = {
   // (The time zone is where you live.)
   clock: ['enabled', 'face', 'own', 'afterMinutes', 'hour24', 'showSeconds', 'showDate', 'matchFace', 'whileAsleep', 'wakeOnTouch', 'wakeOnVoice', 'wakeOnCommand'],
   startup: ['enabled', 'chime'],
+  // (The looks themselves are a library; when to change into one is the robot's.)
+  looks: ['plan'],
   sound: ['mode', 'muted', 'modeUntil', 'softVolume', 'alertChime', 'alarmTune', 'scrollText', 'repeatUrgent', 'catchUp', 'kinds', 'quietEnabled', 'quietFrom', 'quietTo', 'quietMode', 'quietDim', 'quietBrightness'],
   // (What it shows for a timer or an alarm is the robot's; what you want to hear about is yours.)
   day: ['timerOnChest', 'wakeLight', 'wakeLightMinutes'],

@@ -43,6 +43,11 @@ import { addListItems, addMemory, addReminder, cancelMatching, cancelReminder, c
 import { getRobot, holdCommand, queueCommand, saveConversation, shortenConversation } from './robots'
 import { timeZone, updateSection, settingsFor } from './settings'
 import { demoForId, showCommand, canShow } from './demo'
+import { hasPanels, songCommand } from './songs'
+import { findPicture, listPictures } from './pictures'
+import { listLooks, nextLook, wearLook } from './looks'
+import type { Look } from '../../shared/looks'
+import { findLook } from '../../shared/looks'
 import { privateActions, privateCommand, DEMO_REMINDER_MINUTES } from '../../shared/demo'
 import { keepForReturn, lamp, startGuard, stopGuard, guarding, takeForReturn } from './care'
 import { listReports, problem, signalWords } from './diagnostics'
@@ -552,6 +557,24 @@ async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): Promise
       return { ...look, say: await say('goodbye'), after: 'clock' }
 
     // --- showing off ---
+    case 'look_wear': {
+      const looks = dry ? [{ name: 'Evening' }, { name: 'Work' }] : listLooks()
+      if (!looks.length) return { ...look, expression: 'confused', chest: 'off', say: await say('look_none') }
+      const found = match.target ? findLook(looks, match.target) : dry ? looks[0]! : nextLook(who)
+      if (!found) return { ...look, expression: 'confused', chest: 'off', say: await say('look_unknown', { items: listWords(looks.map((l) => l.name)) }) }
+      if (!dry) wearLook(found as Look, who)
+      return { ...look, say: await say('look_on', { what: found.name }) }
+    }
+    case 'picture_show': {
+      const robot = robotId ? safeRobot(robotId) : null
+      const all = dry ? [] : listPictures()
+      const found = dry ? null : findPicture(match.target ?? '')
+      if (!dry && !found) return { ...look, expression: 'confused', chest: 'off', say: all.length ? await say('picture_unknown', { items: listWords(all.slice(0, 5).map((x) => x.name)) }) : await say('picture_none') }
+      if (!dry && !hasPanels(robot)) return { ...look, expression: 'sad', chest: 'off', say: 'I need an update before I can show pictures.' }
+      return { ...look, say: await say('picture_show'), then: found ? [[0, { type: 'picture', on: true, picture: found.id, name: found.name, ...(match.text === 'keep' ? {} : { seconds: 30 }) }]] : undefined }
+    }
+    case 'picture_hide':
+      return { ...look, say: await say('picture_hide'), then: !dry && robotId && hasPanels(safeRobot(robotId)) ? [[0, { type: 'picture', on: false }]] : undefined }
     case 'show_face': {
       if (match.target === 'all') {
         // One face every heartbeat or so, so none is skipped.

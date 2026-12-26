@@ -51,6 +51,7 @@ export function findPicture(words = ''): PictureInfo | null {
   const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const list = listPictures()
   const w = plain(words)
-  if (!w) return list.find((p) => p.id === getSettings().demo.picture) ?? list[0] ?? null
-  return list.find((p) => plain(p.name) === w) ?? list.find((p) => plain(p.name).includes(w) || w.includes(plain(p.name))) ?? null
+  const usual = list.find((p) => p.id === getSettings().demo.picture) ?? list[0] ?? null
+  if (!w) return usual
+  return list.find((p) => plain(p.name) === w) ?? list.find((p) => plain(p.name).includes(w) || w.includes(plain(p.name))) ?? (w === 'logo' ? usual : null)
 }
