@@ -461,8 +461,11 @@ describe('the virtual robot\'s engine against the real server', () => {
 
   it('plays a reaction when patted and when sent one, and a nod of the eyes', async () => {
     await until(() => view.mode === 'idle' && !view.busy, 'it to be free', 30)
-    // A pat sometimes gets a giggle out of it, by chance, and its face would take the place of the cheer below.
-    expect((await s.api('/api/settings/quirks', { method: 'PUT', body: { petting: false } })).status).toBe(200)
+    // By itself it fidgets, by chance and more so at night, and says something when it is patted. Each of
+    // those takes the face, and would do so in the middle of what is sent here.
+    await s.api('/api/settings/quirks', { method: 'PUT', body: { enabled: false } })
+    await sleep(2500)
+    await until(() => view.mode === 'idle' && !view.busy, 'it to be free again', 30)
     const n = view.scene.n
     bot.pat()
     expect(view.scene).toMatchObject({ name: 'pat', n: n + 1 })

@@ -66,7 +66,8 @@ describe('guest links', () => {
   it('opens what Remote needs and no other route there is', async () => {
     const opened: string[] = []
     for (const [method, path] of routes()) {
-      if (path.startsWith('/api/device/') || path.startsWith('/api/auth') || path === '/api/health') continue
+      // (A button on a phone's notification carries a ticket of its own, for one thing, once.)
+      if (path.startsWith('/api/device/') || path.startsWith('/api/auth') || path.startsWith('/api/phone/do/') || path === '/api/health') continue
       const r = await theirs(path, method === 'GET' ? {} : { method, body: {} })
       if (r.status !== 403) opened.push(`${method} ${path}`)
       expect([path, r.status]).not.toEqual([path, 401])
