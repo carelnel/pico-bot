@@ -16,6 +16,7 @@ import { tickBadges, tickCrashTold, tickLamp, tickOnline, tickRecap } from './ca
 import { problem } from './diagnostics'
 import { timeZone } from './settings'
 import { tally } from './stats'
+import { tickRoutines } from './routines'
 import { checkRelease, dropStaleUpdateRequest, tickAutoUpdate } from './updates'
 import { anyDemo, madeInDemo, tickDemo } from './demo'
 
@@ -91,6 +92,7 @@ async function tick(): Promise<void> {
       await tickCrashTold()
       await tickMeetings()
       await tickBriefing()
+      await tickRoutines()
       await tickQuirks()
     }
     if (ticks % 600 === 30) await tickWeather()

@@ -628,7 +628,8 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
                 <MessageCircle class="size-4 shrink-0 text-muted-foreground" />
                 <p class="max-w-[80%] rounded-2xl rounded-bl-md bg-muted px-4 py-2 text-sm">{{ c.reply }}</p>
               </div>
-              <p class="text-center text-[11px] text-muted-foreground">{{ when(c.createdAt) }} · answered in {{ (c.ms / 1000).toFixed(1) }} s</p>
+              <p class="text-center text-[11px] text-muted-foreground">{{ when(c.createdAt) }}<template v-if="!c.why"> · answered in {{ (c.ms / 1000).toFixed(1) }} s</template></p>
+              <WhyAnswer v-if="c.why" :why="c.why" :heard="c.heard" />
             </div>
           </div>
         </Card>

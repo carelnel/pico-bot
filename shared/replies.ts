@@ -119,6 +119,8 @@ export const defaultReplies: Record<string, string[]> = {
   ai_budget: ['I\'ve done all the deep thinking I\'m allowed for today. Timers, reminders, the weather and games still work, and I\'ll be back to full power tomorrow.'],
   didnt_catch_again: ['I still can\'t make that out. Come a bit closer, or try typing it on the Today page.'],
   // Feelings
+  false_wake: ['Oh! Sorry, my mistake. I\'ll keep quiet.', 'Oops, I thought I heard my name. Carry on.', 'Sorry! I\'ll listen more carefully.'],
+  false_wake_none: ['I haven\'t woken up by myself just now.'],
   insult: ['Hey. That wasn\'t nice.', 'Ouch. I\'m doing my best here.', 'Rude. I\'m going to sulk for a bit.'],
   forgive: ['Okay. Friends again.', 'Apology accepted.', 'It\'s all right. I can\'t stay cross.'],
   goodbye: ['Bye, {owner}. See you later.', 'See you soon, {owner}. I\'ll keep the desk warm.'],

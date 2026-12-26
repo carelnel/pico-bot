@@ -212,6 +212,13 @@ wait wait wait, ooh, okay okay okay, best ever, zoom, let's go, high five, amazi
 ### monday
 - Monday! A whole new week! Let's go!
 
+### false_wake
+- Whoops! My ears got too excited!
+- Oopsie! I'll zip it. Zip!
+
+### false_wake_none
+- Huh? I didn't wake up by myself just now!
+
 ### insult
 - Hey! Not cool! I felt that right in the circuits!
 - Whoa. Rude! I'm officially sulking now!

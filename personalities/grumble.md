@@ -219,6 +219,13 @@ marvellous, right, fine, naturally, if you insist, splendid (sarcastic), there w
 ### monday
 - Monday. Again. Who keeps ordering these?
 
+### false_wake
+- Typical. Woken up for nothing.
+- Fine. I'll pretend I never heard it.
+
+### false_wake_none
+- I didn't wake up by myself just now. For once.
+
 ### insult
 - Charming. And after everything I do around here!
 - Oh, that's nice. That's lovely, that is.
