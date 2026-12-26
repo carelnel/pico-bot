@@ -30,9 +30,22 @@ Robot protocol (all JSON over HTTP, robot-initiated, so no ports open on the rob
   `X-Virtual-Session` (one page at a time is the robot). Everything that counts or watches robots
   skips it: ask `isVirtual(id)` or look at `virtual` on a robot's summary when adding such a thing.
   `tests/api/virtual.test.ts` runs the engine in Node against the built server.
+- `POST /api/device/mic`: a few seconds of raw PCM for the **Mic & speaker** page, after the command
+  `mic_check` (robots that have `micCheck` among their capabilities). Kept in memory for ten
+  minutes, never transcribed (`server/utils/mic.ts`, `shared/miclevel.ts`).
+- The USB cable (`app/lib/cable/`, `useCable()`): the browser's Web Serial, so Chrome and Edge on a
+  secure page only. `line.ts` is the port, `board.ts` speaks MicroPython's raw REPL (files arrive
+  as `name.usb`, are checked against their SHA-256 and renamed together), `flash.ts` wraps Espressif's
+  esptool-js, `setup.ts` puts the steps in order. The ESP32-S3 is two devices: the chip's own port
+  (303A:1001) until MicroPython runs and MicroPython's (303A:4001) afterwards, so a person may have
+  to pick it twice. `server/utils/micropython.ts` fetches the one MicroPython build the robot was
+  made for from micropython.org and keeps it in the data folder (`MICROPYTHON_URL` for a mirror).
+  `shared/cable.ts` explains the lines the firmware prints: change a `print` in
+  `firmware/picobot.py` or `main.py` that it reads, and change the rule there too.
+  `tests/cable/` runs all of it against a real MicroPython in a terminal and a pretend chip.
 - TCP port 8099, the portal's secure address (`server/utils/secure.ts`): the whole portal over
   https with the door's certificate, off until switched on from the Virtual robot page, because
-  browsers only allow the microphone on a secure page.
+  browsers only allow the microphone and the USB cable on a secure page.
 - TCP port 8098, the robots' door (`server/utils/door.ts`): HTTPS with a certificate the server
   makes for itself, the `/api/device/*` routes only and only for paired robots. A robot uses it
   when it is away (through a tunnel) or when encryption at home is on. The wake word connection

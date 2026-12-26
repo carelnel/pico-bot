@@ -63,7 +63,7 @@ export function startFakeServer() {
       if (c.clear) { for (const k of ['heartbeats', 'announces', 'reports', 'done', 'events', 'fetched', 'converse', 'told']) s[k] = []; delete c.clear }
       Object.assign(s, c)
       const last = s.heartbeats.at(-1)
-      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0, told: s.told, wake: s.wake, wakePort: s.wakePort })
+      return send(sock, 200, { config: s.config, unauthorised: s.unauthorised, heartbeats: s.heartbeats.length, announces: s.announces.length, last: last ?? null, reports: s.reports, done: s.done, events: s.events, fetched: s.fetched, converse: s.converse, configSent: s.configSent ?? 0, told: s.told, wake: s.wake, wakePort: s.wakePort, mics: s.mics ?? [] })
     }
     if (s.mode === 'hang') return
     if (s.mode === 'refuse') return sock.destroy()
@@ -130,6 +130,10 @@ export function startFakeServer() {
       while (sound >= 2 && body.readInt16LE(sound - 2) === 0) sound -= 2
       s.converse.push({ cut: headers['x-cut'] ?? null, early: headers['x-early-stop'] ?? null, pieces, sound, bytes: body.length, peak: body.length >= 2 ? Math.max(...Array.from({ length: Math.min(2000, body.length >> 1) }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) : 0 })
       return setTimeout(() => send(sock, 200, s.reply), s.converseDelay)
+    }
+    if (path === '/api/device/mic') {
+      s.mics = [...(s.mics ?? []), { shift: headers['x-mic-shift'] ?? null, bytes: body.length, peak: Math.max(...Array.from({ length: body.length >> 1 }, (_, i) => Math.abs(body.readInt16LE(i * 2)))) }]
+      return send(sock, 200, { ok: true })
     }
     send(sock, 404, { statusMessage: 'not found' })
   }

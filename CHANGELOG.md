@@ -5,6 +5,13 @@ What each release brought, newest first. The portal shows the highlights of the 
 
 ## Not released yet
 
+- **Set up a board from the browser.** On **Build & flash**, plug the board in and press **Set up the board**: the portal puts on the right MicroPython (it knows the plain one can't use the FireBeetle's big memory), copies the robot's files, checks each one, starts the robot and offers to pair it. No Thonny. It works in Chrome and Edge on a computer, over the portal's secure address, which the page helps you open. A robot that is already on the board is recognised and keeps what you choose. On a Pico the MicroPython file still goes on by hand. The steps with Thonny stay on the page.
+- **See what a robot is doing over the cable.** The new **USB cable** page shows what a robot says while it starts, how far it got (Wi-Fi, server, paired), and explains what holds it up: a wrong Wi-Fi password, a missing file, weak power, a wire on the wrong pin. The check-up and the board tests run there with buttons to answer their questions, and a robot that is too old to update over Wi-Fi gets its new program there.
+- **A microphone and speaker helper.** The new **Mic & speaker** page shows a live level while the robot listens, plays the recording back in the browser or on the robot, and sets the right loudness with one button. That number used to sit in `config.py`; the one there still counts until you set one here. The robot needs its next update for it.
+- The robot prints a line for each step between power-on and paired.
+- The address Build & flash suggests for the server is right when the portal is open on its secure address.
+- Not tried on a real board yet: flashing was tested against a pretend chip, everything else against a real MicroPython on a PC.
+
 ## 0.18.0 (2026-12-26)
 
 Silence ends a question, not a timer. Update the server first, then each robot from its page: the new listening needs firmware 0.18.0.

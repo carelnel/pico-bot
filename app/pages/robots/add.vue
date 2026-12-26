@@ -33,7 +33,7 @@ async function pair(robot: RobotSummary) {
 }
 
 const steps = [
-  { icon: Cpu, title: 'Flash the firmware', text: 'Download your robot\'s files on Build & flash (your Wi-Fi is baked in) and copy them onto the board with Thonny.' },
+  { icon: Cpu, title: 'Flash the firmware', text: 'On Build & flash, plug the board in and press "Set up the board": everything it needs goes on, your Wi-Fi included.' },
   { icon: Plug, title: 'Switch it on', text: 'The robot joins your Wi-Fi and says hello to this server. Its chest shows the Wi-Fi animation while it connects.' },
   { icon: ScanFace, title: 'Type the code', text: 'A 4-digit code appears on its face. Type it in below: that proves it\'s the robot in front of you.' },
 ]
@@ -101,6 +101,7 @@ const steps = [
       <Radar class="size-12 animate-pulse text-primary" />
       <p class="font-bold">No robot waiting to be paired yet.</p>
       <p class="max-w-md text-sm text-muted-foreground">Switch your robot on (or press its reset button). It can take up to half a minute to join the Wi-Fi.</p>
+      <p class="max-w-md text-sm text-muted-foreground">Still nothing? Plug it into this computer: the <NuxtLink to="/cable" class="font-semibold text-primary">USB cable</NuxtLink> page shows what it is doing and what holds it up.</p>
     </Card>
 
     <div v-if="found.heard.length" class="mt-8">

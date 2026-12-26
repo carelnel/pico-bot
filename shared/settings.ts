@@ -79,6 +79,8 @@ export const voiceSettings = z.object({
   listenSeconds: z.number().min(10).max(120),
   /** How long a silence must last before the robot takes it that the speaker has finished. */
   pauseSeconds: z.number().min(0.6).max(3),
+  /** How loud the robot takes its microphone (shared/miclevel.ts; lower is louder). Null: as its own config.py says. */
+  micShift: z.number().int().min(9).max(18).nullable(),
   /** Robot effects on top of the Piper voice: pitch, metallic ring, chirps (shared/effects.ts). */
   effects: effectsSchema,
   /** A personality can bring a voice of its own (Grumble sounds like Grumble). Off: always the voice chosen here. */
@@ -570,7 +572,7 @@ export const defaultSettings: Settings = {
     seasonal: 'auto',
   },
   chest: { driver: 'max7219', brightness: 40, idleAnimation: 'heartbeat', weatherTemp: true, rotate: 0, mirror: false, serpentine: false, colors: {}, custom: [] },
-  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },
+  voice: { sttModel: 'base', language: 'en', ttsVoice: 'en_US-lessac-medium', speaker: 0, speed: 1, volume: 70, recordSeconds: 5, listenSeconds: 30, pauseSeconds: 1, micShift: null, effects: defaultEffects, personalityVoice: true, personalityEffects: true, words: [] },
   ai: {
     provider: 'anthropic',
     anthropicModel: 'claude-opus-5-6',

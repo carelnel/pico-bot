@@ -56,6 +56,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     right: z.number().min(0).max(180).optional(),
   }),
   z.object({ type: z.literal('listen') }),
+  /** Send what the microphone hears for a few seconds, for the Mic & speaker page. Only for robots with `micCheck` among their capabilities. */
+  z.object({ type: z.literal('mic_check'), seconds: z.number().int().min(2).max(30) }),
   z.object({ type: z.literal('thinking'), on: z.boolean() }),
   z.object({ type: z.literal('text'), text: z.string().min(1).max(40), seconds: z.number().min(1).max(60).optional() }),
   z.object({ type: z.literal('identify') }),
@@ -109,6 +111,7 @@ export const commandLabels: Record<CommandType, string> = {
   gesture: 'Gesture',
   servo: 'Move',
   listen: 'Listen',
+  mic_check: 'Microphone',
   thinking: 'Thinking',
   text: 'Show text',
   identify: 'Identify',
@@ -153,6 +156,8 @@ export function describeCommand(c: Command): string {
       return `Move arms (${(['left', 'right'] as const).filter((k) => c[k] !== undefined).map((k) => `${k} ${c[k]}°`).join(', ')})`
     case 'listen':
       return 'Start listening'
+    case 'mic_check':
+      return 'Check the microphone'
     case 'thinking':
       return c.on ? 'Thinking animation on' : 'Thinking animation off'
     case 'text':
