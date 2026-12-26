@@ -1,7 +1,8 @@
 // The virtual robot's speaker and microphone: this computer's. The robot's sound is raw 16-bit
 // samples (what the board pours into its amplifier), played here as it arrives; the microphone is
 // handed over at 16 kHz, the rate the board records at.
-import { CHIME_RATE, renderChime } from '~~/shared/startup'
+import type { ChimeNote } from '~~/shared/startup'
+import { CHIME_RATE, chime, renderNotes } from '~~/shared/startup'
 import type { Playback, VirtualSound } from './engine'
 
 const RATE = 16000
@@ -184,7 +185,11 @@ export class BrowserSound implements VirtualSound {
   }
 
   chime(key: string, volume: number): void {
-    const samples = renderChime(key, volume)
+    this.notes(chime(key)?.notes ?? [], volume)
+  }
+
+  notes(notes: ChimeNote[], volume: number): void {
+    const samples = renderNotes(notes, volume)
     if (!samples) return
     const ctx = this.unlock()
     const buffer = ctx.createBuffer(1, samples.length, CHIME_RATE)
@@ -243,14 +248,20 @@ export class BrowserSound implements VirtualSound {
     }
   }
 
-  async record(seconds: number, keepGoing: () => boolean, onLevel: (level: number) => void, onPiece?: (samples: Int16Array) => void): Promise<Int16Array> {
+  async record(seconds: number, keepGoing: () => boolean, onLevel: (level: number) => void, onPiece?: (samples: Int16Array) => void, onOpen?: () => number): Promise<Int16Array> {
     const total = Math.round(seconds * RATE)
     const out = new Int16Array(total)
     let got = 0
     let skip = RATE * 0.1 // the first moment is often a click
+    let opened = false
     let end: () => void = () => {}
     const finished = new Promise<void>((resolve) => (end = resolve))
     const close = await this.listen((samples) => {
+      if (!opened) {
+        // It hears (opening a microphone can take a while): time for its "go ahead", which it doesn't listen to itself.
+        opened = true
+        skip += ((onOpen?.() ?? 0) * RATE) / 1000
+      }
       if (skip > 0) {
         skip -= samples.length
         return

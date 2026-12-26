@@ -1057,9 +1057,9 @@ class Ahead:
         return got + await self.reader.readline()
 
 
-async def read_head(reader, headers=None):
+async def read_head(reader, headers=None, interim=None):
     """Status and content length of an answer. Give it a dict to also get the other headers
-    (names in lower case)."""
+    (names in lower case). `interim` is called when the server says it is working on it."""
     while True:
         line = await reader.readline()
         try:
@@ -1081,6 +1081,8 @@ async def read_head(reader, headers=None):
         # the real answer follows.
         if status not in (100, 102, 103):
             return status, length
+        if status == 102 and interim:
+            interim()
 
 
 async def read_body(reader, length):

@@ -1792,6 +1792,8 @@ export interface ReplyTo {
   onNext?: (again: Again) => void
   /** How the question came in, for "why this answer?". */
   hearing?: Hearing
+  /** Nobody spoke, and the robot has a tone for that (shared/tones.ts): no "I didn't catch that" on top. */
+  letGo?: boolean
 }
 
 /** Puts a card on its face by itself. Firmware from before cards shows the text when it is one short line. */
@@ -1851,7 +1853,7 @@ export async function replyToRobot(robotId: string, heard: string, playRate = 16
   // so it lets the matter rest instead of saying "I didn't catch that" to nobody.
   const asked = askedToListen.get(robotId)
   askedToListen.delete(robotId)
-  if (!heard && ((asked && Date.now() - asked < 45_000) || (how && how !== 'tap'))) {
+  if (!heard && (opts.letGo || (asked && Date.now() - asked < 45_000) || (how && how !== 'tap'))) {
     listenRuns.delete(robotId)
     turns.delete(robotId)
     opts.onNext?.(null)

@@ -3,6 +3,13 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Not released yet
+
+- **You can hear when it listens**, like on a two-way radio: two rising notes when it starts, two the same when it heard you, and two falling ones when nobody spoke and it stopped. In a conversation the first one sounds after every answer, when it is your turn again. **Voice → Listening tones** has five sets of sounds, a loudness, and a switch for each of the three. Silent while the robot is muted, on do not disturb or in a quiet hour.
+- When nobody spoke, that last tone takes the place of "I didn't catch that". It still says so when it heard a voice but no words, and when you switch the tone off.
+- With the wake word on, the robot shows that it is thinking as soon as you stop talking, not only once your words have been read.
+- Robots need the new firmware for these; the virtual robot has them at once.
+
 ## 0.19.0 (2026-12-26)
 
 One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures, songs and timers on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.
