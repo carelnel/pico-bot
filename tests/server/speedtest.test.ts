@@ -1,14 +1,18 @@
 import { freshData, secretOf } from './setup'
 import { spawnSync } from 'node:child_process'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { matchCommand } from '../../shared/commands'
 import { DIAL_MARKS, dialAmount, speedFigure, speedLine, speedWords } from '../../shared/speedtest'
 import { findServers, measureDownload, measurePing, measureUpload } from '../../server/utils/ndt7'
 import { kvSet } from '../../server/utils/db'
-import { announce, pair, takeCommands } from '../../server/utils/robots'
+import { announce, commandHistory, pair, takeCommands } from '../../server/utils/robots'
+import { updateSection } from '../../server/utils/settings'
 import { agreeToSpeedTests, speedHistory, speedLines, speedState, startSpeedTest } from '../../server/utils/speedtest'
 import { findMicropython } from '../firmware/bench'
 import { startFakeNdt } from '../speedtest/fake-ndt.mjs'
+
+// No personalities of its own in tests: the ready-made lines are used.
+;(globalThis as Record<string, unknown>).useStorage = () => ({ getKeys: async () => [], getItem: async () => null })
 
 let fake: Awaited<ReturnType<typeof startFakeNdt>> | null = null
 afterEach(async () => {
@@ -128,6 +132,34 @@ describe('a speed test from start to end', () => {
     freshData()
     pair('pb-one', announce({ id: 'pb-one', secret: secretOf(1), capabilities: { speedtest: true } }, undefined).code!)
   })
+
+  it('counts the tests that failed too, and stops at the day\'s limit', async () => {
+    process.env.PICO_BOT_SPEEDTEST_URL = 'http://127.0.0.1:9/none'
+    agreeToSpeedTests(true)
+    kvSet('speedtest:started', [Date.now() - 25 * 3600_000, ...Array.from({ length: 19 }, () => Date.now() - 1000)])
+    expect(startSpeedTest(null)).toEqual({ ok: true })
+    expect((await finished()).phase).toBe('failed')
+    expect(startSpeedTest(null)).toEqual({ ok: false, why: 'limit' })
+  }, 30_000)
+
+  it('says the result on do not disturb only to somebody who asked the robot', async () => {
+    fake = await startFakeNdt({ down: 40, up: 8, seconds: 1 })
+    process.env.PICO_BOT_SPEEDTEST_URL = fake.locate
+    agreeToSpeedTests(true)
+    updateSection('sound', { mode: 'dnd' })
+    const said = () => commandHistory('pb-one', 50, undefined, true).filter((c) => c.type === 'say').length
+    // (A robot that shows its dial, so the test doesn't wait for one.)
+    const watch = () => setTimeout(() => void speedLines().next(), 300)
+    startSpeedTest('pb-one', true)
+    watch()
+    await finished()
+    await new Promise((r) => setTimeout(r, 1800))
+    expect(said()).toBe(0)
+    startSpeedTest('pb-one', true, { asked: true })
+    watch()
+    await finished()
+    await vi.waitFor(() => expect(said()).toBe(1), { timeout: 5000 })
+  }, 90_000)
 
   it('waits to be switched on, runs one at a time, and keeps the result', async () => {
     fake = await startFakeNdt({ down: 40, up: 8, seconds: 2 })

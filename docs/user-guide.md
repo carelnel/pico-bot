@@ -18,7 +18,8 @@ thing is in the portal. For the full list of sentences it understands, see
 
 1. **Pair it.** The robot shows **PAIR** and four digits. In the portal open **Add a robot**,
    type the digits and give it a name.
-2. **Tell it where you are.** On **Weather & calendar**, type your town for the weather. Check
+2. **Tell it where you are.** On **Weather & calendar**, type your town for the weather (or press **Use where I am**,
+   on the portal's secure address). Check
    the time zone on **Face & chest**, under the clock: the clock and reminders use it.
 3. **Try it without talking.** On the robot's page, press a face, a chest animation, and type
    something into **Say**. If the screen, chest and speaker all answer, the build is good.
@@ -54,7 +55,8 @@ else goes to the AI, when you gave it a key. Without a key it can't answer those
 
 Speak after the listening face appears, at arm's length, in a normal voice. If it often mishears
 you, pick a larger Whisper model on the **Voice** page (slower, more accurate) and set your
-language there instead of leaving it on automatic.
+language there instead of leaving it on automatic. When it gets one word wrong, open its page, tap the
+sentence under **Conversations** and type what you said: it corrects that word from then on.
 
 You can also type to it: the box at the top of **Today** and the **Remote** page take anything
 you would say.
@@ -270,9 +272,9 @@ the page and in the menu; tap it to switch to another robot. **Copy to**, next t
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
 | Wake word (per robot) | Hands-free listening, and a list of when it woke up. Give two robots in one room different words |
 | Buttons (per robot) | What each press of the touch buttons does |
-| Weather & calendar | Place, calendar feeds, briefing, links to other systems |
+| Weather & calendar | Place, calendar feeds, which calendar new events go in, briefing, links to other systems |
 | Phone alerts | Reminders and warnings on your phone when you are out |
-| Music | Spotify, radio, your own files, sleep and focus sounds, a stop timer |
+| Music | Spotify, a search for radio stations, your own files (drag them in), sleep and focus sounds, a stop timer |
 | Away from home | An address for when the robot leaves the house, encrypted connections, a test |
 | Add a robot | Pairing |
 | Build & flash | Wiring, setting up a board over the USB cable, the robot's files, the steps with Thonny |
@@ -295,6 +297,7 @@ link at once. It works where the portal's address works, which is normally only 
 ## Moving it to another Wi-Fi
 
 Before you move it, you can add the other network on the robot's page, under **Wi-Fi & update**.
+With several robots, **Give it to every robot** there adds it to all that are switched on.
 
 Otherwise just switch it on in the new place. When it finds no network it knows, it shows a QR
 code after about a minute. Scan it with your phone (or join the network **Pico-Bot-Setup** by

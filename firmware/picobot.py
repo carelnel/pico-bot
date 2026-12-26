@@ -112,6 +112,7 @@ class Robot:
         self.presence = None
         self.knob = None
         self.buttons = []
+        self.pins = {}              # what is on which pin, for the portal to offer only free ones
         self.hurry = False          # something was just asked with a button: check in now, not in two seconds
         self.asking = False         # a question is being recorded or answered
         self.talking = False        # in a conversation: after each answer it listens again
@@ -123,6 +124,7 @@ class Robot:
             # Pins that came from the portal are checked first: one the board needs for itself
             # (its memory, its USB port, the screen) would stop the board dead at every start.
             taken = inputs.pins_in_use(config)
+            self.pins = {str(n): what for n, what in taken.items()}
             if parts.get('presence_pin', -1) >= 0:
                 why = inputs.pin_trouble(parts['presence_pin'], taken, config.BOARD)
                 if why:
@@ -694,6 +696,7 @@ class Robot:
             'capabilities': {'matrix': config.MATRIX, 'audio': config.AUDIO, 'servos': config.SERVOS, 'touch': config.TOUCH,
                              'presence': bool(self.presence), 'knob': bool(self.knob),
                              # Which pin each touch button is on, and which of them rest high.
+                             'pins': self.pins,
                              'buttons': {b.name: b.pin_no for b in self.buttons} or False, 'buttonsHigh': [b.name for b in self.buttons if b.rest],
                              # What this version can do that older ones can't: reactions, eye moves, seasonal looks; a show; the speed dial; pictures and songs on its face; a microphone check.
                              'life': 1, 'show': True, 'speedtest': True, 'panels': 1, 'micCheck': True,

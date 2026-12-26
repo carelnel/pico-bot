@@ -77,6 +77,25 @@ One release for a long list of ideas. Update the server first, then each robot f
 - The robot prints a line for each step between power-on and paired.
 - The address Build & flash suggests for the server is right when the portal is open on its secure address.
 
+### Less to type
+
+Where the robot or the server knows the answer, you pick it from a list.
+
+- **Pick the Wi-Fi when you build a robot, and the hotspot for a demo.** **Build & flash** and **Demo mode** list the networks a robot you already have can hear, with their strength. Typing a name still works, and is the only way for your first robot.
+- **A new Wi-Fi for every robot at once.** On a robot's page, adding a network has a switch **Give it to every robot**. Robots that are off or too old are named, so you know which to do later.
+- **Find a radio station by name** on the **Music** page, listen to it first, and add it. The search uses the free directory radio-browser.info; only the words you type are sent there.
+- **Drag songs into the Music page**, or a whole folder as an album. They never replace a file that is there, and only songs added this way can be removed there.
+- **Spotify's sign-in finishes by itself** when the portal's secure address is on. Without it, the old way of copying an address still works.
+- **Correct a misheard word where it happened.** On a robot's page, tap a sentence under **Conversations** and type what you said. It remembers just the part it got wrong.
+- **The list of AI models is asked from your own account**, so a new model is there the day you can use it. For an AI server of your own, **Look for it** finds Ollama and LM Studio on the server and on the computer you are using.
+- **Weather for where you are.** **Use where I am** asks your browser. Browsers only allow that on the portal's secure address. The place is kept to about a kilometre.
+- **Pick your calendar from a list.** Choose iCloud, Fastmail or another service, sign in with an app password, and choose the calendar new events go in.
+- **Only pins that are free.** Where a part's pin is chosen, the list leaves out pins the board needs and says what is on the others. A robot on the new firmware tells the portal which pins it uses.
+- **Plain words on the robot's page.** The Wi-Fi signal reads "strong" or "weak", and memory is only mentioned when it runs low. The exact figures are on **Diagnostics**.
+- Fixed: a speed test started in the portal was spoken out loud on do not disturb. If you ask the robot itself, it still answers.
+- Fixed: the limit of 20 speed tests a day counted only the ones that worked.
+- Fixed: **Stats** counted what an audience said during a demo.
+
 ### Your portal
 
 - **Earlier settings.** A new page lists what was changed and when, from what to what, with an undo for each change. Old keys and passwords are never kept, only that they changed.
@@ -87,7 +106,7 @@ One release for a long list of ideas. Update the server first, then each robot f
 - **Shorter pages.** Face & chest, Things to say and System have tabs.
 - For copies to a network drive or a disk under `/mnt`, run `pico-bot update --force` once on the server after this update: the program that does it is installed by the new installer, and the first update still runs the old one.
 
-Tried with the real firmware on a PC, pretend robots and the virtual robot. Not tried yet: a real board (setting one up from the browser ran against a pretend chip and a real MicroPython on a PC), real presence sensors, a real network drive, a real CalDAV calendar and real phone notifications.
+Tried with the real firmware on a PC, pretend robots and the virtual robot. Not tried yet: a real board (setting one up from the browser ran against a pretend chip and a real MicroPython on a PC), real presence sensors, a real network drive, a real CalDAV calendar, Spotify's sign-in over the secure address and real phone notifications.
 
 ## 0.18.0 (2026-12-26)
 
