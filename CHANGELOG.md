@@ -3,17 +3,19 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
-## Next release
+## 0.22.0 (2026-12-27)
+
+Only the server changes. Robots keep the firmware they have.
 
 ### Your lights and devices, by voice
 
 - **Works with Home Assistant.** "Turn on the kitchen lights", "dim the reading light to thirty percent", "close the blinds", "set the bedroom to 21 degrees", "movie night". Give the portal the address of your Home Assistant and an access token once, on the new **Smart home** page. The devices, what they are and which room they are in are found by themselves, and new ones too.
 - **It picks the right one.** "The kitchen light" is every light in the kitchen, unless one is called exactly that, and "the kitchen counter light" is that one alone. "The lights" is the room the robot stands in. When two fit, it asks which one. "And the hallway", "a bit brighter" and "turn them off again" work afterwards.
 - **You can ask, too**: "is the garage door open?", "which lights are on?", "how warm is it in the bedroom?".
-- **You choose what it may use.** Locks, garage doors, gates, water valves and alarms start switched off, and the AI can never work them. A guest or an audience can't switch anything, unless a guest's link allows it.
+- **You choose what it may use.** Locks, garage doors, gates, water valves and alarms start switched off, and the AI can never work them. A guest or an audience can't switch anything, unless a guest's link may use your own commands: such a link now covers the lights too, but never the locks.
 - With the AI on, "it's too dark in the kitchen" works as well. The names of your devices are then sent along with the conversation; there is a switch for that.
 
-### In the portal
+## Next release
 
 - **A shorter menu.** Pages that belong together now share one line that unfolds when you click it, such as **Voice & hearing** or **Help & repair**, so the menu is about half as long and fits on the screen. The page you are on unfolds its own line, and only one is unfolded at a time. **Music** moved up to the everyday pages. The phone's **More** list works the same way. Every page kept its name and address.
 

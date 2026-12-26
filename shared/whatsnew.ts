@@ -5,6 +5,15 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.22.0',
+    title: 'Your lights and devices, by voice',
+    note: 'Only the server changes: robots keep the firmware they have.',
+    items: [
+      { what: 'Works with Home Assistant: "turn on the kitchen lights", "dim the reading light", "close the blinds", "is the garage door open?". Connect it once and your devices and rooms are found by themselves.', to: '/smart-home' },
+      { what: 'You choose what it may use. Locks, garage doors, gates and alarms start switched off.', to: '/smart-home' },
+    ],
+  },
+  {
     version: '0.20.0',
     title: 'Listening tones, drawings with its answers, and Spotify on its speaker',
     note: 'Update the server first, then each robot from its page: the tones and the drawings need firmware 0.20.0.',
