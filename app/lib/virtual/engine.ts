@@ -1408,6 +1408,9 @@ export class VirtualRobot {
           await this.post('/api/device/report', { kind: 'files', free: null, total: null, files: [] })
           break
         case 'wifi':
+        case 'wifi_join':
+        case 'wifi_auto':
+        case 'wifi_scan':
         case 'parts':
         case 'route':
         case 'read':

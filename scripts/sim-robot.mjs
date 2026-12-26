@@ -41,10 +41,12 @@ try {
   writeFileSync(file, JSON.stringify(me))
 }
 
-const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -52, uptime: 0, freeMemory: 142000, ip: '10.0.0.99', firmware, ssid: 'HomeWiFi', networks: ['HomeWiFi'], music: false, storageFree: 1_480_000, storageTotal: 2_097_152, memoryTotal: 8_200_000, temp: 41, resetCause: 'power', lag: 0 }
+const state = { expression: 'neutral', chest: 'heartbeat', mode: 'idle', rssi: -68, uptime: 0, freeMemory: 142000, ip: '10.0.0.99', firmware, ssid: 'HomeWiFi', networks: ['HomeWiFi'], pick: '', music: false, storageFree: 1_480_000, storageTotal: 2_097_152, memoryTotal: 8_200_000, temp: 41, resetCause: 'power', lag: 0 }
 // Older firmware reports less.
 if (/^0\.[0-9]\./.test(firmware)) for (const k of ['storageFree', 'storageTotal', 'memoryTotal', 'temp', 'resetCause', 'lag']) delete state[k]
 const simFiles = { 'main.py': '# starts the robot\n', 'picobot.py': '# the robot\n'.repeat(900), 'config.py': "ROBOT_NAME = 'Sim'\nWIFI_PASSWORD = '(hidden)'\n", 'robot.json': '{"paired": true, "secret": "(hidden)", "networks": [{"ssid": "HomeWiFi", "password": "(hidden)"}]}', 'settings.json': '{"face": {}}', 'error.log': '' }
+// The networks around the pretend robot: name, dBm, locked, access points.
+const simAir = [['HomeWiFi', -47, 1, 3], ['HomeWiFi-IoT', -71, 1, 1], ['Neighbours', -66, 1, 1], ['CoffeeCorner Guest', -78, 0, 2], ['DIRECT-7F-Printer', -84, 1, 1]]
 const done = []
 const events = []
 let configVersion = null
@@ -224,6 +226,34 @@ async function run(cmd) {
       if (cmd.ssid && !state.networks.includes(cmd.ssid)) state.networks.push(cmd.ssid)
       log(`Wi-Fi networks it remembers: ${state.networks.join(', ')}`)
       break
+    case 'wifi_auto':
+      state.pick = ''
+      break
+    case 'wifi_scan': {
+      // What it hears wobbles a little from one look to the next, as it does on a real radio.
+      const until = Date.now() + (cmd.seconds ?? 0) * 1000
+      const look = () => {
+        const nets = simAir.map(([n, dbm, locked, points]) => [n, dbm + Math.round(Math.random() * 6 - 3), locked, points, state.networks.includes(n) ? 1 : 0]).sort((a, b) => b[1] - a[1])
+        post('/api/device/report', { kind: 'networks', nets }).catch(() => {})
+        if (Date.now() < until) setTimeout(look, 6000)
+      }
+      setTimeout(look, 1500)
+      break
+    }
+    case 'wifi_join': {
+      // "wrong" as the password is refused; a name that is not in the air is not in range.
+      const seen = simAir.find(([n]) => n === cmd.ssid)
+      await sleep(4000)
+      const error = !seen ? `${cmd.ssid} is not in range.` : cmd.password?.startsWith('wrong') ? `${cmd.ssid} did not let it in: the password is probably wrong.` : null
+      if (error) {
+        done.push({ id: cmd.id, ok: false, error })
+        return
+      }
+      if (!state.networks.includes(cmd.ssid)) state.networks.push(cmd.ssid)
+      Object.assign(state, { ssid: cmd.ssid, pick: cmd.ssid, rssi: seen[1] })
+      log(`Now on the Wi-Fi network ${cmd.ssid}.`)
+      break
+    }
     case 'parts':
       log(`New pins: presence ${cmd.presence_pin}, knob ${cmd.enc_clk}/${cmd.enc_dt}/${cmd.enc_sw}, buttons ${cmd.btn_left}/${cmd.btn_center}/${cmd.btn_right}. Restarting (pretend).`)
       break

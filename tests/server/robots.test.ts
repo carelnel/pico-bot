@@ -139,17 +139,17 @@ describe('commands', () => {
     expect(takeCommands('pb-two').map((c) => c.type)).toContain('sleep')
   })
 
-  it('gives the robot a Wi-Fi password but never shows it in the history, and forgets it afterwards', () => {
+  it.each(['wifi', 'wifi_join'] as const)('gives the robot a Wi-Fi password (%s) but never shows it in the history, and forgets it afterwards', (type) => {
     paired('pb-one')
     takeCommands('pb-one')
-    const queued = queueCommand('pb-one', { type: 'wifi', ssid: 'Home', password: 'hunter2-wifi' })
+    const queued = queueCommand('pb-one', { type, ssid: 'Home', password: 'hunter2-wifi' })
     expect(JSON.stringify(commandHistory('pb-one'))).not.toContain('hunter2-wifi')
     const taken = takeCommands('pb-one').find((c) => c.id === queued.id)!
     expect(taken.payload).toMatchObject({ password: 'hunter2-wifi' })
     finishCommand('pb-one', queued.id, true)
     const stored = useDb().prepare('SELECT payload FROM commands WHERE id = ?').get(queued.id) as { payload: string }
     expect(stored.payload).not.toContain('hunter2-wifi')
-    expect(JSON.parse(stored.payload)).toMatchObject({ type: 'wifi', ssid: 'Home' })
+    expect(JSON.parse(stored.payload)).toMatchObject({ type, ssid: 'Home' })
   })
 
   it('keeps a page of history to a sane size whatever is asked for', () => {
