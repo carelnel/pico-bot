@@ -278,6 +278,10 @@ export const daySettings = z.object({
   briefingWeather: z.boolean(),
   briefingCalendar: z.boolean(),
   briefingReminders: z.boolean(),
+  /** When it brings up a date from its memory: a week before, the day before, on the day. */
+  dateWeekBefore: z.boolean(),
+  dateDayBefore: z.boolean(),
+  dateOnDay: z.boolean(),
   /** A heads-up when rain is on the way or the day will be very hot or cold. */
   rainAlerts: z.boolean(),
   temperatureAlerts: z.boolean(),
@@ -637,6 +641,9 @@ export const defaultSettings: Settings = {
     briefingWeather: true,
     briefingCalendar: true,
     briefingReminders: true,
+    dateWeekBefore: true,
+    dateDayBefore: true,
+    dateOnDay: true,
     rainAlerts: true,
     temperatureAlerts: false,
     timerOnChest: true,

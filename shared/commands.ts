@@ -9,6 +9,8 @@ import { defaultReplies } from './replies'
 import type { SpokenWhen } from './when'
 import { parseWhen } from './when'
 import { cityZones, tryConvert } from './extras'
+import type { AskedDates, Topic } from './facts'
+import { askedDates, topicAsked } from './facts'
 
 export const commandGroups = ['Everyday', 'Reminders & timers', 'Your day', 'Lists & notes', 'Sound & light', 'Music', 'Focus', 'The robot', 'Fun', 'Chat'] as const
 
@@ -75,7 +77,7 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'list_remove', title: 'Take something off', group: 'Lists & notes', examples: ['Take milk off the shopping list', 'Cross off renew passport'], does: 'Removes it from the list.', replies: ['list_remove', 'list_remove_none', 'list_done'], expression: 'neutral', chest: 'check' },
   { key: 'list_clear', title: 'Clear a list', group: 'Lists & notes', examples: ['Clear the shopping list'], does: 'Empties the list.', replies: ['list_clear'], expression: 'neutral', chest: 'check' },
   { key: 'remember', title: 'Remember this', group: 'Lists & notes', examples: ['Remember that the spare key is under the blue pot', 'Make a note: the plumber comes on Tuesday'], does: 'Keeps it, and the AI knows it from then on ("where\'s the spare key?").', replies: ['remember'], expression: 'thinking', chest: 'check' },
-  { key: 'recall', title: 'What do you remember?', group: 'Lists & notes', examples: ['What do you remember?', 'What are my notes?'], does: 'Reads back everything you asked it to remember.', replies: ['recall', 'recall_none'], expression: 'thinking', chest: 'speaking' },
+  { key: 'recall', title: 'What do you remember?', group: 'Lists & notes', examples: ['What do you remember?', 'What do you know about my work?', 'What do you know about my family?'], does: 'Reads back what is in its memory: the latest things, or one category (people, work, home, plans, what you like).', replies: ['recall', 'recall_topic', 'recall_none', 'recall_topic_none'], expression: 'thinking', chest: 'speaking' },
   { key: 'forget', title: 'Forget that', group: 'Lists & notes', examples: ['Forget that', 'Forget about the plumber', 'Forget everything I told you'], does: 'Drops the last thing, the ones that match, or all of it.', replies: ['forget', 'forget_none'], expression: 'neutral', chest: 'check' },
   { key: 'mute', title: 'Mute', group: 'Sound & light', examples: ['Mute', 'Mute yourself', 'Sound off'], does: 'Not a sound until you unmute it. Answers and alerts still show on its face and chest.', replies: ['mute'], expression: 'neutral', chest: 'mute' },
   { key: 'unmute', title: 'Unmute', group: 'Sound & light', examples: ['Unmute', 'Sound on', 'You can talk again'], does: 'Its voice comes back.', replies: ['unmute'], expression: 'happy', chest: 'speaking' },
@@ -141,7 +143,8 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'story', title: 'A story, acted out', group: 'Fun', examples: ['Tell me a story', 'Tell me a bedtime story', 'Tell me a story about a dragon'], does: 'Tells a short story and acts it out: its face changes with every scene, its arms join in and its chest shows the rain, the stars or the rocket. Ask for a funny one, an adventure or a bedtime story, or for one about something. With an AI set up it makes up a new story about anything you name. Stop it with the talk button.', replies: ['story_intro', 'story_not_about', 'story_thinking', 'story_fallback'], expression: 'happy', chest: 'sparkle' },
   { key: 'story_continue', title: 'Carry on with the story', group: 'Fun', examples: ['Carry on', 'Finish the story'], does: 'Picks up a story (or a stretch) that was stopped, from the scene it had reached.', replies: ['story_resume', 'story_none'], expression: 'happy', chest: 'sparkle' },
   { key: 'story_list', title: 'Which stories?', group: 'Fun', examples: ['What stories do you know?'], does: 'Names a few of its stories; ask for one by what it is about.', replies: ['story_list'], expression: 'happy', chest: 'sparkle' },
-  { key: 'birthday_add', title: 'Someone\'s birthday', group: 'Your day', examples: ['Sam\'s birthday is on the 3rd of March', 'When is Sam\'s birthday?'], does: 'Remembers birthdays and tells you on the morning of the day.', replies: ['birthday_add', 'birthday_bad'], expression: 'happy', chest: 'cake' },
+  { key: 'birthday_add', title: 'Someone\'s birthday', group: 'Your day', examples: ['Sam\'s birthday is on the 3rd of March', 'When is Sam\'s birthday?'], does: 'Keeps it in its memory, and tells you a week before, the day before and on the day. Which of those, and for which dates, is up to you on the Memory page.', replies: ['birthday_add', 'birthday_bad'], expression: 'happy', chest: 'cake' },
+  { key: 'dates_in', title: 'What happens in August?', group: 'Your day', examples: ['What happens in August?', 'Any birthdays coming up?', 'What\'s happening on the 14th of August?', 'Which birthdays do you know?'], does: 'Goes through its memory for that day, week or month: birthdays, anniversaries, plans. Your calendar and reminders for those days come with it.', replies: ['dates_in', 'dates_none'], expression: 'happy', chest: 'calendar' },
   { key: 'water_add', title: 'Count your water', group: 'Your day', examples: ['I drank a glass of water', 'How much water have I had?'], does: 'Counts today\'s glasses and shows the number on its chest.', replies: ['water_add', 'water_count', 'water_goal'], expression: 'happy', chest: 'drop' },
   { key: 'countdown_pin', title: 'Pin a countdown', group: 'Your day', examples: ['Count down to Christmas', 'Count down to the 3rd of March', 'Stop the countdown'], does: 'Keeps the number of days to go where you can see it: on its chest now and then, and in the morning briefing.', replies: ['countdown_pin', 'countdown_off', 'days_until_unknown'], expression: 'excited', chest: 'calendar' },
   { key: 'music_play', title: 'Play music', group: 'Music', examples: ['Play music', 'Play my liked songs', 'Play Groove Salad', 'Play Dire Straits'], does: 'Spotify on your own speakers (liked songs, your playlists, anything it can find), or a radio station or your own files on the robot itself.', replies: ['music_play', 'music_play_here', 'music_error'], expression: 'happy', chest: 'music', gesture: 'dance' },
@@ -400,6 +403,10 @@ export interface CommandMatch {
   list?: string
   /** A volume, a brightness, or the two ends of "a number between 1 and 10". */
   numbers?: number[]
+  /** The days a question is about ("what happens in August?"). */
+  dates?: AskedDates
+  /** The part of its memory a question is about ("what do you know about my work?"). */
+  topic?: Topic
 }
 
 export const rules: [string, RegExp][] = [
@@ -618,6 +625,12 @@ export function trySum(heard: string): number | null {
 }
 
 function matchStructured(t: string, full: string, now: Date, personalityNames: string[]): CommandMatch | null {
+  // "What happens in August?", "any birthdays coming up?"
+  const dates = askedDates(t, now)
+  if (dates) return { key: 'dates_in', dates }
+  const known = /^(?:tell me )?(?:what|everything|all) (?:do )?you (?:know|remember|have) (?:about|of|on) (?:me and )?(my .+|what i (?:like|love|hate|prefer))$/.exec(t)
+  const topic = known && topicAsked(known[1]!)
+  if (topic && /^(?:my (?:family|friends|family and friends|pets|work|job|career|office|house|home|plans|events|appointments|likes|likes and dislikes|preferences|personal preferences|tastes?|favou?rites|favou?rite things)|what i \w+)$/.test(known[1]!)) return { key: 'recall', topic }
   let m: RegExpExecArray | null
 
   // "Remind me to call the bank when I'm back": kept until the presence sensor sees you again.
@@ -895,7 +908,7 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
   if (m && !/\b(timer|alarm|reminder|meeting|appointment|event|next|sunrise|sunset)\b/.test(m[1]!)) {
     const when = dayOf(m[1]!, now, true)
     if (when) return { key: 'days_until', text: m[1]!, when }
-    if (/birthday$/.test(m[1]!)) return { key: 'days_until', text: m[1]! }
+    if (/(?:birthday|anniversary)$/.test(m[1]!)) return { key: 'days_until', text: m[1]!, target: 'date' }
   }
 
   // Sums.

@@ -4,7 +4,8 @@ import { alarmMusic } from './music'
 import { spokenDuration, spokenTime } from '../../shared/commands'
 import { speechify } from '../../shared/personality'
 import { baseVars, line, personalityFor } from './character'
-import { tickBirthdays, tickBriefing, tickWakeLight, tickCountdown, tickFocus, tickMeetings, tickWeather } from './day'
+import { tickDates } from './dates'
+import { tickBriefing, tickWakeLight, tickCountdown, tickFocus, tickMeetings, tickWeather } from './day'
 import { alert, noteMissed, tickRinging, tickSound } from './notify'
 import { tickQuirks } from './quirks'
 import type { Reminder } from './reminders'
@@ -81,7 +82,7 @@ async function tick(): Promise<void> {
       tickDemo()
       await tickSound()
       tickWakeLight()
-      await tickBirthdays()
+      await tickDates()
       await tickFocus()
       tickCountdown()
     }

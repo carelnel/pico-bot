@@ -9,6 +9,7 @@ import type { CommandMatch } from './commands'
 import { matchCommand, normalizeHeard, numberIn, parseDuration, rules } from './commands'
 import type { Correction } from './hearing'
 import { applyCorrections, distance, expand, fixName, respellings, restore, soundOf } from './hearing'
+import { periodIn } from './facts'
 import { parseWhen } from './when'
 import { cityZones } from './extras'
 
@@ -114,6 +115,11 @@ function followUp(t: string, last: LastCommand, now: Date, musicPlaying: boolean
     }
     if (k.startsWith('agenda') && !week) return { key: tomorrow ? 'agenda_tomorrow' : 'agenda_today' }
     if (k === 'sun' && !week) return { ...last.match, text: tomorrow ? 'tomorrow' : 'today' }
+  }
+  // "What happens in August?" ... "and in September?"
+  if (k === 'dates_in') {
+    const span = periodIn(t.replace(/^(?:and |so |but |what about |how about )+/, ''), now)
+    if (span) return { key: 'dates_in', dates: { ...span, ...(last.match.dates?.only ? { only: last.match.dates.only } : {}) } }
   }
   if (k === 'sun') {
     m = /^(?:and |what about |how about )(?:the )?(sunrise|sunset|sun ?up|sun ?down|dawn|dusk)$/.exec(t)

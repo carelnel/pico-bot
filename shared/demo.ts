@@ -205,7 +205,7 @@ export const privateCommands: Record<string, PrivateGroup> = {
   agenda_today: 'calendar', agenda_tomorrow: 'calendar', next_event: 'calendar', briefing: 'calendar', event_add: 'calendar', day_summary: 'calendar',
   remind_list: 'reminders', alarm_list: 'reminders', alarm_set: 'reminders', alarm_cancel: 'reminders', remind_cancel: 'reminders', remind_back: 'reminders', missed: 'reminders',
   list_add: 'lists', list_read: 'lists', list_remove: 'lists', list_clear: 'lists',
-  remember: 'memory', recall: 'memory', forget: 'memory', birthday_add: 'memory',
+  remember: 'memory', recall: 'memory', forget: 'memory', birthday_add: 'memory', dates_in: 'memory',
 }
 
 /** Commands nobody in an audience should be able to give, whatever is kept private. */
@@ -215,7 +215,7 @@ export const ownerOnlyCommands = ['update_self']
 export const DEMO_REMINDER_MINUTES = 60
 
 /** Whether a date somebody asks about is a person's birthday (the owner's, or one it was told), not the robot's own. */
-export const somebodysBirthday = (text?: string | null): boolean => /\bbirthday\b/i.test(text ?? '') && !/^\s*your (own )?birthday\s*$/i.test(text ?? '')
+export const somebodysBirthday = (text?: string | null): boolean => /\b(birthday|anniversary)\b/i.test(text ?? '') && !/^\s*your (own )?birthday\s*$/i.test(text ?? '')
 
 /**
  * Whether a built-in command is off limits during a demo. `soon` is, for a reminder being set, how

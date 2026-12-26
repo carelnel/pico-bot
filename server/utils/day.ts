@@ -15,7 +15,9 @@ import { pendingReminders, toWallClock } from './reminders'
 import { listRobots, queueCommand, robotsToTell } from './robots'
 import { getSettings, timeZone, settingsFor } from './settings'
 import { getWeather } from './weather'
-import { birthdaysToday, pinnedCountdown } from './people'
+import { pinnedCountdown } from './people'
+import { datesWaiting, noteTold, sentencesFor, willTell } from './dates'
+import { demoForId } from './demo'
 
 const wallNow = () => zonedDate(timeZone())
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -91,8 +93,12 @@ export function nextEventPhrase(e: CalendarEvent): string {
   return `${e.title}${day} at ${spokenTime(start)}`
 }
 
-/** The morning briefing: a greeting, the weather, today's calendar and today's reminders. */
-export async function briefingText(robotId: string | null, p?: Personality): Promise<string> {
+/**
+ * The morning briefing: a greeting, the weather, today's calendar and today's reminders, and the
+ * dates from its memory that are today, tomorrow or a week off. `told` is set when this is really
+ * going to be said, and says whether somebody is there to hear it: those dates then count as told.
+ */
+export async function briefingText(robotId: string | null, p?: Personality, told?: { heard: boolean }): Promise<string> {
   const { day } = getSettings()
   const who = p ?? (await personalityFor(robotId))
   const vars = baseVars(who, robotId)
@@ -104,9 +110,10 @@ export async function briefingText(robotId: string | null, p?: Personality): Pro
   const reminders = day.briefingReminders ? pendingReminders({ robotId }).filter((r) => r.kind !== 'timer' && toWallClock(new Date(r.dueAt)).getTime() <= end.getTime()) : []
   parts.push(await line(who, events.length || reminders.length || weather ? 'briefing_intro' : 'briefing_quiet', vars))
   if (weather) parts.push(weather.text)
-  // Birthdays it was told about, and the countdown that is pinned.
-  const born = birthdaysToday()
-  if (born.length) parts.push(`It's ${listWords(born.map((b) => `${b.name}'s`))} birthday today.`)
+  // Asked for, it says them again; by itself, only what hasn't been said yet.
+  const dates = demoForId(robotId).hide.memory ? [] : datesWaiting(told && !told.heard ? 'new' : 'all')
+  parts.push(...sentencesFor(dates, robotId))
+  if (told && robotId) noteTold(dates, robotId, told.heard)
   const pinned = pinnedCountdown()
   if (pinned) parts.push(pinned.days === 0 ? `Today is the day: ${pinned.label}!` : `${pinned.days === 1 ? 'One day' : `${numberWords(pinned.days)} days`} to go until ${pinned.label}.`)
   if (events.length) parts.push(`In your calendar: ${agendaWords(events)}.`)
@@ -207,16 +214,27 @@ export function tickWakeLight(): void {
   }
 }
 
-/** Someone's birthday: said once, mid-morning, unless the morning briefing already did. */
-export async function tickBirthdays(): Promise<void> {
-  const hour = wallNow().getHours()
-  if (hour < 9 || hour >= 20) return
-  const born = birthdaysToday()
-  if (!born.length || doneToday('briefing') || !firstToday('birthdays')) return
-  for (const robot of robotsToTell()) {
-    const p = await personalityFor(robot.id)
-    for (const b of born) await alert({ kind: 'reminder', text: speechify(await line(p, 'birthday_today', { ...baseVars(p, robot.id), what: b.name })).text, scroll: `${b.name}'s birthday`, expression: 'excited', chest: 'cake', gesture: 'cheer', robotId: robot.id })
+/**
+ * What is left of today, for a first hello that comes too late for the morning briefing: dates from
+ * its memory, the rest of the calendar, and the reminders still to come. Empty when there is nothing.
+ */
+export async function restOfDay(robotId: string): Promise<string> {
+  const { day } = getSettings()
+  const { hide } = demoForId(robotId)
+  const dates = hide.memory ? [] : datesWaiting('new')
+  const parts = sentencesFor(dates, robotId)
+  noteTold(dates, robotId, true)
+  if (day.briefing !== 'off' && !doneToday('briefing')) {
+    const now = Date.now()
+    const events = day.briefingCalendar && !hide.calendar ? eventsOn((await upcomingEvents().catch(() => ({ events: knownEvents() }))).events, 0).filter((e) => e.allDay || Date.parse(e.start) > now) : []
+    const end = wallNow()
+    end.setHours(23, 59, 59)
+    const reminders = day.briefingReminders && !hide.reminders ? pendingReminders({ robotId }).filter((r) => r.kind === 'reminder' && toWallClock(new Date(r.dueAt)).getTime() <= end.getTime()) : []
+    if (events.length) parts.push(`Still in your calendar today: ${agendaWords(events)}.`)
+    if (reminders.length) parts.push(`And ${reminders.length === 1 ? 'a reminder' : `${numberWords(reminders.length)} reminders`} to come: ${listWords(reminders.slice(0, 4).map((r) => `${r.text} at ${spokenTime(toWallClock(new Date(r.dueAt)))}`))}.`)
+    if (events.length || reminders.length) firstToday('briefing')
   }
+  return parts.join(' ')
 }
 
 /** Rain on the way, or a very hot or cold day. */
@@ -262,7 +280,7 @@ export async function tickBriefing(): Promise<void> {
   const minutes = t.getHours() * 60 + t.getMinutes() - (h! * 60 + m!)
   if (minutes < 0 || minutes > 30 || !firstToday('briefing')) return
   for (const robot of robotsToTell()) {
-    await alert({ kind: 'briefing', text: await briefingText(robot.id), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
+    await alert({ kind: 'briefing', text: await briefingText(robot.id, undefined, willTell(robot, 'briefing') ? { heard: false } : undefined), scroll: 'Good morning', expression: 'happy', chest: 'calendar', gesture: 'wave', robotId: robot.id })
   }
 }
 

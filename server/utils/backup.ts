@@ -3,6 +3,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { memoryReplaced } from './memory'
 import { adoptOverrides, dataDir, useDb } from './db'
 
 const tables = ['robots', 'settings', 'robot_settings', 'kv', 'reminders', 'list_items', 'memories', 'local_events'] as const
@@ -34,6 +35,8 @@ export function restoreBackup(data: unknown): { rows: number; personalities: num
   const backup = data as Partial<Backup>
   if (!backup || backup.app !== 'pico-bot' || typeof backup.tables !== 'object' || !backup.tables) throw createError({ statusCode: 400, statusMessage: 'That file is not a Pico-Bot backup.' })
   if (!Array.isArray(backup.tables.settings)) throw createError({ statusCode: 400, statusMessage: 'That backup has no settings in it.' })
+  // (Memory adds its own columns the first time it is used: they have to be there for the backup's to go in.)
+  memoryReplaced()
   const db = useDb()
   let count = 0
   db.exec('BEGIN')
@@ -73,6 +76,7 @@ export function restoreBackup(data: unknown): { rows: number; personalities: num
     db.exec('ROLLBACK')
     throw createError({ statusCode: 400, statusMessage: `That backup could not be put back: ${(error as Error).message}` })
   }
+  memoryReplaced()
   let personalities = 0
   const dir = join(dataDir(), 'personalities')
   for (const [name, text] of Object.entries(backup.personalities ?? {})) {
