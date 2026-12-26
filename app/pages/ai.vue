@@ -135,6 +135,8 @@ interface Turn { me: string; reply?: { say: string; expression: string; chest: s
 const chat = ref<Turn[]>([])
 const message = ref('')
 const thinking = ref(false)
+const chatBox = useTemplateRef<HTMLElement>('chatBox')
+const { onScroll: onChatScroll, toEnd: chatToEnd } = useChatScroll(chatBox, () => [chat.value.length, chat.value.at(-1)?.reply, thinking.value])
 const speakReplies = ref(false)
 const look = reactive({ expression: 'neutral', chest: 'heartbeat', gesture: null as string | null })
 async function ask() {
@@ -144,6 +146,7 @@ async function ask() {
   message.value = ''
   const turn: Turn = { me: text }
   chat.value.push(turn)
+  chatToEnd()
   thinking.value = true
   look.chest = 'thinking'
   const r = await api<Turn['reply']>('/api/ai/test', { method: 'POST', body: { message: text, ...(robotId.value ? { robot: robotId.value } : {}) } })
@@ -352,7 +355,7 @@ async function ask() {
           <div class="flex justify-center">
             <RobotPreview :size="170" :expression="look.expression" :chest="look.chest" :gesture="look.gesture" :thinking="thinking && settings?.face.thinkingStyle === 'neural'" :look="faceLook(settings?.face)" :shell="settings?.face.shell" :mono="settings?.chest.driver === 'max7219'" />
           </div>
-          <div class="max-h-80 min-h-32 space-y-3 overflow-y-auto rounded-2xl bg-background/40 p-3">
+          <div ref="chatBox" class="max-h-80 min-h-32 space-y-3 overflow-y-auto rounded-2xl bg-background/40 p-3" @scroll.passive="onChatScroll">
             <p v-if="!chat.length" class="py-8 text-center text-sm text-muted-foreground">Ask something, like "What's the weather tomorrow?" or "Tell me a joke".</p>
             <template v-for="(t, i) in chat" :key="i">
               <div class="flex justify-end"><p class="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm text-primary-foreground">{{ t.me }}</p></div>

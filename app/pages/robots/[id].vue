@@ -2,7 +2,7 @@
 import { boardName, boards, pinsTaken } from '~~/shared/boards'
 import { buttonKeys, buttonLabels } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
-import { AlarmClock, ArrowLeft, BellOff, Stethoscope, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
+import { AlarmClock, ArrowDown, ArrowLeft, BellOff, Stethoscope, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, gestures } from '~~/shared/face'
 import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~~/shared/protocol'
@@ -32,6 +32,10 @@ const tabKeys: Tab[] = ['face', 'chest', 'speak', 'move', 'more', 'wifi']
 const tab = ref<Tab>(tabKeys.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'face')
 watch(() => route.query.tab, (t) => tabKeys.includes(t as Tab) && (tab.value = t as Tab))
 const activity = ref<'commands' | 'conversations'>('commands')
+// The server sends the newest first; on the page they read down like any chat.
+const chatLines = computed(() => [...chats.value].reverse())
+const chatBox = useTemplateRef<HTMLElement>('chatBox')
+const { atEnd: chatAtEnd, onScroll: onChatScroll, toEnd: chatToEnd } = useChatScroll(chatBox, () => chats.value[0]?.id)
 // Search in what it did and what was said.
 const find = ref('')
 const findQuery = computed(() => (find.value.trim().length >= 2 ? `&find=${encodeURIComponent(find.value.trim())}` : ''))
@@ -90,7 +94,10 @@ async function load() {
 usePoll(load, 2000)
 usePoll(refreshToday, 4000)
 watch([activity, fidgets], load)
-watch(findQuery, load)
+watch(findQuery, async () => {
+  await load()
+  chatToEnd()
+})
 async function clearChats() {
   if (!(await confirmIt({ title: `Clear every conversation with ${robot.value?.name}?`, text: 'The AI also forgets what you were just talking about.', yes: 'Clear them', danger: true }))) return
   const r = await api<{ removed: number }>(`/api/history?what=conversations&robotId=${id.value}`, { method: 'DELETE' })
@@ -641,22 +648,25 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
               <span class="shrink-0 text-xs text-muted-foreground" :title="when(c.createdAt)">{{ ago(c.createdAt) }}</span>
             </div>
           </div>
-          <div v-else tabindex="0" role="region" aria-label="Conversations" class="max-h-[28rem] space-y-4 overflow-y-auto">
-            <p v-if="chats.length" class="text-xs text-muted-foreground">Did it mishear you? Tap your sentence and put it right.</p>
-            <p v-if="!chats.length && find" class="py-6 text-center text-sm text-muted-foreground">Nothing matches “{{ find }}”.</p>
-            <p v-else-if="!chats.length" class="py-6 text-center text-sm text-muted-foreground">No conversations yet. Press the robot's talk button (or touch and hold its head) and speak.</p>
-            <div v-for="c in chats" :key="c.id" class="space-y-2">
-              <div class="flex justify-end">
-                <button type="button" class="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-left text-sm text-primary-foreground" title="Not what you said? Put it right" :aria-expanded="fixing === c.id" @click="fixing = fixing === c.id ? null : c.id">{{ c.heard }}</button>
+          <p v-if="activity === 'conversations' && chats.length" class="text-xs text-muted-foreground">Did it mishear you? Tap your sentence and put it right.</p>
+          <div v-if="activity === 'conversations'" class="relative">
+            <div ref="chatBox" tabindex="0" role="region" aria-label="Conversations, newest at the bottom" class="max-h-[28rem] space-y-4 overflow-y-auto" @scroll.passive="onChatScroll">
+              <p v-if="!chats.length && find" class="py-6 text-center text-sm text-muted-foreground">Nothing matches “{{ find }}”.</p>
+              <p v-else-if="!chats.length" class="py-6 text-center text-sm text-muted-foreground">No conversations yet. Press the robot's talk button (or touch and hold its head) and speak.</p>
+              <div v-for="c in chatLines" :key="c.id" class="space-y-2">
+                <div class="flex justify-end">
+                  <button type="button" class="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-left text-sm text-primary-foreground" title="Not what you said? Put it right" :aria-expanded="fixing === c.id" @click="fixing = fixing === c.id ? null : c.id">{{ c.heard }}</button>
+                </div>
+                <MisheardFix v-if="fixing === c.id" :heard="c.heard" @done="fixing = null" />
+                <div class="flex items-end gap-2">
+                  <MessageCircle class="size-4 shrink-0 text-muted-foreground" />
+                  <p class="max-w-[80%] rounded-2xl rounded-bl-md bg-muted px-4 py-2 text-sm">{{ c.reply }}</p>
+                </div>
+                <p class="text-center text-[11px] text-muted-foreground">{{ when(c.createdAt) }}<template v-if="!c.why"> · answered in {{ (c.ms / 1000).toFixed(1) }} s</template></p>
+                <WhyAnswer v-if="c.why" :why="c.why" :heard="c.heard" />
               </div>
-              <MisheardFix v-if="fixing === c.id" :heard="c.heard" @done="fixing = null" />
-              <div class="flex items-end gap-2">
-                <MessageCircle class="size-4 shrink-0 text-muted-foreground" />
-                <p class="max-w-[80%] rounded-2xl rounded-bl-md bg-muted px-4 py-2 text-sm">{{ c.reply }}</p>
-              </div>
-              <p class="text-center text-[11px] text-muted-foreground">{{ when(c.createdAt) }}<template v-if="!c.why"> · answered in {{ (c.ms / 1000).toFixed(1) }} s</template></p>
-              <WhyAnswer v-if="c.why" :why="c.why" :heard="c.heard" />
             </div>
+            <Button v-if="chats.length && !chatAtEnd" variant="secondary" size="sm" class="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full shadow-lg" @click="chatToEnd"><ArrowDown /> Newest</Button>
           </div>
         </Card>
 

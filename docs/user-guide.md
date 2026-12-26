@@ -240,7 +240,8 @@ makes, for example to a Home Assistant webhook.
 **Make a command** starts a command of your own from one.
 
 To see why it answered the way it did, open the robot's page, then **Activity → Conversations → Why
-this answer?** It shows what was heard, who answered, and which step took the time.
+this answer?** It shows what was heard, who answered, and which step took the time. Conversations
+read like a chat: the newest is at the bottom, and that is where the list opens.
 
 ## When it wakes up for nothing
 

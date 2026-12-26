@@ -3,6 +3,10 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## Not released yet
+
+- **Conversations read like a chat.** Under **Activity** on a robot's page the oldest is now at the top and the newest at the bottom, and the list opens at the newest. Before, the newest question came first with its answer below it, so it read in neither direction. **Talk to it** on the **Brain** page now scrolls along with the answers too.
+
 ## 0.19.0 (2026-12-26)
 
 One release for a long list of ideas. Update the server first, then each robot from its page: conversations, answers as text on its face, eye sliders, pictures and songs on its face, and your own clock face need firmware 0.19.0. Everything else works at once. Your settings and memories come along by themselves.
