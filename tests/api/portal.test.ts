@@ -128,6 +128,25 @@ describe('the portal\'s everyday API', () => {
     expect(left.some((r) => r.text === 'only for pico')).toBe(false)
   })
 
+  it('keeps lists with names of their own, and changes its own calendar', async () => {
+    const { id } = (await s.api('/api/lists', { body: { name: 'Packing' } })).json
+    expect((await s.api(`/api/lists/${id}`, { body: { text: 'sunscreen' } })).status).toBe(200)
+    expect((await s.api(`/api/lists/${id}`, { method: 'PATCH', body: { name: 'Camping' } })).status).toBe(200)
+    expect((await s.api('/api/lists/shopping', { method: 'PATCH', body: { name: 'Food' } })).status).toBeGreaterThanOrEqual(400)
+    expect((await s.api('/api/lists/nonsense', { body: { text: 'x' } })).status).toBeGreaterThanOrEqual(400)
+    let today = (await s.api('/api/today')).json
+    expect(today.listNames.at(-1)).toEqual({ id, name: 'Camping', own: true })
+    expect(today.lists[id]).toHaveLength(1)
+    await s.api(`/api/lists/${id}?list=1`, { method: 'DELETE' })
+    today = (await s.api('/api/today')).json
+    expect(today.lists[id]).toBeUndefined()
+    const { event } = (await s.api('/api/calendar/events', { body: { say: 'dentist tomorrow at 10' } })).json
+    expect((await s.api(`/api/calendar/events/${event.localId}`, { method: 'PATCH', body: { title: 'Dentist, upstairs', date: '2030-05-04', time: '11:30' } })).json.result).toBe('ok')
+    expect((await s.api(`/api/calendar/events/${event.localId}`, { method: 'PATCH', body: { date: 'soon' } })).status).toBe(400)
+    expect((await s.api('/api/calendar/feed.ics')).text).toMatch(/DTSTART:20300504T/)
+    expect((await s.api(`/api/calendar/events/${event.localId}`, { method: 'DELETE' })).json.result).toBe('ok')
+  })
+
   it('makes a backup that brings another server to the same state', async () => {
     const backup = await s.api('/api/backup')
     expect(backup.headers.get('content-disposition')).toContain('attachment')

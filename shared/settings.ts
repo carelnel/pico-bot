@@ -214,7 +214,7 @@ export const alertKinds = [
   { key: 'calendar', label: 'Calendar', priority: 'normal', blurb: 'A meeting is about to start.' },
   { key: 'briefing', label: 'Morning briefing', priority: 'normal', blurb: 'The day ahead: weather, calendar, reminders.' },
   { key: 'message', label: 'Other systems', priority: 'normal', blurb: 'Home Assistant, a script or anything else that sends it a message.' },
-  { key: 'weather', label: 'Weather', priority: 'low', blurb: 'Rain on the way, a hot or a freezing day.' },
+  { key: 'weather', label: 'Weather', priority: 'low', blurb: 'Rain on the way, strong wind, a high UV index, a hot or a freezing day.' },
   { key: 'wellbeing', label: 'Breaks and water', priority: 'low', blurb: 'Time to stretch or have a drink.' },
   { key: 'chime', label: 'Hourly chime', priority: 'low', blurb: 'A little something on the hour.' },
   { key: 'chatter', label: 'Chatter', priority: 'low', blurb: 'Greetings, musings and other things it says unasked.' },
@@ -275,6 +275,13 @@ export const musicSettings = z.object({
 })
 
 /** Reminders, timers and the day ahead. */
+/** What also goes to your phone. The phones themselves are not settings: see server/utils/phone.ts. */
+export const phoneSettings = z.object({
+  /** Only while no presence sensor sees anyone at home, or always. */
+  when: z.enum(['out', 'always']),
+  kinds: z.array(z.enum(alertKindKeys)).max(alertKinds.length),
+})
+
 export const daySettings = z.object({
   /** Say when a calendar event is about to start, this many minutes ahead. */
   meetingAlerts: z.boolean(),
@@ -288,6 +295,10 @@ export const daySettings = z.object({
   /** A heads-up when rain is on the way or the day will be very hot or cold. */
   rainAlerts: z.boolean(),
   temperatureAlerts: z.boolean(),
+  /** Gusts strong enough to move things about, and a high UV index (from the one chosen). */
+  windAlerts: z.boolean(),
+  uvAlerts: z.boolean(),
+  uvFrom: z.number().int().min(3).max(11),
   /** The minutes left on a running timer, on the chest. */
   timerOnChest: z.boolean(),
   snoozeMinutes: z.number().int().min(1).max(60),
@@ -532,6 +543,7 @@ export const settingsSchema = z.object({
   presence: presenceSettings,
   system: systemSettings,
   hooks: hookSettings,
+  phone: phoneSettings,
   play: playSettings,
   away: awaySettings,
   chat: chatSettings,
@@ -647,6 +659,9 @@ export const defaultSettings: Settings = {
     briefingReminders: true,
     rainAlerts: true,
     temperatureAlerts: false,
+    windAlerts: true,
+    uvAlerts: false,
+    uvFrom: 8,
     timerOnChest: true,
     snoozeMinutes: 10,
     wakeLight: false,
@@ -664,6 +679,7 @@ export const defaultSettings: Settings = {
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
+  phone: { when: 'out', kinds: ['alarm', 'reminder', 'calendar', 'message', 'weather'] },
   play: { useAi: true, quizRound: 5, bedtimeSleep: false, learnThings: true },
   away: { enabled: false, url: '', homeTls: false, wake: true },
   chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true },

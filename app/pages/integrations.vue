@@ -312,6 +312,15 @@ const fmt = (e: Event) =>
         </Field>
         <Field label="Warn me when rain is on the way" hint="Its chest shows rain and it says so, once, before the first shower of the day." inline><Switch v-model="plans.rainAlerts" aria-label="Rain alerts" /></Field>
         <Field label="Tell me about very hot or freezing days" inline><Switch v-model="plans.temperatureAlerts" aria-label="Temperature alerts" /></Field>
+        <Field label="Warn me about strong wind" :hint="`Once a day, when gusts of ${weather?.units === 'imperial' ? '38 mph' : '60 km/h'} or more are coming.`" inline><Switch v-model="plans.windAlerts" aria-label="Wind alerts" /></Field>
+        <Field label="Warn me about strong sun" hint="Once a day, when the UV index gets high." inline><Switch v-model="plans.uvAlerts" aria-label="UV alerts" /></Field>
+        <Field v-if="plans.uvAlerts" label="From a UV index of" for="uv-from">
+          <Select id="uv-from" v-model="plans.uvFrom">
+            <option :value="6">6 (high)</option>
+            <option :value="8">8 (very high)</option>
+            <option :value="11">11 (extreme)</option>
+          </Select>
+        </Field>
         <div class="grid gap-4 sm:grid-cols-2">
           <Field :label="`Focus session: ${plans.focusMinutes} min`"><input v-model.number="plans.focusMinutes" type="range" min="5" max="90" step="5" class="w-full" aria-label="Focus minutes" /></Field>
           <Field :label="`Break after it: ${plans.breakMinutes} min`"><input v-model.number="plans.breakMinutes" type="range" min="1" max="30" step="1" class="w-full" aria-label="Break minutes" /></Field>

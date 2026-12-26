@@ -219,10 +219,13 @@ export async function tickBirthdays(): Promise<void> {
   }
 }
 
-/** Rain on the way, or a very hot or cold day. */
+/** Gusts from which bins and parasols start to move, per hour. */
+const STRONG_GUSTS = { metric: 60, imperial: 38 }
+
+/** Rain on the way, a very hot or cold day, strong wind or a strong sun. */
 export async function tickWeather(): Promise<void> {
   const { day, weather } = getSettings()
-  if (!weather.enabled || (!day.rainAlerts && !day.temperatureAlerts)) return
+  if (!weather.enabled || (!day.rainAlerts && !day.temperatureAlerts && !day.windAlerts && !day.uvAlerts)) return
   const hour = wallNow().getHours()
   if (hour < 7 || hour >= 21) return
   const report = await getWeather().catch(() => null)
@@ -237,6 +240,24 @@ export async function tickWeather(): Promise<void> {
         const p = await personalityFor(robot.id)
         await alert({ kind: 'weather', text: speechify(await line(p, 'rain_soon', baseVars(p, robot.id))).text, scroll: 'Rain soon', expression: 'surprised', chest: 'rain', robotId: robot.id })
       }
+    }
+  }
+  // Strong wind and strong sun: once a day each, going by the hours that are still to come.
+  const strongest = (of: 'gusts' | 'uv') => report.hours.filter((h) => h.time.slice(0, 10) === report.days[0]?.date && typeof h[of] === 'number').reduce<{ time: string; value: number } | null>((best, h) => (best && best.value >= h[of]! ? best : { time: h.time, value: h[of]! }), null)
+  const atHour = (time: string) => spokenTime(new Date(`${time.slice(0, 10)}T${time.slice(11, 16)}:00`))
+  const wind = day.windAlerts && !doneToday('wind') ? strongest('gusts') : null
+  if (wind && wind.value >= STRONG_GUSTS[report.units] && firstToday('wind')) {
+    for (const robot of robotsToTell()) {
+      const p = await personalityFor(robot.id)
+      const what = report.units === 'metric' ? 'kilometres an hour' : 'miles an hour'
+      await alert({ kind: 'weather', text: speechify(await line(p, 'windy_day', { ...baseVars(p, robot.id), count: numberWords(wind.value), what, time: atHour(wind.time) })).text, scroll: `Windy: ${wind.value} ${report.units === 'metric' ? 'km/h' : 'mph'}`, expression: 'surprised', chest: 'warning', gesture: 'flap', robotId: robot.id })
+    }
+  }
+  const uv = day.uvAlerts && !doneToday('uv') ? strongest('uv') : null
+  if (uv && uv.value >= day.uvFrom && firstToday('uv')) {
+    for (const robot of robotsToTell()) {
+      const p = await personalityFor(robot.id)
+      await alert({ kind: 'weather', text: speechify(await line(p, 'high_uv', { ...baseVars(p, robot.id), count: numberWords(uv.value), time: atHour(uv.time) })).text, scroll: `UV ${uv.value} today`, expression: 'dizzy', chest: 'sun', robotId: robot.id })
     }
   }
   const today = report.days[0]

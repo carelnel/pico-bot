@@ -1,3 +1,4 @@
+import { createServer } from 'node:http'
 import { connect } from 'node:net'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -238,6 +239,38 @@ describe('the portal password', () => {
     expect((await s.api(`/api/notify?text=hi&key=${key.slice(0, -1)}${key.endsWith('0') ? '1' : '0'}`)).status).toBe(401)
     expect((await s.api(`/api/settings?key=${key}`)).status).toBe(401)
     expect((await s.api(`/api/backup?key=${key}`)).status).toBe(401)
+  })
+
+  it('lets a button on a phone\'s notification through with its ticket, and nothing else', async () => {
+    expect((await s.api('/api/phone')).status).toBe(401)
+    expect((await s.api('/api/phone/test', { body: {} })).status).toBe(401)
+    expect((await s.api('/api/phone/do/made-up', { method: 'POST' })).status).toBe(410)
+    expect((await s.api('/api/today', { headers: { 'x-pico-inside': 'guess' } })).status).toBe(401)
+    // The phone's side of it: an ntfy server that writes down what it is sent.
+    const got: { actions: { url: string }[] }[] = []
+    const ntfy = createServer((req, res) => {
+      let text = ''
+      req.on('data', (d) => (text += d)).on('end', () => {
+        got.push(JSON.parse(text))
+        res.end('{}')
+      })
+    })
+    await new Promise<void>((r) => ntfy.listen(0, '127.0.0.1', r))
+    try {
+      const at = `http://127.0.0.1:${(ntfy.address() as { port: number }).port}`
+      await s.api('/api/phone/ntfy', { method: 'PUT', body: { on: true, server: at, address: 'http://portal.test' }, headers: { cookie } })
+      await s.api('/api/settings/phone', { method: 'PUT', body: { when: 'always' }, headers: { cookie } })
+      const made = await s.api('/api/reminders', { body: { text: 'tea', at: new Date(Date.now() + 500).toISOString() }, headers: { cookie } })
+      expect(made.status).toBe(200)
+      for (let i = 0; i < 80 && !got.length; i++) await new Promise((r) => setTimeout(r, 100))
+      const path = new URL(got[0]!.actions[0]!.url).pathname
+      expect((await s.api(path, { method: 'POST' })).status).toBe(200)
+      expect((await s.api(path, { method: 'POST' })).status).toBe(410)
+      const again = (await s.api('/api/today', { headers: { cookie } })).json.reminders.find((r: { text: string }) => r.text === 'tea')
+      expect(Date.parse(again.dueAt)).toBeGreaterThan(Date.now() + 60_000)
+    } finally {
+      ntfy.close()
+    }
   })
 
   it('needs the current password to change or remove it', async () => {

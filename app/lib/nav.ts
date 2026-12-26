@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, Bot, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, LibraryBig, LifeBuoy, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smile, Sparkles, Stethoscope } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, Bot, CalendarCheck, ChartColumn, CloudSun, Cpu, Gamepad2, House, Info, LibraryBig, LifeBuoy, MessageSquareQuote, Mic, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smartphone, Smile, Sparkles, Stethoscope } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { RobotSection } from '~~/shared/robotSettings'
 
@@ -57,6 +57,7 @@ export const navGroups: NavGroup[] = [
     label: 'Shared by all robots',
     items: [
       { to: '/integrations', label: 'Weather & calendar', icon: CloudSun, about: 'Your place, your calendars and other systems' },
+      { to: '/phone', label: 'Phone alerts', short: 'Phone', icon: Smartphone, about: 'Reminders on your phone when you are out' },
       { to: '/music', label: 'Music', icon: Music, about: 'Spotify, radio stations and your own files' },
       { to: '/memory', label: 'Memory', icon: BookHeart, about: 'What they know about you, and the diary' },
       { to: '/commands', label: 'Things to say', icon: MessageSquareQuote, about: 'Everything they answer, and your own commands' },

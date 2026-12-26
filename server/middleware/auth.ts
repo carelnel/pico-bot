@@ -2,6 +2,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { notifyKey, passwordSet, sameText, setPassword, signedIn } from '../utils/auth'
 import { dataDir } from '../utils/db'
+import { insideKey } from '../utils/phone'
 
 const resetFile = () => join(dataDir(), 'reset-password')
 
@@ -16,6 +17,8 @@ export default defineEventHandler((event) => {
   }
   if (!path.startsWith('/api/') || !passwordSet()) return
   if (path.startsWith('/api/device/') || path === '/api/health' || path === '/api/auth' || path.startsWith('/api/auth/')) return
+  // A button on a phone's notification brings a ticket of its own, and what it does is this server calling itself.
+  if (path.startsWith('/api/phone/do/') || sameText(getHeader(event, 'x-pico-inside') ?? '', insideKey)) return
   if (signedIn(event)) return
   // Other systems and calendar apps can't sign in: they send the key from the System page instead.
   if (path === '/api/notify' || path === '/api/presence' || path === '/api/calendar/feed.ics') {

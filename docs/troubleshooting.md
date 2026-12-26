@@ -373,6 +373,16 @@ Board test 2 settles it: [`02_wifi.py`](../boardtests/02_wifi.py).
 2. Old backups from updates are in `/var/backups/pico-bot`; the newest five are kept. Delete older ones, or give the container a bigger disk (Proxmox: Resources → Root Disk → Volume Action → Resize).
 3. Voices you no longer use can be removed in the **Voice library**, which also shows how much room they take.
 
+### Reminders don't arrive on my phone
+
+**Most likely:** It is set to send only when you are out, and a presence sensor sees someone.
+
+1. **Phone alerts → What and when** says whether it would send right now, and which kinds go to your phone. Timers and the morning briefing are off until you switch them on.
+2. Press **Send a test** next to the phone, or in the ntfy card. When it doesn't go through, the reason is shown there.
+3. The test arrives but reminders come late: the phone is saving battery. Allow the browser or the ntfy app to run in the background.
+4. "This needs a secure (https) address": browsers only show a website's notifications over https. Use the ntfy app, or give the portal an address through Tailscale; the page has the command.
+5. The notification arrives, but its button says the server could not be reached: the phone can't reach the portal from where it is. Use an address that works there (Tailscale), and put it under **More settings** in the ntfy card.
+
 ## Updates
 
 ### Updating the server fails

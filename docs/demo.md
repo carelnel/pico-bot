@@ -64,7 +64,7 @@ During a demo the robot answers these with a wink and "that one is private":
 | --- | --- |
 | Calendar | What's on today, your next meeting, the morning briefing, meeting alerts |
 | Reminders and alarms | It won't read them out, ring them or change them |
-| Shopping and to-do lists | It won't read them out, and nobody can add to them or clear them |
+| Your lists | It won't read them out, and nobody can add to them or clear them |
 | Memories and diary | What it knows about you stays out of its answers, birthdays included (it won't count down to yours or anyone else's), and it learns nothing new from the room |
 | Messages from other systems | Home Assistant, scripts and anything else that sends it a message |
 

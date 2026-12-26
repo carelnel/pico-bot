@@ -9,11 +9,14 @@ export interface WeatherReport {
   place: string
   units: 'metric' | 'imperial'
   current: { temperature: number; feelsLike: number; humidity: number; wind: number; text: string; icon: string; isDay: boolean }
-  days: { date: string; min: number; max: number; rainChance: number; text: string; icon: string }[]
-  /** The next hours, for "rain on the way". */
-  hours: { time: string; rainChance: number; icon: string }[]
+  /** `gusts` and `uv` are the day's highest, `null` when the service doesn't say. */
+  days: { date: string; min: number; max: number; rainChance: number; text: string; icon: string; gusts?: number | null; uv?: number | null }[]
+  /** The next hours, for "rain on the way" and for when the wind or the sun is strongest. `time` is on the clock of that place. */
+  hours: { time: string; rainChance: number; icon: string; gusts?: number | null; uv?: number | null }[]
   fetchedAt: string
 }
+
+const rounded = (n: number | null | undefined): number | null => (typeof n === 'number' ? Math.round(n) : null)
 
 let cache: { key: string; at: number; report: WeatherReport } | undefined
 
@@ -26,9 +29,9 @@ export async function getWeather(): Promise<WeatherReport | null> {
     latitude: String(weather.latitude),
     longitude: String(weather.longitude),
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day',
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
-    hourly: 'precipitation_probability,weather_code',
-    forecast_hours: '6',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max,uv_index_max',
+    hourly: 'precipitation_probability,weather_code,wind_gusts_10m,uv_index',
+    forecast_hours: '14',
     timezone: 'auto',
     forecast_days: '4',
   })
@@ -40,8 +43,8 @@ export async function getWeather(): Promise<WeatherReport | null> {
   if (!response?.ok) throw createError({ statusCode: 502, statusMessage: 'The weather service (open-meteo.com) didn\'t answer. Is the server online?' })
   const data = (await response.json().catch(() => null)) as {
     current: Record<string, number>
-    daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: (number | null)[] }
-    hourly?: { time: string[]; precipitation_probability?: (number | null)[]; weather_code?: number[] }
+    daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: (number | null)[]; wind_gusts_10m_max?: (number | null)[]; uv_index_max?: (number | null)[] }
+    hourly?: { time: string[]; precipitation_probability?: (number | null)[]; weather_code?: number[]; wind_gusts_10m?: (number | null)[]; uv_index?: (number | null)[] }
   } | null
   // An answer that isn't a forecast (an error page, a changed service) is the service not answering.
   if (!data || typeof data.current?.temperature_2m !== 'number' || !Array.isArray(data.daily?.time)) throw createError({ statusCode: 502, statusMessage: 'The weather service (open-meteo.com) sent something that isn\'t a forecast.' })
@@ -61,9 +64,11 @@ export async function getWeather(): Promise<WeatherReport | null> {
       min: Math.round(data.daily.temperature_2m_min[i]!),
       max: Math.round(data.daily.temperature_2m_max[i]!),
       rainChance: data.daily.precipitation_probability_max[i] ?? 0,
+      gusts: rounded(data.daily.wind_gusts_10m_max?.[i]),
+      uv: rounded(data.daily.uv_index_max?.[i]),
       ...describeWeatherCode(data.daily.weather_code[i]!),
     })),
-    hours: (data.hourly?.time ?? []).map((time, i) => ({ time, rainChance: data.hourly?.precipitation_probability?.[i] ?? 0, icon: describeWeatherCode(data.hourly?.weather_code?.[i] ?? 0).icon })),
+    hours: (data.hourly?.time ?? []).map((time, i) => ({ time, rainChance: data.hourly?.precipitation_probability?.[i] ?? 0, icon: describeWeatherCode(data.hourly?.weather_code?.[i] ?? 0).icon, gusts: rounded(data.hourly?.wind_gusts_10m?.[i]), uv: rounded(data.hourly?.uv_index?.[i]) })),
     fetchedAt: new Date().toISOString(),
   }
   cache = { key, at: Date.now(), report }
@@ -104,7 +109,7 @@ export function weatherForPrompt(report: WeatherReport): string {
   const tomorrow = report.days[1]
   return (
     `Weather in ${report.place || 'the owner\'s area'}: now ${report.current.temperature}${deg} (feels like ${report.current.feelsLike}${deg}), ${report.current.text}, humidity ${report.current.humidity}%. ` +
-    (today ? `Today ${today.min}–${today.max}${deg}, ${today.text}, ${today.rainChance}% chance of rain. ` : '') +
+    (today ? `Today ${today.min}–${today.max}${deg}, ${today.text}, ${today.rainChance}% chance of rain${today.gusts != null ? `, gusts up to ${today.gusts} ${report.units === 'metric' ? 'km/h' : 'mph'}` : ''}${today.uv != null ? `, UV index up to ${today.uv}` : ''}. ` : '') +
     (tomorrow ? `Tomorrow ${tomorrow.min}–${tomorrow.max}${deg}, ${tomorrow.text}, ${tomorrow.rainChance}% chance of rain.` : '')
   )
 }
