@@ -1,8 +1,9 @@
 // Several robots together: rooms, messages for another room, one update button, and two robots chatting.
 import { freshData, secretOf } from './setup'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import { startFakeAi } from '../../scripts/fake-ai.mjs'
 import { bantering, banterFor, banterPartner, startBanter } from '../../server/utils/banter'
 import { useDb } from '../../server/utils/db'
@@ -13,6 +14,12 @@ import { announce, commandHistory, getRobot, pair, removeRobot, touchRobot, upda
 import { announceTo, doInRoom, placesFor, robotsIn } from '../../server/utils/rooms'
 import { settingsFor, updateSection } from '../../server/utils/settings'
 import { startUpdate, tickWantedUpdates, updateEveryRobot, updateWanted } from '../../server/utils/updates'
+
+// A stand-in for ffmpeg, so the music test runs where it isn't installed. It is looked for at the first song.
+const bin = mkdtempSync(join(tmpdir(), 'pico-bot-bin-'))
+writeFileSync(join(bin, 'ffmpeg'), '#!/bin/sh\necho "$@"\n')
+chmodSync(join(bin, 'ffmpeg'), 0o755)
+process.env.PATH = `${bin}${delimiter}${process.env.PATH}`
 
 let ai: Awaited<ReturnType<typeof startFakeAi>>
 beforeAll(async () => {
