@@ -75,6 +75,7 @@ async function send(command: Command, label: string) {
 
 // Typed as if you said it: everything the robot understands by voice works here too.
 const heard = ref('')
+const { open: chatOpen } = useChatPanel()
 const answer = ref('')
 async function tell(text: string) {
   if (!robotId.value || !text.trim()) return
@@ -148,10 +149,14 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', ...(auth.value?.guest?
           <Input v-model="heard" placeholder="Set a timer for ten minutes" aria-label="Say something to it" enterkeyhint="send" />
           <Button type="submit" :disabled="!!busy || !heard.trim()" aria-label="Send"><LoaderCircle v-if="busy" class="animate-spin" /><Send v-else /></Button>
         </form>
-        <p v-if="answer" class="rounded-2xl bg-primary/8 px-3 py-2 text-sm italic">“{{ answer }}”</p>
+        <p v-if="answer && !chatOpen" class="rounded-2xl bg-primary/8 px-3 py-2 text-sm italic">“{{ answer }}”</p>
         <div class="flex flex-wrap gap-1.5">
           <Button v-for="t in tricks" :key="t" variant="outline" size="sm" class="rounded-full" :disabled="!!busy" @click="tell(t)">{{ t }}</Button>
         </div>
+        <template v-if="!guest && robot">
+          <ChatToggle v-model="chatOpen" class="self-center" />
+          <ChatHistory v-if="chatOpen" :robot-id="robot.id" :name="robot.name" box-class="max-h-[50dvh]" />
+        </template>
       </Card>
 
       <AnnounceCard v-if="!guest" />

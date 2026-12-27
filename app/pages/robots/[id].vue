@@ -2,10 +2,10 @@
 import { boardName, boards, pinsTaken } from '~~/shared/boards'
 import { buttonKeys, buttonLabels } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
-import { AlarmClock, ArrowDown, ArrowLeft, BellOff, Stethoscope, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
+import { AlarmClock, ArrowLeft, BellOff, Stethoscope, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
 import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, gestures } from '~~/shared/face'
-import type { Command, CommandRecord, ConversationRecord, RobotSummary } from '~~/shared/protocol'
+import type { Command, CommandRecord, RobotSummary } from '~~/shared/protocol'
 import { signalWords } from '~~/shared/signal'
 import { ago, when } from '~/lib/time'
 import { robotSettingsPages } from '~/lib/nav'
@@ -24,18 +24,15 @@ watch(id, (now) => setCurrentRobot(now), { immediate: true })
 const robot = ref<RobotSummary | null>(null)
 useHead({ title: () => `${robot.value?.name ?? 'Robot'} · Pico-Bot` })
 const history = ref<CommandRecord[]>([])
-const chats = ref<ConversationRecord[]>([])
 type Tab = 'face' | 'chest' | 'speak' | 'move' | 'more' | 'wifi'
 const tabKeys: Tab[] = ['face', 'chest', 'speak', 'move', 'more', 'wifi']
 // A link can open a tab: /robots/pb-1?tab=wifi
 const tab = ref<Tab>(tabKeys.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'face')
 watch(() => route.query.tab, (t) => tabKeys.includes(t as Tab) && (tab.value = t as Tab))
 const activity = ref<'commands' | 'conversations'>('commands')
-// The server sends the newest first; on the page they read down like any chat.
-const chatLines = computed(() => [...chats.value].reverse())
-const chatBox = useTemplateRef<HTMLElement>('chatBox')
-const { atEnd: chatAtEnd, onScroll: onChatScroll, toEnd: chatToEnd } = useChatScroll(chatBox, () => chats.value[0]?.id)
-// Search in what it did and what was said.
+// What was said, beside the robot (or under its face on a phone).
+const { open: chatOpen, beside: chatBeside } = useChatPanel()
+// Search in what it did.
 const find = ref('')
 const findQuery = computed(() => (find.value.trim().length >= 2 ? `&find=${encodeURIComponent(find.value.trim())}` : ''))
 const sayText = ref('')
@@ -88,23 +85,11 @@ async function load() {
     return
   }
   history.value = (await $fetch<CommandRecord[]>(`/api/robots/${id.value}/commands?limit=60${fidgets.value ? '&fidgets=1' : ''}${findQuery.value}`).catch(() => null)) ?? history.value
-  if (activity.value === 'conversations') chats.value = (await $fetch<ConversationRecord[]>(`/api/robots/${id.value}/conversations${findQuery.value ? `?${findQuery.value.slice(1)}` : ''}`).catch(() => null)) ?? chats.value
 }
 usePoll(load, 2000)
 usePoll(refreshToday, 4000)
 watch([activity, fidgets], load)
-watch(findQuery, async () => {
-  await load()
-  chatToEnd()
-})
-async function clearChats() {
-  if (!(await confirmIt({ title: `Clear every conversation with ${robot.value?.name}?`, text: 'The AI also forgets what you were just talking about.', yes: 'Clear them', danger: true }))) return
-  const r = await api<{ removed: number }>(`/api/history?what=conversations&robotId=${id.value}`, { method: 'DELETE' })
-  if (r) {
-    chats.value = []
-    useToast().good('Conversations cleared.')
-  }
-}
+watch(findQuery, load)
 
 // The preview follows what the robot says it is doing; right after a button press, it shows the
 // new look straight away instead of waiting for the next heartbeat.
@@ -245,7 +230,6 @@ function pinsFor(key: string): Record<number, string> {
 const talkPin = (key: string) => Object.entries(pinsFor(key)).filter(([, what]) => what === 'the talk button').map(([n]) => Number(n))
 /** Low on memory: the same line Diagnostics draws. */
 const memoryLow = computed(() => typeof robot.value?.state.freeMemory === 'number' && robot.value.state.freeMemory < 60_000)
-const fixing = ref<number | null>(null)
 const fitting = ref(false)
 async function saveParts() {
   if (!(await confirmIt({ title: `Restart ${robot.value?.name} with the new pins?`, text: 'It is back in about half a minute.', yes: 'Send and restart' }))) return
@@ -398,6 +382,8 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
             <span>Dressed up for {{ mine.dressed.why }}: wearing the {{ faceTheme(mine.dressed.theme).label }} face today.</span>
             <Button size="sm" variant="outline" class="h-7 rounded-full" @click="stopDressingUp">Stop dressing up</Button>
           </p>
+          <ChatToggle v-model="chatOpen" />
+          <ChatHistory v-if="chatOpen && !chatBeside" :robot-id="robot.id" :name="robot.name" class="w-full" box-class="max-h-[50dvh]" />
           <Button v-if="mine?.ringing" variant="destructive" class="w-full rounded-xl" @click="stopRinging"><BellOff /> Stop ringing</Button>
           <div v-if="mine?.focus" class="flex w-full items-center gap-3 rounded-2xl bg-background/60 px-4 py-2.5 text-sm">
             <Target class="size-4 text-primary" />
@@ -430,6 +416,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
 
       <!-- Controls + activity -->
       <div class="min-w-0 space-y-6">
+        <ChatCard v-if="chatOpen && chatBeside" :robot-id="robot.id" :name="robot.name" @close="chatOpen = false" />
         <Card class="gap-5 px-5 sm:px-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-lg font-extrabold">Play with {{ robot.name }}</h2>
@@ -628,12 +615,11 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
               <Segmented v-model="activity" size="sm" :options="[{ value: 'commands', label: 'Commands' }, { value: 'conversations', label: 'Conversations' }]" />
             </div>
           </div>
-          <div class="flex items-center gap-2">
+          <div v-if="activity === 'commands'" class="flex items-center gap-2">
             <div class="relative flex-1">
               <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input v-model="find" type="search" class="pl-9" :placeholder="activity === 'commands' ? 'Search what it did: timer, weather, say…' : 'Search what was said'" aria-label="Search the activity" />
+              <Input v-model="find" type="search" class="pl-9" placeholder="Search what it did: timer, weather, say…" aria-label="Search what it did" />
             </div>
-            <Button v-if="activity === 'conversations' && chats.length && !find" variant="outline" size="sm" @click="clearChats">Clear</Button>
           </div>
           <div v-if="activity === 'commands'" tabindex="0" role="region" aria-label="Commands" class="-mx-2 max-h-[28rem] overflow-y-auto">
             <p v-if="!history.length" class="px-2 py-6 text-center text-sm text-muted-foreground">{{ find ? `Nothing matches “${find}”.` : 'Nothing yet. Press a face above to send the first command.' }}</p>
@@ -647,26 +633,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
               <span class="shrink-0 text-xs text-muted-foreground" :title="when(c.createdAt)">{{ ago(c.createdAt) }}</span>
             </div>
           </div>
-          <p v-if="activity === 'conversations' && chats.length" class="text-xs text-muted-foreground">Did it mishear you? Tap your sentence and put it right.</p>
-          <div v-if="activity === 'conversations'" class="relative">
-            <div ref="chatBox" tabindex="0" role="region" aria-label="Conversations, newest at the bottom" class="max-h-[28rem] space-y-4 overflow-y-auto" @scroll.passive="onChatScroll">
-              <p v-if="!chats.length && find" class="py-6 text-center text-sm text-muted-foreground">Nothing matches “{{ find }}”.</p>
-              <p v-else-if="!chats.length" class="py-6 text-center text-sm text-muted-foreground">No conversations yet. Press the robot's talk button (or touch and hold its head) and speak.</p>
-              <div v-for="c in chatLines" :key="c.id" class="space-y-2">
-                <div class="flex justify-end">
-                  <button type="button" class="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-left text-sm text-primary-foreground" title="Not what you said? Put it right" :aria-expanded="fixing === c.id" @click="fixing = fixing === c.id ? null : c.id">{{ c.heard }}</button>
-                </div>
-                <MisheardFix v-if="fixing === c.id" :heard="c.heard" @done="fixing = null" />
-                <div class="flex items-end gap-2">
-                  <MessageCircle class="size-4 shrink-0 text-muted-foreground" />
-                  <p class="max-w-[80%] rounded-2xl rounded-bl-md bg-muted px-4 py-2 text-sm">{{ c.reply }}</p>
-                </div>
-                <p class="text-center text-[11px] text-muted-foreground">{{ when(c.createdAt) }}<template v-if="!c.why"> · answered in {{ (c.ms / 1000).toFixed(1) }} s</template></p>
-                <WhyAnswer v-if="c.why" :why="c.why" :heard="c.heard" />
-              </div>
-            </div>
-            <Button v-if="chats.length && !chatAtEnd" variant="secondary" size="sm" class="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full shadow-lg" @click="chatToEnd"><ArrowDown /> Newest</Button>
-          </div>
+          <ChatHistory v-if="activity === 'conversations'" :robot-id="robot.id" :name="robot.name" />
         </Card>
 
         <Card class="px-5 sm:px-6">

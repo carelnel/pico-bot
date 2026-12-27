@@ -37,9 +37,10 @@ for (const path of names) {
   try { source = readFileSync(join(root, 'firmware', name), 'utf8') } catch { continue } // generated (config.py, *_data.py)
   if (text !== source) fail(`${name} differs from firmware/${name}`)
 }
-const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+// The robot's own version, which stays behind the server's when a release changes only the server.
+const version = /FIRMWARE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'server/utils/firmware.ts'), 'utf8'))[1]
 const config = strFromU8(files[names.find((n) => n.endsWith('/config.py'))])
-if (!config.includes(`FIRMWARE_VERSION = "${pkg.version}"`)) fail(`config.py does not say FIRMWARE_VERSION = "${pkg.version}"`)
+if (!config.includes(`FIRMWARE_VERSION = "${version}"`)) fail(`config.py does not say FIRMWARE_VERSION = "${version}"`)
 // The board tests are handed out the same way: real source, with the chosen board's pins at the top.
 const tests = await fetch(`http://127.0.0.1:${port}/api/boardtests?board=pico_w`).then((r) => (r.ok ? r.json() : fail(`GET /api/boardtests answered ${r.status}`)))
 if (!Array.isArray(tests) || tests.length < 10) fail('GET /api/boardtests did not list the board tests')
@@ -51,5 +52,5 @@ for (const t of tests) {
 }
 const testZip = await fetch(`http://127.0.0.1:${port}/api/boardtests/zip?board=pico_w`)
 if (!testZip.ok || Object.keys(unzipSync(new Uint8Array(await testZip.arrayBuffer()))).length !== tests.length) fail('GET /api/boardtests/zip did not hold every board test')
-console.log(`✓ firmware zip from the built server: ${names.length} files, all real source, version ${pkg.version}; ${tests.length} board tests`)
+console.log(`✓ firmware zip from the built server: ${names.length} files, all real source, version ${version}; ${tests.length} board tests`)
 server.kill()

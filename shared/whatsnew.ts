@@ -7,9 +7,18 @@ export const releases: Release[] = [
   {
     version: '0.21.0',
     title: 'An AI on your own computer',
-    note: 'Only the server changes. Robots are offered an update too, but it brings them nothing new.',
+    note: 'Only the server changes: robots keep the firmware they have.',
     items: [
       { what: 'Let it think with an AI that runs at home, in Ollama, LM Studio and the like: free, private, and without a key. It has a place of its own beside Claude and OpenAI, with a list of the models you have and a button to try one.', to: '/ai' },
+    ],
+  },
+  {
+    version: '0.20.1',
+    title: 'What was said, next to the robot, and a shorter menu',
+    note: 'Only the server changes: robots keep the firmware they have.',
+    items: [
+      { what: 'Scroll back through everything you and the robot said, right beside it: "What was said before" under its face, also on Remote and on the small robot in the corner.', to: '/virtual' },
+      { what: 'A shorter menu: pages that belong together share one line that unfolds when you click it.' },
     ],
   },
   {

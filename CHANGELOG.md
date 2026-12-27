@@ -3,13 +3,9 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
-## Next release
-
-- **A shorter menu.** Pages that belong together now share one line that unfolds when you click it, such as **Voice & hearing** or **Help & repair**, so the menu is about half as long and fits on the screen. The page you are on unfolds its own line, and only one is unfolded at a time. **Music** moved up to the everyday pages. The phone's **More** list works the same way. Every page kept its name and address.
-
 ## 0.21.0 (2026-12-27)
 
-Only the server changes. Robots are offered firmware 0.21.0, which does the same as 0.20.0, so there is no hurry.
+Only the server changes. Robots keep firmware 0.20.0.
 
 - **Your own AI is a choice beside Claude and OpenAI.** **Brain (AI) → Your own** takes the address of a computer that runs Ollama, LM Studio, llama.cpp or anything else that works like OpenAI's API. It lists the models that computer has, with their size, and **Try it** asks a real question and says how long you would wait for the answer. It is free, needs no key, and with **try Claude or OpenAI** off, what you say to the AI never leaves your home. Each robot can have its own choice and model.
 - Before, this was an address field that only showed once you had picked OpenAI, and newer models often didn't work with it. **Ollama is now asked in its own way**: the model has room for the robot's whole set of instructions (Ollama reads 4,096 tokens by itself on most computers and drops the rest), and it answers at once instead of thinking out loud first. One small model went from 68 seconds and no answer to about 5 seconds and a good one.
@@ -18,6 +14,15 @@ Only the server changes. Robots are offered firmware 0.21.0, which does the same
 - When that computer is off, the robot says so instead of blaming the internet. The check-up on **System** notices it too, and a model that is no longer there.
 - **An address you had filled in under OpenAI moves over by itself**, with its model and key.
 - A server that asks for a key now has a key of its own. Your OpenAI key is no longer sent to it.
+
+## 0.20.1 (2026-12-26)
+
+Only the server changes. Robots keep firmware 0.20.0.
+
+- **Scroll back through everything you and the robot said, next to the robot.** **What was said before** under its face opens the conversation as a chat: beside the robot on a computer, under its face on a phone. It is on **Virtual robot**, on a robot's own page and on **Remote**; on the small virtual robot in the corner it is the clock button. With the virtual robot, what is being said appears in it at once.
+- Scroll up and it fetches earlier ones, as far back as they are kept (the last 500). Before, **Activity → Conversations** stopped at 50. Searching, putting a misheard sentence right and "Why this answer?" work in all of these places.
+- On **Virtual robot**, the Talk button and the box to type in stay in view on a laptop screen while you scroll the rest of the page.
+- **A shorter menu.** Pages that belong together now share one line that unfolds when you click it, such as **Voice & hearing** or **Help & repair**, so the menu is about half as long and fits on the screen. The page you are on unfolds its own line, and only one is unfolded at a time. **Music** moved up to the everyday pages. The phone's **More** list works the same way. Every page kept its name and address.
 
 ## 0.20.0 (2026-12-26)
 
