@@ -168,22 +168,26 @@ describe('AI models', () => {
     for (const id of ['gpt-6.1-terra', 'o5-mini', 'chatgpt-5-latest']) expect(chats(id), id).toBe(true)
     for (const id of ['gpt-6-realtime', 'gpt-image-2', 'whisper-1', 'text-embedding-3-large', 'gpt-6-audio']) expect(chats(id), id).toBe(false)
   })
-  it('of your own server are listed, and the OpenAI key stays here until that server is saved', async () => {
+  it('of your own AI are listed, and a saved key only goes to the address it was saved for', async () => {
     const keys: (string | undefined)[] = []
     const url = await serve((req, res) => {
       keys.push(req.headers.authorization)
       res.end(JSON.stringify({ data: [{ id: 'qwen' }, { id: 'llama' }] }))
     })
-    updateSection('ai', { openaiKey: 'sk-secret-key' })
-    expect(await aiModels('openai', url)).toEqual({ models: [{ id: 'llama', label: 'llama' }, { id: 'qwen', label: 'qwen' }], live: true, problem: '' })
-    expect(keys).toEqual([undefined])
+    updateSection('ai', { openaiKey: 'sk-secret-key', localUrl: 'http://192.168.1.9:1234', localKey: 'home-key' })
+    expect(await aiModels('local', url)).toEqual({ models: [{ id: 'llama', label: 'llama' }, { id: 'qwen', label: 'qwen' }], live: true, problem: '' })
+    // (Asked whether it is Ollama, and then for its list.)
+    expect(keys).toEqual([undefined, undefined, undefined])
+    updateSection('ai', { localUrl: `${url}/` })
+    await aiModels('local', url)
+    expect(keys.slice(3)).toEqual(['Bearer home-key', 'Bearer home-key', 'Bearer home-key'])
   })
   it('falls back to the ones it knows, and says why', async () => {
     const list = await aiModels('anthropic')
     expect(list.live).toBe(false)
     expect(list.models.length).toBeGreaterThan(0)
     expect(list.problem).toMatch(/key/)
-    expect((await aiModels('openai', 'http://127.0.0.1:9')).problem).toBe('It didn\'t answer.')
+    expect((await aiModels('local', 'http://127.0.0.1:9')).problem).toBe('It didn\'t answer.')
   })
 })
 

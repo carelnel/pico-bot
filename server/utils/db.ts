@@ -213,7 +213,36 @@ export const migrations: (string | ((db: DatabaseSync) => void))[] = [
       }
     }
   },
+  // 0.21: an AI of your own is a choice beside Claude and OpenAI.
+  (db) => adoptOwnAi(db),
 ]
+
+/**
+ * Until 0.21 an AI server of your own was an address filled in under OpenAI, with OpenAI's model and
+ * key used for it. Those move to a place of their own. The key moves along rather than being copied:
+ * whoever talked only to their own server still does. Also for a backup from before then.
+ */
+export function adoptOwnAi(db: DatabaseSync): void {
+  type Bag = Record<string, unknown>
+  const read = (section: string) => parseJson<Bag>((db.prepare('SELECT value FROM settings WHERE section = ?').get(section) as { value: string } | undefined)?.value, {})
+  const { openaiBaseUrl, ...chat } = read('chat')
+  if (openaiBaseUrl === undefined) return
+  db.prepare("UPDATE settings SET value = ? WHERE section = 'chat'").run(JSON.stringify(chat))
+  const url = String(openaiBaseUrl).trim()
+  if (!url) return
+  const moved = ({ openaiModel, ...rest }: Bag): Bag => ({
+    ...rest,
+    ...(rest.provider === 'openai' ? { provider: 'local' } : {}),
+    ...(openaiModel === undefined ? {} : { localModel: openaiModel }),
+  })
+  const { openaiKey, ...ai } = moved(read('ai'))
+  const at = now()
+  db.prepare("INSERT INTO settings (section, value, updated_at) VALUES ('ai', ?, ?) ON CONFLICT(section) DO UPDATE SET value = excluded.value")
+    .run(JSON.stringify({ ...ai, localUrl: url, ...(openaiKey ? { localKey: openaiKey } : {}) }), at)
+  for (const row of db.prepare("SELECT robot_id AS id, value FROM robot_settings WHERE section = 'ai'").all() as { id: string; value: string }[]) {
+    db.prepare("UPDATE robot_settings SET value = ? WHERE robot_id = ? AND section = 'ai'").run(JSON.stringify(moved(parseJson<Bag>(row.value, {}))), row.id)
+  }
+}
 
 /** Turns the exceptions a robot had before 0.16 into settings of its own. Also for a backup from before then. */
 export function adoptOverrides(db: DatabaseSync): void {

@@ -354,11 +354,12 @@ Board test 2 settles it: [`02_wifi.py`](../boardtests/02_wifi.py).
 
 ### It answers the built-in commands but says it can't think about anything else
 
-**Most likely:** No AI key, a key without credit, or the server can't reach the internet.
+**Most likely:** No AI key, a key without credit, the server can't reach the internet, or the computer your own AI runs on is off.
 
-1. Portal → **Brain (AI)** → paste a Claude or OpenAI key and press **Test**. The answer says exactly what the service replied.
-2. Portal → **System** → the check-up has a row for the AI.
-3. The built-in commands (the **Things to say** page) never need a key.
+1. Portal → **Brain (AI)** → paste a Claude or OpenAI key, save, and type something under **Talk to it**. The answer says exactly what the service replied.
+2. With your own AI: press **Try it** there. If nothing answers, that computer is off or asleep, or Ollama isn't allowed to answer other computers yet (in its settings: **Expose Ollama to the network**).
+3. Portal → **System** → the check-up has a row for the AI.
+4. The built-in commands (the **Things to say** page) never need a key.
 
 ### The voice library is empty, or a voice won't download
 

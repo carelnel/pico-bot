@@ -1,5 +1,6 @@
 import { authenticateRobot, markActive, touchRobot } from '../../utils/robots'
 import { askedOf, feedHearing } from '../../utils/hearing'
+import { warmLocal } from '../../utils/localAi'
 import { talkIsOver } from '../../utils/respond'
 import { isVirtual } from '../../utils/virtual'
 
@@ -17,6 +18,7 @@ export default defineEventHandler(async (event) => {
     if (talkIsOver(robot.id, asked)) return { end: true, spoke: false }
     touchRobot(robot.id, { mode: 'listening' }, undefined, true)
     markActive(robot.id)
+    warmLocal(robot.id)
   }
   return feedHearing(robot.id, piece, first, asked)
 })
