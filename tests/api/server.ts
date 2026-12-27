@@ -33,7 +33,7 @@ export interface TestServer {
   api: (path: string, init?: { method?: string; body?: unknown; headers?: Record<string, string>; raw?: BodyInit }) => Promise<{ status: number; json: Json; text: string; headers: Headers }>
 }
 
-export async function startServer(env: Record<string, string> = {}): Promise<TestServer> {
+export async function startServer(env: Record<string, string> = {}, tries = 3): Promise<TestServer> {
   if (!existsSync(entry)) throw new Error('Build the server first: pnpm build')
   const port = await freePort()
   const wakePort = await freePort()
@@ -49,6 +49,11 @@ export async function startServer(env: Record<string, string> = {}): Promise<Tes
   const url = `http://127.0.0.1:${port}`
   const started = Date.now()
   for (;;) {
+    // A port that was free a moment ago can be taken by the time the server wants it.
+    if (tries > 1 && output.includes('EADDRINUSE')) {
+      child.kill('SIGKILL')
+      return startServer(env, tries - 1)
+    }
     if (child.exitCode !== null) throw new Error(`The server stopped while starting:\n${output}`)
     const ok = await fetch(`${url}/api/updates`).then((r) => r.ok, () => false)
     if (ok) break
