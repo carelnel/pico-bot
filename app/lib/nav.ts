@@ -1,4 +1,4 @@
-import { AudioLines, BellRing, BookHeart, Bot, CalendarCheck, CalendarDays, ChartColumn, CloudSun, Cpu, Gamepad2, History, House, Info, LibraryBig, LifeBuoy, MessageSquareQuote, Mic, MicVocal, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smartphone, Smile, Sparkles, Stethoscope, Usb } from '@lucide/vue'
+import { AudioLines, BellRing, BookHeart, Bot, CalendarCheck, CalendarDays, ChartColumn, CloudSun, Cpu, Gamepad2, History, House, Info, LibraryBig, LifeBuoy, Lightbulb, MessageSquareQuote, Mic, MicVocal, MonitorPlay, Music, Palette, PartyPopper, Plane, Plus, Pointer, Presentation, Puzzle, Smartphone, Smile, Sparkles, Stethoscope, Usb } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { RobotSection } from '~~/shared/robotSettings'
 
@@ -99,9 +99,10 @@ export const navGroups: NavGroup[] = [
       },
       {
         key: 'calendar',
-        label: 'Calendar & phone',
+        label: 'Home & calendar',
         icon: CalendarDays,
         items: [
+          { to: '/smart-home', label: 'Smart home', icon: Lightbulb, about: 'Lights, plugs and more by voice, through Home Assistant' },
           { to: '/integrations', label: 'Weather & calendar', icon: CloudSun, about: 'Your place, your calendars and other systems' },
           { to: '/phone', label: 'Phone alerts', short: 'Phone', icon: Smartphone, about: 'Reminders on your phone when you are out' },
         ],

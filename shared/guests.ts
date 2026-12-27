@@ -8,7 +8,7 @@ export interface GuestLink {
   robots: string[]
   /** May ask it about the owner's calendar, reminders, lists and memories. */
   day: boolean
-  /** May use the owner's own commands (which can call other systems in the house). */
+  /** May use the owner's own commands (which can call other systems in the house), and the lights and devices in Home Assistant. */
   own: boolean
   /** When the link stops working (ISO), or '' for never. */
   until: string

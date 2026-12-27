@@ -66,6 +66,12 @@ export function think(heard, { system = '', json = true, past = '' } = {}) {
   } else if (/(dentist|doctor).*(sort|deal|get rid|don'?t need)|(sort|deal|get rid|don'?t need).*(dentist|doctor)/.test(t)) {
     reply.actions.push({ type: 'do', text: `cancel the reminder about the ${/dentist/.test(t) ? 'dentist' : 'doctor'}`, when: '', minutes: 0 })
     reply.say = ''
+  } else if (/too dark in the (\w+)/.test(t)) {
+    // Only when it was told about the house.
+    if (system.includes('# The house')) reply.actions.push({ type: 'do', text: `turn on the ${/too dark in the (\w+)/.exec(t)[1]} lights`, when: '', minutes: 0 })
+    else reply.say = 'Then I would find a torch.'
+  } else if (/let the car in/.test(t)) {
+    reply.actions.push({ type: 'do', text: 'open the garage door', when: '', minutes: 0 })
   } else if (/wake me|get me up/.test(t)) {
     reply.actions.push({ type: 'alarm', text: '', when: '', minutes: 480 })
     reply.say = 'Alarm set. Sleep well.'

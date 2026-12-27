@@ -16,6 +16,8 @@ const passing: Partial<Record<SettingsSection, string[]>> = {
   face: ['brightness'],
   chest: ['brightness'],
   demo: ['on', 'until'],
+  // (The token goes with the address: one of them put back without the other would be wrong.)
+  home: ['url', 'token'],
 }
 const KEEP = 300
 const KEEP_DAYS = 180

@@ -15,6 +15,7 @@ import { matchUnknownList } from './lists'
 import { takeLength } from './sounds'
 import { parseWhen } from './when'
 import { cityZones } from './extras'
+import { followHome, unknownDevice } from './home'
 
 /** The last thing the robot did, for sentences that only make sense after it. */
 export interface LastCommand {
@@ -268,6 +269,10 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
   const clock = o.clock ?? now.getTime()
   const music = !!o.musicPlaying || ((last?.match.key === 'music_play' || last?.match.key === 'noise_play') && clock - last.at < 60 * 60_000)
   const fresh = last && Math.abs(clock - last.at) <= FOLLOW_UP_MS ? last : null
+  if (fresh?.match.home) {
+    const h = followHome(t, fresh.match.home, o.known?.home)
+    if (h) return { match: h, via: 'follow-up' }
+  }
   if (fresh || music) {
     const f = followUp(t, fresh ?? { match: { key: '' }, at: 0 }, now, music)
     if (f) return { match: f, via: 'follow-up' }
@@ -280,7 +285,7 @@ function one(text: string, o: UnderstandOptions, last: LastCommand | null): One 
     if (m) {
       // A respelling may fix the command's own words, never the thing being asked about: "buy a
       // house" must not become a shopping item because "buy" could also have been "bye".
-      const named = ['switch', 'time_in', 'show_face', 'show_chest', 'forget', 'remind_cancel', 'timer_cancel'].includes(m.key) ? m.target ?? '' : (m.places ?? []).map((p) => p.name).join(' ')
+      const named = ['switch', 'time_in', 'show_face', 'show_chest', 'forget', 'remind_cancel', 'timer_cancel'].includes(m.key) ? m.target ?? '' : (m.places ?? []).map((p) => p.name).join(' ') + (m.home ? ` ${m.home.label}` : '')
       const free = new Set(`${m.text ?? ''} ${m.when?.rest ?? ''} ${named}`.toLowerCase().split(/[\s|]+/))
       if ([...r.changed.keys()].some((w) => free.has(w))) continue
       // The words of a reminder or a list item stay the way they were said.
@@ -368,6 +373,10 @@ export function understand(heard: string, o: UnderstandOptions = {}): Understood
       const via = keep.find((p) => p.via !== 'exact')?.via ?? 'exact'
       return { matches: keep.map((p) => p.match), via, text }
     }
+  }
+  if (!whole) {
+    const nowhere = unknownDevice(text, o.robotName ?? '', o.personalityNames ?? [], o.known?.home)
+    if (nowhere) return { matches: [nowhere], via: 'exact', text }
   }
   return whole ? { matches: [whole.match], via: whole.via, text } : null
 }

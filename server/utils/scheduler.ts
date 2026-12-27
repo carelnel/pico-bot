@@ -8,6 +8,7 @@ import { tickDates } from './dates'
 import { tickBriefing, tickWakeLight, tickCountdown, tickFocus, tickMeetings, tickWeather } from './day'
 import { whoSeesYou } from './follow'
 import { tickHabits } from './habits'
+import { tickHome } from './home'
 import { alert, noteMissed, tickRinging, tickSound } from './notify'
 import type { PhoneNote } from './phone'
 import { kindLabel, tellPhone } from './phone'
@@ -119,6 +120,7 @@ async function tick(): Promise<void> {
     if (ticks % 15 === 0) {
       tickOnline()
       tickLamp()
+      tickHome()
       await tickCrashTold()
       await tickMeetings()
       await tickBriefing()

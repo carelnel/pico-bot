@@ -11,6 +11,14 @@ const quizAnswer = { answer: 'Venus', count: 'two' }
 const round = { count: 'two', total: 'four', duration: 'twenty-five minutes', left: 'ten minutes' }
 
 export const sampleVarsFor: Record<string, Vars> = {
+  home_scene: { devices: 'movie night' },
+  home_answer: { done: 'No, the garage door is closed.' },
+  home_which: { items: 'Bedside left or Bedside right' },
+  home_unknown: { devices: 'the disco ball' },
+  home_denied: { devices: 'the front door' },
+  home_plain: { devices: 'the front door' },
+  home_cant: { reason: 'The reading light can\'t change colour.' },
+  home_failed: { reason: 'I can\'t reach Home Assistant.' },
   timer_list: { items: 'pasta with three minutes left, and tea with eight' },
   timer_named_set: { what: 'Pasta' },
   timer_named_done: { what: 'pasta' },

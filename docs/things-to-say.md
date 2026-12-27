@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 153 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when Claude, OpenAI or your own AI is set up on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 156 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when Claude, OpenAI or your own AI is set up on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -82,6 +82,14 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "Remember that the spare key is under the blue pot"<br>"Make a note: the plumber comes on Tuesday" | Keeps it, and the AI knows it from then on ("where's the spare key?"). |  |
 | "What do you remember?"<br>"What do you know about my work?"<br>"What do you know about my family?" | Reads back what is in its memory: the latest things, or one category (people, work, home, plans, what you like). |  |
 | "Forget that"<br>"Forget about the plumber"<br>"Forget everything I told you" | Drops the last thing, the ones that match, or all of it. |  |
+
+## Your home
+
+| Say | What happens | Needs |
+| --- | --- | --- |
+| "Turn on the kitchen lights"<br>"Dim the bedroom to 30 percent"<br>"Close the blinds"<br>"Set the heating to 21"<br>"Turn off all the lights except the bedroom" | Switches what is in Home Assistant, by its name or by its room. "The kitchen light" is every light in the kitchen, unless one is called exactly that. If several fit, it asks which one. "Turn it off", "a bit brighter" and "and the bedroom" carry on from there. You choose what it may use on the Smart home page. | Home Assistant |
+| "Activate movie night"<br>"Turn on the movie night scene" | Starts a scene or a script you made in Home Assistant, by its name. | Home Assistant |
+| "Is the garage door open?"<br>"Which lights are on?"<br>"Are any windows open?"<br>"What's the temperature in the bedroom?" | Looks it up at that moment. It can tell you about locks and doors that it isn't allowed to touch as well. | Home Assistant |
 
 ## Sound & light
 

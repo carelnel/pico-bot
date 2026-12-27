@@ -185,6 +185,50 @@ list", starts one with a name of your own, up to twenty. From then on it works l
 packing list to camping" and "delete the packing list" do what they say; "undo that" brings a
 deleted list back. All of them are on the **Today** page.
 
+## Your lights and other devices
+
+If you use [Home Assistant](https://www.home-assistant.io), your robot can work the lights, plugs, fans,
+blinds, heating, TVs, vacuums and scenes in it. This works without the AI.
+
+**Setting it up**, once, on the **Smart home** page:
+
+1. Type the address you open Home Assistant at, such as `http://192.168.1.50:8123`. An address that ends
+   in `.local` often doesn't work from a server, so use its number.
+2. In Home Assistant, click your name at the bottom left, open **Security**, and make a **long-lived
+   access token**. Paste it on the Smart home page and click **Connect**.
+3. Look through **What it may use**. Locks, garage doors, gates, water valves and alarms start switched
+   off. What is off is never switched, but you can still ask whether it is on or open.
+
+The devices, what kind of thing each one is and the rooms come from Home Assistant. Your robot keeps a
+copy, renewed every ten minutes and when you name something new.
+
+| Say | What happens |
+| --- | --- |
+| "Turn on the kitchen light" | Every light in the kitchen goes on, unless one is called exactly "Kitchen light" |
+| "Turn on the kitchen counter light" | Only that one |
+| "Turn off the lights" | The lights in the room the robot stands in |
+| "Turn off the lights upstairs" | Every light on that floor |
+| "Dim the reading light to 30 percent", "make it blue" | Brightness, colour, or warm and cool white |
+| "And the hallway", "a bit brighter", "turn them off again" | About what you asked for just before |
+| "Close the blinds halfway", "set the heating to 21" | Blinds, curtains and heating |
+| "Movie night" (after "turn on" or "activate") | A scene or a script |
+| "Is the garage door open?", "Which lights are on?" | It looks, and tells you |
+
+If two devices fit, it asks which one you mean. For the name you use at home, add an alias to the device
+in Home Assistant. For "the lights" to be about the right room, give the robot a room on its own page,
+with the same name as in Home Assistant.
+
+**Good to know**
+
+- A robot does not know who is talking. Think about that before you allow a lock or a garage door.
+- With the AI on, "it's too dark in here" works too. The names and rooms of what it may use are then
+  sent to the AI with your conversation; the switch for that is on the same page. The AI can never work
+  locks, garage doors, gates or alarms.
+- It can't switch something later or for a while ("for ten minutes"). For a set time, make a command of
+  your own on **Things to say**, or use an automation in Home Assistant.
+- In demo mode, and for guests, it switches nothing. A guest link that may use your own commands may use
+  the lights as well, but never the locks.
+
 ## Sounds to sleep or work to
 
 "Play rain sounds", "play the sea for half an hour", "fan noise", "white noise": from the robot's
@@ -329,7 +373,7 @@ unfolds. One line is unfolded at a time, so the menu stays short. The search at 
 | Personality & brain | Personality, Brain (AI), Quirks & habits |
 | Sound & buttons | Sound & alerts, Buttons |
 | Memory & stats | Memory, Stats |
-| Calendar & phone | Weather & calendar, Phone alerts |
+| Home & calendar | Smart home, Weather & calendar, Phone alerts |
 | Away & demo | Away from home, Demo mode |
 | Set up a robot | Add a robot, Build & flash, Virtual robot |
 | Help & repair | Help, Diagnostics, Earlier settings, USB cable |
@@ -352,6 +396,7 @@ unfolds. One line is unfolded at a time, so the menu stays short. The search at 
 | Voice library | Piper's voices on Hugging Face: listen to samples, read about each, download and remove them; a search of voices other people published |
 | Wake word (per robot) | Hands-free listening, and a list of when it woke up. Give two robots in one room different words |
 | Buttons (per robot) | What each press of the touch buttons does |
+| Smart home | Lights, plugs, blinds, heating and scenes by voice, through Home Assistant, and which of them your robots may use |
 | Weather & calendar | Place, calendar feeds, which calendar new events go in, briefing, links to other systems |
 | Phone alerts | Reminders and warnings on your phone when you are out |
 | Music | Spotify by voice and on the robot's own speaker, a search for radio stations, your own files (drag them in), sleep and focus sounds, a stop timer |

@@ -46,6 +46,8 @@ export const roomActions = ['mute', 'unmute', 'louder', 'quieter', 'volume', 'di
 export type RoomAction = (typeof roomActions)[number]
 
 const plain = (s: string) => s.toLowerCase().replace(/[’‘']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** Whether two names mean the same room: "living room" and "lounge", "guest" and "guest room". Both tidied already. */
+export const sameRoom = (a: string, b: string): boolean => a === b || a === `${b} room` || b === `${a} room` || alike.some((g) => g.includes(a) && g.includes(b))
 const isEveryone = /^(?:everyone|everybody|everywhere|(?:all|every)(?: of)?(?: the| my| our)?(?: other)? (?:robots?|rooms?|bots?)|all of them|the whole (?:house|place|family)|(?:the )?(?:other|others|other robots?|other rooms?)|the house)$/
 
 /** The place a few words name, or null. A common room no robot is in still counts: the answer to that is "nobody is there". */

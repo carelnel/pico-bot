@@ -530,6 +530,17 @@ export const hookSettings = z.object({
   events: z.array(z.string().max(20)).max(20),
 })
 
+/** Home Assistant: where it is, and what robots may use of it (shared/home.ts). */
+export const homeSettings = z.object({
+  /** Filled in by connecting (server/utils/home.ts), never by hand: the token is for this address alone. */
+  url: z.string().max(300),
+  token: z.string().max(2000),
+  /** Devices switched on or off for the robots by hand, by their Home Assistant id. The rest go by what they are. */
+  devices: z.record(z.string().max(200), z.boolean()),
+  /** The AI is told the names of the devices, so that "it's too dark in here" works as well. */
+  ai: z.boolean(),
+})
+
 /** Away from home: a public address the robot uses when it can't reach home, and encryption at home. */
 export const awaySettings = z.object({
   /** Use the away address when home can't be reached. */
@@ -646,6 +657,7 @@ export const settingsSchema = z.object({
   presence: presenceSettings,
   system: systemSettings,
   hooks: hookSettings,
+  home: homeSettings,
   phone: phoneSettings,
   play: playSettings,
   away: awaySettings,
@@ -801,6 +813,7 @@ export const defaultSettings: Settings = {
   presence: { enabled: true, awayMinutes: 10, wake: true, greet: true, greetAfterMinutes: 30, quietWhenAway: true, missed: true },
   system: { autoUpdate: false, updateHour: 3, autoBackup: true, keepBackups: 7, checkReleases: true, weeklyRecap: true, cheerBadges: true, tellProblems: true },
   hooks: { enabled: false, url: '', events: ['arrived', 'left', 'alert', 'guard'] },
+  home: { url: '', token: '', devices: {}, ai: true },
   phone: { when: 'out', kinds: ['alarm', 'reminder', 'calendar', 'message', 'weather'] },
   play: { useAi: true, quizRound: 5, bedtimeSleep: false, learnThings: true },
   away: { enabled: false, url: '', homeTls: false, wake: true },
@@ -826,7 +839,7 @@ export const defaultSettings: Settings = {
 }
 
 /** The keys a person may type but the API never sends back. */
-export const secretFields: Record<string, string[]> = { ai: ['anthropicKey', 'openaiKey', 'localKey'], day: ['caldavPassword'] }
+export const secretFields: Record<string, string[]> = { ai: ['anthropicKey', 'openaiKey', 'localKey'], day: ['caldavPassword'], home: ['token'] }
 
 /**
  * The colours and theme a robot's face is drawn with. `wearing` is another theme for today (dressed

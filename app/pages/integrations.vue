@@ -442,7 +442,7 @@ const fmt = (e: Event) =>
           <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Webhook class="size-5" /></span>
           <div>
             <h2 class="text-lg font-extrabold">Other systems</h2>
-            <p class="text-sm text-muted-foreground">Let Home Assistant, a script or a doorbell make your robot say or show something.</p>
+            <p class="text-sm text-muted-foreground">Let Home Assistant, a script or a doorbell make your robot say or show something. To switch your lights by voice, see <NuxtLink to="/smart-home" class="font-semibold text-primary">Smart home</NuxtLink>.</p>
           </div>
         </div>
         <p class="text-sm text-muted-foreground">

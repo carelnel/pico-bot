@@ -17,8 +17,10 @@ import { findList, matchListNames, ownPattern, putListLast } from './lists'
 import { matchSounds, takeLength } from './sounds'
 import type { Place, Places } from './rooms'
 import { matchPlaces, placeOf } from './rooms'
+import type { HomeAsk, KnownHome } from './home'
+import { matchHome } from './home'
 
-export const commandGroups = ['Everyday', 'Reminders & timers', 'Your day', 'Lists & notes', 'Sound & light', 'Music', 'Focus', 'The robot', 'Fun', 'Chat'] as const
+export const commandGroups = ['Everyday', 'Reminders & timers', 'Your day', 'Lists & notes', 'Your home', 'Sound & light', 'Music', 'Focus', 'The robot', 'Fun', 'Chat'] as const
 
 export interface VoiceCommand {
   key: string
@@ -185,6 +187,9 @@ export const voiceCommands: VoiceCommand[] = [
   { key: 'days_until', title: 'How long until…', group: 'Your day', examples: ['How many days until Christmas?', 'How long until Friday?', 'How many days until the 3rd of March?'], does: 'Counts the days to a date, a weekday, a holiday or your birthday, and shows the number on its face and chest.', replies: ['days_until', 'days_until_today', 'days_until_unknown', 'birthday_unknown'], expression: 'thinking', chest: 'calendar' },
   { key: 'sum', title: 'Quick sums', group: 'Everyday', examples: ['What\'s 12 times 9?', 'What is 15 percent of 80?', 'What\'s 144 divided by 12?'], does: 'Plus, minus, times, divided by, percent and square roots, worked out on the spot.', replies: ['sum', 'sum_unknown'], expression: 'thinking', chest: 'scan' },
   { key: 'day_summary', title: 'How was my day?', group: 'Your day', examples: ['How was my day?', 'What did we do today?'], does: 'A short look back: reminders, timers, list items ticked off and how much you talked.', replies: ['day_summary', 'day_summary_quiet'], expression: 'happy', chest: 'check' },
+  { key: 'home_do', title: 'Lights and other devices', group: 'Your home', examples: ['Turn on the kitchen lights', 'Dim the bedroom to 30 percent', 'Close the blinds', 'Set the heating to 21', 'Turn off all the lights except the bedroom'], does: 'Switches what is in Home Assistant, by its name or by its room. "The kitchen light" is every light in the kitchen, unless one is called exactly that. If several fit, it asks which one. "Turn it off", "a bit brighter" and "and the bedroom" carry on from there. You choose what it may use on the Smart home page.', replies: ['home_done', 'home_which', 'home_where', 'home_unknown', 'home_denied', 'home_plain', 'home_later', 'home_cant', 'home_failed'], expression: 'happy', chest: 'check', needs: 'Home Assistant' },
+  { key: 'home_scene', title: 'Scenes and scripts', group: 'Your home', examples: ['Activate movie night', 'Turn on the movie night scene'], does: 'Starts a scene or a script you made in Home Assistant, by its name.', replies: ['home_scene'], expression: 'happy', chest: 'sparkle', needs: 'Home Assistant' },
+  { key: 'home_ask', title: 'Is it on, open or locked?', group: 'Your home', examples: ['Is the garage door open?', 'Which lights are on?', 'Are any windows open?', 'What\'s the temperature in the bedroom?'], does: 'Looks it up at that moment. It can tell you about locks and doors that it isn\'t allowed to touch as well.', replies: ['home_answer'], expression: 'neutral', chest: 'speaking', needs: 'Home Assistant' },
   { key: 'announce', title: 'Tell another room', group: 'The robot', examples: ['Tell the kitchen that dinner is ready', 'Announce that we are leaving in ten minutes', 'Ask the study if they want tea'], does: 'The robots there say it out loud, each in the way its own sound settings allow. Name a room, a robot, or everyone. Good for one robot in each room; with a single robot there is nobody to tell.', replies: ['announce_sent', 'announce_shown', 'announce_held', 'announce_off', 'announce_nowhere', 'announce_alone', 'announcement', 'announcement_from'], expression: 'happy', chest: 'notification', gesture: 'wave', needs: 'A second robot' },
   { key: 'room_do', title: 'Look after a whole room', group: 'The robot', examples: ['Mute the kitchen', 'Dim the bedroom', 'Play some jazz in the lounge', 'Mute all the robots'], does: 'Mute, unmute, louder, quieter, dim, brighten, music on or off, sleep and wake up, for every robot in a room at once. Also with a number: "set the volume in the kitchen to forty".', replies: ['room_done', 'room_playing', 'room_off', 'room_nowhere'], expression: 'happy', chest: 'check', needs: 'A room for each robot (My robots)' },
   { key: 'room_which', title: 'Which room it is in', group: 'The robot', examples: ['Which room are you in?'], does: 'Says the room it was given.', replies: ['room_which', 'room_unknown'], expression: 'thinking', chest: 'speaking' },
@@ -263,6 +268,8 @@ export const replyPlaceholders: Record<string, string> = {
   face: 'the face it is pulling ("surprised")',
   answer: 'the answer to a sum, in words',
   summary: 'what happened today, in a sentence or two',
+  devices: 'the lights or other devices it is about, as you would say it ("the kitchen lights")',
+  done: 'what came of it, as a sentence ("The kitchen lights are on.")',
   place: 'a room, a robot or everyone, as you would say it ("the kitchen")',
 }
 
@@ -448,6 +455,8 @@ export interface CommandMatch {
   topic?: Topic
   /** The rooms and robots it is about ("tell the kitchen", "mute everyone"). */
   places?: Place[]
+  /** The devices in the house it is about ("turn off the kitchen lights"). */
+  home?: HomeAsk
 }
 
 export const rules: [string, RegExp][] = [
@@ -681,6 +690,8 @@ export interface Known {
   events?: string[]
   /** The rooms and the other robots, for "tell the kitchen". */
   places?: Places
+  /** The lights and other devices in the house, when Home Assistant is connected. */
+  home?: KnownHome
 }
 
 function matchStructured(t: string, full: string, now: Date, personalityNames: string[], known: Known): CommandMatch | null {
@@ -1051,6 +1062,9 @@ function matchStructured(t: string, full: string, now: Date, personalityNames: s
 export function matchCommand(heard: string, robotName = '', personalityNames: string[] = [], now = new Date(), known: Known = {}): CommandMatch | null {
   const t = normalizeHeard(heard, robotName, personalityNames)
   if (!t || t.split(' ').length > 40) return null
+  // "Turn off the kitchen lights". Only what is really there, by its name or its room, so nothing else is taken for a lamp.
+  const home = matchHome(heard, robotName, personalityNames, known.home)
+  if (home) return home
   // "Mute the kitchen", "tell everyone that dinner is ready": before the rest, or it would be "play jazz in the kitchen" by name.
   const elsewhere = matchPlaces(heard, robotName, personalityNames, known.places)
   if (elsewhere) return elsewhere
