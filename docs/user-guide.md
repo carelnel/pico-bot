@@ -321,6 +321,10 @@ To see why it answered the way it did, open the robot's page, then **Activity â†
 this answer?** It shows what was heard, who answered, and which step took the time. Conversations
 read like a chat: the newest is at the bottom, and that is where the list opens.
 
+The same chat opens next to the robot: **What was said before** under its face, on its own page, on
+**Virtual robot** and on **Remote**. On the small virtual robot in the corner it is the clock button.
+Scroll up for earlier ones; the last 500 are kept.
+
 ## When it wakes up for nothing
 
 Say "that wasn't me", or mark it under **When it woke up** on the **Wake word** page. After two

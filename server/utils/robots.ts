@@ -469,10 +469,10 @@ export function shortenConversation(robotId: string, heard: string, reply: strin
 
 const like = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
-export function conversations(robotId: string, limit = 30, find = ''): ConversationRecord[] {
+export function conversations(robotId: string, limit = 30, find = '', before = Number.MAX_SAFE_INTEGER): ConversationRecord[] {
   const rows = (find
-    ? useDb().prepare("SELECT * FROM conversations WHERE robot_id = ? AND (heard LIKE ? ESCAPE '\\' OR reply LIKE ? ESCAPE '\\') ORDER BY id DESC LIMIT ?").all(robotId, like(find), like(find), limit)
-    : useDb().prepare('SELECT * FROM conversations WHERE robot_id = ? ORDER BY id DESC LIMIT ?').all(robotId, limit)) as unknown as {
+    ? useDb().prepare("SELECT * FROM conversations WHERE robot_id = ? AND id < ? AND (heard LIKE ? ESCAPE '\\' OR reply LIKE ? ESCAPE '\\') ORDER BY id DESC LIMIT ?").all(robotId, before, like(find), like(find), limit)
+    : useDb().prepare('SELECT * FROM conversations WHERE robot_id = ? AND id < ? ORDER BY id DESC LIMIT ?').all(robotId, before, limit)) as unknown as {
     id: number
     robot_id: string
     heard: string

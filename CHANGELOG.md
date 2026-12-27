@@ -15,8 +15,13 @@ Only the server changes. Robots keep the firmware they have.
 - **You choose what it may use.** Locks, garage doors, gates, water valves and alarms start switched off, and the AI can never work them. A guest or an audience can't switch anything, unless a guest's link may use your own commands: such a link now covers the lights too, but never the locks.
 - With the AI on, "it's too dark in the kitchen" works as well. The names of your devices are then sent along with the conversation; there is a switch for that.
 
-## Next release
+## 0.20.1 (2026-12-26)
 
+Only the server changes. Robots keep firmware 0.20.0.
+
+- **Scroll back through everything you and the robot said, next to the robot.** **What was said before** under its face opens the conversation as a chat: beside the robot on a computer, under its face on a phone. It is on **Virtual robot**, on a robot's own page and on **Remote**; on the small virtual robot in the corner it is the clock button. With the virtual robot, what is being said appears in it at once.
+- Scroll up and it fetches earlier ones, as far back as they are kept (the last 500). Before, **Activity → Conversations** stopped at 50. Searching, putting a misheard sentence right and "Why this answer?" work in all of these places.
+- On **Virtual robot**, the Talk button and the box to type in stay in view on a laptop screen while you scroll the rest of the page.
 - **A shorter menu.** Pages that belong together now share one line that unfolds when you click it, such as **Voice & hearing** or **Help & repair**, so the menu is about half as long and fits on the screen. The page you are on unfolds its own line, and only one is unfolded at a time. **Music** moved up to the everyday pages. The phone's **More** list works the same way. Every page kept its name and address.
 
 ## 0.20.0 (2026-12-26)
