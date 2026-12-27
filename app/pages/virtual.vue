@@ -2,7 +2,7 @@
 import { AudioLines, CircleAlert, CircleCheck, DoorOpen, ExternalLink, FastForward, Keyboard, LoaderCircle, Lock, MessagesSquare, Mic, MicOff, Minus, MonitorPlay, Music, Plus, Power, Puzzle, ScrollText, Send, SlidersHorizontal, Sparkles, Square, UserRound, UserRoundX, Volume2, VolumeX, X } from '@lucide/vue'
 import { buttonKeys, buttonLabels, slotLabel } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
-import { useEventListener } from '@vueuse/core'
+import { useElementSize, useEventListener } from '@vueuse/core'
 import type { VirtualParts } from '~/lib/virtual/engine'
 
 const v = useVirtualRobot()
@@ -13,6 +13,9 @@ useSettings()
 // Its own settings, whichever robot is picked in the menu; a link to a settings page picks this one.
 const settings = computed(() => settingsOf(status.value?.robot?.id ?? null))
 const its = (path: string) => (status.value?.robot ? `${path}?robot=${status.value.robot.id}` : path)
+
+// Everything that was said, beside it (or in place of the last two bubbles on a phone).
+const { open: chatOpen, beside: chatBeside } = useChatPanel()
 
 onMounted(v.refresh)
 usePoll(v.refresh, 15_000)
@@ -27,6 +30,10 @@ const state = computed(() => {
   return { text: modeWords[view.mode] ?? view.mode, tone: 'good' }
 })
 const tones: Record<string, string> = { good: 'bg-good/15 text-good', warn: 'bg-warn/20 text-warn-text', off: 'bg-muted text-muted-foreground' }
+
+// It stays in view beside the cards. On a screen it is too tall for, its lower end stays, where you talk to it.
+const column = useTemplateRef<HTMLElement>('column')
+const { height: columnHeight } = useElementSize(column, undefined, { box: 'border-box' })
 
 // The picture is as big as the card allows.
 const stage = ref<HTMLElement | null>(null)
@@ -133,7 +140,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <!-- The robot -->
-      <div class="space-y-4 lg:sticky lg:top-6 lg:self-start">
+      <div ref="column" class="space-y-4 lg:sticky lg:self-start" :style="{ top: `min(1.5rem, calc(100dvh - ${Math.ceil(columnHeight)}px - 1.5rem))` }">
         <Card class="gap-4 overflow-hidden px-4 py-5">
           <div class="flex items-center justify-between gap-2 px-1">
             <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold" :class="tones[state.tone]" role="status">
@@ -184,11 +191,14 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
           </div>
 
           <!-- What was said -->
-          <div class="min-h-[3.25rem] space-y-1.5 px-1" aria-live="polite">
+          <ChatHistory v-if="me && chatOpen && !chatBeside" :robot-id="me.id" :name="me.name" :live="view" box-class="max-h-[45dvh]" />
+          <div v-else class="min-h-[3.25rem] space-y-1.5 px-1" aria-live="polite">
             <p v-if="view.heard" class="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-md bg-muted px-3 py-1.5 text-sm">{{ view.heard }}</p>
             <VirtualCaption v-if="view.saying" :text="view.saying" :at="view.sayingAt" class="max-h-40 w-fit max-w-[90%] rounded-2xl rounded-bl-md bg-primary/12 px-3 py-1.5 text-sm font-medium" />
             <p v-if="on && !view.heard && !view.saying" class="py-1.5 text-center text-sm text-muted-foreground">{{ parts.touch ? 'Click its face to pat it. ' : '' }}{{ parts.audio ? (mic === 'ok' ? 'Hold Talk and speak, or type below.' : 'Type below to talk to it.') : 'Without a speaker and microphone it only shows things.' }}</p>
           </div>
+
+          <div v-if="me" class="flex justify-center"><ChatToggle v-model="chatOpen" /></div>
 
           <RoomPicker v-if="on && me" :robot-id="me.id" :name="me.name" :room="me.room" class="px-1" />
 
@@ -251,7 +261,9 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
         </p>
       </div>
 
-      <div class="space-y-6">
+      <div class="min-w-0 space-y-6">
+        <ChatCard v-if="me && chatOpen && chatBeside" :robot-id="me.id" :name="me.name" :live="view" @close="chatOpen = false" />
+
         <!-- Things to try -->
         <Card class="gap-4 px-6">
           <div class="flex items-center gap-3">

@@ -5,6 +5,15 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.20.1',
+    title: 'What was said, next to the robot, and a shorter menu',
+    note: 'Only the server changes: robots keep the firmware they have.',
+    items: [
+      { what: 'Scroll back through everything you and the robot said, right beside it: "What was said before" under its face, also on Remote and on the small robot in the corner.', to: '/virtual' },
+      { what: 'A shorter menu: pages that belong together share one line that unfolds when you click it.' },
+    ],
+  },
+  {
     version: '0.20.0',
     title: 'Listening tones, drawings with its answers, and Spotify on its speaker',
     note: 'Update the server first, then each robot from its page: the tones and the drawings need firmware 0.20.0.',
