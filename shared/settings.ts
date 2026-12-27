@@ -111,12 +111,18 @@ export const voiceSettings = z.object({
 })
 
 export const aiSettings = z.object({
-  provider: z.enum(['anthropic', 'openai', 'none']),
+  /** "local": an AI that runs on a computer of your own (Ollama, LM Studio and the like). */
+  provider: z.enum(['anthropic', 'openai', 'local', 'none']),
   anthropicModel: z.string(),
   openaiModel: z.string(),
+  localModel: z.string().max(200),
+  /** Where your own AI answers, like http://192.168.1.20:11434. */
+  localUrl: z.string().max(300),
   /** Write-only: the API returns whether one is saved, never the key. */
   anthropicKey: z.string(),
   openaiKey: z.string(),
+  /** Only for a server of your own that asks for one; most don't. */
+  localKey: z.string(),
   robotName: z.string().min(1).max(40),
   /** The personality file (personalities/*.md). */
   personality: z.string().max(40),
@@ -610,10 +616,8 @@ export const chatSettings = z.object({
   atLimit: z.enum(['cheaper', 'stop']),
   /** Small jobs (the diary) use the same model as conversation, or the cheapest one. */
   helperModel: z.enum(['same', 'cheapest']),
-  /** When the chosen AI can't be reached, try the other one if it has a key. */
+  /** When the chosen AI can't be reached, try another one that is set up. */
   useOtherAi: z.boolean(),
-  /** For OpenAI-compatible servers on your own network (Ollama, LM Studio): their address. Empty for OpenAI itself. */
-  openaiBaseUrl: z.string().max(300),
   /** Lets the AI look things up on the web when a question needs today's facts (a score, the news, a price). */
   webSearch: z.boolean(),
   /** What it may show in big letters on its face instead of its eyes: nothing, facts about itself that were asked for (its version, its address), or also the figure a question was about. */
@@ -705,8 +709,11 @@ export const defaultSettings: Settings = {
     provider: 'anthropic',
     anthropicModel: 'claude-opus-5-6',
     openaiModel: 'gpt-6.1-terra',
+    localModel: '',
+    localUrl: '',
     anthropicKey: '',
     openaiKey: '',
+    localKey: '',
     robotName: 'Pico',
     personality: 'pico',
     persona: '',
@@ -810,7 +817,7 @@ export const defaultSettings: Settings = {
   phone: { when: 'out', kinds: ['alarm', 'reminder', 'calendar', 'message', 'weather'] },
   play: { useAi: true, quizRound: 5, bedtimeSleep: false, learnThings: true },
   away: { enabled: false, url: '', homeTls: false, wake: true },
-  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, answerSeconds: 8, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, openaiBaseUrl: '', webSearch: true, onScreen: 'facts' },
+  chat: { corrections: [], replyLength: 'normal', sentenceBySentence: true, listenAfterQuestion: true, answerSeconds: 8, askBack: true, learn: 'auto', diary: true, diaryDays: 60, dailyCents: 0, atLimit: 'cheaper', helperModel: 'same', useOtherAi: true, webSearch: true, onScreen: 'facts' },
   quirks: {
     enabled: true,
     liveliness: 50,
@@ -832,7 +839,7 @@ export const defaultSettings: Settings = {
 }
 
 /** The keys a person may type but the API never sends back. */
-export const secretFields: Record<string, string[]> = { ai: ['anthropicKey', 'openaiKey'], day: ['caldavPassword'], home: ['token'] }
+export const secretFields: Record<string, string[]> = { ai: ['anthropicKey', 'openaiKey', 'localKey'], day: ['caldavPassword'], home: ['token'] }
 
 /**
  * The colours and theme a robot's face is drawn with. `wearing` is another theme for today (dressed

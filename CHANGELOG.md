@@ -15,6 +15,18 @@ Only the server changes. Robots keep the firmware they have.
 - **You choose what it may use.** Locks, garage doors, gates, water valves and alarms start switched off, and the AI can never work them. A guest or an audience can't switch anything, unless a guest's link may use your own commands: such a link now covers the lights too, but never the locks.
 - With the AI on, "it's too dark in the kitchen" works as well. The names of your devices are then sent along with the conversation; there is a switch for that.
 
+## 0.21.0 (2026-12-27)
+
+Only the server changes. Robots keep firmware 0.20.0.
+
+- **Your own AI is a choice beside Claude and OpenAI.** **Brain (AI) → Your own** takes the address of a computer that runs Ollama, LM Studio, llama.cpp or anything else that works like OpenAI's API. It lists the models that computer has, with their size, and **Try it** asks a real question and says how long you would wait for the answer. It is free, needs no key, and with **try Claude or OpenAI** off, what you say to the AI never leaves your home. Each robot can have its own choice and model.
+- Before, this was an address field that only showed once you had picked OpenAI, and newer models often didn't work with it. **Ollama is now asked in its own way**: the model has room for the robot's whole set of instructions (Ollama reads 4,096 tokens by itself on most computers and drops the rest), and it answers at once instead of thinking out loud first. One small model went from 68 seconds and no answer to about 5 seconds and a good one.
+- The model stays loaded for half an hour after an answer, and starts loading as soon as you begin to talk.
+- If Claude or OpenAI can't be reached, your own AI can step in, and the other way round. The daily spending limit doesn't stop your own AI, because it costs nothing.
+- When that computer is off, the robot says so instead of blaming the internet. The check-up on **System** notices it too, and a model that is no longer there.
+- **An address you had filled in under OpenAI moves over by itself**, with its model and key.
+- A server that asks for a key now has a key of its own. Your OpenAI key is no longer sent to it.
+
 ## 0.20.1 (2026-12-26)
 
 Only the server changes. Robots keep firmware 0.20.0.

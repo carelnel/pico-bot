@@ -7,6 +7,7 @@ import type { RobotSummary } from '../../shared/protocol'
 import type { Settings } from '../../shared/settings'
 import { signalWords } from '../../shared/signal'
 import { boards } from '../../shared/boards'
+import { chosenModel } from '../../shared/models'
 import { serverUrlFor } from './discovery'
 import { FIRMWARE_VERSION } from './firmware'
 import { getRobot } from './robots'
@@ -107,7 +108,7 @@ export function aboutForPrompt(robotId: string | null, settings: Settings, guest
   }
   if (typeof s.uptime === 'number') out.push(`You have been switched on for ${upWords(s.uptime)}.`)
   if (!guests && about.portal) out.push(`Your settings are in the portal, at ${about.portal}.`)
-  const model = settings.ai.provider === 'openai' ? settings.ai.openaiModel : settings.ai.anthropicModel
+  const model = chosenModel(settings.ai)
   if (settings.ai.provider !== 'none' && model) out.push(`Your answers are thought up by the AI model ${model}.`)
   if (guests) out.push('Your address and the name of the Wi-Fi are not for guests: say so with a wink if someone asks.')
   return `# Facts about yourself (true right now)\n${out.map((l) => `- ${l}`).join('\n')}`

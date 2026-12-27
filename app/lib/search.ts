@@ -93,7 +93,7 @@ export const searchEntries: SearchEntry[] = [
     ['Presence sensor: dozing off, waking and saying hello', 'When somebody is there', 'radar rd-04 away greet missed walk in'],
   ]),
   ...on('Brain (AI)', '/ai', [
-    ['Choose Claude or OpenAI', 'Which AI', 'provider anthropic chatgpt gpt model'],
+    ['Choose Claude, OpenAI or your own AI', 'Which AI', 'provider anthropic chatgpt gpt model'],
     ['AI key', 'Which AI', 'api key secret token'],
     ['AI model', 'Which AI', 'opus sonnet haiku gpt'],
     ['Robot\'s name and your name', 'Personality', 'owner call me'],
@@ -103,7 +103,7 @@ export const searchEntries: SearchEntry[] = [
     ['How long its answers are', 'Conversation', 'short chatty length replies'],
     ['Words it mishears', 'Conversation', 'corrections misheard names wrong word whisper'],
     ['What the AI costs, and a daily limit', 'Cost', 'tokens money price spend budget usage'],
-    ['Ollama or LM Studio address', 'Which AI', 'local model own server base url'],
+    ['An AI on your own computer', 'Which AI', 'ollama lm studio local model own server home offline private free llama gemma qwen base url'],
     ['Try a conversation', 'Talk to it', 'test chat'],
   ]),
   ...on('Memory', '/memory', [

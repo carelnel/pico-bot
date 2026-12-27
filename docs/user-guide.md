@@ -26,7 +26,8 @@ thing is in the portal. For the full list of sentences it understands, see
 4. **Talk to it.** Hold the talk button (BOOT on a FireBeetle or ESP32-S3, BOOTSEL on a Pico),
    say "what time is it?", and let go.
 5. **Give it a brain, if you like.** Everything in [Things to say](things-to-say.md) works
-   without one. For open conversation, paste a Claude or OpenAI key on the **Brain (AI)** page.
+   without one. For open conversation, paste a Claude or OpenAI key on the **Brain (AI)** page, or
+   use [an AI on your own computer](#an-ai-on-your-own-computer).
 6. **Pick who it is.** **Personality** has six characters; **Voice** has the voice and the robot
    effects; **Face & chest** has the looks.
 
@@ -325,6 +326,31 @@ The same chat opens next to the robot: **What was said before** under its face, 
 **Virtual robot** and on **Remote**. On the small virtual robot in the corner it is the clock button.
 Scroll up for earlier ones; the last 500 are kept.
 
+## An AI on your own computer
+
+The robot can think with an AI that runs at home instead of Claude or OpenAI. It costs nothing, needs
+no key, and what you say to it stays in the house. In return it is less clever, can't look things up
+on the web, and needs a computer that is on: best one with a graphics card, or a Mac with enough
+memory. The small server Pico-Bot runs on is usually too slow for it.
+
+1. **Install [Ollama](https://ollama.com) on that computer** and download a model. A model has to fit
+   in the graphics card's memory with a little to spare: `ollama pull gemma4:e4b` (about 7 GB) suits
+   a card with 8 to 12 GB, `ollama pull gemma4:12b` (about 8 GB) one with 12 GB or more. Very small
+   models, under 3 GB, answer but muddle things up.
+2. **Let other computers use it.** Ollama only answers its own computer until you say otherwise. In the
+   Ollama app: **Settings → Expose Ollama to the network**. On a Linux server: `systemctl edit
+   ollama.service`, add `Environment="OLLAMA_HOST=0.0.0.0:11434"` under `[Service]`, and restart it.
+   There is no password on it, so do this on your home network only.
+3. **Portal → Brain (AI) → Your own.** Press **Look for it**, or type the address, such as
+   `http://192.168.1.20:11434`. Pick the model and press **Try it**: it says how long you will wait
+   for an answer. Under 3 seconds is comfortable. A robot gives up after half a minute.
+4. **Save.** Switch off **If it isn't answering, try Claude or OpenAI** if nothing may leave the house.
+
+LM Studio works too (turn on its server and **Serve on Local Network**, port 1234), and so does
+anything else that works like OpenAI's API, such as llama.cpp and vLLM. With those, set the model's
+context length to 8,192 tokens or more yourself; with Ollama the robot asks for what it needs. A model
+marked *runs in Ollama's cloud* is not at home, whatever computer you reach it through.
+
 ## When it wakes up for nothing
 
 Say "that wasn't me", or mark it under **When it woke up** on the **Wake word** page. After two
@@ -361,7 +387,7 @@ unfolds. One line is unfolded at a time, so the menu stays short. The search at 
 | Stats | How much you talk, when, about what; your internet speed over time; badges |
 | Personality (per robot) | Its character: pick one, edit one, write your own |
 | Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |
-| Brain (AI) (per robot) | Claude or OpenAI, the model, notes for this robot, whether it calls you by name. The keys, your name and the spending limit are shared |
+| Brain (AI) (per robot) | Claude, OpenAI or your own AI, the model, notes for this robot, whether it calls you by name. The keys, your name and the spending limit are shared |
 | Memory | What it remembers: what you told it, what it picked up while chatting, and a diary line per conversation. Facts are sorted into categories, with the date in each one marked and a switch for being reminded of it (a week before, the day before, on the day). Every line can be edited or deleted |
 | Things to say | The built-in commands, a box to try a phrase, what it didn't understand this week, commands of your own with several steps or a set time |
 | Face & chest (per robot) | Face theme, colours, the shape of the eyes, expressions, chest animations and editor, clock faces, whole looks, pictures, timers on its face, what's playing |

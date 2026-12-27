@@ -2,6 +2,7 @@
 // on. Each line says what is wrong in plain words and where to fix it. A robot without a
 // microphone and speaker is not a problem: it does the silent show (face, chest and arms).
 import { privateGroups, showActs } from '../../shared/demo'
+import { aiName } from '../../shared/models'
 import type { RobotSummary } from '../../shared/protocol'
 import type { HouseSettings } from '../../shared/robotSettings'
 import { usageOn } from './ai'
@@ -140,7 +141,7 @@ async function serverReady(settings: HouseSettings, robots: RobotSummary[]): Pro
     // Every robot has a brain of its own choosing: the ones without get a word.
     const talkers = robots.filter((r) => (r.capabilities as { audio?: boolean }).audio)
     const without = talkers.filter((r) => !aiReady(settingsFor(r.id)))
-    const brains = [...new Set(talkers.map((r) => (settingsFor(r.id).ai.provider === 'anthropic' ? 'Claude' : 'OpenAI')))]
+    const brains = [...new Set(talkers.map((r) => (aiName(settingsFor(r.id).ai.provider))))]
     if (without.length && without.length < talkers.length) items.push({ key: 'ai', label: 'Brain (AI)', state: 'warn', detail: `${without.map((r) => r.name).join(' and ')} ${without.length > 1 ? 'have' : 'has'} no AI set up, so ${without.length > 1 ? 'they answer' : 'it answers'} the built-in commands only.`, to: '/ai' })
     else if (without.length) items.push({ key: 'ai', label: 'Brain (AI)', state: 'warn', detail: 'No AI is set up: it answers its built-in commands (the time, jokes, timers, games) but can\'t hold a conversation.', to: '/ai' })
     else {

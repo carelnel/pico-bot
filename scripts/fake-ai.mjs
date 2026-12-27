@@ -2,7 +2,8 @@
 // It speaks the three shapes the portal uses, all streamed the way the real services stream:
 //   POST /v1/messages          (Anthropic Messages)
 //   POST /v1/responses         (OpenAI Responses)
-//   POST /v1/chat/completions  (OpenAI-compatible servers such as Ollama)
+//   POST /v1/chat/completions  (OpenAI-compatible servers such as LM Studio)
+//   POST /api/chat             (Ollama's own, with /api/version and /api/tags, when started with `ollama`)
 // It is not clever: it answers from a few rules, slowly enough to see the streaming work.
 //
 //   node scripts/fake-ai.mjs [port]
@@ -117,12 +118,20 @@ export function think(heard, { system = '', json = true, past = '' } = {}) {
 const pieces = (text, size = 14) => text.match(new RegExp(`[\\s\\S]{1,${size}}`, 'g')) ?? []
 const tokens = (text) => Math.ceil(text.length / 4)
 
-export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false } = {}) {
+export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false, ollama = false } = {}) {
   const seenPrefixes = new Set()
   const state = { calls: [], brokeFormat: false }
   const usualPieceMs = pieceMs
   const server = createServer(async (req, res) => {
     pieceMs = usualPieceMs
+    if (ollama && req.url === '/api/version') return res.end(JSON.stringify({ version: '0.40.0' }))
+    if (ollama && req.url === '/api/tags') {
+      return res.end(JSON.stringify({ models: [
+        { name: 'gemma4:e4b', size: 6_600_000_000, capabilities: ['completion', 'thinking'] },
+        { name: 'big-one:cloud', size: 300, capabilities: ['completion'], remote_host: 'https://ollama.com' },
+        { name: 'nomic-embed-text:latest', size: 270_000_000, capabilities: ['embedding'] },
+      ] }))
+    }
     let raw = ''
     for await (const chunk of req) raw += chunk
     let body = {}
@@ -132,12 +141,20 @@ export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false
       /* not JSON */
     }
     const key = (req.headers['x-api-key'] ?? String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '')).toString()
-    const kind = req.url.includes('/messages') ? 'anthropic' : req.url.includes('/responses') ? 'responses' : req.url.includes('/chat/completions') ? 'chat' : ''
+    const kind = req.url.includes('/messages') ? 'anthropic' : req.url.includes('/responses') ? 'responses' : req.url.includes('/chat/completions') ? 'chat' : ollama && req.url === '/api/chat' ? 'ollama' : ''
     const fail = (status, type, message) => {
       res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(kind === 'anthropic' ? { type: 'error', error: { type, message } } : { error: { type, message } }))
     }
     if (!kind) return fail(404, 'not_found_error', 'No such route on the stand-in AI.')
+    if (kind === 'ollama') {
+      if (body.model !== 'gemma4:e4b') return res.writeHead(404).end(JSON.stringify({ error: `model '${body.model}' not found` }))
+      // Only to load the model.
+      if (!body.messages?.length) {
+        state.loaded = body
+        return res.end(JSON.stringify({ model: body.model, message: { role: 'assistant', content: '' }, done: true, done_reason: 'load' }))
+      }
+    }
     if (key === 'bad') return fail(401, 'authentication_error', 'invalid x-api-key')
 
     const system = kind === 'anthropic' ? (Array.isArray(body.system) ? body.system.map((b) => b.text).join('\n\n') : String(body.system ?? '')) : kind === 'responses' ? String(body.instructions ?? '') : String(body.messages?.find((m) => m.role === 'system')?.content ?? '')
@@ -145,11 +162,11 @@ export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false
     const last = turns.at(-1)
     const heard = typeof last?.content === 'string' ? last.content : (last?.content ?? []).map((b) => b.text ?? '').join('')
     const searching = (body.tools ?? []).some((tool) => /^web_search/.test(tool.type ?? ''))
-    const json = kind === 'anthropic' ? Boolean(body.output_config?.format) : kind === 'responses' ? Boolean(body.text?.format) : Boolean(body.response_format)
+    const json = kind === 'anthropic' ? Boolean(body.output_config?.format) : kind === 'responses' ? Boolean(body.text?.format) : kind === 'ollama' ? Boolean(body.format) : Boolean(body.response_format)
     const stablePrefix = kind === 'anthropic' && Array.isArray(body.system) ? body.system.filter((b) => b.cache_control).map((b) => b.text).join('') : system.slice(0, 2000)
     const cached = seenPrefixes.has(`${kind}:${body.model}:${stablePrefix}`)
     seenPrefixes.add(`${kind}:${body.model}:${stablePrefix}`)
-    state.calls.push({ kind, model: body.model, heard, json, cached, turns: turns.length, system, effort: body.output_config?.effort ?? body.reasoning?.effort, fallbacks: body.fallbacks, stream: body.stream, searching, tools: body.tools })
+    state.calls.push({ kind, model: body.model, heard, json, cached, turns: turns.length, system, effort: body.output_config?.effort ?? body.reasoning?.effort, fallbacks: body.fallbacks, stream: body.stream, searching, tools: body.tools, body, key })
     if (log) console.log(`[fake-ai] ${kind} ${body.model} "${heard.slice(0, 50)}"${cached ? ' (cached)' : ''}`)
 
     if (json && /overloaded/i.test(heard)) return fail(kind === 'anthropic' ? 529 : 503, 'overloaded_error', 'Overloaded')
@@ -236,6 +253,16 @@ export function startFakeAi(port = 0, { thinkMs = 350, pieceMs = 25, log = false
       }
       send('response.output_text.done', { type: 'response.output_text.done', text })
       send('response.completed', { type: 'response.completed', response: { id: 'resp_1', model: body.model, status: 'completed', usage: { input_tokens: inputTokens, input_tokens_details: { cached_tokens: cached ? stableTokens : 0 }, output_tokens: outputTokens, total_tokens: inputTokens + outputTokens } } })
+      return res.end()
+    }
+
+    if (kind === 'ollama') {
+      const line = (data) => res.write(`${JSON.stringify({ model: body.model, ...data })}\n`)
+      for (const piece of pieces(text)) {
+        line({ message: { role: 'assistant', content: piece }, done: false })
+        await sleep(pieceMs)
+      }
+      line({ message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', prompt_eval_count: inputTokens, eval_count: outputTokens })
       return res.end()
     }
 

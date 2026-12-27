@@ -65,7 +65,7 @@ function wiring(): string {
 
 function thingsToSay(): string {
   const out = [note('shared/commands.ts'), '', '# Things to say', '',
-    `The ${voiceCommands.length} commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when a Claude or OpenAI key is set on the **Brain** page), which can also set reminders and add to lists while it chats.`, '',
+    `The ${voiceCommands.length} commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when Claude, OpenAI or your own AI is set up on the **Brain** page), which can also set reminders and add to lists while it chats.`, '',
     'Hold the talk button while you speak, or say the wake word first if you switched one on. The portal\'s **Things to say** page is this list with a search box and a box to try a phrase.', '']
   for (const g of commandGroups) {
     const list = voiceCommands.filter((c) => c.group === g)

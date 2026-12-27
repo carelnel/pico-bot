@@ -8,7 +8,7 @@ import type { BackupLook, BackupPart } from '../../shared/backup'
 import { backupParts } from '../../shared/backup'
 import { remember } from './changes'
 import { memoryReplaced } from './memory'
-import { adoptOverrides, dataDir, parseJson, useDb } from './db'
+import { adoptOverrides, adoptOwnAi, dataDir, parseJson, useDb } from './db'
 
 const tables = ['robots', 'settings', 'robot_settings', 'kv', 'reminders', 'list_items', 'memories', 'local_events'] as const
 // Sign-ins, passwords and your phones stay behind: a backup opened on another machine shouldn't be signed in to your Spotify.
@@ -132,6 +132,8 @@ function putBack(backup: ReturnType<typeof checked>, wants: (part: BackupPart) =
       }
       adoptOverrides(db)
     }
+    // One from before 0.21 may have an AI server of your own under OpenAI.
+    if (wants('settings')) adoptOwnAi(db)
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')

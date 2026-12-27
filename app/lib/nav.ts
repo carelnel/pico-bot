@@ -68,7 +68,7 @@ export const navGroups: NavGroup[] = [
         icon: Smile,
         items: [
           { to: '/personality', label: 'Personality', icon: Smile, about: 'Who it is and how it talks', perRobot: true, copies: { sections: ['ai'], keys: ['personality'] } },
-          { to: '/ai', label: 'Brain (AI)', icon: Sparkles, about: 'Claude or OpenAI, for real conversation', perRobot: true, copies: { sections: ['ai', 'chat'] } },
+          { to: '/ai', label: 'Brain (AI)', icon: Sparkles, about: 'Claude, OpenAI or your own, for real conversation', perRobot: true, copies: { sections: ['ai', 'chat'] } },
           { to: '/quirks', label: 'Quirks & habits', icon: PartyPopper, about: 'Fidgets, moods, greetings and little routines', perRobot: true, copies: { sections: ['quirks', 'presence'] } },
         ],
       },

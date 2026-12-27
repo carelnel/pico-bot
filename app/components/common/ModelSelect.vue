@@ -2,7 +2,7 @@
 import type { ModelList } from '~~/shared/models'
 
 /** Every model the account (or your own AI server) has right now, asked from it. A name can still be typed. */
-const props = defineProps<{ provider: 'anthropic' | 'openai'; /** The address of a server of your own. */ own?: string; /** Changes when a key was saved: ask again. */ keySaved?: boolean }>()
+const props = defineProps<{ provider: 'anthropic' | 'openai' | 'local'; /** The address of your own AI. */ own?: string; /** Changes when a key was saved: ask again. */ keySaved?: boolean }>()
 const model = defineModel<string>({ required: true })
 const list = ref<ModelList | null>(null)
 const typing = ref(false)

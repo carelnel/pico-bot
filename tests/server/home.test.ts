@@ -181,8 +181,7 @@ describe('what it may not touch', () => {
   })
   it('lets the AI put the lights on, but not work the garage door', async () => {
     const ai = await startFakeAi(0, { thinkMs: 1, pieceMs: 0 })
-    updateSection('ai', { provider: 'openai', openaiKey: 'sk-test' })
-    updateSection('chat', { openaiBaseUrl: `http://127.0.0.1:${ai.port}/v1` })
+    updateSection('ai', { provider: 'local', localUrl: `http://127.0.0.1:${ai.port}/v1`, localModel: 'test' })
     updateSection('home', { devices: { 'cover.garage': true } })
     expect(await say('Phew, it is way too dark in the kitchen')).toMatch(/kitchen lights are on/i)
     expect(house.calls.map((c) => c.service)).toEqual(['light.turn_on'])

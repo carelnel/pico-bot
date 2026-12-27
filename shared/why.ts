@@ -34,7 +34,7 @@ export interface TalkTrace {
 const titleOf = (key: string) => voiceCommands.find((c) => c.key === key)?.title ?? (key === 'game_answer' ? 'An answer in a game' : key === 'look_up' ? 'Looking something up' : key.replace(/_/g, ' '))
 const viaWords: Record<string, string> = { exact: 'It knew the sentence as it is.', respelled: 'It put a misheard word right first.', sound: 'It went by how the sentence sounded.', 'follow-up': 'It carried on from what you said before.' }
 const howWords: Record<NonNullable<TalkTrace['how']>, string> = { button: 'You pressed a button', word: 'It heard the wake word', followup: 'It was still listening after its last answer', typed: 'It was typed' }
-const provider = (key: string) => (key === 'anthropic' ? 'Claude' : key === 'openai' ? 'OpenAI' : key)
+const provider = (key: string) => (key === 'anthropic' ? 'Claude' : key === 'openai' ? 'OpenAI' : key === 'local' ? 'Your own AI' : key)
 
 export const howIt = (t: TalkTrace): string => (t.how ? howWords[t.how] : '')
 

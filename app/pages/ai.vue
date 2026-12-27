@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { clone } from '~/lib/utils'
-import { LoaderCircle, Play, Plus, Power, Search, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
+import { House, LoaderCircle, Play, Plus, Power, Search, Send, Sparkles, Trash2, Volume2 } from '@lucide/vue'
 import { money } from '~~/shared/cost'
+import type { LocalCheck } from '~~/shared/models'
 import type { Settings } from '~~/shared/settings'
 import type { Personality } from '~~/shared/personality'
 import type { SpokenWord } from '~~/shared/pronounce'
@@ -89,7 +90,7 @@ const busiest = computed(() => Math.max(0.01, ...(usage.value?.days ?? []).map((
 const personalities = ref<Personality[]>([])
 onMounted(async () => (personalities.value = (await api<Personality[]>('/api/personalities')) ?? []))
 const keySet = computed(() => settings.value?.secretsSet ?? {})
-const changed = computed(() => settings.value && ai.value && (JSON.stringify({ ...settings.value.ai, anthropicKey: '', openaiKey: '' }) !== JSON.stringify(ai.value) || !!ai.value.anthropicKey || !!ai.value.openaiKey))
+const changed = computed(() => settings.value && ai.value && (JSON.stringify({ ...settings.value.ai, anthropicKey: '', openaiKey: '', localKey: '' }) !== JSON.stringify(ai.value) || !!ai.value.anthropicKey || !!ai.value.openaiKey || !!ai.value.localKey))
 async function saveAi() {
   if (!ai.value) return false
   if (talkChanged.value && talk.value && !(await save('chat', talk.value, true))) return false
@@ -99,6 +100,7 @@ async function saveAi() {
   if (s && ai.value) {
     ai.value.anthropicKey = ''
     ai.value.openaiKey = ''
+    ai.value.localKey = ''
   }
   return Boolean(s)
 }
@@ -118,10 +120,29 @@ async function findOwn() {
   ownFound.value = (await api<NonNullable<typeof ownFound.value>>('/api/ai/servers')) ?? null
   findingOwn.value = false
 }
+const checking = ref(false)
+const checked = ref<LocalCheck | null>(null)
+async function checkOwn() {
+  if (!ai.value) return
+  checking.value = true
+  checked.value = null
+  const { localUrl: url, localModel: model, localKey: key } = ai.value
+  checked.value = (await api<LocalCheck>('/api/ai/check', { method: 'POST', body: { url, model, ...(key ? { key } : {}), ...(robotId.value ? { robot: robotId.value } : {}) } })) ?? null
+  checking.value = false
+}
+watch(() => [ai.value?.localUrl, ai.value?.localModel], () => (checked.value = null))
+/** A robot stops waiting after half a minute, and people do long before. */
+const pace = computed(() => {
+  const s = (checked.value?.firstMs ?? 0) / 1000
+  if (s < 3) return 'Quick enough for a real conversation.'
+  if (s < 10) return 'It works, with a pause before every answer. A smaller model, or a computer with a graphics card, is quicker.'
+  return 'Too slow to talk to. Pick a smaller model, or run it on a computer with a graphics card.'
+})
 
 const providers = [
   { value: 'anthropic' as const, label: 'Claude', by: 'Anthropic', note: 'Warm, clever conversation. Needs an API key from console.anthropic.com.' },
   { value: 'openai' as const, label: 'ChatGPT', by: 'OpenAI', note: 'Needs an API key from platform.openai.com.' },
+  { value: 'local' as const, label: 'Your own', by: 'Ollama, LM Studio and others', note: 'Runs on a computer at home. Free, private, and no key.' },
   { value: 'none' as const, label: 'Off', by: 'No AI', note: 'The robot still shows faces and runs your commands.' },
 ]
 const claudeModels = [
@@ -183,16 +204,16 @@ async function ask() {
       <div class="min-w-0 space-y-6">
         <Card class="gap-5 px-6">
           <h2 class="text-lg font-extrabold">Which AI</h2>
-          <div class="grid gap-3 sm:grid-cols-3">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
             <button
               v-for="p in providers"
               :key="p.value"
               type="button"
-              class="rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5"
+              class="flex flex-col items-start rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5"
               :class="ai.provider === p.value ? 'border-primary bg-primary/10 ring-2 ring-primary/25' : 'bg-background/40 hover:border-primary/50'"
               @click="ai.provider = p.value"
             >
-              <component :is="p.value === 'none' ? Power : Sparkles" class="mb-2 size-6 text-primary" />
+              <component :is="p.value === 'none' ? Power : p.value === 'local' ? House : Sparkles" class="mb-2 size-6 text-primary" />
               <p class="font-extrabold">{{ p.label }}</p>
               <p class="text-xs font-semibold text-muted-foreground">{{ p.by }}</p>
               <p class="mt-2 text-xs text-muted-foreground">{{ p.note }}</p>
@@ -222,7 +243,7 @@ async function ask() {
           </template>
           <template v-else-if="ai.provider === 'openai'">
             <Field label="Model">
-              <div v-if="!talk?.openaiBaseUrl.trim()" class="mb-2 grid gap-2 sm:grid-cols-4">
+              <div class="mb-2 grid gap-2 sm:grid-cols-4">
                 <button
                   v-for="m in openaiModels"
                   :key="m.id"
@@ -235,23 +256,43 @@ async function ask() {
                   <p class="text-xs text-muted-foreground">{{ m.note }}</p>
                 </button>
               </div>
-              <ModelSelect v-model="ai.openaiModel" provider="openai" :own="talk?.openaiBaseUrl.trim()" :key-saved="keySet['ai.openaiKey']" />
+              <ModelSelect v-model="ai.openaiModel" provider="openai" :key-saved="keySet['ai.openaiKey']" />
             </Field>
             <Field label="OpenAI API key" shared :hint="keySet['ai.openaiKey'] ? 'A key is saved. Type a new one to replace it.' : 'Create one at platform.openai.com → API keys. Stored on your server only.'">
               <SecretInput v-model="ai.openaiKey" :placeholder="keySet['ai.openaiKey'] ? '•••••••••••• (saved)' : 'sk-…'" />
             </Field>
-            <Field v-if="talk" label="Your own AI server (optional)" shared hint="For Ollama, LM Studio and other OpenAI-compatible servers on your network, e.g. http://192.168.1.20:11434. Leave empty for OpenAI itself. No key needed.">
+          </template>
+          <template v-else-if="ai.provider === 'local'">
+            <Field label="Where it runs" shared hint="The address of the computer, with the port. Ollama uses 11434, LM Studio 1234. Anything that works like OpenAI's API is fine too.">
               <div class="flex gap-2">
-                <Input v-model="talk.openaiBaseUrl" placeholder="http://192.168.1.20:11434" class="flex-1" />
+                <Input v-model="ai.localUrl" maxlength="300" placeholder="http://192.168.1.20:11434" aria-label="Address of your own AI" class="flex-1" />
                 <Button type="button" variant="secondary" :disabled="findingOwn" @click="findOwn"><LoaderCircle v-if="findingOwn" class="animate-spin" /><Search v-else /> Look for it</Button>
               </div>
               <ul v-if="ownFound?.length" class="mt-2 divide-y overflow-hidden rounded-xl border" aria-label="AI servers found">
-                <li v-for="o in ownFound" :key="o.url"><button type="button" class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent" @click="(talk.openaiBaseUrl = o.url), (ownFound = null)"><span><b>{{ o.name }}</b> at {{ o.url }}</span><span class="shrink-0 text-xs text-muted-foreground">{{ o.models }} model{{ o.models === 1 ? '' : 's' }}</span></button></li>
+                <li v-for="o in ownFound" :key="o.url"><button type="button" class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent" @click="(ai.localUrl = o.url), (ownFound = null)"><span><b>{{ o.name }}</b> at {{ o.url }}</span><span class="shrink-0 text-xs text-muted-foreground">{{ o.models }} model{{ o.models === 1 ? '' : 's' }}</span></button></li>
               </ul>
-              <p v-else-if="ownFound" class="mt-2 text-xs text-pretty text-muted-foreground" role="status">Nothing answered on this server or on the computer you are using. If it runs elsewhere, type its address. Ollama and LM Studio only answer other computers after you allow that in their settings.</p>
+              <p v-else-if="ownFound" class="mt-2 text-xs text-pretty text-muted-foreground" role="status">Nothing answered on this server or on the computer you are using. If it runs elsewhere, type its address. Ollama and LM Studio only answer other computers after you allow that in their settings: in Ollama it is “Expose Ollama to the network”, in LM Studio “Serve on Local Network”.</p>
             </Field>
+            <Field v-if="ai.localUrl.trim()" label="Model" hint="Bigger models are better company and slower. Around 4 to 12 GB is a good size for a graphics card; the very small ones muddle things up.">
+              <ModelSelect v-model="ai.localModel" provider="local" :own="ai.localUrl.trim()" :key-saved="keySet['ai.localKey']" />
+            </Field>
+            <Field v-if="ai.localUrl.trim()" label="Key (rarely needed)" shared :hint="keySet['ai.localKey'] ? 'A key is saved. Type a new one to replace it.' : 'Only if you set one on that server. Ollama and LM Studio have none.'">
+              <SecretInput v-model="ai.localKey" :placeholder="keySet['ai.localKey'] ? '•••••••••••• (saved)' : ''" />
+            </Field>
+            <div v-if="ai.localUrl.trim() && ai.localModel.trim()" class="space-y-2">
+              <Button type="button" variant="secondary" :disabled="checking" @click="checkOwn"><LoaderCircle v-if="checking" class="animate-spin" /><Play v-else /> Try it</Button>
+              <p v-if="checking" class="text-xs text-muted-foreground" role="status">Asking it something, the way the robot would. The first time it also has to load the model, which can take a minute.</p>
+              <div v-else-if="checked" class="space-y-1 rounded-xl border bg-background/40 p-3 text-sm" role="status">
+                <template v-if="checked.ok">
+                  <p>“{{ checked.say }}”</p>
+                  <p class="font-semibold">Starts talking after {{ (checked.firstMs / 1000).toFixed(1) }} seconds. <span class="font-normal text-muted-foreground">{{ pace }}</span></p>
+                  <p v-if="!checked.form" class="text-xs text-muted-foreground">This model doesn't keep to the form that carries its face and gestures, so it will talk with a straight face. Another model may do better.</p>
+                </template>
+                <p v-else class="text-destructive">{{ checked.problem }}</p>
+              </div>
+            </div>
           </template>
-          <Field v-if="talk && ai.provider !== 'none'" label="If it can't be reached, try the other AI" shared hint="Only when the other one has a key saved too." inline><Switch v-model="talk.useOtherAi" /></Field>
+          <Field v-if="talk && ai.provider !== 'none'" :label="ai.provider === 'local' ? 'If it isn\'t answering, try Claude or OpenAI' : 'If it can\'t be reached, try another AI'" shared :hint="ai.provider === 'local' ? 'Only when one of them has a key saved. Off: what you say to it never leaves your home.' : 'Only one that is set up: another with a key saved, or your own.'" inline><Switch v-model="talk.useOtherAi" /></Field>
         </Card>
 
         <Card v-if="talk" class="gap-5 px-6">
@@ -265,7 +306,7 @@ async function ask() {
           <Field :label="`In a conversation it waits ${talk.answerSeconds} s for you`" hint="A double tap on the talk button, its wake word or “let's talk” starts a conversation: it listens again after every answer. Say nothing for this long, or “that's all”, and it is over.">
             <input v-model.number="talk.answerSeconds" type="range" min="4" max="20" class="w-full" aria-label="Seconds it waits for you in a conversation" />
           </Field>
-          <Field label="Looks things up on the web" :hint="ai.provider === 'openai' && talk.openaiBaseUrl ? 'Not with an AI server of your own: only Claude and OpenAI can search.' : 'For today\'s news, scores, prices and opening hours it says “let me check”, searches, and tells you what it found. Each search costs about a cent on top of the answer.'" inline><Switch v-model="talk.webSearch" :disabled="ai.provider === 'none'" aria-label="Looks things up on the web" /></Field>
+          <Field label="Looks things up on the web" :hint="ai.provider === 'local' ? 'Not with your own AI: only Claude and OpenAI can search.' : 'For today\'s news, scores, prices and opening hours it says “let me check”, searches, and tells you what it found. Each search costs about a cent on top of the answer.'" inline><Switch v-model="talk.webSearch" :disabled="ai.provider === 'none' || ai.provider === 'local'" aria-label="Looks things up on the web" /></Field>
           <Field label="Shows text on its face" hint="Its eyes make way for big letters while it says the same thing, and come back by themselves a few seconds later. Ordinary conversation never has text. “Facts about itself”: its version, its address, its Wi-Fi and where the portal is, when you ask for them. “Figures too”: also when the answer is one number, like the height of a mountain or a sum.">
             <Segmented v-model="talk.onScreen" :options="onScreen" />
           </Field>
@@ -297,6 +338,7 @@ async function ask() {
             </div>
           </div>
           <p v-if="usage && !usage.priced" class="text-xs text-muted-foreground">This model's price isn't known here, so its answers are counted but not costed.</p>
+          <p v-if="ai.provider === 'local'" class="text-xs text-muted-foreground">Your own AI costs nothing, and the limit below doesn't stop it. What is counted here comes from Claude or OpenAI.</p>
           <p class="text-xs text-muted-foreground">An estimate from the tokens each answer used, at list prices in US dollars. Your bill from the AI company is what counts. Built-in commands never cost anything.</p>
           <Field label="Daily spending limit" hint="Off: no limit." inline><Switch v-model="limitOn" /></Field>
           <template v-if="limitOn">
