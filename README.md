@@ -146,7 +146,9 @@ start from what you see: a dark screen, no sound, no pairing code.
 
 ### FireBeetle 2 ESP32-S3
 
-The FireBeetle 2 has its own wiring on Build & flash, drawn as a picture of the board. The screen
+The FireBeetle 2 has its own wiring on Build & flash, drawn as a picture of the board. Turn
+the picture so its USB plug points the way yours does, and click a wire's name to give it your
+wire's colour. The screen
 goes on the board's GDI display pins (SCK 17, MOSI 15, CS 18, DC 3, RST 38, BL 21), the MAX7219
 on A4/A5/D12 and the microphone on D10/D11/MISO, all clear of the camera. The speaker amplifier,
 servos and touch use pins the camera connector shares (IO1, 2, 4 to 8), so unplug the camera if

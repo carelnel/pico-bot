@@ -3,6 +3,14 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.22.1 (2026-12-28)
+
+Only the server changes. Robots keep the firmware they have.
+
+- **The wiring picture can look like your own wiring.** On **Build & flash**, click a name in the picture, or the dot in the table under it, and give that wire the colour of the one you're using. Twelve usual wire colours, or any other.
+- **Turn the board the way it lies on your desk**: with the USB plug at the top, bottom, left or right. The pins move along and the words stay readable, so you can count from the end you are looking at.
+- Both are remembered in the browser you set them in, like the rest of that page.
+
 ## 0.22.0 (2026-12-27)
 
 Only the server changes. Robots keep the firmware they have.
