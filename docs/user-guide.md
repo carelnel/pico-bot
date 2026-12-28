@@ -394,7 +394,7 @@ unfolds. One line is unfolded at a time, so the menu stays short. The search at 
 
 | Page | For |
 | --- | --- |
-| My robots | Every robot, whether it is online, a mute for each, and an Overview to play with it and set up its Wi-Fi |
+| My robots | Every robot, whether it is online, a mute for each, and an Overview to talk to it, check its parts and set up its Wi-Fi |
 | Today | Timers, reminders, alarms, calendar, lists, notes; a box to type to it |
 | Sound & alerts (per robot) | Volume, brightness, sound modes, night mode, what it alerts you about |
 | Remote (per robot) | One screen for your phone: a talk button, a box to type in, and buttons for the rest |

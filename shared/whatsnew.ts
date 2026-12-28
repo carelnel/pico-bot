@@ -5,38 +5,17 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
-    version: '0.22.2',
-    title: 'It wears the face you chose',
-    note: 'Only the server changes: robots keep the firmware they have.',
-    items: [
-      { what: 'The face and chest you choose now stay, on birthdays and holidays too. If you like it to dress up and wear its mood, switch on "Let the day change its look".', to: '/studio' },
-      { what: 'Say "use your normal eyes" and it drops everything the day put on top.', to: '/commands' },
-      { what: 'Its look is set in one place, Face & chest. To make it pull a face for a moment, use Remote.', to: '/remote' },
-    ],
-  },
-  {
-    version: '0.22.1',
-    title: 'A wiring picture that looks like yours',
-    note: 'Only the server changes: robots keep the firmware they have.',
-    items: [
-      { what: 'Give each wire in the wiring picture the colour of the one you\'re using, and turn the board so the USB plug is where yours is.', to: '/firmware' },
-    ],
-  },
-  {
-    version: '0.23.0',
-    title: 'See which parts are connected',
-    note: 'Update the server first, then each robot from its page: this needs firmware 0.23.0.',
+    version: '0.24.0',
+    title: 'It wears the face you chose, and listens through your phone',
+    note: 'Update the server first, then each robot from its page. Only the check of its parts needs firmware 0.24.0.',
     items: [
       { what: 'Ask the robot which of its parts are really connected. It plays two tones and listens for them itself, so it can tell whether the amplifier and speaker work, and it lists the wires to check. Under Wi-Fi & update on its page.', to: '/' },
       { what: 'Fitted a microphone, speaker, arms, chest lights or touch sensor later? Switch it on from the same place, over Wi-Fi. No cable and no new files.', to: '/' },
-    ],
-  },
-  {
-    version: '0.24.0',
-    title: 'Talk to it through your phone',
-    note: 'Only the server changes: robots keep the firmware they have.',
-    items: [
+      { what: 'The face and chest you choose now stay, on birthdays and holidays too. If you like it to dress up and wear its mood, switch on "Let the day change its look".', to: '/studio' },
+      { what: 'Say "use your normal eyes" and it drops everything the day put on top.', to: '/commands' },
+      { what: 'Its look is set in one place, Face & chest. To make it pull a face for a moment, use Remote.', to: '/remote' },
       { what: 'Tap "Talk to ..." on Remote and speak into your phone, from another room if you like. The robot answers out loud itself; the phone stays quiet. The button helps you to the secure address that browsers want for the microphone.', to: '/remote' },
+      { what: 'Give each wire in the wiring picture the colour of the one you\'re using, and turn the board so the USB plug is where yours is.', to: '/firmware' },
     ],
   },
   {

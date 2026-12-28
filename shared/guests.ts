@@ -28,4 +28,4 @@ export const guestSpans = [
 export const guestCommands = ['expression', 'react', 'eyes', 'chest', 'matrix', 'say', 'gesture', 'text', 'sleep', 'clock'] as const
 
 /** Things to say to it that are never for a guest, whatever the link allows. ("Repeat that" would give away what the owner was just told; a look changes the robot's settings, and the pictures are the owner's own.) */
-export const guestNever = ['repeat', 'guard_start', 'guard_stop', 'update_self', 'speedtest', 'look_wear', 'picture_show']
+export const guestNever = ['repeat', 'guard_start', 'guard_stop', 'update_self', 'speedtest', 'look_wear', 'look_own', 'picture_show']

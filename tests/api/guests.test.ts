@@ -109,7 +109,7 @@ describe('guest links', () => {
       expect([ask, (await tell(ask)).say]).not.toEqual([ask, expect.stringMatching(/cake|blue pot|dentist/)])
     }
     // Nor its habits, its address or its look: those are the owner's too.
-    for (const ask of ['what are my habits', 'where is your portal', 'what is your ip address', 'what is on in august', 'switch to your evening look', 'update all robots', 'which lists do I have']) expect([ask, (await tell(ask)).chest]).toEqual([ask, 'mute'])
+    for (const ask of ['what are my habits', 'where is your portal', 'what is your ip address', 'what is on in august', 'switch to your evening look', 'use your normal eyes', 'update all robots', 'which lists do I have']) expect([ask, (await tell(ask)).chest]).toEqual([ask, 'mute'])
     // Nor what the owner was told a moment ago.
     await tell('what is on my shopping list', mine)
     expect((await tell('say that again')).say).not.toMatch(/cake/)

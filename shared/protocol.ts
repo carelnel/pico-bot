@@ -88,7 +88,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   /** Another Wi-Fi network to remember (for the next place it is plugged in), or one to forget. */
   // Which pins a presence sensor, a volume knob and the touch buttons are on (-1: not fitted). The robot restarts to use them.
   z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional(), btn_left: z.number().int().min(-1).max(48).optional(), btn_center: z.number().int().min(-1).max(48).optional(), btn_right: z.number().int().min(-1).max(48).optional(), btn_high: z.array(z.enum(buttonKeys)).max(3).optional(),
-    // 0.23: parts its config.py was made without (or with), switched on or off.
+    // 0.24: parts its config.py was made without (or with), switched on or off.
     audio: z.boolean().optional(), servos: z.boolean().optional(), matrix: z.enum(['max7219', 'ws2812', 'none']).optional(), touch: z.enum(['pad', 'cst816s', 'none']).optional() }),
   z.object({ type: z.literal('wifi'), ssid: z.string().min(1).max(32).optional(), password: z.string().max(64).optional(), forget: z.string().min(1).max(32).optional() }),
   /** 0.17: change to this network now and prefer it from then on. Without a password it uses the one it knows.
@@ -100,7 +100,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('wifi_scan'), seconds: z.number().min(0).max(120).optional() }),
   /** A look at every fitted part in turn, or at one of them (firmware/checkup.py). What it measured comes back as a note. */
   z.object({ type: z.literal('selftest'), part: z.enum(['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'button', 'buttons']).optional() }),
-  /** 0.23: look which parts are really connected (firmware/probe.py). The answer is the report `parts`. Only for robots with `findParts` among their capabilities. */
+  /** 0.24: look which parts are really connected (firmware/probe.py). The answer is the report `parts`. Only for robots with `findParts` among their capabilities. */
   z.object({ type: z.literal('find_parts') }),
   /** Fetch the program files from the server and restart with them. */
   z.object({ type: z.literal('update'), files: z.array(z.string().regex(/^[a-z0-9_]+\.py$/)).min(1).max(40), version: z.string().max(20) }),
