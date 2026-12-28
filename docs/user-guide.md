@@ -66,6 +66,18 @@ sentence under **Conversations** and type what you said: it corrects that word f
 You can also type to it: the box at the top of **Today** and the **Remote** page take anything
 you would say.
 
+### Talking through your phone
+
+On **Remote**, tap **Talk to ...** and speak into your phone, from the next room if you like. It
+stops listening when you stop talking; tap again if you are done sooner. The robot answers itself:
+its own voice, face and arms. The phone stays quiet and only shows what was heard and said. A guest
+link can do this too.
+
+Browsers give a page the microphone only at a secure (https) address. Opened at the usual address,
+the button offers to switch on the portal's secure address (port 8099) and takes you there. The
+first time the browser warns about the certificate, because this server made it itself. If you
+have a portal password, you sign in there once more.
+
 ### A robot in a shared room
 
 A robot on your desk calls you by the name under **Brain (AI) → Personality**. For one in a kitchen
@@ -95,6 +107,8 @@ asks you something, and all through a game.
 
 - **Rests.** After a few quiet minutes the eyes make way for a clock or weather face, dimmed at
   night. Choose which on **Face & chest**.
+- **Keeps the look you chose.** Its face and chest at rest are the ones set on **Face & chest**. With
+  **Let the day change its look** on, its mood, the hour, birthdays and holidays may go over them.
 - **Tells you things.** Reminders, alarms and timers you set, meetings from your calendar, rain
   on the way, strong wind, a high UV index (off until you switch it on), a morning briefing.
   **Sound & alerts** has a table of everything it can tell you
@@ -380,10 +394,10 @@ unfolds. One line is unfolded at a time, so the menu stays short. The search at 
 
 | Page | For |
 | --- | --- |
-| My robots | Every robot, whether it is online, a mute for each, and an Overview to play with it and set up its Wi-Fi |
+| My robots | Every robot, whether it is online, a mute for each, and an Overview to talk to it, check its parts and set up its Wi-Fi |
 | Today | Timers, reminders, alarms, calendar, lists, notes; a box to type to it |
 | Sound & alerts (per robot) | Volume, brightness, sound modes, night mode, what it alerts you about |
-| Remote (per robot) | One screen of buttons for your phone |
+| Remote (per robot) | One screen for your phone: a talk button, a box to type in, and buttons for the rest |
 | Stats | How much you talk, when, about what; your internet speed over time; badges |
 | Personality (per robot) | Its character: pick one, edit one, write your own |
 | Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |

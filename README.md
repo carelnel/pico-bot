@@ -44,7 +44,7 @@ talks back (Piper), and gives you a web portal to play with and configure every 
   a dance and a song. Ask it to make a face, draw a heart on its chest, count to ten or breathe
   with you for a minute.
 - **Feelings.** Call it names and it goes cross until you say sorry; praise leaves it chuffed.
-  Its resting face wears its mood, and every one of its faces, chest drawings and arm movements
+  Its resting face can wear its mood (**Let the day change its look**), and every one of its faces, chest drawings and arm movements
   turns up somewhere in daily use (the Face & chest page says where).
 - **Handy answers.** Quick sums, a stopwatch, how many days until Christmas or your birthday,
   sunrise and sunset, and "how was my day?".
@@ -146,7 +146,9 @@ start from what you see: a dark screen, no sound, no pairing code.
 
 ### FireBeetle 2 ESP32-S3
 
-The FireBeetle 2 has its own wiring on Build & flash, drawn as a picture of the board. The screen
+The FireBeetle 2 has its own wiring on Build & flash, drawn as a picture of the board. Turn
+the picture so its USB plug points the way yours does, and click a wire's name to give it your
+wire's colour. The screen
 goes on the board's GDI display pins (SCK 17, MOSI 15, CS 18, DC 3, RST 38, BL 21), the MAX7219
 on A4/A5/D12 and the microphone on D10/D11/MISO, all clear of the camera. The speaker amplifier,
 servos and touch use pins the camera connector shares (IO1, 2, 4 to 8), so unplug the camera if
@@ -181,7 +183,7 @@ calendar, music, memory, your own commands, AI keys) is shared by all of them.
   turning gears, Chronograph, Minimal and Orbit analog; Digital, Flip, Arcade and Peekaboo digital), with 12/24-hour time, seconds, date, time zone,
   a dimmed clock while it dozes, and a choice of what brings the eyes back (touch, talking to it,
   the portal).
-- **Remote**: one screen for your phone: type to it, make it say something, run words across
+- **Remote**: one screen for your phone: talk to it through the phone's microphone (the robot answers, not the phone), type to it, make it say something, run words across
   its chest, change its face. The portal can be added to a phone's home screen.
 - **Today**: running timers, reminders and alarms, the next days of your calendar, your
   lists, what it remembers, and what it told you by itself. A box at the top takes

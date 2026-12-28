@@ -156,7 +156,9 @@ the memory and the storage, and blinks the board's light. How to run a test is u
 
 **Unplug the board from USB whenever you change a wire.**
 
-The pins for each part and board are in [Wiring, part by part](wiring.md). Start on a breadboard
+The pins for each part and board are in [Wiring, part by part](wiring.md). **Build & flash** draws
+them as a picture of the board: turn it so the USB plug is where yours is, and click a wire's name
+to give it the colour of the wire you're using. Start on a breadboard
 with jumper wires; solder the final wiring only when everything has passed its test.
 
 | Order | Part | Test | It passes when |

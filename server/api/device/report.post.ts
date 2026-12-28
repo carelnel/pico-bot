@@ -1,9 +1,10 @@
 import { deviceReportSchema } from '../../../shared/protocol'
+import { setFoundParts } from '../../utils/connected'
 import { hideSecrets, report, setRobotFile, setRobotFiles, setRobotNetworks, setUpdate, updateOf } from '../../utils/diagnostics'
 import { authenticateRobot } from '../../utils/robots'
 
 // What a robot sends outside its heartbeat: a crash it wrote down before restarting, the list of
-// its files, one file's text, the Wi-Fi networks around it, or how far an update has got.
+// its files, one file's text, the Wi-Fi networks around it, the parts it found, or how far an update has got.
 export default defineEventHandler(async (event) => {
   const robot = authenticateRobot(event)
   const body = deviceReportSchema.safeParse((await readBody(event)) ?? {})
@@ -21,6 +22,8 @@ export default defineEventHandler(async (event) => {
     setRobotFile(robot.id, { at, name: r.name, size: r.size, text: hideSecrets(r.text), cut: Boolean(r.cut) })
   } else if (r.kind === 'networks') {
     setRobotNetworks(robot.id, { at, nets: r.nets.map(([ssid, rssi, locked, points, known]) => ({ ssid, rssi, locked: Boolean(locked), points, known: Boolean(known) })) })
+  } else if (r.kind === 'parts') {
+    setFoundParts(robot.id, r.parts.map(([part, state, detail]) => ({ part, state, detail })), r.pins ?? {})
   } else {
     const u = updateOf(robot.id)
     if (u && u.state !== 'done' && u.state !== 'failed') setUpdate(robot.id, { ...u, state: 'fetching', step: r.step, total: r.total })

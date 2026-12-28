@@ -256,7 +256,7 @@ const logWords: Record<string, string> = { in: 'The server asked', out: 'It repo
         </Card>
 
         <p v-if="status?.robot" class="px-2 text-sm text-pretty text-muted-foreground">
-          It shows up in the portal as <NuxtLink :to="`/robots/${status.robot.id}`" class="font-semibold text-primary">{{ status.robot.name }}</NuxtLink>: its overview has the buttons for faces, arms and things to say.
+          It shows up in the portal as <NuxtLink :to="`/robots/${status.robot.id}`" class="font-semibold text-primary">{{ status.robot.name }}</NuxtLink>: its overview has the buttons for its arms and things to say, and Remote those for its faces.
           It is online while this tab is open, and follows you around the portal in a corner.
         </p>
       </div>

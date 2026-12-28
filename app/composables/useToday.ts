@@ -5,6 +5,7 @@ export interface TodayReminder { id: number; robotId: string | null; kind: 'remi
 export interface TodayItem { id: number; list: string; text: string; done: boolean; createdAt: string }
 export interface TodayEvent { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string; localId?: number }
 export interface TodayNote { id: number; robotId: string | null; kind: string; text: string; delivery: string; createdAt: string; deliveredAt: string | null }
+export interface Worn { theme: string | null; expression: string | null; chest: string | null; season: string | null; why: string }
 export interface TodayRobot {
   id: string
   name: string
@@ -17,8 +18,10 @@ export interface TodayRobot {
   mood: { key: string; label: string; why: string; emoji: string; expression: string }
   days: number
   special: string | null
-  /** The face theme it wears today instead of the chosen one (the "Dresses up" habit), and why. */
-  dressed: { theme: string; why: string } | null
+  /** Today's own occasion ("birthday_owner"), for the looks that go with it. */
+  occasion: string | null
+  /** What it wears at rest right now instead of what was chosen (only when the day may change its look), and why. */
+  worn: Worn | null
   nextFidgetIn: number | null
   /** Its own sound mode and mute, and whether its night mode is on. */
   sound: { mode: Settings['sound']['mode']; night: boolean; muted: boolean; until: string }

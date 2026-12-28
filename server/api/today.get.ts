@@ -1,7 +1,7 @@
 import { knownEvents, allLocalEvents } from '../utils/calendar'
 import { focusFor } from '../utils/day'
 import { isRinging, recentNotifications, soundNow } from '../utils/notify'
-import { quirkStatus } from '../utils/quirks'
+import { quirkStatus, wornToday } from '../utils/quirks'
 import { allLists, isOwnList } from '../utils/lists'
 import { listItems, memories, pastReminders, pendingReminders } from '../utils/reminders'
 import { listRobots } from '../utils/robots'
@@ -24,8 +24,8 @@ export default defineEventHandler((event) => {
       now: new Date().toISOString(), timeZone: timeZone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       reminders: [], past: [], lists: { shopping: [], todo: [] }, memories: [], events: [], ownEvents: 0, notifications: [], weather: robotWeatherNow(),
       robots: robots.map((r) => {
-        const { dressed } = quirkStatus(r)
-        return { id: r.id, name: r.name, online: r.online, ringing: isRinging(r.id), dressed: dressed && { theme: dressed.theme, why: '' }, sound: soundNow(settingsFor(r.id)) }
+        const worn = wornToday(r)
+        return { id: r.id, name: r.name, online: r.online, ringing: isRinging(r.id), worn: worn && { ...worn, why: '' }, sound: soundNow(settingsFor(r.id)) }
       }),
     }
   }

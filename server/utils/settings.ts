@@ -8,7 +8,7 @@ import { faceTheme, retiredThemes } from '../../shared/face'
 import { allChestAnimations, frameBytes } from '../../shared/chest'
 import { WAKE_PORT } from '../../shared/wake'
 import { robotButtons } from '../../shared/buttons'
-import { seasonFor } from '../../shared/seasons'
+import { seasonWorn } from '../../shared/seasons'
 import { robotTones } from '../../shared/tones'
 import { kvGet, now, parseJson, useDb } from './db'
 import { doorIdentity, doorPort } from './cert'
@@ -226,7 +226,7 @@ export function robotConfig(settings: Settings, live: { focus?: boolean; idleExp
   const custom = Object.fromEntries(chest.custom.map((c) => [c.key, { frames: c.frames.map(frameBytes), ms: c.frameMs }]))
   // A seasonal look (snow, hearts, bats): the one chosen, or today's own when it follows the calendar.
   const today = zonedDate(validTimeZone(clock.timeZone))
-  const season = seasonFor(face.seasonal, today.getMonth() + 1, today.getDate(), live.special) ?? ''
+  const season = seasonWorn(face, today.getMonth() + 1, today.getDate(), live.special) ?? ''
   const config = {
     name: ai.robotName,
     pollMs: POLL_MS,

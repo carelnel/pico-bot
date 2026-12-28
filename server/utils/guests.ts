@@ -74,7 +74,7 @@ export const mayUse = (guest: Pick<GuestLink, 'robots'>, robotId: string): boole
 /** All that a guest's browser may ask for: what the Remote page needs. */
 export function guestMay(guest: GuestLink, method: string, path: string): boolean {
   if (method === 'GET') return ['/api/robots', '/api/settings', '/api/today', '/api/weather'].includes(path)
-  const m = method === 'POST' ? /^\/api\/robots\/([A-Za-z0-9_-]{1,64})\/(commands|tell|stop)$/.exec(path) : null
+  const m = method === 'POST' ? /^\/api\/robots\/([A-Za-z0-9_-]{1,64})\/(commands|tell|stop|listen|heard)$/.exec(path) : null
   return Boolean(m && mayUse(guest, m[1]!))
 }
 

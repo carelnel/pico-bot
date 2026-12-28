@@ -797,6 +797,13 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       return { ...look, say: await say('goodbye'), after: 'clock' }
 
     // --- showing off ---
+    case 'look_own': {
+      // Somebody may have called a saved look "Normal": then that is the one they mean.
+      const saved = match.target && !dry ? findLook(listLooks(), match.target) : null
+      if (saved) wearLook(saved as Look, who)
+      if (!dry) updateSection('face', { followsDay: false }, who)
+      return { ...look, say: await say('look_own') }
+    }
     case 'look_wear': {
       const looks = dry ? [{ name: 'Evening' }, { name: 'Work' }] : listLooks()
       if (!looks.length) return { ...look, expression: 'confused', chest: 'off', say: await say('look_none') }
@@ -2016,16 +2023,15 @@ export async function previewReply(text: string, personalityId?: string, robotId
 }
 
 /**
- * A sentence typed in the portal as if it was said to this robot. Everything happens for real: the
+ * A sentence typed in the portal (or spoken into a phone there) as if it was said to this robot. Everything happens for real: the
  * timer starts, the reminder is kept, and the robot answers out loud (or on its chest, when muted).
  */
-export async function tellRobot(robotId: string, text: string) {
-  const started = Date.now()
+export async function tellRobot(robotId: string, text: string, hearing: Hearing = { how: 'typed' }, started = Date.now()) {
   const settings = settingsFor(robotId)
   const wasMuted = settings.sound.muted
   // The voice is made while the AI is still writing, so it is ready sooner.
   const speaker = wasMuted ? null : speakLive(await voiceFor(robotId))
-  const steps = follow({ how: 'typed' })
+  const steps = follow(hearing)
   void speaker?.first.then((ok) => ok && steps.voiced())
   const reply = await respond(robotId, text, { onSentence: (s) => {
     steps.words()

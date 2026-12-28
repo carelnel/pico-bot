@@ -72,7 +72,7 @@ describe('guest links', () => {
       if (r.status !== 403) opened.push(`${method} ${path}`)
       expect([path, r.status]).not.toEqual([path, 401])
     }
-    expect(opened.sort()).toEqual(['GET /api/robots', 'GET /api/settings', 'GET /api/today', 'GET /api/weather', 'POST /api/robots/pb-pico/commands', 'POST /api/robots/pb-pico/stop', 'POST /api/robots/pb-pico/tell'])
+    expect(opened.sort()).toEqual(['GET /api/robots', 'GET /api/settings', 'GET /api/today', 'GET /api/weather', 'POST /api/robots/pb-pico/commands', 'POST /api/robots/pb-pico/heard', 'POST /api/robots/pb-pico/listen', 'POST /api/robots/pb-pico/stop', 'POST /api/robots/pb-pico/tell'])
     // Not by spelling it another way either, and not the portal's own password.
     for (const path of ['/api/robots/../backup', '/api//backup', '/api/backup?x=/api/robots', '/api/robots/pb-pico/commands/../../../backup']) expect([401, 403, 404]).toContain((await theirs(path)).status)
     expect((await theirs('/api/auth/password', { method: 'PUT', body: { next: 'taken over' } })).status).toBe(403)
@@ -109,7 +109,7 @@ describe('guest links', () => {
       expect([ask, (await tell(ask)).say]).not.toEqual([ask, expect.stringMatching(/cake|blue pot|dentist/)])
     }
     // Nor its habits, its address or its look: those are the owner's too.
-    for (const ask of ['what are my habits', 'where is your portal', 'what is your ip address', 'what is on in august', 'switch to your evening look', 'update all robots', 'which lists do I have']) expect([ask, (await tell(ask)).chest]).toEqual([ask, 'mute'])
+    for (const ask of ['what are my habits', 'where is your portal', 'what is your ip address', 'what is on in august', 'switch to your evening look', 'use your normal eyes', 'update all robots', 'which lists do I have']) expect([ask, (await tell(ask)).chest]).toEqual([ask, 'mute'])
     // Nor what the owner was told a moment ago.
     await tell('what is on my shopping list', mine)
     expect((await tell('say that again')).say).not.toMatch(/cake/)

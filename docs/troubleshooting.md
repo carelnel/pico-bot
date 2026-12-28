@@ -218,9 +218,20 @@ Board test 4 settles it: [`04_matrix.py`](../boardtests/04_matrix.py).
 
 1. Portal → **Sound & alerts**: is it muted, on *Visual only* or *Do not disturb*, or is the volume at 0? A volume knob that was pushed mutes it too.
 2. Portal → **Voice** → press **Try**. No sound in the browser either means no voice is installed: download one in the **Voice library**, or run `pico-bot models` on the server.
-3. Sound in the browser but not from the robot: run board test 5. It plays four notes and, on an ESP32-S3, finds swapped wires.
-4. The speaker goes on the amplifier's two output terminals only. Neither wire goes to GND.
-5. FireBeetle: unplug the camera's ribbon cable. It shares the amplifier's pins.
+3. Sound in the browser but not from the robot: the robot's page → **Wi-Fi & update** → **What is connected**. If the microphone and speaker are listed as *Not switched on*, its program was made without them: switch them on there. If they are on, press **Check what is connected**: it plays two tones, listens for them with its own microphone and says which wires to look at.
+4. No answer there either: run board test 5. It plays four notes and, on an ESP32-S3, finds swapped wires.
+5. The speaker goes on the amplifier's two output terminals only. Neither wire goes to GND. Header pins that are pushed through the amplifier's board but not soldered are the most common fault.
+6. FireBeetle: unplug the camera's ribbon cable. It shares the amplifier's pins.
+
+Board test 5 settles it: [`05_speaker.py`](../boardtests/05_speaker.py).
+
+### It only beeps or hisses, whatever it should say
+
+**Most likely:** One of the amplifier's three signal wires (BCLK, LRC, DIN) is loose or on the wrong pin. The speaker itself is fine.
+
+1. The robot's page → **Wi-Fi & update** → **What is connected** → **Check what is connected**. It listens to itself, tries the wires in the other orders on an ESP32-S3, and names the ones that are swapped.
+2. Without a working microphone: run board test 5, which does the same and asks you what you hear.
+3. No order works: one of the three is loose. Check the solder at the amplifier, and prove each wire with board test 9.
 
 Board test 5 settles it: [`05_speaker.py`](../boardtests/05_speaker.py).
 

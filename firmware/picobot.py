@@ -19,7 +19,7 @@ import net
 import ota
 from chest import Chest, Max7219, NeoMatrix
 from face import Face
-from gc9a01 import GC9A01
+from gc9a01 import GC9A01, read_id
 
 P = config.PINS
 SETTLE_S = 60
@@ -54,9 +54,17 @@ class Robot:
         for section in ('face', 'chest', 'voice', 'motion', 'wake'):
             if section not in self.cfg:
                 self.cfg[section] = {}
+        # Parts that were switched on from the portal after the robot was built.
+        import inputs
+        inputs.switch(config, net.load_state().get('parts') or {})
         # miso=None: the screen never answers, and an unset MISO takes the bus's default pin. On an
         # ESP32-S3, SPI(2)'s default MISO is GPIO37, one of the octal PSRAM's pins: taking it resets
         # the board at once.
+        self.screen_id = False
+        try:
+            self.screen_id = read_id(P['lcd_sck'], P['lcd_mosi'], P['lcd_cs'], P['lcd_dc'], P['lcd_rst'])
+        except Exception as e:
+            print('screen id:', e)
         spi = machine.SPI(config.LCD_SPI_ID, baudrate=config.LCD_BAUD, polarity=0, phase=0,
                           sck=machine.Pin(P['lcd_sck']), mosi=machine.Pin(P['lcd_mosi']), miso=None)
         self.display = GC9A01(spi, P['lcd_cs'], P['lcd_dc'], P['lcd_rst'], P.get('lcd_bl', -1), config.LCD_MADCTL)
@@ -109,6 +117,7 @@ class Robot:
             for key in ('btn_left', 'btn_center', 'btn_right'):
                 if key not in parts:
                     parts[key] = P.get(key, -1)
+        self.fitted = parts         # (probe.py asks each of them whether it is there)
         self.presence = None
         self.knob = None
         self.buttons = []
@@ -732,7 +741,9 @@ class Robot:
                              # Drawings with an answer: a die, a coin, the moon.
                              'sketches': 1,
                              # Conversations: it listens again by itself after an answer.
-                             'talk': 1},
+                             'talk': 1,
+                             # Looking which parts are really connected (probe.py).
+                             'findParts': 1},
         }
         shown = None
         failures = 0
@@ -1150,7 +1161,7 @@ class Robot:
             # Something else was picked for its face, and not just for a moment. (Asleep or as a clock it
             # keeps its timer in mind: that is back when it wakes.)
             self.drop_panels(*(() if kind == 'expression' else ('picture', 'playing')))
-        if self.show and kind in ('picture', 'say', 'listen', 'sleep', 'music', 'selftest', 'mic_check', 'update', 'reboot', 'parts', 'identify', 'wifi_join'):
+        if self.show and kind in ('picture', 'say', 'listen', 'sleep', 'music', 'selftest', 'find_parts', 'mic_check', 'update', 'reboot', 'parts', 'identify', 'wifi_join'):
             self.stop_show()            # one thing at a time
             for _ in range(20):
                 if not self.show:
@@ -1316,6 +1327,11 @@ class Robot:
                 return
             elif kind == 'parts':
                 # New pins only count from the next start, so it restarts (as it does for an update).
+                import inputs
+                why = inputs.switch_trouble(config, cmd, self.fitted)
+                if why:
+                    self.done.append({'id': cmd['id'], 'ok': False, 'error': why})
+                    return
                 self.parts(cmd)
                 self.done.append({'id': cmd['id'], 'ok': True})
                 try:
@@ -1339,6 +1355,24 @@ class Robot:
                         self.motion.gesture('center')   # arms back where they rest
                 for what, detail in found:
                     self.note(what, detail)
+            elif kind == 'find_parts':
+                if self.busy or self.asking or self.talking:
+                    ok, error = False, 'busy'
+                else:
+                    await self.stop_music()
+                    self.busy = True
+                    if self.wake:
+                        await asyncio.sleep_ms(400)     # (it lets go of the microphone when it sees "busy")
+                    self.face.show_text('PARTS ?')
+                    try:
+                        import probe
+                        found, pins = probe.run(self), probe.wires(self)
+                    finally:
+                        self.busy = False
+                        sys.modules.pop('probe', None)
+                        sys.modules.pop('checkup', None)
+                        self.idle()
+                    await self.send_report({'kind': 'parts', 'parts': found, 'pins': pins})
             elif kind == 'music':
                 if not self.audio:
                     ok, error = False, 'no speaker fitted'
@@ -1755,12 +1789,16 @@ class Robot:
         return going
 
     def parts(self, cmd):
-        """The portal says which pins a presence sensor, a knob and the buttons are on (-1: not fitted)."""
+        """The portal says which pins a presence sensor, a knob and the buttons are on (-1: not
+        fitted), or switches a part on or off that its config.py says otherwise about."""
         state = net.load_state()
         parts = dict(state.get('parts') or {})
         for key in ('presence_pin', 'enc_clk', 'enc_dt', 'enc_sw', 'enc_steps', 'enc_reverse', 'btn_left', 'btn_center', 'btn_right', 'btn_high'):
             if key in cmd:
                 parts[key] = cmd[key]
+        for key in ('audio', 'servos', 'matrix', 'touch'):      # (see inputs.switch)
+            if key in cmd:
+                parts[key] = [cmd[key], config.BUILT[key]]
         state['parts'] = parts
         # On trial until it has run for a minute with them: main.py forgets them if it can't start.
         state['partsNew'] = True

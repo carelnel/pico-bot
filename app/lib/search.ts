@@ -55,7 +55,7 @@ export const searchEntries: SearchEntry[] = [
     ['Notifications through the ntfy app', 'The ntfy app', 'push notify topic android iphone'],
     ['What goes to your phone, and when', 'What and when', 'out away always reminders alarms calendar'],
   ]),
-  ...on('Remote', '/remote', [['Remote control for your phone', undefined, 'buttons faces gestures say home screen app'], ['Announce something to a room or to every robot', undefined, 'message tell intercom broadcast dinner is ready kitchen everyone']]),
+  ...on('Remote', '/remote', [['Talk to it through your phone\'s microphone', undefined, 'speak voice mic say listen far away another room intercom'], ['Remote control for your phone', undefined, 'buttons faces gestures say home screen app'], ['Announce something to a room or to every robot', undefined, 'message tell intercom broadcast dinner is ready kitchen everyone']]),
   ...on('Virtual robot', '/virtual', [
     ['Try the robot in your browser', undefined, 'simulator emulator pretend demo test without parts before hardware preview'],
     ['Talk to the virtual robot with your microphone', 'Microphone', 'mic https secure address speak talk type certificate'],
@@ -84,7 +84,7 @@ export const searchEntries: SearchEntry[] = [
   ...on('Personality', '/personality', [['Choose or write a personality', undefined, 'character grumble pico replies markdown tone']]),
   ...on('Quirks & habits', '/quirks', [
     ['Liveliness and chattiness', 'A life of its own', 'calm balanced lively talkative'],
-    ['Quirks: fidgets, moods, greetings, celebrations', 'Its quirks', 'peekaboo musings petting pat lonely dress up doodles'],
+    ['Quirks: fidgets, moods, greetings, celebrations', 'Its quirks', 'peekaboo musings petting pat lonely doodles'],
     ['Hourly chime', 'Habits', 'on the hour cuckoo'],
     ['Break reminders', 'Habits', 'stretch stand up'],
     ['Water reminders', 'Habits', 'drink hydrate'],
@@ -123,6 +123,7 @@ export const searchEntries: SearchEntry[] = [
   ]),
   ...on('Face & chest', '/studio', [
     ['Copy a look to another robot', undefined, 'same settings duplicate clone share robots'],
+    ['Always wear the look I chose, or let the day change it', 'Let the day change its look', 'dress up birthday cake star sparkle eyes mood default normal habit override stop'],
     ['Face theme', 'Face theme', 'eyes classic soft sparkle scanner pixel style'],
     ['Eye colour', 'Colours', 'color'],
     ['Screen background colour', 'Colours', 'color black'],
@@ -252,7 +253,7 @@ export const searchEntries: SearchEntry[] = [
     ['Choose your board', 'Your board', 'pico esp32 firebeetle'],
     ['Robot name and Wi-Fi', 'Name and Wi-Fi', 'ssid password network server address'],
     ['Which parts are fitted', 'What\'s fitted', 'microphone speaker servos touch presence knob matrix'],
-    ['Wiring and pins', 'Wiring', 'gpio connect diagram pinout'],
+    ['Wiring and pins', 'Wiring', 'gpio connect diagram pinout picture wire color colour rotate turn usb'],
     ['Set up a board from the browser', 'Put it on the board', 'usb cable flash install micropython without thonny chrome edge plug in new'],
     ['Download the firmware', 'Download', 'zip files micropython'],
     ['Step by step: setting up the board', 'Step by step', 'thonny install flash copy guide instructions'],

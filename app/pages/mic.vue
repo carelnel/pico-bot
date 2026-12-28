@@ -106,7 +106,7 @@ const can = computed(() => Boolean(robot.value?.online && robot.value.capabiliti
 
     <EmptyState v-if="!robot" title="No robot to listen with yet">Pair a robot first. Its microphone and speaker are tested here.<template #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template></EmptyState>
     <EmptyState v-else-if="robot.virtual" :title="`${robot.name} uses your computer's microphone`" expression="happy">It lives in your browser, so its microphone and speaker are those of this computer. Pick a robot of your own above.</EmptyState>
-    <EmptyState v-else-if="robot.capabilities.audio === false" :title="`${robot.name} has no microphone or speaker`">It was set up without them. If you have fitted them since, set it up again with "Microphone and speaker" on.<template #action><Button as-child class="rounded-xl"><NuxtLink to="/firmware">Build &amp; flash</NuxtLink></Button></template></EmptyState>
+    <EmptyState v-else-if="robot.capabilities.audio === false" :title="`${robot.name} has no microphone or speaker`">It was set up without them. If you have fitted them since, switch them on on its page, under "What is connected".<template #action><Button as-child class="rounded-xl"><NuxtLink :to="`/robots/${robot.id}?tab=wifi`">Switch them on</NuxtLink></Button></template></EmptyState>
 
     <div v-else class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
       <Card class="min-w-0 gap-5 px-6">

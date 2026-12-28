@@ -3,6 +3,41 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.24.0 (2026-12-28)
+
+Update the server first, then each robot from its page. Only **What is connected** and switching parts on need firmware 0.24.0; everything else works at once.
+
+### It wears the face you chose
+
+- **The look you choose on Face & chest now stays, whatever day it is.** Until now four habits could go over it: its mood on its face, the day on its chest, the Sparkle eyes on birthdays and holidays, and the seasonal looks. On a birthday that gave you star eyes, an excited face and a cake, whatever the resting face said, and **Stop dressing up** only stopped the eyes. After this update none of them happens unless you ask for it. The festive faces in between stay away too; it still wishes you a happy birthday once.
+- **One switch brings them back**: **Face & chest → Let the day change its look**, for each robot, with the habits it covers right under it. They are no longer on **Quirks & habits**. A seasonal look you picked yourself ("Always: Snow") stays on.
+- **With the switch on, the previews show what the robot wears**, on every page, with what is different, why, and one button that ends all of it. The robot follows within a few seconds.
+- **"Use your normal eyes"**, "go back to your default face" or "stop dressing up" does the same by voice.
+- **Face & chest is the only place for its look.** The face and chest buttons on a robot's own page are gone. To make it pull a face for a moment, use **Remote**.
+
+### Talk to it through your phone
+
+- **Talk to the robot through your phone.** **Remote** has a **Talk to ...** button: tap it and speak into your phone, from another room if you like. It stops listening when you stop talking. The robot gives the answer itself, with its own voice, face and arms; the phone stays quiet and shows what was heard and said. The robot looks like it is listening while you speak.
+- It understands everything it does when you talk to it directly. A guest link can use it too, and is answered the way a guest is.
+- Browsers only give a page the microphone at a secure (https) address. Opened at the usual address, the button offers to switch on the portal's secure address and takes you to Remote there, with the same robot.
+
+### See which parts are connected
+
+- **What is connected**, on a robot's page under **Wi-Fi & update**: the robot checks its parts and the portal shows each one as connected, not found, or wrongly wired, with the wires to check and the pins they go to.
+- **It can hear its own speaker.** An amplifier only takes sound in and has no way to say it is there. So the robot plays two tones and listens for them with its microphone. It tells the right tones from a steady beep or a hiss, which mean that a signal wire is loose or in the wrong place. When it does not hear them, it checks whether the amplifier's wires touch each other, GND or power, and (on an ESP32-S3) tries them in the other orders and says which ones are swapped.
+- The microphone, the presence sensor, the knob and the touch buttons answer by themselves, and so do screens that tell which chip they have. The chest lights and the arms can't: the robot shows them to you and asks whether it worked.
+
+### Switch a part on later, over Wi-Fi
+
+- A robot whose program was made without a microphone and speaker, arms, chest lights or touch sensor can now be told that they are there. It restarts and uses them. Before, that took making the files again and copying them over the cable.
+- It says no when another part is on one of the pins, and forgets the change when it can't start with it.
+
+### A wiring picture that looks like yours
+
+- **The wiring picture can look like your own wiring.** On **Build & flash**, click a name in the picture, or the dot in the table under it, and give that wire the colour of the one you're using. Twelve usual wire colours, or any other.
+- **Turn the board the way it lies on your desk**: with the USB plug at the top, bottom, left or right. The pins move along and the words stay readable, so you can count from the end you are looking at.
+- Both are remembered in the browser you set them in, like the rest of that page.
+
 ## 0.22.0 (2026-12-27)
 
 Only the server changes. Robots keep the firmware they have.
