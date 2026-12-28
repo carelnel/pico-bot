@@ -84,7 +84,7 @@ export const searchEntries: SearchEntry[] = [
   ...on('Personality', '/personality', [['Choose or write a personality', undefined, 'character grumble pico replies markdown tone']]),
   ...on('Quirks & habits', '/quirks', [
     ['Liveliness and chattiness', 'A life of its own', 'calm balanced lively talkative'],
-    ['Quirks: fidgets, moods, greetings, celebrations', 'Its quirks', 'peekaboo musings petting pat lonely dress up doodles'],
+    ['Quirks: fidgets, moods, greetings, celebrations', 'Its quirks', 'peekaboo musings petting pat lonely doodles'],
     ['Hourly chime', 'Habits', 'on the hour cuckoo'],
     ['Break reminders', 'Habits', 'stretch stand up'],
     ['Water reminders', 'Habits', 'drink hydrate'],
@@ -123,6 +123,7 @@ export const searchEntries: SearchEntry[] = [
   ]),
   ...on('Face & chest', '/studio', [
     ['Copy a look to another robot', undefined, 'same settings duplicate clone share robots'],
+    ['Always wear the look I chose, or let the day change it', 'Let the day change its look', 'dress up birthday cake star sparkle eyes mood default normal habit override stop'],
     ['Face theme', 'Face theme', 'eyes classic soft sparkle scanner pixel style'],
     ['Eye colour', 'Colours', 'color'],
     ['Screen background colour', 'Colours', 'color black'],

@@ -5,6 +5,16 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.22.2',
+    title: 'It wears the face you chose',
+    note: 'Only the server changes: robots keep the firmware they have.',
+    items: [
+      { what: 'The face and chest you choose now stay, on birthdays and holidays too. If you like it to dress up and wear its mood, switch on "Let the day change its look".', to: '/studio' },
+      { what: 'Say "use your normal eyes" and it drops everything the day put on top.', to: '/commands' },
+      { what: 'Its look is set in one place, Face & chest. To make it pull a face for a moment, use Remote.', to: '/remote' },
+    ],
+  },
+  {
     version: '0.22.0',
     title: 'Your lights and devices, by voice',
     note: 'Only the server changes: robots keep the firmware they have.',

@@ -3,8 +3,7 @@ import { boardName, boards, pinsTaken } from '~~/shared/boards'
 import { buttonKeys, buttonLabels } from '~~/shared/buttons'
 import type { ButtonKey } from '~~/shared/buttons'
 import { AlarmClock, ArrowLeft, BellOff, Stethoscope, BrainCircuit, Ear, Hand, LoaderCircle, CircleAlert, CircleCheck, MessageCircle, Pencil, Power, RotateCcw, Send, Target, Trash2, Type, Wand2, Search, Radar } from '@lucide/vue'
-import { allChestAnimations } from '~~/shared/chest'
-import { expressions, faceTheme, gestures } from '~~/shared/face'
+import { gestures } from '~~/shared/face'
 import type { Command, CommandRecord, RobotSummary } from '~~/shared/protocol'
 import { signalWords } from '~~/shared/signal'
 import { ago, when } from '~/lib/time'
@@ -12,11 +11,11 @@ import { robotSettingsPages } from '~/lib/nav'
 import { faceLook } from '~~/shared/settings'
 import { clockPalette } from '~~/shared/clock'
 import { reactions } from '~~/shared/reactions'
-import { seasonFor } from '~~/shared/seasons'
+import { seasonWorn } from '~~/shared/seasons'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
-const { save, load: loadSettings } = useSettings()
+const { load: loadSettings } = useSettings()
 const { robots, refresh: refreshRobots } = useRobots()
 const settings = computed(() => settingsOf(id.value))
 // The settings pages in the menu are about the robot you opened last.
@@ -24,10 +23,10 @@ watch(id, (now) => setCurrentRobot(now), { immediate: true })
 const robot = ref<RobotSummary | null>(null)
 useHead({ title: () => `${robot.value?.name ?? 'Robot'} · Pico-Bot` })
 const history = ref<CommandRecord[]>([])
-type Tab = 'face' | 'chest' | 'speak' | 'move' | 'more' | 'wifi'
-const tabKeys: Tab[] = ['face', 'chest', 'speak', 'move', 'more', 'wifi']
+type Tab = 'speak' | 'move' | 'more' | 'wifi'
+const tabKeys: Tab[] = ['speak', 'move', 'more', 'wifi']
 // A link can open a tab: /robots/pb-1?tab=wifi
-const tab = ref<Tab>(tabKeys.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'face')
+const tab = ref<Tab>(tabKeys.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'speak')
 watch(() => route.query.tab, (t) => tabKeys.includes(t as Tab) && (tab.value = t as Tab))
 const activity = ref<'commands' | 'conversations'>('commands')
 // What was said, beside the robot (or under its face on a phone).
@@ -94,26 +93,19 @@ watch(findQuery, load)
 // The preview follows what the robot says it is doing; right after a button press, it shows the
 // new look straight away instead of waiting for the next heartbeat.
 const face = computed(() => settings.value?.face)
-const look = computed(() => faceLook(face.value, mine.value?.dressed?.theme))
-// The "Dresses up" habit puts the Sparkle face on for birthdays and holidays. Said here, because a
-// robot that suddenly has other eyes than the ones picked looks like a fault.
-async function stopDressingUp() {
-  if (!settings.value) return
-  const ok = await save('quirks', { ...settings.value.quirks, on: { ...settings.value.quirks.on, dressUp: false } }, true)
-  if (ok) {
-    await refreshToday()
-    useToast().good('Done. It goes back to the face you chose within half a minute.')
-  }
-}
-
-const anims = computed(() => allChestAnimations(settings.value?.chest.custom ?? []))
+const look = computed(() => faceLook(face.value, mine.value?.worn?.theme))
+/** The seasonal look it wears: the one chosen, or today's if it may follow the day. */
+const wearing = computed(() => {
+  const now = new Date()
+  return face.value ? mine.value?.worn?.season ?? seasonWorn(face.value, now.getMonth() + 1, now.getDate()) : null
+})
 const shown = computed(() => {
   const s = robot.value?.state ?? {}
   const thinking = preview.thinking || s.mode === 'thinking' || s.expression === 'neural'
   return {
-    expression: preview.expression || faceShown(s) || face.value?.idleExpression || 'neutral',
+    expression: preview.expression || faceShown(s) || mine.value?.worn?.expression || face.value?.idleExpression || 'neutral',
     // Nothing reported (it is off): its resting face and chest.
-    chest: preview.chest || s.chest || settings.value?.chest.idleAnimation || 'heartbeat',
+    chest: preview.chest || s.chest || mine.value?.worn?.chest || settings.value?.chest.idleAnimation || 'heartbeat',
     thinking,
   }
 })
@@ -246,17 +238,6 @@ async function send(command: Command, quiet = false) {
   }
   return done
 }
-function face_(name: string) {
-  preview.expression = name
-  preview.thinking = false
-  hold()
-  send({ type: 'expression', name: name as never, seconds: 8 })
-}
-function chest(name: string) {
-  preview.chest = name
-  hold()
-  send({ type: 'chest', name: name as never, seconds: 10 })
-}
 // A reaction: its face, chest and arms together. The robot plays it by itself; the picture here plays along.
 const robotPreview = useTemplateRef<{ react: (name: string) => void }>('robotPreview')
 function react(name: string) {
@@ -264,10 +245,6 @@ function react(name: string) {
   robotPreview.value?.react(name)
   send({ type: 'react', name: name as never })
 }
-const wearing = computed(() => {
-  const now = new Date()
-  return face.value ? seasonFor(face.value.seasonal, now.getMonth() + 1, now.getDate()) : null
-})
 function gesture(name: string) {
   preview.gesture = null
   nextTick(() => (preview.gesture = name))
@@ -301,8 +278,6 @@ async function remove() {
 
 const modeWords: Record<string, string> = { idle: 'awake', listening: 'listening', thinking: 'thinking', speaking: 'talking', sleeping: 'asleep', clock: 'resting', rescue: 'in rescue mode' }
 const tabs = [
-  { value: 'face' as const, label: 'Face' },
-  { value: 'chest' as const, label: 'Chest' },
   { value: 'speak' as const, label: 'Speak' },
   { value: 'move' as const, label: 'Move' },
   { value: 'more' as const, label: 'More' },
@@ -378,10 +353,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
           <p class="text-center text-xs text-muted-foreground">
             {{ robot.online ? `Live · ${modeWords[robot.state.mode ?? 'idle'] ?? robot.state.mode}` : `Offline · last seen ${ago(robot.lastSeen)}` }}<template v-if="mine && !rescue"> · feeling {{ mine.mood.label }} {{ mine.mood.emoji }}</template>
           </p>
-          <p v-if="mine?.dressed && !rescue" class="flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-background/60 px-4 py-2 text-center text-xs">
-            <span>Dressed up for {{ mine.dressed.why }}: wearing the {{ faceTheme(mine.dressed.theme).label }} face today.</span>
-            <Button size="sm" variant="outline" class="h-7 rounded-full" @click="stopDressingUp">Stop dressing up</Button>
-          </p>
+          <DayLookNote v-if="mine?.worn && !rescue" :robot-id="robot.id" :worn="mine.worn" />
           <ChatToggle v-model="chatOpen" />
           <ChatHistory v-if="chatOpen && !chatBeside" :robot-id="robot.id" :name="robot.name" class="w-full" box-class="max-h-[50dvh]" />
           <Button v-if="mine?.ringing" variant="destructive" class="w-full rounded-xl" @click="stopRinging"><BellOff /> Stop ringing</Button>
@@ -419,39 +391,12 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
         <ChatCard v-if="chatOpen && chatBeside" :robot-id="robot.id" :name="robot.name" @close="chatOpen = false" />
         <Card class="gap-5 px-5 sm:px-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-lg font-extrabold">Play with {{ robot.name }}</h2>
+            <h2 class="text-lg font-extrabold">Tell {{ robot.name }} what to do</h2>
             <Segmented v-model="tab" :options="tabs" size="sm" />
           </div>
+          <p v-if="tab !== 'wifi'" class="-mt-3 text-sm text-muted-foreground">How it looks is set on <NuxtLink to="/studio" class="font-semibold text-primary">Face &amp; chest</NuxtLink>. To try out faces and chest drawings for a moment, use the <NuxtLink to="/remote" class="font-semibold text-primary">Remote</NuxtLink>.</p>
 
-          <div v-if="tab === 'face'" class="grid grid-cols-4 gap-2 sm:gap-3 xl:grid-cols-8">
-            <button
-              v-for="e in expressions"
-              :key="e.key"
-              type="button"
-              class="group flex flex-col items-center gap-1.5 rounded-2xl border bg-background/40 px-1 py-2.5 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
-              :class="shown.expression === e.key && !shown.thinking && 'border-primary ring-2 ring-primary/30'"
-              @click="face_(e.key)"
-            >
-              <div class="size-12 overflow-hidden rounded-full sm:size-14"><RobotFace :expression="e.key" :look="look" :look-around="false" :blink-every="0" still /></div>
-              <span class="truncate text-[11px] font-bold">{{ e.label }}</span>
-            </button>
-          </div>
-
-          <div v-else-if="tab === 'chest'" class="grid grid-cols-3 gap-3 sm:grid-cols-5">
-            <button
-              v-for="a in anims"
-              :key="a.key"
-              type="button"
-              class="flex flex-col items-center gap-2 rounded-2xl border bg-background/40 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
-              :class="shown.chest === a.key && 'border-primary ring-2 ring-primary/30'"
-              @click="chest(a.key)"
-            >
-              <div class="rounded-lg bg-[#17181c] p-1.5"><ChestMatrix :animation="a.key" :dot="5" :mono="mono" :color="settings?.chest.colors[a.key]" /></div>
-              <span class="text-xs font-bold">{{ a.label }}</span>
-            </button>
-          </div>
-
-          <div v-else-if="tab === 'speak'" class="space-y-4">
+          <div v-if="tab === 'speak'" class="space-y-4">
             <div>
               <p class="mb-1.5 text-sm font-bold">Talk to it</p>
               <form class="flex gap-2" @submit.prevent="ask()">
@@ -622,7 +567,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
             </div>
           </div>
           <div v-if="activity === 'commands'" tabindex="0" role="region" aria-label="Commands" class="-mx-2 max-h-[28rem] overflow-y-auto">
-            <p v-if="!history.length" class="px-2 py-6 text-center text-sm text-muted-foreground">{{ find ? `Nothing matches “${find}”.` : 'Nothing yet. Press a face above to send the first command.' }}</p>
+            <p v-if="!history.length" class="px-2 py-6 text-center text-sm text-muted-foreground">{{ find ? `Nothing matches “${find}”.` : 'Nothing yet. Say something to it above to send the first command.' }}</p>
             <div v-for="c in history" :key="c.id" class="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-muted/50">
               <span class="w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-bold capitalize" :class="statusTone[c.status]">{{ c.status }}</span>
               <div class="min-w-0 flex-1">

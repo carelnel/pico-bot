@@ -1,6 +1,6 @@
 import type { RobotSummary } from '~~/shared/protocol'
 import { clockPalette } from '~~/shared/clock'
-import { seasonFor } from '~~/shared/seasons'
+import { seasonWorn } from '~~/shared/seasons'
 import { faceLook } from '~~/shared/settings'
 
 /** What it says in `expression` when the screen holds something else than a face. */
@@ -32,7 +32,8 @@ export function useRobotView() {
     const clock = own?.clock
     const s = r.state ?? {}
     const caps = r.capabilities ?? {}
-    const look = faceLook(face, today.value?.robots.find((x) => x.id === r.id)?.dressed?.theme)
+    const worn = today.value?.robots.find((x) => x.id === r.id)?.worn
+    const look = faceLook(face, worn?.theme)
     const rescue = r.online && s.mode === 'rescue'
     const now = new Date()
     return {
@@ -40,16 +41,16 @@ export function useRobotView() {
       shell: face?.shell,
       mono: (caps.matrix ?? own?.chest.driver) === 'max7219',
       offline: !r.online,
-      expression: faceShown(s) || face?.idleExpression || 'neutral',
+      expression: faceShown(s) || worn?.expression || face?.idleExpression || 'neutral',
       thinking: s.mode === 'thinking' || s.expression === 'neural',
       chestWeatherTemp: own?.chest.weatherTemp,
-      chest: s.chest || own?.chest.idleAnimation || 'heartbeat',
+      chest: s.chest || worn?.chest || own?.chest.idleAnimation || 'heartbeat',
       speaking: r.online && s.mode === 'speaking',
       hearing: r.online && s.mode === 'listening',
       talkingMouth: face?.talkingMouth,
       talkWithArms: Boolean(caps.servos) && own?.motion.talkWithArms,
       // Seasonal looks are drawn by the robot itself, so only by firmware that knows how.
-      season: caps.life && face ? seasonFor(face.seasonal, now.getMonth() + 1, now.getDate()) : null,
+      season: caps.life && face ? worn?.season ?? seasonWorn(face, now.getMonth() + 1, now.getDate()) : null,
       clock: !rescue && r.online && s.expression === 'clock' && clock ? { face: clock.face, colors: clockPalette(clock.face, clock.matchFace, look, clock.own), options: clock, timeZone: clock.timeZone, weather: weather.value } : null,
       ...panelShown(r),
       text: rescue ? ['RESCUE', 'MODE'] : null,

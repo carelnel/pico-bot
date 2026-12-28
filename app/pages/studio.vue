@@ -8,33 +8,26 @@ import { allChestAnimations } from '~~/shared/chest'
 import { expressions, faceTheme, faceThemes } from '~~/shared/face'
 import { chestWhen, expressionWhen } from '~~/shared/usage'
 import type { FaceThemeKey } from '~~/shared/face'
-import { faceLook } from '~~/shared/settings'
+import { faceLook, lookQuirks } from '~~/shared/settings'
 import type { Settings } from '~~/shared/settings'
 import { shells } from '~~/shared/shell'
 import { clockFace, clockFaces, clockPalette } from '~~/shared/clock'
 import { reactions } from '~~/shared/reactions'
 import { eyeMoveKeys } from '~~/shared/life'
-import { season as seasonOf, seasonFor, seasons } from '~~/shared/seasons'
+import { season as seasonOf, seasonWorn, seasons } from '~~/shared/seasons'
 
 const { settings, robotId, save } = useSettings({ hold: true })
-const { today, refresh: refreshToday } = useToday()
-/** Robots wearing another face than the one chosen here today (the "Dresses up" habit). */
-const dressed = computed(() => today.value?.robots.find((r) => r.id === robotId.value)?.dressed ?? null)
-// The "Dresses up" habit puts the Sparkle face on for birthdays and holidays. Said here, because a
-// robot that suddenly has other eyes than the ones picked looks like a fault.
-async function stopDressingUp() {
-  if (!settings.value) return
-  const ok = await save('quirks', { ...settings.value.quirks, on: { ...settings.value.quirks.on, dressUp: false } }, true)
-  if (ok) {
-    await refreshToday()
-    useToast().good('Done. It goes back to the face you chose within half a minute.')
-  }
-}
+const { today } = useToday()
+/** What the day changed about its look, if it may (the card "Let the day change its look"). */
+const mine = computed(() => today.value?.robots.find((r) => r.id === robotId.value))
 const face = ref<Settings['face'] | null>(null)
 const chest = ref<Settings['chest'] | null>(null)
 const clock = ref<Settings['clock'] | null>(null)
 const startup = ref<Settings['startup'] | null>(null)
 const motion = ref<Settings['motion'] | null>(null)
+/** The habits that may change its look (which are kept with its other quirks). */
+const habits = ref<Record<string, boolean>>({})
+const habitsOf = (s: Settings) => Object.fromEntries(lookQuirks.map((key) => [key, s.quirks.on[key] !== false]))
 function reset() {
   if (!settings.value) return
   face.value = clone(settings.value.face)
@@ -42,6 +35,7 @@ function reset() {
   clock.value = clone(settings.value.clock)
   startup.value = clone(settings.value.startup)
   motion.value = clone(settings.value.motion)
+  habits.value = habitsOf(settings.value)
 }
 watch(settings, (s) => s && !face.value && reset(), { immediate: true })
 
@@ -55,6 +49,14 @@ const show = reactive({ expression: 'neutral', chest: 'heartbeat', thinking: fal
 watch(face, (f) => f && (show.expression = f.idleExpression), { once: true })
 watch(chest, (c) => c && (show.chest = c.idleAnimation), { once: true })
 const look = computed(() => faceLook(face.value))
+// At rest the preview wears what the robot wears: also when the day changed that.
+const wornNow = computed(() => (face.value?.followsDay ? mine.value?.worn ?? null : null))
+const dayLook = computed(() => {
+  const [f, c, s] = [face.value, chest.value, settings.value]
+  if (!wornNow.value || !f || !c || !s) return null
+  return show.expression === f.idleExpression && show.chest === c.idleAnimation && f.idleExpression === s.face.idleExpression && c.idleAnimation === s.chest.idleAnimation && f.theme === s.face.theme ? wornNow.value : null
+})
+const shown = computed(() => ({ look: faceLook(face.value, dayLook.value?.theme), expression: dayLook.value?.expression ?? show.expression, chest: dayLook.value?.chest ?? show.chest }))
 const anims = computed(() => allChestAnimations(chest.value?.custom ?? []))
 
 const changed = computed(
@@ -65,7 +67,8 @@ const changed = computed(
     clock.value &&
     startup.value &&
     motion.value &&
-    (JSON.stringify(settings.value.motion) !== JSON.stringify(motion.value) ||
+    (JSON.stringify(habitsOf(settings.value)) !== JSON.stringify(habits.value) ||
+      JSON.stringify(settings.value.motion) !== JSON.stringify(motion.value) ||
       JSON.stringify(settings.value.face) !== JSON.stringify(face.value) ||
       JSON.stringify(settings.value.startup) !== JSON.stringify(startup.value) ||
       JSON.stringify(settings.value.chest) !== JSON.stringify(chest.value) ||
@@ -75,12 +78,14 @@ const saving = ref(false)
 async function saveAll() {
   if (!face.value || !chest.value || !clock.value || !startup.value || !motion.value) return
   saving.value = true
+  const ownHabits = JSON.stringify(habitsOf(settings.value!)) !== JSON.stringify(habits.value)
   const ok =
     (await save('face', face.value, true)) &&
     (await save('chest', chest.value, true)) &&
     (await save('clock', clock.value, true)) &&
     (await save('startup', startup.value, true)) &&
-    (await save('motion', motion.value, true))
+    (await save('motion', motion.value, true)) &&
+    (!ownHabits || (await save('quirks', { on: { ...settings.value!.quirks.on, ...habits.value } }, true)))
   saving.value = false
   if (ok) useToast().good('Saved. It changes its look within a few seconds.')
   return Boolean(ok)
@@ -145,7 +150,7 @@ const eyeMoveLabels: Record<string, string> = { nod: 'Nod', shake: 'Shake', roll
 /** The look it wears here: the one picked, or today's own when it follows the calendar. */
 const wearing = computed(() => {
   const now = new Date()
-  return face.value ? seasonFor(face.value.seasonal, now.getMonth() + 1, now.getDate()) : null
+  return face.value ? seasonWorn(face.value, now.getMonth() + 1, now.getDate(), mine.value?.occasion) : null
 })
 const seasonDates = (s: (typeof seasons)[number]) => {
   const day = (md: string) => new Date(2001, Number(md.slice(0, 2)) - 1, Number(md.slice(3))).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
@@ -311,18 +316,18 @@ const tab = usePageTabs(tabs)
           <RobotPreview
             ref="preview"
             :size="previewSize"
-            :expression="live.hearing ? 'listening' : show.expression"
+            :expression="live.hearing ? 'listening' : shown.expression"
             :speaking="live.speaking"
             :hearing="live.hearing"
             :talking-mouth="face.talkingMouth"
             :talk-with-arms="motion.talkWithArms"
             :season="wearing"
-            :chest="show.chest"
+            :chest="shown.chest"
             :thinking="show.thinking"
             :gesture="show.gesture"
-            :look="look"
+            :look="shown.look"
             :shell="face.shell"
-            :chest-color="colorOf(show.chest)"
+            :chest-color="colorOf(shown.chest)"
             :chest-custom="chest.custom"
             :chest-weather-temp="chest.weatherTemp"
             :mono="chest.driver === 'max7219'"
@@ -337,10 +342,11 @@ const tab = usePageTabs(tabs)
           </div>
           <div v-if="bootPlaying" class="flex items-center gap-2 text-sm font-bold"><span>Starting up…</span></div>
           <div v-else class="flex items-center gap-2 text-sm font-bold">
-            <span>{{ show.clock ? (restingIsWeather ? `${clockFace(clock?.face).label} face` : `${clockFace(clock?.face).label} clock`) : show.thinking ? 'Thinking…' : expressions.find((e) => e.key === show.expression)?.label }}</span>
+            <span>{{ show.clock ? (restingIsWeather ? `${clockFace(clock?.face).label} face` : `${clockFace(clock?.face).label} clock`) : show.thinking ? 'Thinking…' : expressions.find((e) => e.key === shown.expression)?.label }}</span>
             <span class="text-muted-foreground">·</span>
-            <span>{{ anims.find((a) => a.key === show.chest)?.label }}</span>
+            <span>{{ anims.find((a) => a.key === shown.chest)?.label }}</span>
           </div>
+          <DayLookNote v-if="wornNow && robotId" :robot-id="robotId" :worn="wornNow" @stopped="face!.followsDay = false" />
           <div class="flex w-full flex-wrap justify-center gap-2">
             <Button v-if="!reeling" variant="outline" size="sm" class="rounded-full" @click="startReel"><Clapperboard /> Play every mood</Button>
             <Button v-else size="sm" class="rounded-full" @click="stopReel"><Pause /> Stop</Button>
@@ -373,6 +379,7 @@ const tab = usePageTabs(tabs)
       <!-- Settings -->
       <div class="min-w-0 space-y-6">
         <LooksCard v-show="tab === 'looks'" data-tab="looks" :robot-id="robotId" :changed="Boolean(changed)" :save-all="saveAll" @worn="worn" />
+        <DayLookCard v-show="tab === 'face'" v-model:follows="face.followsDay" v-model:habits="habits" data-tab="face" :alive="Boolean(settings?.quirks.enabled)" />
         <!-- Themes -->
         <Card v-show="tab === 'face'" data-tab="face" class="gap-5 px-6">
           <div class="flex items-center gap-3">
@@ -381,10 +388,6 @@ const tab = usePageTabs(tabs)
               <h2 class="text-lg font-extrabold">Face theme</h2>
               <p class="text-sm text-muted-foreground">How the eyes are drawn. Every theme does every expression.</p>
             </div>
-          </div>
-          <div v-if="dressed" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-warn/15 px-4 py-3 text-sm">
-            <span class="min-w-48 flex-1">Today your robot is dressed up for {{ dressed.why }}: it wears the <strong>{{ faceTheme(dressed.theme).label }}</strong> face instead of the one chosen here. That is the "Dresses up" habit, and tomorrow it is back to normal.</span>
-            <Button size="sm" variant="outline" class="rounded-full" @click="stopDressingUp">Stop dressing up</Button>
           </div>
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <button
@@ -530,8 +533,8 @@ const tab = usePageTabs(tabs)
           <div class="rounded-2xl border bg-background/40 p-4">
             <Field label="Seasonal looks" hint="A little dressing-up on the screen around the eyes. The eyes stay as they are, and nothing is said or played.">
               <Select v-model="face.seasonal">
-                <option value="auto">Follow the calendar</option>
-                <option value="off">Never</option>
+                <option v-if="face.followsDay || face.seasonal !== 'off'" value="auto">{{ face.followsDay ? 'Follow the calendar' : 'None' }}</option>
+                <option v-if="face.followsDay || face.seasonal === 'off'" value="off">{{ face.followsDay ? 'Never' : 'None' }}</option>
                 <option v-for="s in seasons" :key="s.key" :value="s.key">Always: {{ s.label }}</option>
               </Select>
             </Field>

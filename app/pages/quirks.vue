@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Cake, Clock, Coffee, Droplets, Heart, LoaderCircle, MoonStar, PartyPopper, Play, Radar, Sparkles } from '@lucide/vue'
-import { quirkList } from '~~/shared/settings'
+import { lookQuirks, quirkList } from '~~/shared/settings'
 import type { Settings } from '~~/shared/settings'
 import { clone } from '~/lib/utils'
 
@@ -45,6 +45,8 @@ function chatty(n: number): string {
   if (n < 80) return 'Has a thought to share a few times an hour.'
   return 'A proper chatterbox.'
 }
+// The ones that change how it looks at rest are on Face & chest, with everything else about its look.
+const habitsHere = quirkList.filter((q) => !lookQuirks.includes(q.key))
 const presets = [
   { label: 'Calm', emoji: '🧘', liveliness: 20, chattiness: 5 },
   { label: 'Balanced', emoji: '🙂', liveliness: 50, chattiness: 30 },
@@ -156,11 +158,11 @@ const demos = [
           <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary"><PartyPopper class="size-5" /></span>
           <div>
             <h2 class="text-lg font-extrabold">Its quirks</h2>
-            <p class="text-sm text-muted-foreground">Each one can be switched off by itself.</p>
+            <p class="text-sm text-muted-foreground">Each one can be switched off by itself. Whether the day may change its look is on <NuxtLink to="/studio" class="font-semibold text-primary">Face &amp; chest</NuxtLink>.</p>
           </div>
         </div>
         <ul class="grid gap-2 sm:grid-cols-2">
-          <li v-for="q in quirkList" :key="q.key" class="flex items-start gap-3 rounded-xl border bg-background/40 px-3 py-3">
+          <li v-for="q in habitsHere" :key="q.key" class="flex items-start gap-3 rounded-xl border bg-background/40 px-3 py-3">
             <span class="text-xl leading-none" aria-hidden="true">{{ q.emoji }}</span>
             <div class="min-w-0 flex-1">
               <p class="text-sm font-bold">{{ q.label }}</p>

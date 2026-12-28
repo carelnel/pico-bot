@@ -299,6 +299,20 @@ async function main() {
     const echo = await until(async () => (await api('GET', `/api/robots/${id}/commands`)).find((c) => c.type === 'music' && c.status !== 'queued' && c.status !== 'sent'), 20, 'the recording to be played back')
     check('and plays it back on its own speaker', echo.status === 'done', echo.error ?? '')
 
+    console.log('\nA birthday, and the face that was chosen')
+    const today = (await api('GET', '/api/today')).timeZone
+    const [month, day] = ['month', 'day'].map((part) => new Intl.DateTimeFormat('en-GB', { timeZone: today, [part]: '2-digit' }).format(new Date()).padStart(2, '0'))
+    await api('PUT', '/api/settings/quirks', { ownerBirthday: `${month}-${day}`, liveliness: 0, chattiness: 0 })
+    const looks = async () => { const s = (await me()).state; return `${s.expression} ${s.chest}` }
+    const wears = (want, seconds, what) => until(async () => (await looks()).startsWith(want), seconds, what).then(() => true, () => false)
+    await sleep(5000)
+    check('on a birthday it keeps the face and chest that were chosen', await wears('neutral heartbeat', 20, 'the chosen look'), await looks())
+    await api('PUT', `/api/settings/face?robot=${id}`, { followsDay: true })
+    check('told that the day may change its look, it does', await wears('excited', 15, 'the birthday look'), await looks())
+    await api('PUT', `/api/settings/face?robot=${id}`, { followsDay: false })
+    check('and told not to, it has the chosen face and chest back within seconds', await wears('neutral heartbeat', 8, 'the chosen look again'), await looks())
+    await api('PUT', '/api/settings/quirks', { ownerBirthday: '' })
+
     console.log('\nAnother Wi-Fi, picked in the portal')
     const networks = () => api('GET', `/api/robots/${id}/networks`)
     await command({ type: 'wifi_scan' })

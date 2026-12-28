@@ -2,7 +2,7 @@
 
 # Things to say
 
-The 156 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when Claude, OpenAI or your own AI is set up on the **Brain** page), which can also set reminders and add to lists while it chats.
+The 157 commands below are answered at once, without the AI, in the words of the robot's current personality. Anything else you say goes to the AI (when Claude, OpenAI or your own AI is set up on the **Brain** page), which can also set reminders and add to lists while it chats.
 
 Hold the talk button while you speak, or say the wake word first if you switched one on. The portal's **Things to say** page is this list with a search box and a box to try a phrase.
 
@@ -159,6 +159,7 @@ Hold the talk button while you speak, or say the wake word first if you switched
 | "What's the address of your portal?" | The address to open in a browser for its settings, also on its screen. |  |
 | "Update yourself"<br>"Install the update" | Fetches the newest version over Wi-Fi and restarts with it. |  |
 | "Switch to your evening look"<br>"Put on the work look"<br>"Change your look" | Puts on a whole look you saved on the Face & chest page: face, chest and clock at once. Without a name it takes the next one. | A look saved on the Face & chest page |
+| "Use your normal eyes"<br>"Go back to your default face"<br>"Stop dressing up" | Wears the face and chest you chose on the Face & chest page, and stops the day (a birthday, its mood, the time of year) from changing them. |  |
 | "Show the logo"<br>"Show us the picture of the beach"<br>"Keep the logo on your face" | Puts a picture you uploaded on its round screen for half a minute, or until you touch it if you ask to keep it there. | A picture added on the Face & chest page |
 | "Take the logo away"<br>"Hide the picture" | Its eyes come back. |  |
 | "Tell the kitchen that dinner is ready"<br>"Announce that we are leaving in ten minutes"<br>"Ask the study if they want tea" | The robots there say it out loud, each in the way its own sound settings allow. Name a room, a robot, or everyone. Good for one robot in each room; with a single robot there is nobody to tell. | A second robot |

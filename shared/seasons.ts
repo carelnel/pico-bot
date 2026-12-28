@@ -152,6 +152,11 @@ export function seasonFor(setting: string | null | undefined, month: number, day
   return season(setting) ? setting : null
 }
 
+/** The same for a robot's own settings: following the calendar is one of the ways the day changes its look, so it needs `followsDay`. */
+export function seasonWorn(face: { seasonal: string; followsDay: boolean }, month: number, day: number, special?: string | null): string | null {
+  return face.seasonal === 'auto' && !face.followsDay ? null : seasonFor(face.seasonal, month, day, special)
+}
+
 export const bitSize = (b: Bit): [number, number] => [b.frames[0]![0]!.length * b.scale, b.frames[0]!.length * b.scale]
 
 /** Where a bit is `t` milliseconds in, and which of its pictures shows: written into `out` as [x, y, picture]. */

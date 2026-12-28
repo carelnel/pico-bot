@@ -44,7 +44,7 @@ talks back (Piper), and gives you a web portal to play with and configure every 
   a dance and a song. Ask it to make a face, draw a heart on its chest, count to ten or breathe
   with you for a minute.
 - **Feelings.** Call it names and it goes cross until you say sorry; praise leaves it chuffed.
-  Its resting face wears its mood, and every one of its faces, chest drawings and arm movements
+  Its resting face can wear its mood (**Let the day change its look**), and every one of its faces, chest drawings and arm movements
   turns up somewhere in daily use (the Face & chest page says where).
 - **Handy answers.** Quick sums, a stopwatch, how many days until Christmas or your birthday,
   sunrise and sunset, and "how was my day?".

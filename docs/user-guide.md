@@ -95,6 +95,8 @@ asks you something, and all through a game.
 
 - **Rests.** After a few quiet minutes the eyes make way for a clock or weather face, dimmed at
   night. Choose which on **Face & chest**.
+- **Keeps the look you chose.** Its face and chest at rest are the ones set on **Face & chest**. With
+  **Let the day change its look** on, its mood, the hour, birthdays and holidays may go over them.
 - **Tells you things.** Reminders, alarms and timers you set, meetings from your calendar, rain
   on the way, strong wind, a high UV index (off until you switch it on), a morning briefing.
   **Sound & alerts** has a table of everything it can tell you

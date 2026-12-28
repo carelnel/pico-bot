@@ -797,6 +797,13 @@ export async function runCommand(match: CommandMatch, heard: string, ctx: Ctx): 
       return { ...look, say: await say('goodbye'), after: 'clock' }
 
     // --- showing off ---
+    case 'look_own': {
+      // Somebody may have called a saved look "Normal": then that is the one they mean.
+      const saved = match.target && !dry ? findLook(listLooks(), match.target) : null
+      if (saved) wearLook(saved as Look, who)
+      if (!dry) updateSection('face', { followsDay: false }, who)
+      return { ...look, say: await say('look_own') }
+    }
     case 'look_wear': {
       const looks = dry ? [{ name: 'Evening' }, { name: 'Work' }] : listLooks()
       if (!looks.length) return { ...look, expression: 'confused', chest: 'off', say: await say('look_none') }

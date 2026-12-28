@@ -3,6 +3,18 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.22.2 (2026-12-28)
+
+Only the server changes. Robots keep the firmware they have.
+
+### It wears the face you chose
+
+- **The look you choose on Face & chest now stays, whatever day it is.** Until now four habits could go over it: its mood on its face, the day on its chest, the Sparkle eyes on birthdays and holidays, and the seasonal looks. On a birthday that gave you star eyes, an excited face and a cake, whatever the resting face said, and **Stop dressing up** only stopped the eyes. After this update none of them happens unless you ask for it. The festive faces in between stay away too; it still wishes you a happy birthday once.
+- **One switch brings them back**: **Face & chest → Let the day change its look**, for each robot, with the habits it covers right under it. They are no longer on **Quirks & habits**. A seasonal look you picked yourself ("Always: Snow") stays on.
+- **With the switch on, the previews show what the robot wears**, on every page, with what is different, why, and one button that ends all of it. The robot follows within a few seconds.
+- **"Use your normal eyes"**, "go back to your default face" or "stop dressing up" does the same by voice.
+- **Face & chest is the only place for its look.** The face and chest buttons on a robot's own page are gone. To make it pull a face for a moment, use **Remote**.
+
 ## 0.22.0 (2026-12-27)
 
 Only the server changes. Robots keep the firmware they have.

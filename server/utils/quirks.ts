@@ -8,6 +8,7 @@ import { pastReminders } from './reminders'
 import { guardSees, takeForReturn } from './care'
 import { tally } from './stats'
 import { seasonal } from '../../shared/extras'
+import { seasonWorn } from '../../shared/seasons'
 import { framesToHex, numberFrame } from '../../shared/marquee'
 import { pinnedCountdown } from './people'
 import { nowPlaying } from './music'
@@ -206,7 +207,8 @@ function fidgets(robot: RobotSummary, settings: Settings, mood: Mood): Fidget[] 
     )
   }
   if (servos) list.push({ weight: 1, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'stretch' }, face('sleepy', 2)] }, { weight: 2, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'flap' }, face('happy', 3)] }, { weight: 1, quirk: 'fidgets', commands: [{ type: 'gesture', name: 'wave' }, face('wink', 2)] })
-  return list.filter((f) => f.weight > 0 && quirkOn(settings.quirks, f.quirk))
+  // A robot that keeps the look you chose doesn't flash a cake or a party face all day long either.
+  return list.filter((f) => f.weight > 0 && quirkOn(settings.quirks, f.quirk) && (settings.face.followsDay || f.quirk !== 'celebrations'))
 }
 
 function weighted<T extends { weight: number }>(list: T[]): T | undefined {
@@ -387,14 +389,20 @@ export async function onPresence(robot: RobotSummary, present: boolean): Promise
   }
 }
 
-const resting = new Map<string, { at: number; look: RestingLook }>()
+const resting = new Map<string, { at: number; for: string; look: RestingLook }>()
 interface RestingLook { idleExpression?: string; idleAnimation?: string; faceTheme?: string; special?: string }
-/** What the quirks change about how it looks at rest, for now: its mood on its face, the day on its chest, a party theme. */
+/**
+ * What the quirks change about how it looks at rest, for now: its mood on its face, the day on its
+ * chest, a party theme. Nothing at all unless it was told that the day may change its look.
+ */
 export function restingLook(robot: RobotSummary): RestingLook {
-  const cached = resting.get(robot.id)
-  if (cached && Date.now() - cached.at < 20_000 && !feelings.has(robot.id)) return cached.look
   const settings = settingsFor(robot.id)
+  if (!settings.face.followsDay) return {}
   const q = settings.quirks
+  // Worked out again every 20 seconds, and at once when a setting it hangs on was changed.
+  const hangsOn = JSON.stringify([q, settings.ai.callByName])
+  const cached = resting.get(robot.id)
+  if (cached && cached.for === hangsOn && Date.now() - cached.at < 20_000 && !feelings.has(robot.id)) return cached.look
   // Today's own occasion (a birthday), for the seasonal looks: those follow the face settings, not the quirks.
   const look: RestingLook = { special: specialDay(settings, robot)?.key }
   if (q.enabled) {
@@ -411,7 +419,7 @@ export function restingLook(robot: RobotSummary): RestingLook {
     }
     if (quirkOn(q, 'dressUp') && specialDay(settings, robot)) look.faceTheme = 'anime'
   }
-  resting.set(robot.id, { at: Date.now(), look })
+  resting.set(robot.id, { at: Date.now(), for: hangsOn, look })
   return look
 }
 
@@ -495,13 +503,31 @@ export async function tickQuirks(): Promise<void> {
   }
 }
 
+/**
+ * What it wears at rest right now that is not what was chosen for it, and why ("because ..."), so the
+ * portal can draw the robot as it is and offer to stop it. null: it looks exactly as chosen.
+ */
+export function wornToday(robot: RobotSummary, settings = settingsFor(robot.id)) {
+  const { face, chest } = settings
+  if (!face.followsDay) return null
+  const look = restingLook(robot)
+  const today = wallNow()
+  const theme = look.faceTheme && look.faceTheme !== face.theme ? look.faceTheme : null
+  const expression = look.idleExpression && look.idleExpression !== face.idleExpression ? look.idleExpression : null
+  // (Only the plain heartbeat makes way for the day: see robotConfig.)
+  const drawing = chest.idleAnimation === 'heartbeat' && look.idleAnimation !== 'heartbeat' ? look.idleAnimation ?? null : null
+  const season = face.seasonal === 'auto' ? seasonWorn(face, today.getMonth() + 1, today.getDate(), look.special) : null
+  if (!theme && !expression && !drawing && !season) return null
+  const special = specialDay(settings, robot)
+  const why = special ? `it's ${special.label}` : expression ? moodFor(robot, settings).why : season ? 'of the time of year' : 'of the time of day'
+  return { theme, expression, chest: drawing, season, why }
+}
+
 /** What the portal's Quirks page shows about a robot right now. */
 export function quirkStatus(robot: RobotSummary) {
   const settings = settingsFor(robot.id)
-  // A face it wears for the day instead of the one chosen (the "Dresses up" habit), so the portal can show and explain it.
-  const day = quirkOn(settings.quirks, 'dressUp') ? specialDay(settings, robot) : null
-  const dressed = day && settings.face.theme !== 'anime' ? { theme: 'anime', why: day.label } : null
-  return { dressed, mood: moodFor(robot, settings), days: daysTogether(robot), special: specialDay(settings, robot)?.label ?? null, nextFidgetIn: nextFidget.has(robot.id) ? Math.max(0, Math.round((nextFidget.get(robot.id)! - Date.now()) / 1000)) : null }
+  const special = specialDay(settings, robot)
+  return { worn: wornToday(robot, settings), mood: moodFor(robot, settings), days: daysTogether(robot), special: special?.label ?? null, occasion: special?.key ?? null, nextFidgetIn: nextFidget.has(robot.id) ? Math.max(0, Math.round((nextFidget.get(robot.id)! - Date.now()) / 1000)) : null }
 }
 
 export const lastGreetingDay = (robotId: string) => kvGet<string>(`once:${robotId}:greeted`, '')

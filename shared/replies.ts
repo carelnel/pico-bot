@@ -334,6 +334,7 @@ export const defaultReplies: Record<string, string[]> = {
   music_next: ['Next up: {what}.', 'Skipping. Now it\'s {what}.'],
   music_what: ['That\'s {what}.', 'This is {what}.'],
   look_on: ['{what}, coming up.', 'Okay, my {what} look.'],
+  look_own: ['Back to my own face.', 'Okay, just the face you chose for me.'],
   look_unknown: ['I don\'t have that look. I have {items}.'],
   look_none: ['I only have the look I\'m wearing. You can save others on the Face and chest page.'],
   picture_show: ['Here it is.', 'There you go.'],

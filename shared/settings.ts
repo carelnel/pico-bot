@@ -46,6 +46,8 @@ export const faceSettings = z.object({
   lipSyncMs: z.number().int().min(0).max(800),
   /** Seasonal looks (shared/seasons.ts): 'auto' follows the calendar, 'off' never, or one look all the time. */
   seasonal: z.enum(seasonalChoices),
+  /** The day may change how it looks: its mood on its face, the weather or a cake on its chest, a party face, the time of year. Off: it wears what was chosen, always. */
+  followsDay: z.boolean(),
   /** What is playing, on its face (shared/playing.ts): never, when a song starts, or all the time. */
   nowPlaying: z.enum(nowPlayingKeys),
   /** Also for what Spotify plays that nobody asked this robot for. */
@@ -409,10 +411,12 @@ export const quirkList = [
   { key: 'lonely', label: 'Misses you', emoji: '🥺', blurb: 'Gets a bit bored and glum when nobody has said anything for hours.' },
   { key: 'peek', label: 'Peekaboo', emoji: '🫣', blurb: 'While the clock is up, its eyes peek out from behind it for a moment.' },
   { key: 'moodFace', label: 'Wears its mood', emoji: '🎭', blurb: 'Its resting face follows its mood: sleepy at night, cross after an insult, glum when lonely.' },
-  { key: 'dayChest', label: 'Chest follows the day', emoji: '🌅', blurb: 'With the heartbeat as its resting chest: the weather first thing in the morning, Zzz late at night.' },
+  { key: 'dayChest', label: 'Chest follows the day', emoji: '🌅', blurb: 'With the heartbeat as its resting chest: the weather first thing in the morning, a cake on birthdays, Zzz late at night.' },
   { key: 'dressUp', label: 'Dresses up', emoji: '🎩', blurb: 'Wears the Sparkle face on birthdays and holidays.' },
 ] as const
 export type QuirkKey = (typeof quirkList)[number]['key']
+/** The ones that change how it looks at rest. They are set on Face & chest, and only count while `face.followsDay` is on. */
+export const lookQuirks: readonly QuirkKey[] = ['moodFace', 'dayChest', 'dressUp']
 
 export const quirkSettings = z.object({
   enabled: z.boolean(),
@@ -698,6 +702,7 @@ export const defaultSettings: Settings = {
     talkingMouth: true,
     lipSyncMs: 250,
     seasonal: 'auto',
+    followsDay: false,
     nowPlaying: 'moment',
     nowPlayingAll: false,
     ticker: 'while',
