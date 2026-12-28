@@ -4,8 +4,8 @@ import { voiceCommands } from './commands'
 export interface TalkTrace {
   /** Who answered: a built-in command, one of your own, the AI, or the robot itself because the AI couldn't. */
   by: 'command' | 'own' | 'ai' | 'system'
-  /** How it came to listen: the talk button, the wake word, by itself after its last answer, or it was typed. */
-  how?: 'button' | 'word' | 'followup' | 'typed'
+  /** How it came to listen: the talk button, the wake word, by itself after its last answer, a phone's microphone (Remote), or it was typed. */
+  how?: 'button' | 'word' | 'followup' | 'phone' | 'typed'
   /** The built-in commands that were done. */
   commands?: string[]
   /** How a command was recognised: exact, respelled, sound, follow-up. */
@@ -33,7 +33,7 @@ export interface TalkTrace {
 
 const titleOf = (key: string) => voiceCommands.find((c) => c.key === key)?.title ?? (key === 'game_answer' ? 'An answer in a game' : key === 'look_up' ? 'Looking something up' : key.replace(/_/g, ' '))
 const viaWords: Record<string, string> = { exact: 'It knew the sentence as it is.', respelled: 'It put a misheard word right first.', sound: 'It went by how the sentence sounded.', 'follow-up': 'It carried on from what you said before.' }
-const howWords: Record<NonNullable<TalkTrace['how']>, string> = { button: 'You pressed a button', word: 'It heard the wake word', followup: 'It was still listening after its last answer', typed: 'It was typed' }
+const howWords: Record<NonNullable<TalkTrace['how']>, string> = { button: 'You pressed a button', word: 'It heard the wake word', followup: 'It was still listening after its last answer', phone: 'You spoke into your phone, on Remote', typed: 'It was typed' }
 const provider = (key: string) => (key === 'anthropic' ? 'Claude' : key === 'openai' ? 'OpenAI' : key === 'local' ? 'Your own AI' : key)
 
 export const howIt = (t: TalkTrace): string => (t.how ? howWords[t.how] : '')

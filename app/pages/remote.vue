@@ -73,8 +73,10 @@ async function send(command: Command, label: string) {
   }
 }
 
-// Typed as if you said it: everything the robot understands by voice works here too.
+// Typed as if you said it, or said into the phone: everything the robot understands by voice works here too.
 const heard = ref('')
+/** What it made of the words spoken into the phone. */
+const spoken = ref('')
 const { open: chatOpen } = useChatPanel()
 const answer = ref('')
 async function tell(text: string) {
@@ -82,7 +84,14 @@ async function tell(text: string) {
   busy.value = text
   const r = await api<{ say: string }>(`/api/robots/${robotId.value}/tell`, { method: 'POST', body: { text } })
   busy.value = ''
-  if (r) answer.value = r.say
+  if (r) {
+    answer.value = r.say
+    spoken.value = ''
+  }
+}
+function answered(a: { heard: string; say: string }) {
+  spoken.value = a.heard
+  answer.value = a.say
 }
 async function ask() {
   const text = heard.value
@@ -126,10 +135,10 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', ...(auth.value?.guest?
 
 <template>
   <div class="mx-auto max-w-2xl">
-    <PageHeader eyebrow="Everyday" title="Remote" :subtitle="guest ? 'Type to the robot, make it talk, change its face.' : 'Your robot from your phone: type to it, make it talk, change its face. Add this page to your home screen to keep it one tap away.'" />
+    <PageHeader eyebrow="Everyday" title="Remote" :subtitle="guest ? 'Talk or type to the robot, make it talk, change its face.' : 'Your robot from your phone: talk or type to it, make it talk, change its face. Add this page to your home screen to keep it one tap away.'" />
 
     <EmptyState v-if="robots && !robots.length" title="No robot to steer yet">
-      {{ guest ? 'Ask whoever gave you this link: the robot is gone from here.' : 'Once a robot is paired, this page is its remote: type to it, change its face, wave its arms.' }}
+      {{ guest ? 'Ask whoever gave you this link: the robot is gone from here.' : 'Once a robot is paired, this page is its remote: talk or type to it, change its face, wave its arms.' }}
       <template v-if="!guest" #action><Button as-child class="rounded-xl"><NuxtLink to="/robots/add">Add a robot</NuxtLink></Button></template>
     </EmptyState>
     <div v-else class="space-y-4">
@@ -145,11 +154,15 @@ const tricks = ['Tell me a joke', 'What\'s the weather?', ...(auth.value?.guest?
 
       <Card class="gap-3 px-4 py-4">
         <p class="flex items-center gap-2 font-extrabold"><MessageCircle class="size-4 text-primary" /> Say something to it</p>
+        <PhoneTalk v-if="robot" :key="robot.id" :robot-id="robot.id" :name="robot.name" :guest="guest" :disabled="!!busy" @listening="showSent({ type: 'expression', name: 'listening' })" @thinking="showSent({ type: 'expression', name: 'thinking' })" @answer="answered" />
         <form class="flex gap-2" @submit.prevent="ask">
-          <Input v-model="heard" placeholder="Set a timer for ten minutes" aria-label="Say something to it" enterkeyhint="send" />
+          <Input v-model="heard" placeholder="Or type: set a timer for ten minutes" aria-label="Say something to it" enterkeyhint="send" />
           <Button type="submit" :disabled="!!busy || !heard.trim()" aria-label="Send"><LoaderCircle v-if="busy" class="animate-spin" /><Send v-else /></Button>
         </form>
-        <p v-if="answer && !chatOpen" class="rounded-2xl bg-primary/8 px-3 py-2 text-sm italic">“{{ answer }}”</p>
+        <div v-if="(answer || spoken) && !chatOpen" class="space-y-1 rounded-2xl bg-primary/8 px-3 py-2 text-sm" aria-live="polite">
+          <p v-if="spoken" class="text-xs text-muted-foreground">You: “{{ spoken }}”</p>
+          <p v-if="answer" class="italic">“{{ answer }}”</p>
+        </div>
         <div class="flex flex-wrap gap-1.5">
           <Button v-for="t in tricks" :key="t" variant="outline" size="sm" class="rounded-full" :disabled="!!busy" @click="tell(t)">{{ t }}</Button>
         </div>

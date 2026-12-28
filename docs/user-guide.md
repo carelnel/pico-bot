@@ -66,6 +66,18 @@ sentence under **Conversations** and type what you said: it corrects that word f
 You can also type to it: the box at the top of **Today** and the **Remote** page take anything
 you would say.
 
+### Talking through your phone
+
+On **Remote**, tap **Talk to ...** and speak into your phone, from the next room if you like. It
+stops listening when you stop talking; tap again if you are done sooner. The robot answers itself:
+its own voice, face and arms. The phone stays quiet and only shows what was heard and said. A guest
+link can do this too.
+
+Browsers give a page the microphone only at a secure (https) address. Opened at the usual address,
+the button offers to switch on the portal's secure address (port 8099) and takes you there. The
+first time the browser warns about the certificate, because this server made it itself. If you
+have a portal password, you sign in there once more.
+
 ### A robot in a shared room
 
 A robot on your desk calls you by the name under **Brain (AI) → Personality**. For one in a kitchen
@@ -383,7 +395,7 @@ unfolds. One line is unfolded at a time, so the menu stays short. The search at 
 | My robots | Every robot, whether it is online, a mute for each, and an Overview to play with it and set up its Wi-Fi |
 | Today | Timers, reminders, alarms, calendar, lists, notes; a box to type to it |
 | Sound & alerts (per robot) | Volume, brightness, sound modes, night mode, what it alerts you about |
-| Remote (per robot) | One screen of buttons for your phone |
+| Remote (per robot) | One screen for your phone: a talk button, a box to type in, and buttons for the rest |
 | Stats | How much you talk, when, about what; your internet speed over time; badges |
 | Personality (per robot) | Its character: pick one, edit one, write your own |
 | Quirks & habits (per robot) | What it does unasked, and the presence sensor's behaviour |
