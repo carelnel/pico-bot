@@ -9,7 +9,8 @@ const props = defineProps<{ request: FirmwareRequest; board?: Board; ready: bool
 const cable = useCable()
 const { state, trouble, canUse, done, job } = cable
 const esp = computed(() => props.board?.family === 'esp32s3')
-const carry = computed(() => `#build=${encodeURIComponent(JSON.stringify({ ...props.request, wifiPassword: undefined, serverUrl: undefined }))}`)
+const { look } = useWiringLook()
+const carry = computed(() => `#build=${encodeURIComponent(JSON.stringify({ ...props.request, wifiPassword: undefined, serverUrl: undefined, wiring: look.value }))}`)
 
 const own = shallowRef<{ name: string; image: Uint8Array } | null>(null)
 async function choose(event: Event) {

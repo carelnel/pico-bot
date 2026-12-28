@@ -253,7 +253,7 @@ export const searchEntries: SearchEntry[] = [
     ['Choose your board', 'Your board', 'pico esp32 firebeetle'],
     ['Robot name and Wi-Fi', 'Name and Wi-Fi', 'ssid password network server address'],
     ['Which parts are fitted', 'What\'s fitted', 'microphone speaker servos touch presence knob matrix'],
-    ['Wiring and pins', 'Wiring', 'gpio connect diagram pinout'],
+    ['Wiring and pins', 'Wiring', 'gpio connect diagram pinout picture wire color colour rotate turn usb'],
     ['Set up a board from the browser', 'Put it on the board', 'usb cable flash install micropython without thonny chrome edge plug in new'],
     ['Download the firmware', 'Download', 'zip files micropython'],
     ['Step by step: setting up the board', 'Step by step', 'thonny install flash copy guide instructions'],

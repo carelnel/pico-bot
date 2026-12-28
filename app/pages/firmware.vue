@@ -4,10 +4,14 @@ import { buttonKeys, buttonLabels, buttonPinTrouble, restsHighByDefault } from '
 import type { ButtonKey } from '~~/shared/buttons'
 import { firmwareRequest, fittedGuides, pinName, pinOwner, sharesTalkButton, usedPins as partsPins } from '~~/shared/boards'
 import type { Board, BoardKey, FirmwareRequest, PinDef } from '~~/shared/boards'
+import { needsEdge, wireName } from '~~/shared/wires'
+import type { Turn } from '~~/shared/wires'
 
 interface Meta { boards: Board[]; pinDefs: PinDef[]; files: string[]; version: string; serverUrl: string }
 const meta = ref<Meta | null>(null)
 useSettings()
+const { load: loadLook, set: setLook, turn, colorOf, anyPicked, clearColors } = useWiringLook()
+const turnOptions: { value: Turn; label: string }[] = [{ value: 0, label: 'Top' }, { value: 180, label: 'Bottom' }, { value: 270, label: 'Left' }, { value: 90, label: 'Right' }]
 const form = reactive<FirmwareRequest>({
   board: 'pico_w',
   robotName: 'Pico',
@@ -28,6 +32,7 @@ onMounted(async () => {
   if (meta.value) form.serverUrl = meta.value.serverUrl
   const saved = localStorage.getItem('pico-bot-firmware')
   if (saved) Object.assign(form, JSON.parse(saved), { wifiPassword: '' })
+  loadLook()
   takeAlong()
 })
 // Coming from the portal's plain address to its secure one (for the USB cable): what was filled in
@@ -35,7 +40,9 @@ onMounted(async () => {
 function takeAlong() {
   if (!location.hash.startsWith('#build=')) return
   try {
-    const given = firmwareRequest.omit({ serverUrl: true, wifiPassword: true }).partial().safeParse(JSON.parse(decodeURIComponent(location.hash.slice(7))))
+    const all = JSON.parse(decodeURIComponent(location.hash.slice(7)))
+    if (all.wiring) setLook(all.wiring)
+    const given = firmwareRequest.omit({ serverUrl: true, wifiPassword: true }).partial().safeParse(all)
     if (given.success) {
       form.board = given.data.board ?? form.board
       // (Picking another board forgets the pins, a moment later.)
@@ -82,6 +89,8 @@ const onShared = computed(() => {
   return usedPins.value.filter((p) => shared.pins.includes(pinOf(p.key)) && !(p.key === 'talk_button' && pinOf(p.key) === board.value?.pins.talk_button))
 })
 const ownButton = computed(() => usedPins.value.some((p) => p.key === 'talk_button') && board.value && (pinOf('talk_button') < 0 || pinOf('talk_button') === board.value.pins.talk_button))
+/** The talk button on the board itself needs no wire, and a part without a pin has none. */
+const hasWire = (key: string) => pinOf(key) >= 0 && !(key === 'talk_button' && ownButton.value)
 const ready = computed(() => form.serverUrl.trim() && form.robotName.trim())
 
 const busy = ref(false)
@@ -202,11 +211,16 @@ const guideOptions = [
         <Card class="gap-4 px-6">
           <h2 class="flex items-center gap-2 text-lg font-extrabold"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground">4</span> Wiring</h2>
           <p class="text-sm text-muted-foreground">Connect each part's pin to the board pin shown. Pick another pin if you wired it differently; it goes into config.py.</p>
+          <div v-if="board?.header" class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span id="usb-side" class="text-sm font-semibold">USB plug at the</span>
+            <Segmented v-model="turn" size="sm" aria-labelledby="usb-side" :options="turnOptions" />
+          </div>
           <!-- At a phone's width the pin names would be a few pixels tall: there the picture keeps a readable size and slides sideways. -->
           <div v-if="board?.header" class="overflow-x-auto rounded-2xl border bg-background/40 px-2 py-4" tabindex="0" role="group" aria-label="Wiring picture">
-            <div class="mx-auto flex w-[540px] justify-center sm:w-auto"><BoardWiring :board="board" :used="usedPins" :pin-of="pinOf" /></div>
+            <div class="mx-auto flex w-[540px] justify-center sm:w-auto"><BoardWiring :board="board" :used="usedPins" :pin-of="pinOf" :turn="turn" /></div>
           </div>
           <p v-if="board?.header" class="-mt-2 text-xs text-muted-foreground sm:hidden">Slide the picture sideways to see both rows of pins.</p>
+          <p class="text-xs text-muted-foreground"><b class="text-foreground">Wire colours:</b> click a {{ board?.header ? 'name in the picture, or the dot in the table,' : 'dot in the table' }} to give a wire the colour of the one you're using.<template v-if="anyPicked"> <button type="button" class="font-semibold text-primary hover:underline" @click="clearColors">Back to the usual colours</button></template></p>
           <p v-if="ownButton" class="text-xs text-muted-foreground"><b class="text-foreground">Talk button:</b> the board's own {{ board?.buttonName }} does it, so there's nothing to wire. Want a bigger button? Wire it from any free pin to GND and pick that pin below.</p>
           <div v-for="c in clashes" :key="c.pin" class="flex gap-3 rounded-2xl bg-destructive/15 px-4 py-3 text-sm">
             <TriangleAlert class="size-5 shrink-0 text-destructive" />
@@ -224,7 +238,17 @@ const guideOptions = [
               <tbody>
                 <tr v-for="p in usedPins" :key="p.key" class="border-t">
                   <td class="px-2 py-2 font-semibold sm:px-3">{{ p.part }}</td>
-                  <td class="px-2 py-2 sm:px-3">{{ p.label }}</td>
+                  <td class="px-2 py-2 sm:px-3">
+                    <!-- On a phone the dot goes under the name: beside it, the board pin would fall off the screen. -->
+                    <div class="flex flex-col items-start sm:flex-row-reverse sm:items-center sm:justify-end sm:gap-1.5">
+                      {{ p.label }}
+                      <WireColor v-if="hasWire(p.key)" :wire="p.key">
+                        <button type="button" class="-ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent" :aria-label="`Colour of the ${wireName(p.key)} wire`">
+                          <span class="size-5 rounded-full border-2" :class="needsEdge(colorOf(p.key)) ? 'border-foreground/50' : 'border-foreground/25'" :style="{ background: colorOf(p.key) }" />
+                        </button>
+                      </WireColor>
+                    </div>
+                  </td>
                   <td class="px-2 py-2 sm:px-3">
                     <div class="flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
                       <PinPicker v-if="board" :model-value="pinOf(p.key)" :board="board" :used="othersOn(p.key)" :none="p.key === 'talk_button' ? `${board.buttonName}` : 'No pin'" :aria-label="`${p.part} ${p.label} pin`" @update:model-value="setPin(p.key, $event)" />

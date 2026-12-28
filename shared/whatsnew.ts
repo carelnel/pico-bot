@@ -15,6 +15,14 @@ export const releases: Release[] = [
     ],
   },
   {
+    version: '0.22.1',
+    title: 'A wiring picture that looks like yours',
+    note: 'Only the server changes: robots keep the firmware they have.',
+    items: [
+      { what: 'Give each wire in the wiring picture the colour of the one you\'re using, and turn the board so the USB plug is where yours is.', to: '/firmware' },
+    ],
+  },
+  {
     version: '0.22.0',
     title: 'Your lights and devices, by voice',
     note: 'Only the server changes: robots keep the firmware they have.',

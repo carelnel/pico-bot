@@ -15,6 +15,14 @@ Only the server changes. Robots keep the firmware they have.
 - **"Use your normal eyes"**, "go back to your default face" or "stop dressing up" does the same by voice.
 - **Face & chest is the only place for its look.** The face and chest buttons on a robot's own page are gone. To make it pull a face for a moment, use **Remote**.
 
+## 0.22.1 (2026-12-28)
+
+Only the server changes. Robots keep the firmware they have.
+
+- **The wiring picture can look like your own wiring.** On **Build & flash**, click a name in the picture, or the dot in the table under it, and give that wire the colour of the one you're using. Twelve usual wire colours, or any other.
+- **Turn the board the way it lies on your desk**: with the USB plug at the top, bottom, left or right. The pins move along and the words stay readable, so you can count from the end you are looking at.
+- Both are remembered in the browser you set them in, like the rest of that page.
+
 ## 0.22.0 (2026-12-27)
 
 Only the server changes. Robots keep the firmware they have.
