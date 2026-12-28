@@ -38,6 +38,14 @@ Update the server first, then each robot from its page: this needs firmware 0.23
 - A robot whose program was made without a microphone and speaker, arms, chest lights or touch sensor can now be told that they are there. It restarts and uses them. Before, that took making the files again and copying them over the cable.
 - It says no when another part is on one of the pins, and forgets the change when it can't start with it.
 
+## 0.24.0 (2026-12-28)
+
+Only the server changes. Robots keep the firmware they have.
+
+- **Talk to the robot through your phone.** **Remote** has a **Talk to ...** button: tap it and speak into your phone, from another room if you like. It stops listening when you stop talking. The robot gives the answer itself, with its own voice, face and arms; the phone stays quiet and shows what was heard and said. The robot looks like it is listening while you speak.
+- It understands everything it does when you talk to it directly. A guest link can use it too, and is answered the way a guest is.
+- Browsers only give a page the microphone at a secure (https) address. Opened at the usual address, the button offers to switch on the portal's secure address and takes you to Remote there, with the same robot.
+
 ## 0.22.0 (2026-12-27)
 
 Only the server changes. Robots keep the firmware they have.

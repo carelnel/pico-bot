@@ -55,7 +55,7 @@ export const searchEntries: SearchEntry[] = [
     ['Notifications through the ntfy app', 'The ntfy app', 'push notify topic android iphone'],
     ['What goes to your phone, and when', 'What and when', 'out away always reminders alarms calendar'],
   ]),
-  ...on('Remote', '/remote', [['Remote control for your phone', undefined, 'buttons faces gestures say home screen app'], ['Announce something to a room or to every robot', undefined, 'message tell intercom broadcast dinner is ready kitchen everyone']]),
+  ...on('Remote', '/remote', [['Talk to it through your phone\'s microphone', undefined, 'speak voice mic say listen far away another room intercom'], ['Remote control for your phone', undefined, 'buttons faces gestures say home screen app'], ['Announce something to a room or to every robot', undefined, 'message tell intercom broadcast dinner is ready kitchen everyone']]),
   ...on('Virtual robot', '/virtual', [
     ['Try the robot in your browser', undefined, 'simulator emulator pretend demo test without parts before hardware preview'],
     ['Talk to the virtual robot with your microphone', 'Microphone', 'mic https secure address speak talk type certificate'],

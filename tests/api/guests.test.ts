@@ -72,7 +72,7 @@ describe('guest links', () => {
       if (r.status !== 403) opened.push(`${method} ${path}`)
       expect([path, r.status]).not.toEqual([path, 401])
     }
-    expect(opened.sort()).toEqual(['GET /api/robots', 'GET /api/settings', 'GET /api/today', 'GET /api/weather', 'POST /api/robots/pb-pico/commands', 'POST /api/robots/pb-pico/stop', 'POST /api/robots/pb-pico/tell'])
+    expect(opened.sort()).toEqual(['GET /api/robots', 'GET /api/settings', 'GET /api/today', 'GET /api/weather', 'POST /api/robots/pb-pico/commands', 'POST /api/robots/pb-pico/heard', 'POST /api/robots/pb-pico/listen', 'POST /api/robots/pb-pico/stop', 'POST /api/robots/pb-pico/tell'])
     // Not by spelling it another way either, and not the portal's own password.
     for (const path of ['/api/robots/../backup', '/api//backup', '/api/backup?x=/api/robots', '/api/robots/pb-pico/commands/../../../backup']) expect([401, 403, 404]).toContain((await theirs(path)).status)
     expect((await theirs('/api/auth/password', { method: 'PUT', body: { next: 'taken over' } })).status).toBe(403)

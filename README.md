@@ -183,7 +183,7 @@ calendar, music, memory, your own commands, AI keys) is shared by all of them.
   turning gears, Chronograph, Minimal and Orbit analog; Digital, Flip, Arcade and Peekaboo digital), with 12/24-hour time, seconds, date, time zone,
   a dimmed clock while it dozes, and a choice of what brings the eyes back (touch, talking to it,
   the portal).
-- **Remote**: one screen for your phone: type to it, make it say something, run words across
+- **Remote**: one screen for your phone: talk to it through the phone's microphone (the robot answers, not the phone), type to it, make it say something, run words across
   its chest, change its face. The portal can be added to a phone's home screen.
 - **Today**: running timers, reminders and alarms, the next days of your calendar, your
   lists, what it remembers, and what it told you by itself. A box at the top takes

@@ -32,6 +32,14 @@ export const releases: Release[] = [
     ],
   },
   {
+    version: '0.24.0',
+    title: 'Talk to it through your phone',
+    note: 'Only the server changes: robots keep the firmware they have.',
+    items: [
+      { what: 'Tap "Talk to ..." on Remote and speak into your phone, from another room if you like. The robot answers out loud itself; the phone stays quiet. The button helps you to the secure address that browsers want for the microphone.', to: '/remote' },
+    ],
+  },
+  {
     version: '0.22.0',
     title: 'Your lights and devices, by voice',
     note: 'Only the server changes: robots keep the firmware they have.',
