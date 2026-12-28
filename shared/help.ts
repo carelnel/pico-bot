@@ -27,7 +27,7 @@ export const boardTests: BoardTest[] = [
 ]
 
 /** Every file a finished robot has on its board. A test checks this against the firmware bundle. */
-export const robotFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'speed.py', 'picture.py', 'playing.py', 'ticker.py', 'sketch.py', 'chest_frames.py', 'face_data.py', 'moves_data.py', 'season_data.py', 'clock_data.py', 'startup_data.py', 'setup_data.py', 'roots.py', 'version.py', 'config.py']
+export const robotFiles = ['main.py', 'picobot.py', 'net.py', 'gc9a01.py', 'face.py', 'life.py', 'decor.py', 'chest.py', 'audio.py', 'motion.py', 'touch.py', 'wake.py', 'clock.py', 'startup.py', 'setup.py', 'inputs.py', 'diag.py', 'ota.py', 'rescue.py', 'show.py', 'checkup.py', 'probe.py', 'speed.py', 'picture.py', 'playing.py', 'ticker.py', 'sketch.py', 'chest_frames.py', 'face_data.py', 'moves_data.py', 'season_data.py', 'clock_data.py', 'startup_data.py', 'setup_data.py', 'roots.py', 'version.py', 'config.py']
 
 const START = '# --- board (the portal\'s Help page fills this in for your board) ---'
 const END = '# --- end board ---'
@@ -273,9 +273,20 @@ export const helpItems: HelpItem[] = [
     steps: [
       'Portal → **Sound & alerts**: is it muted, on *Visual only* or *Do not disturb*, or is the volume at 0? A volume knob that was pushed mutes it too.',
       'Portal → **Voice** → press **Try**. No sound in the browser either means no voice is installed: download one in the **Voice library**, or run `pico-bot models` on the server.',
-      'Sound in the browser but not from the robot: run board test 5. It plays four notes and, on an ESP32-S3, finds swapped wires.',
-      'The speaker goes on the amplifier\'s two output terminals only. Neither wire goes to GND.',
+      'Sound in the browser but not from the robot: the robot\'s page → **Wi-Fi & update** → **What is connected**. If the microphone and speaker are listed as *Not switched on*, its program was made without them: switch them on there. If they are on, press **Check what is connected**: it plays two tones, listens for them with its own microphone and says which wires to look at.',
+      'No answer there either: run board test 5. It plays four notes and, on an ESP32-S3, finds swapped wires.',
+      'The speaker goes on the amplifier\'s two output terminals only. Neither wire goes to GND. Header pins that are pushed through the amplifier\'s board but not soldered are the most common fault.',
       'FireBeetle: unplug the camera\'s ribbon cable. It shares the amplifier\'s pins.',
+    ],
+    test: '05_speaker',
+  },
+  {
+    id: 'steady-beep', group: 'Sound', symptom: 'It only beeps or hisses, whatever it should say',
+    likely: 'One of the amplifier\'s three signal wires (BCLK, LRC, DIN) is loose or on the wrong pin. The speaker itself is fine.',
+    steps: [
+      'The robot\'s page → **Wi-Fi & update** → **What is connected** → **Check what is connected**. It listens to itself, tries the wires in the other orders on an ESP32-S3, and names the ones that are swapped.',
+      'Without a working microphone: run board test 5, which does the same and asks you what you hear.',
+      'No order works: one of the three is loose. Check the solder at the amplifier, and prove each wire with board test 9.',
     ],
     test: '05_speaker',
   },

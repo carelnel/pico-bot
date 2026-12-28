@@ -179,6 +179,65 @@ async def selftest(b):
 LIMITS['selftest'] = 120
 
 
+async def find_parts(b):
+    """The portal's "Check what is connected": what answers, what is missing, and what is wired wrongly."""
+    r = await up(b)
+    P = b.config.PINS if hasattr(b, 'config') else __import__('config').PINS
+    amp = (P['amp_bclk'], P['amp_lrc'], P['amp_din'])
+
+    async def look():
+        b.ctl(clear=True)
+        d = await b.done(b.command(type='find_parts'), 60)
+        b.check(d['ok'], 'the check failed: %s' % d.get('error'))
+        got = await b.wait(lambda: [x for x in b.ctl()['reports'] if x['kind'] == 'parts'], 10, 'what it found')
+        b.check(not [e for e in b.ctl()['events'] if e['type'] in ('press', 'volume')], 'looking at the wires counted as using them')
+        return got[0]
+    loose = await look()                    # no amplifier; nothing on the wires of the sensor and the knob
+    machine.sound.hears = amp
+    machine.set_pin(r.fitted['presence_pin'], 0)
+    machine.set_pin(r.fitted['enc_clk'], 1)
+    machine.set_pin(r.fitted['enc_dt'], 1)
+    fine = await look()
+    machine.sound.hears = (amp[1], amp[0], amp[2])
+    swapped = await look()
+    machine.sound.hears = None
+    machine.sound.whine = True
+    beeping = await look()
+    machine.sound.whine = False
+    machine.bridged.append((amp[0], amp[2]))
+    touching = await look()
+    machine.bridged.clear()
+    machine.sound.tone = 0                  # a microphone that isn't wired up either
+    deaf = await look()
+    b.finish(loose=loose, fine=fine, swapped=swapped, beeping=beeping, touching=touching, deaf=deaf, volume=r.volume, screen_errors=machine.screen.errors)
+LIMITS['find_parts'] = 180
+
+
+async def switch_on(b):
+    """Sound that was left out when the program was made, switched on from the portal: it restarts with it."""
+    r = await up(b)
+    if r.audio:
+        b.finish(audio=r.hello['capabilities']['audio'], servos=r.hello['capabilities']['servos'], trouble=r.trouble)
+        return
+    said = await b.done(b.command(type='parts', touch='pad'), 20)      # (the presence sensor is on that pin)
+    b.check(said['ok'] is False and 'pin 1 is already used by the presence sensor' in said['error'], 'it should have refused: %s' % said)
+    b.command(type='parts', audio=True)
+    await b.asyncio.sleep(30)
+    b.check(False, 'it did not restart')
+
+
+async def screen_id(b):
+    """A screen that says which chip it has, asked before the robot starts to draw."""
+    import gc9a01
+    said = []
+    for bits in ('00000000' '10011010' '00000001', '0' '00000000' '10011010' '00000001', '1' * 40, ''):
+        queue = [int(x) for x in bits]
+        machine.answering[15] = lambda: queue.pop(0) if queue else 0
+        said.append(gc9a01.read_id(17, 15, 18, 3, 38))
+    machine.answering.clear()
+    b.finish(said=said)
+
+
 async def music(b):
     """Music plays in slices while the robot keeps checking in; a say or a stop ends it."""
     r = await up(b)

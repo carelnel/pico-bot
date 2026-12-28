@@ -57,6 +57,8 @@ let lastActive = Date.now()
 const hasPresence = args.includes('--presence')
 const hasKnob = args.includes('--knob')
 const hasButtons = args.includes('--buttons')
+// What its pretend program was made with; the portal can switch parts on and off.
+const fitted = { matrix: 'max7219', audio: false, servos: true, touch: 'pad' }
 if (hasPresence) state.present = true
 let presentSince = Date.now()
 let awaySleep = false
@@ -85,7 +87,7 @@ async function pair() {
   let shown
   for (;;) {
     try {
-      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { matrix: 'max7219', audio: false, servos: true, touch: 'pad', presence: hasPresence, knob: hasKnob, buttons: hasButtons ? { left: 43, center: 44, right: 0 } : false, buttonsHigh: ['right'], show: true, panels: 1 } })
+      const a = await post('/api/device/announce', { id: me.id, secret: me.secret, name, board: 'simulator', firmware, ip: state.ip, capabilities: { ...fitted, findParts: 1, presence: hasPresence, knob: hasKnob, buttons: hasButtons ? { left: 43, center: 44, right: 0 } : false, buttonsHigh: ['right'], show: true, panels: 1 } })
       if (a.status === 'paired') return log(`Paired as "${a.name}".`)
       if (a.code !== shown) {
         shown = a.code
@@ -256,8 +258,32 @@ async function run(cmd) {
       break
     }
     case 'parts':
+      if (['audio', 'servos', 'matrix', 'touch'].some((k) => cmd[k] !== undefined)) {
+        for (const k of ['audio', 'servos', 'matrix', 'touch']) if (cmd[k] !== undefined) fitted[k] = cmd[k]
+        log(`Switched: ${JSON.stringify(fitted)}. Restarting (pretend).`)
+        done.push({ id: cmd.id, ok: true })
+        await pair()
+        return
+      }
       log(`New pins: presence ${cmd.presence_pin}, knob ${cmd.enc_clk}/${cmd.enc_dt}/${cmd.enc_sw}, buttons ${cmd.btn_left}/${cmd.btn_center}/${cmd.btn_right}. Restarting (pretend).`)
       break
+    case 'find_parts': {
+      log('Looking which parts are connected.')
+      await sleep(2000)
+      const on = (part, is, row) => (is && is !== 'none' ? [part, ...row] : [part, 'off', ''])
+      await post('/api/device/report', { kind: 'parts', pins: { mic_sck: 13, mic_ws: 14, mic_sd: 16, amp_bclk: 9, amp_lrc: 4, amp_din: 5, servo_left: 7, servo_right: 8, enc_clk: 6, enc_dt: 47, enc_sw: 2 }, parts: [
+        ['screen', 'found', 'The screen says it is a GC9A01.'],
+        on('chest', fitted.matrix, ['ask', 'The chest lights only take signals and never send one back.']),
+        on('mic', fitted.audio, ['found', 'It hears sound (loudest 12%, quietest moment 2%).']),
+        on('speaker', fitted.audio, ['missing', 'It played two tones and its microphone heard the room, but not the tones. The amplifier, its power or the speaker is not connected properly.']),
+        on('arms', fitted.servos, ['ask', 'Servos only take signals and never send one back.']),
+        on('sensor', hasPresence, ['found', 'Its OUT wire answers. Right now it sees someone.']),
+        on('knob', hasKnob, ['fault', 'Nothing answers on its DT wire.']),
+        on('touch', fitted.touch, ['found', 'Its wire answers.']),
+        on('buttons', hasButtons, ['found', 'Answering: left, center. Touch the right one to test it: it shares its wire with the BOOT button.']),
+      ] })
+      break
+    }
     case 'selftest':
       log(cmd.part ? `Self-test of the ${cmd.part}.` : 'Self-test: faces, chest, beep, arms.')
       // Firmware from before the check-up sends no result.

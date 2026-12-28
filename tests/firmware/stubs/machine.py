@@ -3,6 +3,7 @@
 # chips are awkward: a screen that only accepts pixels inside its 240 x 240, a speaker that plays in
 # real time and drops what is still waiting when it is switched off, and restarts that end the run.
 import io
+from array import array
 import os
 import time
 
@@ -101,6 +102,14 @@ class Pin:
         if v is None:
             if plan:
                 _due()      # a press that was planned for this moment has happened by now
+            if self.mode == Pin.IN:
+                if self.n in answering:
+                    return answering[self.n]()
+                for a, b in bridged:
+                    if self.n in (a, b):
+                        other = pins.get(b if self.n == a else a)
+                        if other and other.mode == Pin.OUT:
+                            return other.level
             return self.level
         self.level = 1 if v else 0
 
@@ -109,10 +118,12 @@ class Pin:
     def irq(self, handler=None, trigger=3):
         self.handler = handler
 
-    def init(self, *a, **k):
-        pass
+    def init(self, mode=None, pull=None, value=None):
+        self.__init__(self.n, mode, pull, value)
 
 
+answering = {}      # {pin number: what it reads, asked every time}: a chip that sends something back
+bridged = []        # [(pin, pin)]: wires that touch each other
 held = {}   # what the outside world puts on an input pin: {pin number: level}
 
 
@@ -333,6 +344,9 @@ class Sound:
     opens = 0
     tone = 440          # Hz the microphone hears; 0 = silence (a mic that isn't wired up)
     mic_reads = 0
+    hears = None        # (sck, ws, sd): an amplifier and speaker on these pins, which the microphone hears
+    whine = False       # that speaker makes one steady sound whenever it is on, whatever it is sent
+    airborne = []       # what is on its way out of that speaker: (from ms, to ms, samples)
     fail = None         # an exception to raise when a part is opened (a wrong pin)
     busy = set()
 
@@ -361,13 +375,15 @@ class I2S(io.IOBase):
         self.free_at = time.ticks_ms()
         self.phase = 0
         self.last = time.ticks_ms()
+        self.audible = mode == I2S.TX and Sound.hears == (sck and sck.n, ws and ws.n, sd and sd.n)
         if mode == I2S.TX:
             Sound.opens += 1
+            Sound.airborne = []
 
     # speaker: plays in real time; write() only waits while the buffer is full
     def write(self, buf):
         _due()
-        n = len(buf)
+        n = len(buf) * (2 if isinstance(buf, array) else 1)     # (an array counts samples, not bytes)
         ms = n * 1000 // (self.rate * self.width)
         now = time.ticks_ms()
         if time.ticks_diff(self.free_at, now) < 0:
@@ -376,6 +392,9 @@ class I2S(io.IOBase):
         room_ms = self.ibuf * 1000 // (self.rate * self.width)
         if ahead + ms > room_ms:
             time.sleep_ms(ahead + ms - room_ms)
+        if self.audible:
+            Sound.airborne.append((self.free_at, time.ticks_add(self.free_at, ms), array('h', buf)))
+            del Sound.airborne[:-12]
         self.free_at = time.ticks_add(self.free_at, ms)
         Sound.written += n
         self.sent = getattr(self, 'sent', 0) + n
@@ -391,11 +410,24 @@ class I2S(io.IOBase):
         self.last = time.ticks_ms() if wait < -200 else due
         Sound.mic_reads += 1
         mv = memoryview(buf)
+        if Sound.airborne and Sound.tone:
+            # What the robot's own speaker plays right now, over a room that is never quite silent.
+            now = time.ticks_add(time.ticks_ms(), -n * 500 // self.rate)      # (halfway through what was recorded)
+            for since, till, samples in Sound.airborne:
+                if time.ticks_diff(now, since) >= 0 and time.ticks_diff(till, now) > 0:
+                    for i in range(n):
+                        v = 16384 + (samples[i % len(samples)] >> 3) + ((i * 7919) % 61)
+                        mv[4 * i] = 0
+                        mv[4 * i + 1] = (v << 6) & 0xFF
+                        mv[4 * i + 2] = (v >> 2) & 0xFF
+                        mv[4 * i + 3] = (v >> 10) & 0xFF
+                    return len(buf)
         if Sound.tone:
+            top = 0x18000000 if Sound.whine and 1 in Sound.busy else 0x10000000 if not Sound.whine else 0x00180000
             period = max(2, self.rate // Sound.tone)
             for i in range(n):
                 # a square-ish wave, always positive so the 64-bit test machine reads it like the chip
-                v = 0x10000000 if (self.phase + i) % period < period // 2 else 0x00100000
+                v = top if (self.phase + i) % period < period // 2 else 0x00100000
                 mv[4 * i] = v & 0xFF
                 mv[4 * i + 1] = (v >> 8) & 0xFF
                 mv[4 * i + 2] = (v >> 16) & 0xFF

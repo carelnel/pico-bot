@@ -12,6 +12,8 @@ import { boot, causeAfter, fakeServer, findMicropython, has, makeRobot, programF
 import type { FakeServer, Run } from './firmware/bench'
 import { CableReader } from '../shared/cable'
 import { buildShow, showMs } from '../shared/demo'
+import { partKeys } from '../shared/connected'
+import { deviceReportSchema } from '../shared/protocol'
 import { chimeMs, renderNotes } from '../shared/startup'
 import { defaultTones, fromWire, robotTones } from '../shared/tones'
 
@@ -242,6 +244,46 @@ describe.skipIf(!mp).concurrent('firmware on the bench', { timeout: 240_000 }, (
       const r = passed(await run(server, await makeRobot(server.url), 'basics:selftest'))
       expect(r.note).toMatch(/^Self-test\|screen shown, \d+\/\d+\/\d+ ms a frame \(worst \d+\), chest shown, speaker played, mic hears sound \(\d+%\), arms moved, sensor saw nobody, knob not touched$/)
       expect(r.dead).toMatch(/^Self-test: the mic has a problem\|no signal at all/)
+    })
+
+    it('looks which parts are connected, and says what is wrong with the wires', async ({ server }) => {
+      const r = passed(await run(server, await makeRobot(server.url), 'basics:find_parts'))
+      type Row = [string, string, string]
+      const of = (x: unknown, part: string) => (x as { parts: Row[] }).parts.find((p) => p[0] === part)!
+      expect(deviceReportSchema.safeParse(r.fine).success).toBe(true)
+      expect((r.fine as { parts: Row[] }).parts.map((p) => p[0])).toEqual([...partKeys])
+      expect(of(r.loose, 'speaker')).toEqual(['speaker', 'missing', expect.stringContaining('not the tones')])
+      expect(of(r.loose, 'sensor')[1]).toBe('missing')
+      expect(of(r.loose, 'knob')).toEqual(['knob', 'missing', 'Nothing answers on its CLK and DT wires.'])
+      for (const part of ['mic', 'speaker', 'sensor', 'knob']) expect(of(r.fine, part)[1], part).toBe('found')
+      expect(of(r.fine, 'chest')[1]).toBe('ask')
+      expect(of(r.swapped, 'speaker')).toEqual(['speaker', 'fault', expect.stringMatching(/^Two or more wires are swapped\. It does play with BCLK on IO4, LRC on IO9\./)])
+      expect(of(r.beeping, 'speaker')).toEqual(['speaker', 'fault', expect.stringContaining('not the tones it was asked for')])
+      expect(of(r.touching, 'speaker')).toEqual(['speaker', 'fault', 'The BCLK and DIN wires (IO9 and IO5) touch each other.'])
+      expect(of(r.deaf, 'mic')[1]).toBe('missing')
+      expect(of(r.deaf, 'speaker')[1]).toBe('ask')
+      expect((r.fine as { pins: Record<string, number> }).pins).toMatchObject({ amp_bclk: 9, amp_lrc: 4, amp_din: 5 })
+      expect(r.screen_errors).toEqual([])
+    })
+
+    it('switches sound on from the portal when its program was made without', async ({ server }) => {
+      const dir = await makeRobot(server.url, { audio: false, servos: false })
+      const first = await run(server, dir, 'basics:switch_on')
+      expect(first.code, first.out.slice(-2000)).toBe(RESET)
+      expect(passed(await run(server, dir, 'basics:switch_on', { BENCH_RESET_CAUSE: '2' }))).toMatchObject({ audio: true, servos: false, trouble: [] })
+      // Made again without sound but with arms: what was switched on stays, and the arms are as the new file says.
+      writeFileSync(join(dir, 'config.py'), read(dir, 'config.py').replace('SERVOS = False', 'SERVOS = True'))
+      expect(passed(await run(server, dir, 'basics:switch_on', { BENCH_RESET_CAUSE: '2' }))).toMatchObject({ audio: true, servos: true })
+      // A file made with sound is newer than having switched it off.
+      const state = JSON.parse(read(dir, 'robot.json'))
+      expect(state.parts.audio).toEqual([true, false])
+      writeFileSync(join(dir, 'robot.json'), JSON.stringify({ ...state, parts: { ...state.parts, audio: [false, false] } }))
+      writeFileSync(join(dir, 'config.py'), read(dir, 'config.py').replace('AUDIO = False', 'AUDIO = True'))
+      expect(passed(await run(server, dir, 'basics:switch_on', { BENCH_RESET_CAUSE: '2' }))).toMatchObject({ audio: true })
+    })
+
+    it('asks the screen which chip it has, and takes no answer for no answer', async ({ server }) => {
+      expect(passed(await run(server, await makeRobot(server.url), 'basics:screen_id')).said).toEqual([true, true, false, false])
     })
 
     it('half a minute of everything at once: memory stays put, drawing stays on the screen', async ({ server }) => {

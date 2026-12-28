@@ -4,6 +4,7 @@
 import type { TalkTrace } from './why'
 import { z } from 'zod'
 import { chestKeyPattern } from './chest'
+import { partKeys, partStates } from './connected'
 import { expressionKeys, gestureKeys } from './face'
 import { clockFaceKeys } from './clock'
 import { eyeMoveKeys } from './life'
@@ -86,7 +87,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('reboot') }),
   /** Another Wi-Fi network to remember (for the next place it is plugged in), or one to forget. */
   // Which pins a presence sensor, a volume knob and the touch buttons are on (-1: not fitted). The robot restarts to use them.
-  z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional(), btn_left: z.number().int().min(-1).max(48).optional(), btn_center: z.number().int().min(-1).max(48).optional(), btn_right: z.number().int().min(-1).max(48).optional(), btn_high: z.array(z.enum(buttonKeys)).max(3).optional() }),
+  z.object({ type: z.literal('parts'), presence_pin: z.number().int().min(-1).max(48).optional(), enc_clk: z.number().int().min(-1).max(48).optional(), enc_dt: z.number().int().min(-1).max(48).optional(), enc_sw: z.number().int().min(-1).max(48).optional(), enc_steps: z.number().int().min(1).max(4).optional(), enc_reverse: z.boolean().optional(), btn_left: z.number().int().min(-1).max(48).optional(), btn_center: z.number().int().min(-1).max(48).optional(), btn_right: z.number().int().min(-1).max(48).optional(), btn_high: z.array(z.enum(buttonKeys)).max(3).optional(),
+    // 0.23: parts its config.py was made without (or with), switched on or off.
+    audio: z.boolean().optional(), servos: z.boolean().optional(), matrix: z.enum(['max7219', 'ws2812', 'none']).optional(), touch: z.enum(['pad', 'cst816s', 'none']).optional() }),
   z.object({ type: z.literal('wifi'), ssid: z.string().min(1).max(32).optional(), password: z.string().max(64).optional(), forget: z.string().min(1).max(32).optional() }),
   /** 0.17: change to this network now and prefer it from then on. Without a password it uses the one it knows.
    *  When that doesn't work out, or the server can't be reached there, it goes back to the best of the others. */
@@ -97,6 +100,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('wifi_scan'), seconds: z.number().min(0).max(120).optional() }),
   /** A look at every fitted part in turn, or at one of them (firmware/checkup.py). What it measured comes back as a note. */
   z.object({ type: z.literal('selftest'), part: z.enum(['screen', 'chest', 'speaker', 'mic', 'arms', 'sensor', 'knob', 'touch', 'button', 'buttons']).optional() }),
+  /** 0.23: look which parts are really connected (firmware/probe.py). The answer is the report `parts`. Only for robots with `findParts` among their capabilities. */
+  z.object({ type: z.literal('find_parts') }),
   /** Fetch the program files from the server and restart with them. */
   z.object({ type: z.literal('update'), files: z.array(z.string().regex(/^[a-z0-9_]+\.py$/)).min(1).max(40), version: z.string().max(20) }),
   /** Play a stream of sound from the server (a path under /api/device/) until it ends or is stopped. */
@@ -171,6 +176,7 @@ export const commandLabels: Record<CommandType, string> = {
   wifi_scan: 'Wi-Fi',
   parts: 'Parts',
   selftest: 'Self-test',
+  find_parts: 'Parts',
   update: 'Update',
   music: 'Music',
   music_stop: 'Music',
@@ -221,7 +227,7 @@ export function describeCommand(c: Command): string {
     case 'reboot':
       return 'Restart'
     case 'parts':
-      return 'New pins for the sensor, knob or buttons (restarts)'
+      return c.audio !== undefined || c.servos !== undefined || c.matrix || c.touch ? 'Switch a part on or off (restarts)' : 'New pins for the sensor, knob or buttons (restarts)'
     case 'wifi':
       return c.forget ? `Forget the Wi-Fi network ${c.forget}` : `Remember the Wi-Fi network ${c.ssid}`
     case 'wifi_join':
@@ -232,6 +238,8 @@ export function describeCommand(c: Command): string {
       return 'Look for Wi-Fi networks'
     case 'selftest':
       return 'Self-test'
+    case 'find_parts':
+      return 'Check what is connected'
     case 'update':
       return `Update to ${c.version}`
     case 'music':
@@ -318,6 +326,8 @@ export const deviceReportSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('file'), name: z.string().max(60), size: z.number(), text: z.string().max(9000), cut: z.boolean().optional() }),
   /** The networks it hears, strongest first: [name, dBm, locked, access points with that name, known to it]. */
   z.object({ kind: z.literal('networks'), nets: z.array(z.tuple([z.string().max(40), z.number(), z.number(), z.number(), z.number()])).max(40) }),
+  /** What it found on its wires (firmware/probe.py): [part, state, words], and which pin each wire is on. */
+  z.object({ kind: z.literal('parts'), parts: z.array(z.tuple([z.enum(partKeys), z.enum(partStates), z.string().max(400)])).max(20), pins: z.record(z.string().max(20), z.number().int()).optional() }),
   z.object({ kind: z.literal('progress'), step: z.number().int().min(0).max(100), total: z.number().int().min(1).max(100) }),
 ])
 export type RobotState = z.infer<typeof robotStateSchema>
