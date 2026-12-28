@@ -5,6 +5,15 @@ export interface Release { version: string; title: string; items: { what: string
 
 export const releases: Release[] = [
   {
+    version: '0.23.0',
+    title: 'See which parts are connected',
+    note: 'Update the server first, then each robot from its page: this needs firmware 0.23.0.',
+    items: [
+      { what: 'Ask the robot which of its parts are really connected. It plays two tones and listens for them itself, so it can tell whether the amplifier and speaker work, and it lists the wires to check. Under Wi-Fi & update on its page.', to: '/' },
+      { what: 'Fitted a microphone, speaker, arms, chest lights or touch sensor later? Switch it on from the same place, over Wi-Fi. No cable and no new files.', to: '/' },
+    ],
+  },
+  {
     version: '0.22.0',
     title: 'Your lights and devices, by voice',
     note: 'Only the server changes: robots keep the firmware they have.',

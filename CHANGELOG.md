@@ -3,6 +3,21 @@
 What each release brought, newest first. The portal shows the highlights of the last few under
 **System → What's new**.
 
+## 0.23.0 (2026-12-28)
+
+Update the server first, then each robot from its page: this needs firmware 0.23.0.
+
+### See which parts are connected
+
+- **What is connected**, on a robot's page under **Wi-Fi & update**: the robot checks its parts and the portal shows each one as connected, not found, or wrongly wired, with the wires to check and the pins they go to.
+- **It can hear its own speaker.** An amplifier only takes sound in and has no way to say it is there. So the robot plays two tones and listens for them with its microphone. It tells the right tones from a steady beep or a hiss, which mean that a signal wire is loose or in the wrong place. When it does not hear them, it checks whether the amplifier's wires touch each other, GND or power, and (on an ESP32-S3) tries them in the other orders and says which ones are swapped.
+- The microphone, the presence sensor, the knob and the touch buttons answer by themselves, and so do screens that tell which chip they have. The chest lights and the arms can't: the robot shows them to you and asks whether it worked.
+
+### Switch a part on later, over Wi-Fi
+
+- A robot whose program was made without a microphone and speaker, arms, chest lights or touch sensor can now be told that they are there. It restarts and uses them. Before, that took making the files again and copying them over the cable.
+- It says no when another part is on one of the pins, and forgets the change when it can't start with it.
+
 ## 0.22.0 (2026-12-27)
 
 Only the server changes. Robots keep the firmware they have.

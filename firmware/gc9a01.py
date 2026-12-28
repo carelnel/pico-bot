@@ -47,6 +47,36 @@ def mix(c1, c2, amount):
     return '#%02x%02x%02x' % tuple(int(x + (y - x) * amount) for x, y in zip(a, b))
 
 
+def read_id(sck, mosi, cs, dc, rst):
+    """Asks the screen which chip it has, before the SPI bus is started. There is no wire back from
+    the screen, but the chip can answer on the data wire itself. True when it says GC9A01; many
+    screens stay silent, so False says nothing."""
+    clk = Pin(sck, Pin.OUT, value=0)
+    data = Pin(mosi, Pin.OUT, value=0)
+    dc = Pin(dc, Pin.OUT, value=0)
+    cs = Pin(cs, Pin.OUT, value=1)
+    rst = Pin(rst, Pin.OUT, value=0)
+    time.sleep_ms(1)
+    rst(1)
+    time.sleep_ms(10)
+    cs(0)
+    for i in range(7, -1, -1):
+        data((0x04 >> i) & 1)
+        clk(1)
+        clk(0)
+    data.init(Pin.IN, Pin.PULL_UP)
+    dc(1)
+    got = 0
+    for _ in range(40):
+        got = (got << 1) | data()
+        clk(1)
+        clk(0)
+    cs(1)
+    data.init(Pin.OUT, value=0)
+    # (Its answer starts a bit or a byte later on some.)
+    return any((got >> i) & 0xFFFFFF == 0x009A01 for i in range(17))
+
+
 class GC9A01:
     width = 240
     height = 240

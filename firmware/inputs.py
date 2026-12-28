@@ -32,6 +32,55 @@ def pins_in_use(config):
     return used
 
 
+# What the portal can switch on or off after the robot was built: (its name there, in config.py, the wires, the values).
+SWITCHES = (('audio', 'AUDIO', ('mic_sck', 'mic_ws', 'mic_sd', 'amp_bclk', 'amp_lrc', 'amp_din'), (True, False)),
+            ('servos', 'SERVOS', ('servo_left', 'servo_right'), (True, False)),
+            ('matrix', 'MATRIX', {'max7219': ('mx_clk', 'mx_din', 'mx_cs'), 'ws2812': ('np_pin',)}, ('max7219', 'ws2812', 'none')),
+            ('touch', 'TOUCH', {'pad': ('touch_pin',), 'cst816s': ('touch_sda', 'touch_scl')}, ('pad', 'cst816s', 'none')))
+
+
+def switch(config, parts):
+    """Parts switched on or off from the portal, kept in robot.json as [now, what config.py said then].
+    When config.py says something else by now (it was made again), that is newer and counts."""
+    if not hasattr(config, 'BUILT'):
+        config.BUILT = {key: getattr(config, name, None) for key, name, _wires, _values in SWITCHES}
+    for key, name, _wires, values in SWITCHES:
+        v = parts.get(key)
+        if isinstance(v, list) and len(v) == 2 and v[0] in values and v[1] == config.BUILT[key]:
+            setattr(config, name, v[0])
+
+
+def switch_trouble(config, asked, fitted):
+    """Why the parts in `asked` can't be switched on, or None: their wires have pins of their own in
+    config.py, and something that was fitted since may be on one of them."""
+    taken = pins_in_use(config)
+    for key, what in (('presence_pin', 'the presence sensor'), ('enc_clk', 'the knob'), ('enc_dt', 'the knob'), ('enc_sw', 'the knob'),
+                      ('btn_left', 'the left touch button'), ('btn_center', 'the center touch button'), ('btn_right', 'the right touch button')):
+        n = fitted.get(key, -1)
+        if n is not None and n >= 0:
+            taken[n] = what
+    for key, name, wires, values in SWITCHES:
+        if key not in asked:
+            continue
+        v = asked[key]
+        if v not in values:
+            return 'it does not know that part'
+        now = getattr(config, name, None)
+        if isinstance(wires, dict):
+            old, wires = wires.get(now, ()), wires.get(v, ())
+        else:
+            old, wires = wires if now else (), wires if v else ()
+        for k in old:       # (what makes way for it is no trouble)
+            taken.pop(config.PINS.get(k, -1), None)
+        for k in wires:
+            n = config.PINS.get(k, -1)
+            if n is None or n < 0:
+                return 'its config.py has no pin for %s' % k
+            if n in taken:
+                return 'pin %d is already used by %s' % (n, taken[n])
+    return None
+
+
 def pin_trouble(n, taken, board=''):
     """Why a pin can't be given to a sensor or knob, or None when it can. Some pins belong to the
     board itself: taking one stops it dead (its memory, its USB port), at every start."""

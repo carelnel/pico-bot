@@ -483,7 +483,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
           </div>
 
           <div v-else-if="tab === 'move'" class="space-y-5">
-            <p v-if="!caps.servos" class="rounded-xl bg-warn/15 px-4 py-3 text-sm">This robot was built without servos, so these only move the preview. Turn on "Servos" on Build & flash once they're fitted.</p>
+            <p v-if="!caps.servos" class="rounded-xl bg-warn/15 px-4 py-3 text-sm">This robot was built without servos, so these only move the preview. Once they are fitted, switch the arms on under <button type="button" class="font-semibold text-primary" @click="tab = 'wifi'">Wi-Fi &amp; update</button>.</p>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Button v-for="g in gestures.filter((g) => g.key !== 'none')" :key="g.key" variant="outline" class="h-11 rounded-xl" @click="gesture(g.key)"><Hand class="size-4" /> {{ g.label }}</Button>
             </div>
@@ -513,6 +513,7 @@ const mono = computed(() => (caps.value.matrix ?? settings.value?.chest.driver) 
               </ol>
               <p class="mt-2 text-xs text-muted-foreground">Away from this server it keeps its face, its clock and its settings; talking and everything else comes back when it can reach the server again. The same page can point it at a server at another address.</p>
             </div>
+            <RobotParts v-if="!robot.virtual" :key="`parts-${robot.id}`" :robot="robot" />
             <div class="rounded-2xl border px-4 py-4">
               <p class="flex items-center gap-2 font-bold"><Stethoscope class="size-4 text-primary" /> Test its parts</p>
               <p class="mt-1 text-sm text-muted-foreground">It shows or plays something on each part in turn: colours on the screen, the whole chest, a few notes, both arms. Watch the robot while it runs.</p>
